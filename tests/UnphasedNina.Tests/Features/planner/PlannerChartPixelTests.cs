@@ -51,7 +51,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 option.Enabled = true;
                 Assert.That(planner.VisibleChartElements, Is.EqualTo(option.Element), option.Name);
                 var layer = Drawings(chart.Paint());
-                if (option.Element is ChartElements.CustomHorizon or ChartElements.PlanetAltitude or ChartElements.PlanetGlyph or ChartElements.PlanetLabel
+                if (option.Element is ChartElements.CustomHorizon or ChartElements.LunarOccultations or ChartElements.DeepSkyProximity
+                    or ChartElements.PlanetAltitude or ChartElements.PlanetGlyph or ChartElements.PlanetLabel
                     or ChartElements.TargetAltitude or ChartElements.TargetGlyph or ChartElements.TargetLabel) {
                     Assert.That(layer.SequenceEqual(baseline), Is.True, option.Name);
                 } else {
@@ -64,6 +65,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             planner.ShowDefaultChartElementsCommand.Execute(null);
             Assert.That(planner.VisibleChartElements, Is.EqualTo(ChartElements.Default));
             Assert.That(planner.GlyphStyle, Is.EqualTo(PlanetGlyphStyle.Detailed));
+            Assert.That(Drawings(chart.Paint()), Is.EqualTo(defaults));
+            planner.Planets[0].Enabled = false;
+            Assert.That(planner.ChartVisibility.Groups.Single(group => group.Name == "Moon").Curve.Enabled, Is.True);
+            Assert.That(Drawings(chart.Paint()), Is.Not.EqualTo(defaults));
+            planner.Planets[0].Enabled = true;
             Assert.That(Drawings(chart.Paint()), Is.EqualTo(defaults));
         }
 

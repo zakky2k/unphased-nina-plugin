@@ -83,6 +83,7 @@
         <Setter Property="Height" Value="25"/>
         <Setter Property="Margin" Value="4,0,0,0"/>
         <Setter Property="IsHitTestVisible" Value="False"/>
+        <Setter Property="ClipToBounds" Value="True"/>
         <Setter Property="Planner" Value="{Binding DataContext.Planner, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
         <Setter Property="Visibility" Value="Collapsed"/>
         <Style.Triggers>
@@ -335,15 +336,22 @@
                                    Foreground="{DynamicResource SecondaryBrush}"/>
                         <ComboBox x:Name="GlyphStylePicker" MinWidth="82" Margin="0,0,0,2"
                                   AutomationProperties.Name="Glyph style"
+                                  ToolTip="Choose a glyph style. Photorealistic deep-sky glyphs are representative of each object type."
                                   ItemsSource="{Binding Planner.GlyphStyles}"
                                   SelectedItem="{Binding Planner.GlyphStyle, Mode=TwoWay}"/>
                     </WrapPanel>
                     <Expander x:Name="PlanetOverlays" Foreground="{DynamicResource PrimaryBrush}">
                         <Expander.Header>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Planets"/>
+                                <TextBlock Text="Planets" VerticalAlignment="Center"/>
                                 <TextBlock Margin="7,0,0,0" Text="{Binding Planner.PlanetSelection}"
-                                           Foreground="{DynamicResource SecondaryBrush}"/>
+                                           Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center"/>
+                                <Button x:Name="ResetPlanets" Content="Reset" Margin="8,0,0,0" Padding="4,1"
+                                        AutomationProperties.Name="Reset planet selection" ToolTip="Disable all selected planets"
+                                        Command="{Binding Planner.ResetPlanetsCommand}"/>
+                                <Button x:Name="SelectAllPlanets" Content="All" Margin="4,0,0,0" Padding="4,1"
+                                        AutomationProperties.Name="Select the Moon and all planets"
+                                        Command="{Binding Planner.SelectAllPlanetsCommand}"/>
                             </StackPanel>
                         </Expander.Header>
                         <ItemsControl x:Name="PlanetSwitches" ItemsSource="{Binding Planner.Planets}">
@@ -366,14 +374,32 @@
                     <Expander x:Name="TargetOverlays" Foreground="{DynamicResource PrimaryBrush}">
                         <Expander.Header>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Targets"/>
+                                <TextBlock Text="Targets" VerticalAlignment="Center"/>
                                 <TextBlock Margin="7,0,0,0" Text="{Binding Planner.TargetSelection}"
-                                           Foreground="{DynamicResource SecondaryBrush}"/>
+                                           Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center"/>
+                                <Button x:Name="ResetTargets" Content="Reset" Margin="8,0,0,0" Padding="4,1"
+                                        AutomationProperties.Name="Reset target selection" ToolTip="Disable all selected targets"
+                                        Command="{Binding Planner.ResetTargetsCommand}"/>
+                                <Button x:Name="SelectAllTargets" Content="All" Margin="4,0,0,0" Padding="4,1"
+                                        AutomationProperties.Name="Fill available target slots" ToolTip="Enable up to 10 saved targets, keeping your current selection"
+                                        Command="{Binding Planner.SelectAllTargetsCommand}"/>
                             </StackPanel>
                         </Expander.Header>
                         <StackPanel>
                             <Button Content="Add from Framing Assistant" HorizontalAlignment="Left" Margin="4,2"
                                     Command="{Binding AddFramingTargetCommand}"/>
+                            <TextBlock Text="{Binding Planner.TargetLimitNotice}" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource SecondaryBrush}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Planner.TargetLimitNotice}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                             <ItemsControl x:Name="TargetSwitches" ItemsSource="{Binding Planner.Targets}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
@@ -382,9 +408,11 @@
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,6,0">
                                             <CheckBox Style="{StaticResource OverlaySwitchStyle}"
-                                                      AutomationProperties.Name="{Binding Name}" IsChecked="{Binding Enabled, Mode=TwoWay}">
+                                                      AutomationProperties.Name="{Binding Name}" IsChecked="{Binding Enabled, Mode=TwoWay}"
+                                                      IsEnabled="{Binding CanToggle}">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" MaxWidth="145"
+                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                                     <planner:OverlayGlyphPreview x:Name="TargetPreview" Style="{StaticResource OverlayGlyphPreviewStyle}"/>
                                                 </StackPanel>
                                             </CheckBox>
@@ -418,7 +446,8 @@
                                     <Line X2="20" Stroke="{Binding Ink}" StrokeThickness="1.5"
                                           Visibility="{Binding ShowCurve, Converter={StaticResource CurveSwatchVisibility}}"
                                           StrokeDashArray="{Binding Dashes}" VerticalAlignment="Center"/>
-                                    <TextBlock Margin="4,0,0,0" Text="{Binding Name}" Foreground="{DynamicResource PrimaryBrush}"/>
+                                    <TextBlock Margin="4,0,0,0" Text="{Binding Name}" ToolTip="{Binding Name}" MaxWidth="145"
+                                               TextTrimming="CharacterEllipsis" Foreground="{DynamicResource PrimaryBrush}"/>
                                     <TextBlock Margin="4,0,0,0" Text="{Binding Altitude}" Foreground="{DynamicResource SecondaryBrush}"/>
                                 </StackPanel>
                             </DataTemplate>
@@ -469,6 +498,9 @@
                                           ItemsSource="{Binding Planner.HorizonReferenceOptions}" DisplayMemberPath="Name"
                                           SelectedItem="{Binding Planner.HorizonReference, Mode=TwoWay}"/>
                             </Border>
+                            <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" MaxWidth="180" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource SecondaryBrush}"
+                                       Text="One object at a time. See Options." />
                         </WrapPanel>
                         <TextBlock Text="{Binding Planner.HorizonStatus}" TextWrapping="Wrap"
                                    Foreground="{DynamicResource PrimaryBrush}">
@@ -476,6 +508,46 @@
                                 <Style TargetType="TextBlock">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding Planner.HorizonStatus}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <WrapPanel Margin="0,3,0,0">
+                            <CheckBox Style="{StaticResource OverlaySwitchStyle}" Content="Lunar occultations"
+                                      IsChecked="{Binding Planner.ChartVisibility.LunarOccultations.Enabled, Mode=TwoWay}"
+                                      ToolTip="Show predicted lunar occultations for displayed planets and stars. Select a chart marker or press Enter on the chart for details." />
+                            <TextBlock Margin="6,0,0,0" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource SecondaryBrush}" Text="Experimental" />
+                            <CheckBox Style="{StaticResource OverlaySwitchStyle}" Content="Deep-sky proximity" Margin="8,0,0,0"
+                                      IsChecked="{Binding Planner.ChartVisibility.DeepSkyProximity.Enabled, Mode=TwoWay}"
+                                      ToolTip="Flag close Moon passes for displayed targets with a catalogue size. Set the edge clearance in Options." />
+                            <Border Margin="6,0,0,0">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Planner.LunarAlertsEnabled}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Button x:Name="FindOccultation" Content="{Binding Planner.OccultationSearchButton}"
+                                        Command="{Binding Planner.FindOccultationCommand}" Padding="5,1"
+                                        ToolTip="{Binding Planner.OccultationSearchToolTip}"/>
+                            </Border>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Planner.OccultationSearchNotice}" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource SecondaryBrush}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Planner.OccultationSearchNotice}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Planner.LunarAlertsEnabled}" Value="False">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>
                                     </Style.Triggers>

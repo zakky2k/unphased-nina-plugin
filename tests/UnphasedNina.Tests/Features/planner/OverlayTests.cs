@@ -8,6 +8,9 @@ using NINA.Equipment.Interfaces.Mediator;
 using NINA.Profile.Interfaces;
 using NINA.WPF.Base.Interfaces.ViewModel;
 using NUnit.Framework;
+using System.Data.SQLite;
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -23,12 +26,68 @@ namespace Zakfo.Unphased.Tests.Features.planner {
     [NonParallelizable, Apartment(ApartmentState.STA)]
     public class OverlayTests {
         [Test]
+        public void OnlyTenTargetsCanBeDisplayedAndEachResetKeepsTheOtherSelection() {
+            var planner = PlannerFixture.Planner();
+            for (int index = 0; index <= NightPlannerVM.MaximumDisplayedTargets; index++)
+                planner.AddFramingTarget(new FramingTarget($"T{index}", $"Target {index}", index, 30));
+            var extra = planner.Targets.Last();
+            var planet = planner.Planets.Single(choice => choice.Name == "Mercury");
+            planet.Enabled = true;
+            Assert.Multiple(() => {
+                Assert.That(planner.Targets.Count, Is.EqualTo(11));
+                Assert.That(planner.Targets.Count(target => target.Enabled), Is.EqualTo(10));
+                Assert.That(extra.CanToggle, Is.False);
+                Assert.That(planner.TargetLimitNotice, Does.Contain("10"));
+            });
+            extra.Enabled = true;
+            Assert.That(extra.Enabled, Is.False);
+            planner.Targets.First().Enabled = false;
+            Assert.That(extra.CanToggle, Is.True);
+            extra.Enabled = true;
+            Assert.That(planner.TargetSelection, Is.EqualTo("10/10 selected"));
+
+            planner.ResetPlanetsCommand.Execute(null);
+            Assert.That(planet.Enabled, Is.False);
+            Assert.That(planner.MoonOverlayVisible, Is.False);
+            Assert.That(extra.Enabled, Is.True);
+            planet.Enabled = true;
+            planner.SelectAllPlanetsCommand.Execute(null);
+            Assert.That(planner.Planets.All(choice => choice.Enabled), Is.True);
+            Assert.That(planner.MoonOverlayVisible, Is.True);
+            Assert.That(planner.Targets.First().Enabled, Is.False);
+            planner.ResetTargetsCommand.Execute(null);
+            Assert.That(planet.Enabled, Is.True);
+            Assert.That(planner.Targets.Count, Is.EqualTo(11));
+            Assert.That(planner.TargetSelection, Is.EqualTo("0/10 selected"));
+
+            extra.Enabled = true;
+            planner.SelectAllTargetsCommand.Execute(null);
+            Assert.That(extra.Enabled, Is.True);
+            Assert.That(planner.Targets[^2].Enabled, Is.False);
+            Assert.That(planner.TargetSelection, Is.EqualTo("10/10 selected"));
+            planner.SelectAllTargetsCommand.Execute(null);
+            Assert.That(planner.Targets.Count(target => target.Enabled), Is.EqualTo(10));
+        }
+
+        [Test]
         public void ClearTimeCountsOnlyThePartsOfTheDarkWindowAboveTheHorizon() {
             var samples = new[] { (0.0, 2.0), (10.0, -2.0), (20.0, 2.0) };
             Assert.That(NightPlannerVM.TimeAboveHorizon(samples, 2, 18), Is.EqualTo(6));
             Assert.That(NightPlannerVM.TimeAboveHorizon(samples, 6, 14), Is.Zero);
             Assert.That(NightPlannerVM.TimeAboveHorizon(samples, 2, 4), Is.EqualTo(2));
             Assert.That(NightPlannerVM.TimeAboveHorizon(samples, 10, 18), Is.EqualTo(3));
+        }
+
+        [Test]
+        public void HorizonReadoutInterpolatesAcrossNorthWithoutJumpingToSouth() {
+            var before = new NightPlannerVM.HorizonDirection(0, 358, 10, 4);
+            var after = new NightPlannerVM.HorizonDirection(5, 2, 20, 6);
+            var sample = NightPlannerVM.InterpolateHorizon(before, after, 2.5);
+            Assert.Multiple(() => {
+                Assert.That(sample.Azimuth, Is.Zero);
+                Assert.That(sample.Altitude, Is.EqualTo(15));
+                Assert.That(sample.Altitude - sample.Horizon, Is.EqualTo(10));
+            });
         }
 
         [Test]
@@ -50,8 +109,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(list.IsExpanded, Is.False);
                 Assert.That(targets.IsExpanded, Is.False);
                 Assert.That(planner.Planets.Select(planet => planet.Name),
-                    Is.EqualTo(new[] { "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune" }));
-                Assert.That(planner.PlanetSelection, Is.EqualTo("0 selected"));
+                    Is.EqualTo(new[] { "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune" }));
+                Assert.That(planner.Planets.First().Enabled, Is.True);
+                Assert.That(planner.PlanetSelection, Is.EqualTo("1 selected"));
             });
             list.IsExpanded = true;
             view.Measure(new Size(620, 560));
@@ -85,9 +145,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(pixels.Any(value => value != 0), Is.True, style.ToString());
                 images.Add(Convert.ToBase64String(pixels));
             }
-            Assert.That(images.Count, Is.EqualTo(3), "each style paints a different preview");
+            Assert.That(images.Count, Is.EqualTo(planner.GlyphStyles.Count), "each style paints a different preview");
             list.IsExpanded = false;
-            Assert.That(planner.PlanetSelection, Is.EqualTo("1 selected"));
+            Assert.That(planner.PlanetSelection, Is.EqualTo("2 selected"));
             Assert.That(jupiter.Enabled, Is.True);
             list.IsExpanded = true;
             toggle.SetCurrentValue(CheckBox.IsCheckedProperty, false);
@@ -156,7 +216,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             profiles.Raise(service => service.ProfileChanged += null, EventArgs.Empty);
             Assert.That(planner.Targets.Select(choice => choice.Target.Id), Is.EqualTo(new[] { "M42", "M31" }));
             Assert.That(planner.Targets.Select(choice => choice.Target.ObjectType), Is.EqualTo(new[] { "BRTNB", "GALXY" }));
-            Assert.That(planner.TargetSelection, Is.EqualTo("0 selected"));
+            Assert.That(planner.TargetSelection, Is.EqualTo("0/10 selected"));
             planner.RemoveTargetCommand.Execute(planner.Targets[0]);
             profiles.Raise(service => service.ProfileChanged += null, EventArgs.Empty);
             Assert.That(planner.Targets.Single().Target.Id, Is.EqualTo("M31"));
@@ -166,10 +226,80 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         [TestCase("M 33", 23.4621, 30.65994167, "GALXY")]
         [TestCase("M 13", 250.423475, 36.46131944, "GLOCL")]
         [TestCase("M 13", 10.68470833, 41.26875, null)]
+        [TestCase("California Nebula", 60.825, 36.42166667, "BRTNB")]
+        [TestCase("California Nebula", 61.10, 36.65, "BRTNB")]
+        [TestCase("California Nebula", 60.825, 38, null)]
         [Explicit("Reads the installed N.I.N.A. catalog.")]
         public void CatalogTypeRequiresAnExactAliasAndMatchingPosition(string name, double raDegrees, double dec, string expected) {
             var target = new FramingTarget(name, name, raDegrees / 15, dec);
             Assert.That(TargetCatalog.FindType(target), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void CatalogConflictsAndOverlargeCandidateSetsFallBackWithoutChoosingAType() {
+            var path = Path.Combine(TestEnvironment.Root, $"catalogue-{Guid.NewGuid():N}.sqlite");
+            using var db = new SQLiteConnection($"Data Source={path};Pooling=False");
+            db.Open();
+            using var command = db.CreateCommand();
+            void Run(string sql) {
+                command.CommandText = sql;
+                command.ExecuteNonQuery();
+            }
+            Run("""
+                CREATE TABLE dsodetail (id TEXT, ra REAL, dec REAL, dsotype TEXT, sizemax REAL, notes TEXT);
+                CREATE TABLE cataloguenr (dsodetailid TEXT, catalogue TEXT, designation TEXT);
+                INSERT INTO dsodetail VALUES ('a', 60.825, 36.42, 'BRTNB', 9600, 'Test nebula');
+                INSERT INTO dsodetail VALUES ('b', 60.825, 36.42, 'BRTNB', 2400, 'Test nebula');
+                """);
+            var target = new FramingTarget("Test nebula", "Test nebula", 4.055, 36.42);
+            string Find() => TargetCatalog.FindType(target, path, TimeSpan.FromSeconds(1));
+            Assert.That(Find(), Is.EqualTo("BRTNB"), "duplicate matching aliases agree");
+            Assert.That(TargetCatalog.FindMatch(target, path, TimeSpan.FromSeconds(1)).Extent, Is.Null);
+            Run("UPDATE dsodetail SET sizemax = 9600 WHERE id = 'b'");
+            var offset = target with { DeclinationDegrees = 36.62 };
+            var match = TargetCatalog.FindMatch(offset, path, TimeSpan.FromSeconds(1));
+            Assert.That(match.Extent, Is.EqualTo(new CatalogExtent(60.825 / 15, 36.42, 9600)));
+            Run("UPDATE dsodetail SET dsotype = 'DRKNB' WHERE id = 'b'");
+            Assert.That(Find(), Is.Null, "conflicting matches keep the crosshair");
+            Run("""
+                UPDATE dsodetail SET dsotype = 'BRTNB';
+                WITH RECURSIVE rows(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM rows WHERE n < 31)
+                INSERT INTO dsodetail SELECT 'extra' || n, 60.825, 36.42, 'BRTNB', 9600, 'Test nebula' FROM rows;
+                """);
+            Assert.That(Find(), Is.Null, "the candidate cap must not return a partial match");
+            Assert.That(TargetCatalog.FindType(target, path, TimeSpan.FromTicks(1)), Is.Null);
+
+            Run("DELETE FROM dsodetail WHERE id LIKE 'extra%'");
+            Assert.That(Find(), Is.EqualTo("BRTNB"));
+            Run("BEGIN EXCLUSIVE");
+            try {
+                var watch = Stopwatch.StartNew();
+                Assert.That(TargetCatalog.FindType(target, path, TimeSpan.FromMilliseconds(250)), Is.Null);
+                Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(3)), "a locked catalogue must stop retrying");
+            } finally {
+                Run("ROLLBACK");
+            }
+        }
+
+        [Test, Explicit("Measures lookup cost against the installed N.I.N.A. catalogue.")]
+        public void MeasureInstalledCatalogueLookupCost() {
+            var examples = new[] {
+                new FramingTarget("California Nebula", "California Nebula", 4.055, 36.42166667),
+                new FramingTarget("M 31", "M 31", 10.68470833 / 15, 41.26875),
+                new FramingTarget("A deliberately unknown alias", "A deliberately unknown alias", 4.055, 36.42),
+            };
+            var watch = Stopwatch.StartNew();
+            Assert.That(TargetCatalog.FindType(examples[0]), Is.EqualTo("BRTNB"));
+            double first = watch.Elapsed.TotalMilliseconds;
+            var timings = new List<double>();
+            for (int i = 0; i < 90; i++) {
+                watch.Restart();
+                TargetCatalog.FindType(examples[i % examples.Length]);
+                timings.Add(watch.Elapsed.TotalMilliseconds);
+            }
+            timings.Sort();
+            TestContext.Progress.WriteLine($"First lookup {first:F1} ms; 90 lookups median {timings[45]:F1} ms, "
+                + $"p95 {timings[85]:F1} ms, max {timings[^1]:F1} ms.");
         }
 
         [Test, Explicit("Requires N.I.N.A.'s External NOVAS, SOFA and JPLEPH files beside the test assembly.")]

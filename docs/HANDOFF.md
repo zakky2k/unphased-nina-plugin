@@ -2,7 +2,7 @@
 
 ## Baseline
 
-The source and [installer](../README.md) are **0.8.3.0 Beta**.
+The source and [installer](../README.md) are **0.9.0 Beta**, with assembly version **0.9.0.0**.
 The plugin targets **.NET 8 for Windows** and requires
 **N.I.N.A. 3.2.0.9001** or later. Use the **.NET 10 SDK** pinned in
 [`global.json`](../global.json) and use N.I.N.A. 3.2 as the host compatibility reference.
@@ -27,7 +27,12 @@ The plugin targets **.NET 8 for Windows** and requires
   [planner tests](../tests/UnphasedNina.Tests/Features/planner/).
 - **Chart rendering.** Keep the shared altitude scale at **+90° to −24°** and
   clip curves at the plot boundaries. Mouse scrubbing follows the pointer
-  continuously. The step controls move by an hour.
+  continuously. Custom horizon uses the selected object's azimuth and supports
+  one reference object at a time.
+- **Overlays and lunar alerts.** Keep the 10-target display cap and preserve
+  enabled targets when filling open slots. Experimental occultations start off
+  each session. Deep-sky proximity is separate and uses the catalogue centre
+  and longest dimension. Forward searches run off the UI thread for up to 90 days.
 - **WPF tests.** Use [`WpfHost`](../tests/UnphasedNina.Tests/WpfHost.cs) for
   fixtures that need a WPF application. [`TestEnvironment`](../tests/UnphasedNina.Tests/TestEnvironment.cs)
   redirects N.I.N.A. data to a unique test directory to protect live settings.

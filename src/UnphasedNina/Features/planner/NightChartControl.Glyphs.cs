@@ -7,29 +7,26 @@ using System.Windows;
 using System.Windows.Media;
 
 namespace Zakfo.Unphased.Features.planner {
-    public enum PlanetGlyphStyle { Basic, Phase, Detailed }
+    public enum PlanetGlyphStyle { Basic, Phase, Detailed, Photorealistic }
 
     internal readonly record struct BodyIllumination(double Fraction, double BrightSideDegrees);
 
     public partial class NightChartControl {
         private readonly record struct ScrubMarker(NOVAS.Body? Body, double Y, Brush Ink, bool ShowGlyph,
-            string Label, BodyIllumination? Phase = null, DashStyle Dash = null, string ObjectType = null);
+            string Label, BodyIllumination? Phase = null, DashStyle Dash = null, string ObjectType = null,
+            double Altitude = double.PositiveInfinity);
         private static readonly Typeface SymbolTypeface = new("Segoe UI Symbol");
 
         private void DrawScrubGlyphs(DrawingContext dc, double width, double height, double sy,
-            double x, double minutes, DateTimeOffset instant, Rect legend, Rect readout) {
+            double x, DateTimeOffset instant, Rect legend, Rect readout, BodyIllumination? moonPhase) {
             var markers = new List<ScrubMarker>();
             bool moonGlyph = Shows(ChartElements.MoonGlyph), moonLabel = Shows(ChartElements.MoonLabel);
             if (moonGlyph || moonLabel) {
-                double moonY = NightChartVM.YMoon(row.Chart.MoonAltitudeAt(instant)) * sy;
+                double altitude = row.Chart.MoonAltitudeAt(instant);
+                double moonY = NightChartVM.YMoon(altitude) * sy;
                 if (InChart(moonY, height)) {
-                    BodyIllumination? phase = null;
-                    if (moonGlyph) {
-                        var (fraction, litOnRight) = row.Chart.ScrubMoonGlyph(minutes);
-                        phase = new BodyIllumination(fraction, litOnRight ? 0 : 180);
-                    }
                     markers.Add(new ScrubMarker(NOVAS.Body.Moon, moonY, palette.MoonTrack(scheme),
-                        moonGlyph, moonLabel ? "Moon" : null, phase));
+                        moonGlyph, moonLabel ? "Moon" : null, moonPhase, Altitude: altitude));
                 }
             }
             bool sunGlyph = Shows(ChartElements.SunGlyph), sunLabel = Shows(ChartElements.SunLabel);
@@ -56,7 +53,7 @@ namespace Zakfo.Unphased.Features.planner {
             for (int i = markers.Count - 1; i >= 0; i--) {
                 var marker = markers[i];
                 if (!marker.ShowGlyph) continue;
-                double nominal = marker.Body is { } body ? GlyphRadius(style, body) : DeepSkyGlyph.Radius;
+                double nominal = marker.Body is { } body ? GlyphRadius(style, body) : TargetGlyphRadius(style);
                 double separation = double.PositiveInfinity;
                 for (int j = 0; j < markers.Count; j++)
                     if (j != i && markers[j].ShowGlyph) separation = Math.Min(separation, Math.Abs(marker.Y - markers[j].Y));
@@ -64,8 +61,9 @@ namespace Zakfo.Unphased.Features.planner {
                 double radius = Math.Clamp(separation / 2 - 1, 2.4, nominal);
                 var centre = new Point(x, marker.Y);
                 if (radius <= 3) DrawScrubDot(dc, x, marker.Y, marker.Ink, height);
-                else if (marker.Body is { } solarBody) DrawBodyGlyph(dc, solarBody, centre, radius, marker.Ink, style, marker.Phase);
-                else DeepSkyGlyph.Draw(dc, marker.ObjectType, centre, radius, marker.Ink, palette.ChipFill(scheme));
+                else if (marker.Body is { } solarBody)
+                    DrawBodyGlyph(dc, solarBody, centre, radius, marker.Ink, style, marker.Phase, marker.Altitude);
+                else DrawTargetGlyph(dc, marker.ObjectType, centre, radius, marker.Ink, palette.ChipFill(scheme), style, scheme);
             }
             dc.Pop();
             DrawScrubNames(dc, markers, x, width, height, legend, readout);
@@ -135,25 +133,41 @@ namespace Zakfo.Unphased.Features.planner {
         internal static double GlyphRadius(PlanetGlyphStyle style, NOVAS.Body body) => style switch {
             PlanetGlyphStyle.Basic => 6.5,
             PlanetGlyphStyle.Detailed when body == NOVAS.Body.Saturn => 10,
-            PlanetGlyphStyle.Detailed => 11.5,
+            PlanetGlyphStyle.Detailed or PlanetGlyphStyle.Photorealistic => 11.5,
             _ => MoonGlyphRadius
         };
 
+        internal static double TargetGlyphRadius(PlanetGlyphStyle style) =>
+            style == PlanetGlyphStyle.Photorealistic ? 11.5 : DeepSkyGlyph.Radius;
+
+        internal static void DrawTargetGlyph(DrawingContext dc, string type, Point centre, double radius,
+            Brush ink, Brush background, PlanetGlyphStyle style, ChartScheme scheme) {
+            if (style == PlanetGlyphStyle.Photorealistic && radius >= 6 &&
+                PhotorealisticGlyphs.DrawTarget(dc, type, centre, radius, scheme == ChartScheme.Night)) return;
+            DeepSkyGlyph.Draw(dc, type, centre, radius, ink, background);
+        }
+
         internal void DrawBodyGlyph(DrawingContext dc, NOVAS.Body body, Point centre, double radius,
-            Brush ink, PlanetGlyphStyle style, BodyIllumination? phase) {
+            Brush ink, PlanetGlyphStyle style, BodyIllumination? phase, double altitude = double.PositiveInfinity) {
             var background = palette.ChipFill(scheme);
             if (style == PlanetGlyphStyle.Phase && body == NOVAS.Body.Moon && phase is { } lunar) {
                 dc.DrawEllipse(background, new Pen(ink, 0.8), centre, radius + 2, radius + 2);
-                DrawMoonGlyph(dc, centre.X, centre.Y, radius, lunar.Fraction, lunar.BrightSideDegrees == 0);
+                var outline = new Pen(ink, 1);
+                var lit = IlluminatedDisc(centre, radius, lunar);
+                if (lit == null) dc.DrawEllipse(null, outline, centre, radius, radius);
+                else dc.DrawGeometry(ink, outline, lit);
                 return;
             }
             DrawPlanetGlyph(dc, body, centre, radius, ink, background, style, phase, scheme == ChartScheme.Night,
-                VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                VisualTreeHelper.GetDpi(this).PixelsPerDip, altitude);
         }
 
         internal static void DrawPlanetGlyph(DrawingContext dc, NOVAS.Body body, Point centre, double radius,
-            Brush ink, Brush background, PlanetGlyphStyle style, BodyIllumination? phase, bool night, double pixelsPerDip) {
-            if (style == PlanetGlyphStyle.Basic) {
+            Brush ink, Brush background, PlanetGlyphStyle style, BodyIllumination? phase, bool night, double pixelsPerDip,
+            double altitude = double.PositiveInfinity) {
+            if (style == PlanetGlyphStyle.Photorealistic && radius >= 6 &&
+                PhotorealisticGlyphs.DrawBody(dc, body, centre, radius, ink, background, phase, night, altitude)) return;
+            if (style is PlanetGlyphStyle.Basic or PlanetGlyphStyle.Photorealistic) {
                 DrawSymbol(dc, body, centre, radius, ink, background, pixelsPerDip);
                 return;
             }

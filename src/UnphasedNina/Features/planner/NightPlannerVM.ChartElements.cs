@@ -2,6 +2,7 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using CommunityToolkit.Mvvm.Input;
+using System.ComponentModel;
 using BaseINPC = NINA.Core.Utility.BaseINPC;
 
 namespace Zakfo.Unphased.Features.planner {
@@ -25,9 +26,11 @@ namespace Zakfo.Unphased.Features.planner {
         PlanetLabel = 1 << 14,
         TargetLabel = 1 << 15,
         CustomHorizon = 1 << 16,
+        LunarOccultations = 1 << 17,
+        DeepSkyProximity = 1 << 18,
         Default = SunAltitude | MoonAltitude | Sunrise | Sunset | Moonrise | Moonset | SunGlyph | MoonGlyph
             | PlanetAltitude | TargetAltitude | PlanetGlyph | TargetGlyph | SunLabel | MoonLabel | PlanetLabel | TargetLabel,
-        All = Default | CustomHorizon
+        All = Default | CustomHorizon | LunarOccultations | DeepSkyProximity
     }
 
     public sealed class ChartElementToggle : BaseINPC {
@@ -72,12 +75,14 @@ namespace Zakfo.Unphased.Features.planner {
         };
 
         public ChartElementToggle CustomHorizon { get; } = new(ChartElements.CustomHorizon, "Custom horizon");
+        public ChartElementToggle LunarOccultations { get; } = new(ChartElements.LunarOccultations, "Lunar occultations");
+        public ChartElementToggle DeepSkyProximity { get; } = new(ChartElements.DeepSkyProximity, "Deep-sky proximity");
 
         internal IReadOnlyList<ChartElementToggle> Options { get; }
 
         public ChartElementPreset() {
             Options = Groups.SelectMany(group => new[] { group.Curve, group.Glyph, group.Label })
-                .Concat(RiseSetOptions).Append(CustomHorizon).ToArray();
+                .Concat(RiseSetOptions).Append(CustomHorizon).Append(LunarOccultations).Append(DeepSkyProximity).ToArray();
             foreach (var option in Options)
                 option.PropertyChanged += (_, _) => {
                     if (applyingPreset) return;
@@ -116,7 +121,8 @@ namespace Zakfo.Unphased.Features.planner {
         internal IReadOnlyList<ChartElementToggle> ChartElementOptions => ChartVisibility.Options;
 
         public IRelayCommand ShowAllChartElementsCommand =>
-            showAllChartElements ??= new RelayCommand(() => ChartVisibility.Value = ChartElements.All);
+            showAllChartElements ??= new RelayCommand(() => ChartVisibility.Value =
+                (ChartElements.All & ~ChartElements.LunarOccultations) | (VisibleChartElements & ChartElements.LunarOccultations));
         public IRelayCommand HideAllChartElementsCommand =>
             hideAllChartElements ??= new RelayCommand(() => ChartVisibility.Value = ChartElements.None);
         public IRelayCommand ShowDefaultChartElementsCommand =>
@@ -132,8 +138,33 @@ namespace Zakfo.Unphased.Features.planner {
                 RaisePropertyChanged(nameof(VisibleChartElements));
                 if ((changed & (ChartElements.PlanetAltitude | ChartElements.TargetAltitude)) != 0)
                     RaisePropertyChanged(nameof(OverlayLegend));
+                if (changed.HasFlag(ChartElements.LunarOccultations))
+                    settings.ChartDefaults.LunarOccultations.Enabled = ChartVisibility.LunarOccultations.Enabled;
+                if (changed.HasFlag(ChartElements.DeepSkyProximity))
+                    settings.ChartDefaults.DeepSkyProximity.Enabled = ChartVisibility.DeepSkyProximity.Enabled;
+                if ((changed & (ChartElements.LunarOccultations | ChartElements.DeepSkyProximity)) != 0) {
+                    RaisePropertyChanged(nameof(LunarAlertsEnabled));
+                    OccultationSearchNotice = string.Empty;
+                }
+                if ((changed & (ChartElements.DeepSkyProximity | ChartElements.TargetAltitude)) != 0)
+                    ResolveTargetMetadata(Targets.Where(choice => choice.Enabled));
+                if ((changed & (ChartElements.LunarOccultations | ChartElements.DeepSkyProximity
+                    | ChartElements.PlanetAltitude | ChartElements.TargetAltitude)) != 0)
+                    RefreshLunarOccultations();
             };
             ChartVisibility.Value = settings.ChartDefaults.Value;
+            PropertyChangedEventManager.AddHandler(settings.ChartDefaults.LunarOccultations,
+                SavedLunarAlertChanged, nameof(ChartElementToggle.Enabled));
+            PropertyChangedEventManager.AddHandler(settings.ChartDefaults.DeepSkyProximity,
+                SavedLunarAlertChanged, nameof(ChartElementToggle.Enabled));
+        }
+
+        private void SavedLunarAlertChanged(object sender, PropertyChangedEventArgs args) {
+            var saved = (ChartElementToggle)sender;
+            OnUi(() => {
+                var live = saved.Element == ChartElements.LunarOccultations ? ChartVisibility.LunarOccultations : ChartVisibility.DeepSkyProximity;
+                live.Enabled = saved.Enabled;
+            });
         }
     }
 }

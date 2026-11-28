@@ -134,10 +134,30 @@
                        Foreground="{DynamicResource PrimaryBrush}" />
             <TextBox Style="{StaticResource SelectableTextStyle}" Text="These choices are saved automatically. The planner uses them on startup and when you click Default."
                        TextWrapping="Wrap" Foreground="{DynamicResource SecondaryBrush}" Margin="0,4,0,0" />
+            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"
+                     Text="Display up to 10 deep-sky targets at once. You can add and save more targets. Disable a displayed target to open a slot for another." />
             <ContentControl Content="{Binding Settings.ChartDefaults}" ContentTemplate="{StaticResource ChartElementPresetTemplate}" />
             <CheckBox Content="Custom horizon" IsChecked="{Binding Settings.ChartDefaults.CustomHorizon.Enabled, Mode=TwoWay}"
                       Style="{StaticResource OverlaySwitchStyle}"
                       Margin="0,3,0,0" HorizontalAlignment="Left" />
+            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"
+                     Text="Custom horizon uses the active N.I.N.A. profile. Choose one reference object in the planner. At each chart time, the shaded boundary shows the horizon height in that object's direction. Scrub the chart to see its azimuth and clearance." />
+            <CheckBox Content="Lunar occultations" IsChecked="{Binding Settings.ChartDefaults.LunarOccultations.Enabled, Mode=TwoWay}"
+                      Style="{StaticResource OverlaySwitchStyle}" Margin="0,3,0,0" HorizontalAlignment="Left" />
+            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"
+                     Text="Lunar occultations are experimental and start off each time you open N.I.N.A. Feedback on timing accuracy is welcome." />
+            <CheckBox Content="Deep-sky proximity" IsChecked="{Binding Settings.ChartDefaults.DeepSkyProximity.Enabled, Mode=TwoWay}"
+                      Style="{StaticResource OverlaySwitchStyle}" Margin="0,6,0,0" HorizontalAlignment="Left" />
+            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                <Label Content="Edge clearance" Target="{Binding ElementName=DeepSkyClearance}" Padding="0,0,8,0" VerticalAlignment="Center" />
+                <Slider x:Name="DeepSkyClearance" Minimum="1" Maximum="300" TickFrequency="1" IsSnapToTickEnabled="True"
+                        Width="120" VerticalAlignment="Center"
+                        Value="{Binding Settings.DeepSkyClearanceArcminutes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, Delay=250}"
+                        AutomationProperties.Name="Edge clearance in arcminutes" />
+                <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Text="{Binding Value, ElementName=DeepSkyClearance, StringFormat={}{0:0}′}" />
+            </StackPanel>
+            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"
+                     Text="Set 1′ to 300′ (5°) from the Moon’s limb to the estimated edge. The estimate uses a circle centred on the catalogue position with the object’s longest dimension as its diameter. Elongated objects can trigger early. Targets without a usable catalogue size are skipped." />
 
             <Border Height="1" Margin="0,16,0,16" Background="{DynamicResource BorderBrush}" />
 
@@ -267,6 +287,11 @@
             <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" Text="-  Adjustable single-night and multi-night views." />
             <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" Text="-  Integrated calendar with date navigation and instant return to tonight." />
             <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" Text="-  Interactive time scrubber for inspecting conditions at specific times." />
+            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" TextWrapping="Wrap"
+                     Text="-  Up to ten displayed deep-sky targets, with All and Reset controls for target and planet overlays." />
+            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" Text="-  Custom horizon clearance along one selected object's path." />
+            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" TextWrapping="Wrap"
+                     Text="-  Experimental lunar occultation alerts for displayed planets and single stars, and optional deep-sky proximity alerts. Find next searches up to 90 days ahead." />
 
             <TextBox Style="{StaticResource SelectableTextStyle}" Text="Display and customisation" FontWeight="Bold" Margin="0,10,0,0" />
             <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.85" Margin="10,4,0,0"
@@ -276,6 +301,8 @@
             <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" Text="-  High contrast - enhanced visual distinction between chart elements." />
             <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.85" Margin="10,4,0,0"
                 Text="Individual chart colours for solar altitude, lunar altitude and the horizon can be customised through the plugin options." />
+            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.85" Margin="10,4,0,0"
+                Text="The Photorealistic glyph style adds artwork for the Sun, Moon, planets and deep-sky object types." />
 
             <TextBox Style="{StaticResource SelectableTextStyle}" Text="Observatory location" FontWeight="Bold" Margin="0,10,0,0" />
             <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.85" Margin="10,4,0,0"

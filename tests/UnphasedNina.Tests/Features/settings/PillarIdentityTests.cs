@@ -252,9 +252,8 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                     Assert.That(svg, Does.Contain("stroke-width=\"2\""), "same 2 unit stroke");
                     Assert.That(svg, Does.Contain("stroke-linecap=\"round\""));
                     Assert.That(svg, Does.Contain("stroke-linejoin=\"round\""));
-                    // currentColor, not a colour: the page decides what the drawing looks like, so a
-                    // light or dark documentation theme is not a second set of icons.
-                    Assert.That(svg, Does.Contain("stroke=\"currentColor\""));
+                    Assert.That(svg, Does.Contain("stroke=\"#757B85\""),
+                        "standalone SVGs need a visible colour on both GitHub themes");
                 });
             }
         }

@@ -102,11 +102,15 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(planner.HorizonDarkChip, Does.StartWith("M 31 · Dark & clear "));
                 Assert.That(planner.HorizonDarkChip, Is.Not.EqualTo("M 31 · Dark & clear 0 m"));
                 Assert.That(planner.HorizonMoonlessChip, Does.StartWith("Moonless & clear "));
+                Assert.That(planner.CustomHorizonReadout(364.4), Does.StartWith("M 31 · Az ").And.Contain("Clearance"));
+                planner.GlyphStyle = PlanetGlyphStyle.Photorealistic;
                 paths.Add(Render(panel, 900, "planner-custom-horizon", 850));
+                paths.Add(Render(panel, 620, "planner-custom-horizon", 1000));
 
                 planner.HorizonReference = planner.HorizonReferenceOptions.First(choice => choice.Name == "Moon");
                 PumpUntil(() => planner.CustomHorizonSamples.Count > 0, "the Moon horizon arrived");
                 Assert.That(planner.CustomHorizonSamples, Is.Not.EqualTo(targetHorizon));
+                Assert.That(planner.CustomHorizonReadout(364.4), Does.StartWith("Moon · Az "));
                 var moonDarkTime = planner.HorizonDarkChip;
                 var moonlessClearTime = planner.HorizonMoonlessChip;
                 Assert.That(moonlessClearTime, Is.EqualTo("Moonless & clear 0 m"));
@@ -118,17 +122,39 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 horizon = null;
                 profiles.Raise(service => service.HorizonChanged += null, EventArgs.Empty);
                 Assert.That(planner.CustomHorizonSamples, Is.Empty);
+                Assert.That(planner.CustomHorizonReadout(364.4), Is.Empty);
                 Assert.That(planner.HorizonDarkChip, Is.Empty);
                 Assert.That(planner.HorizonMoonlessChip, Is.Empty);
                 planner.ShowDefaultChartElementsCommand.Execute(null);
                 Assert.That(planner.ShowCustomHorizon, Is.False);
+
+                planner.AddFramingTarget(new FramingTarget("NGC1499", "California Nebula", 4.055, 36.42166667, "BRTNB"));
+                for (int i = 0; i < 7; i++)
+                    planner.AddFramingTarget(new FramingTarget($"Fixture{i}", $"A long imported deep-sky target name {i}", i, 45, "GALXY"));
+                PumpUntil(() => planner.OverlayTracks.Count == 10, "the ten displayed targets arrived");
+                paths.Add(Render(panel, 620, "planner-overlay-limit", 1150, expandOverlays: true));
+                planner.ResetTargetsCommand.Execute(null);
+                planner.SetZoom(1);
+                var memphis = new NightCalculator(new Site(35.15, -90.05));
+                planner.ShowWindow(new[] { memphis.Compute(new DateTimeOffset(2026, 10, 5, 17, 0, 0, TimeSpan.Zero)) });
+                planner.SelectedDate = planner.Nights.Single().MorningDay;
+                planner.ClearScrub();
+                var jupiter = planner.Planets.Single(planet => planet.Name == "Jupiter");
+                jupiter.Enabled = true;
+                planner.ChartVisibility.LunarOccultations.Enabled = true;
+                PumpUntil(() => planner.LunarOccultations.Count == 1 && planner.OverlayTracks.Count == 1,
+                    "the visible Jupiter occultation and its track arrived");
+                Assert.That(planner.LunarOccultations.Single().Details, Does.Contain("Predicted start:").And.Contain("Predicted end:"));
+                paths.Add(Render(panel, 900, "planner-occultation", 850));
+                planner.ChartVisibility.Groups.Single(group => group.Name == "Planets").Curve.Enabled = false;
+                Assert.That(planner.LunarOccultations, Is.Empty);
                 paths.Add(RenderWhilePagingGrowsTheWindow(profiles.Object));
             });
             worker.SetApartmentState(ApartmentState.STA);
             worker.Start();
             worker.Join();
 
-            Assert.That(paths, Has.Count.EqualTo(6));
+            Assert.That(paths, Has.Count.EqualTo(9));
             foreach (var path in paths) Assert.That(new System.IO.FileInfo(path).Length, Is.GreaterThan(2000));
             TestContext.Progress.WriteLine(string.Join(Environment.NewLine, paths));
         }
@@ -181,7 +207,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(ready(), Is.True, $"timed out: {what} did not happen");
         }
 
-        private static string Render(PlannerDockableVM panel, int width, string name, int height = 520) {
+        private static string Render(PlannerDockableVM panel, int width, string name, int height = 520,
+            bool expandOverlays = false) {
             var path = System.IO.Path.Combine(
                 System.IO.Path.GetTempPath(),
                 name == "planner-panel" ? $"planner-panel-at-{width}.png" : $"{name}-at-{width}.png");
@@ -190,6 +217,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var key = typeof(PlannerDockableVM).FullName + "_Dockable";
             var root = (FrameworkElement)((DataTemplate)dictionary[key]).LoadContent();
             root.DataContext = panel;
+            ((Expander)root.FindName("TargetOverlays")).IsExpanded = expandOverlays;
             root.Measure(new Size(width, height));
             root.Arrange(new Rect(0, 0, width, height));
             root.UpdateLayout();
@@ -202,6 +230,13 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var darkChip = (Border)root.FindName("HorizonDarkChip");
             Assert.That(darkChip.Visibility, Is.EqualTo(string.IsNullOrEmpty(panel.Planner.HorizonDarkChip)
                 ? Visibility.Collapsed : Visibility.Visible));
+            Assert.That(((Button)root.FindName("ResetPlanets")).Command, Is.SameAs(panel.Planner.ResetPlanetsCommand));
+            Assert.That(((Button)root.FindName("ResetTargets")).Command, Is.SameAs(panel.Planner.ResetTargetsCommand));
+            Assert.That(((Button)root.FindName("SelectAllPlanets")).Command, Is.SameAs(panel.Planner.SelectAllPlanetsCommand));
+            Assert.That(((Button)root.FindName("SelectAllTargets")).Command, Is.SameAs(panel.Planner.SelectAllTargetsCommand));
+            var findNext = (Button)root.FindName("FindOccultation");
+            Assert.That(((FrameworkElement)findNext.Parent).Visibility, Is.EqualTo(panel.Planner.ChartVisibility.LunarOccultations.Enabled
+                ? Visibility.Visible : Visibility.Collapsed));
 
             var rtb = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
             rtb.Render(root);

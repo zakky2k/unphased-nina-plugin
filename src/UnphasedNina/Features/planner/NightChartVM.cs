@@ -330,14 +330,18 @@ namespace Zakfo.Unphased.Features.planner {
         /// The readout shown at a scrub position: clock time plus where the sun and
         /// the moon actually are at that instant.
         /// </summary>
-        public string ScrubReadout(double minutes) {
+        public string ScrubReadout(double minutes) => ScrubReadout(minutes, null);
+
+        internal string ScrubReadout(double minutes, double? moonFraction, bool includeMoon = true) {
             var t = TimeAtMinutes(minutes);
+            string sun = $"{t.LocalDateTime:HH:mm}  sun {Signed(SunAltitudeAt(t))}";
+            if (!includeMoon) return sun;
             // The illuminated fraction rides along because the moon's phase is now read
             // from the scrub glyph and nowhere else on the chart: the fixed glyph at the
             // peak of the night, which used to carry the number, is gone.
-            double illum = MoonIllumAt(t);
+            double illum = moonFraction ?? MoonIllumAt(t);
             string phase = double.IsNaN(illum) ? string.Empty : $"   {illum * 100:F0}% moon";
-            return $"{t.LocalDateTime:HH:mm}  sun {Signed(SunAltitudeAt(t))}  moon {Signed(MoonAltitudeAt(t))}{phase}";
+            return $"{sun}  moon {Signed(MoonAltitudeAt(t))}{phase}";
         }
 
         /// <summary>
@@ -446,16 +450,20 @@ namespace Zakfo.Unphased.Features.planner {
                 .ToList();
 
         /// <summary>
-        /// What the moon looks like at a minute offset from the frame start: its
-        /// illuminated fraction (interpolated like the altitude) and which limb is lit
-        /// for this observer. That is all the scrub marker needs to draw the same phase
-        /// glyph as the night summary instead of a plain dot, so the moon's phase can be
-        /// read at the hour being scrubbed to.
+        /// The illuminated fraction and horizontal side of the bright limb
+        /// as seen from the observing site at the scrubbed time.
         /// </summary>
         public (double Illum, bool LitOnRight) ScrubMoonGlyph(double minutes) {
-            double illum = MoonIllumAt(TimeAtMinutes(minutes));
-            return (illum, !string.Equals(Payload.Limb, "left", System.StringComparison.OrdinalIgnoreCase));
+            var phase = MoonPhaseAt(minutes);
+            return phase is { } appearance
+                ? (appearance.Fraction, Math.Abs(appearance.BrightSideDegrees) < 90)
+                : (double.NaN, false);
         }
+
+        internal BodyIllumination? MoonPhaseAt(double minutes) =>
+            minutes >= 0 && minutes <= FrameMinutes && double.IsFinite(MoonAltitudeAt(TimeAtMinutes(minutes)))
+                ? OverlayEphemeris.Phase(NINA.Astrometry.NOVAS.Body.Moon, Payload.Location, TimeAtMinutes(minutes))
+                : null;
 
         /// <summary>The moon's illuminated fraction (0..1) at an instant inside this frame.</summary>
         public double MoonIllumAt(DateTimeOffset t) => AltitudeAt(MoonIllumPoints, t);

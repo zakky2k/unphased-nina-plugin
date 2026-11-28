@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0.0 Beta
+
+- The custom horizon scrub readout shows the reference object's azimuth, altitude and clearance.
+- The Photorealistic glyph style adds artwork for the Sun, Moon, planets and deep-sky object types.
+- The Moon's illuminated limb follows the observing site and time. Photorealistic Moon glyphs warm from yellow to orange to red as the Moon approaches the horizon.
+- Experimental lunar occultation alerts predict when the Moon covers a displayed planet or star.
+- The occultation switch starts off each session and stays in sync between Options and the chart. Find next searches ahead for an event and jumps to its night.
+- Optional deep-sky proximity alerts flag close Moon passes for displayed targets with a catalogue size. The clearance from the estimated target edge is adjustable from 1′ to 300′ (5°).
+- Up to ten deep-sky targets can be displayed at once. The planet and target sections have All and Reset buttons, and named diffuse targets can use their catalogue object's glyph.
+- The Planets group starts with the Moon enabled. The Targets heading shows the number of active slots, and catalogue lookups fall back to the crosshair if they time out or return ambiguous matches.
+
 ## 0.8.3.0 Beta
 
 - The date picker keeps the requested date while the chart loads and shows a message when no night is available.

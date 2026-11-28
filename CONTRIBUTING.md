@@ -24,12 +24,15 @@ dotnet msbuild src/UnphasedNina/UnphasedNina.csproj -t:DeployPlugin
 
 Reopen N.I.N.A. to load the plugin.
 
+The photorealistic glyphs use the [embedded sprite sheet](assets/photorealistic-glyphs.png).
+The [reference sheet](assets/photorealistic-glyph-reference.png) shows the artwork before cropping.
+
 ## Opt-in tests
 
-The chart smoke test writes previews to `%TEMP%`.
+The chart, planner and Options smoke tests write previews to `%TEMP%`.
 
 ```powershell
-dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj --filter "FullyQualifiedName~PlannerChartRenderSmoke"
+dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj --filter "FullyQualifiedName~PlannerChartRenderSmoke|FullyQualifiedName~RenderThePanelAtTwoWidths|FullyQualifiedName~OptionsPageRenderSmoke"
 ```
 
 To compare overlay positions against an independent ephemeris, build the Release
@@ -52,4 +55,11 @@ The target lookup test uses the installed N.I.N.A. catalogue at
 
 ```powershell
 dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj --filter "FullyQualifiedName~CatalogTypeRequiresAnExactAliasAndMatchingPosition"
+```
+
+The lunar alert benchmark compares complete 90-day searches with seven planets
+and either ten stars or ten extended targets.
+
+```powershell
+dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~MeasureNinetyDaySearchWithSeventeenEligibleObjects"
 ```

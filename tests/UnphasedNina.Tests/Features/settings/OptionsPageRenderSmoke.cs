@@ -91,6 +91,18 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 double height = Math.Ceiling(Math.Max(host.DesiredSize.Height, 400));
                 host.Arrange(new Rect(0, 0, width, height));
                 host.UpdateLayout();
+                var slider = (Slider)page.FindName("DeepSkyClearance");
+                Assert.That(slider.Value, Is.EqualTo(settings.DeepSkyClearanceArcminutes));
+                var clearance = settings.DeepSkyClearanceArcminutes;
+                try {
+                    foreach (int endpoint in new[] { 1, 300 }) {
+                        slider.SetCurrentValue(Slider.ValueProperty, (double)endpoint);
+                        slider.GetBindingExpression(Slider.ValueProperty).UpdateSource();
+                        Assert.That(settings.DeepSkyClearanceArcminutes, Is.EqualTo(endpoint));
+                    }
+                } finally {
+                    settings.DeepSkyClearanceArcminutes = clearance;
+                }
                 var copyable = FindText(page, t => t.Text.StartsWith("Explore the dynamic phases"));
                 Assert.That(copyable, Is.Not.Null, "the description is displayed in a selectable text box");
                 copyable.Select(0, "Explore".Length);
@@ -224,7 +236,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 var dir = new DirectoryInfo(start);
                 for (int hop = 0; dir != null && hop < 10; hop++, dir = dir.Parent) {
                     var candidate = Path.Combine(
-                        dir.FullName, "UnphasedNina", "src", "UnphasedNina", "Features", "settings", "Resources.xaml");
+                        dir.FullName, "src", "UnphasedNina", "Features", "settings", "Resources.xaml");
                     if (File.Exists(candidate)) return candidate;
                 }
             }

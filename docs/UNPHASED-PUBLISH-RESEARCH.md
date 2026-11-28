@@ -4,6 +4,8 @@ Research only; no plugin code was changed. All claims below were verified on 202
 sources: the N.I.N.A. source tree, the catalogue repository, the live catalogue endpoints, and this
 machine's installed N.I.N.A. + our deployed plugin.
 
+For the current packaging and submission workflow, see the [release guide](RELEASING.md).
+
 ## 0. Evidence base (what "3.2" means precisely)
 
 * Installed app on this machine: `C:\Program Files\N.I.N.A. - Nighttime Imaging 'N' Astronomy\NINA.exe`,

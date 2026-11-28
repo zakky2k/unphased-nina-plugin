@@ -3,33 +3,40 @@
 
 using CommunityToolkit.Mvvm.Input;
 using NINA.Astrometry;
-using NINA.Core.Utility;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using Zakfo.Unphased.Core;
+using Logger = NINA.Core.Utility.Logger;
 
 namespace Zakfo.Unphased.Features.planner {
     public sealed partial class NightPlannerVM {
+        internal const int MaximumDisplayedTargets = 10;
         private static readonly NOVAS.Body[] PlanetBodies = {
             NOVAS.Body.Mercury, NOVAS.Body.Venus, NOVAS.Body.Mars, NOVAS.Body.Jupiter,
             NOVAS.Body.Saturn, NOVAS.Body.Uranus, NOVAS.Body.Neptune
         };
         private readonly ObservableCollection<OverlayChoice> targets = new();
-        private readonly Func<FramingTarget, string> resolveTargetType;
+        private readonly Func<FramingTarget, CatalogMatch> resolveTargetCatalog;
+        private readonly HashSet<(OverlayChoice Choice, FramingTarget Target)> pendingCatalogLookups = new();
         private readonly SemaphoreSlim overlayWorker = new(1);
         private IReadOnlyList<OverlayTrack> overlayTracks = Array.Empty<OverlayTrack>();
         private int overlayRevision;
         private int nextTargetStyle;
+        private int enabledTargetCount;
         private string overlayNotice = string.Empty;
         private IRelayCommand<OverlayChoice> removeTarget;
+        private IRelayCommand selectAllPlanets, selectAllTargets, resetPlanets, resetTargets;
+        private bool updatingOverlays;
         private PlanetGlyphStyle glyphStyle = PlanetGlyphStyle.Phase;
 
         public IReadOnlyList<OverlayChoice> Planets { get; private set; }
         public ReadOnlyObservableCollection<OverlayChoice> Targets { get; private set; }
         public string PlanetSelection => $"{Planets.Count(p => p.Enabled)} selected";
-        public string TargetSelection => $"{Targets.Count(t => t.Enabled)} selected";
+        public string TargetSelection => $"{enabledTargetCount}/{MaximumDisplayedTargets} selected";
+        public bool MoonOverlayVisible => horizonMoon.Enabled;
+        public string TargetLimitNotice => CanEnableTarget ? string.Empty : $"Up to {MaximumDisplayedTargets} targets can be displayed at once.";
         public IReadOnlyList<PlanetGlyphStyle> GlyphStyles { get; } = Enum.GetValues<PlanetGlyphStyle>();
         public PlanetGlyphStyle GlyphStyle {
             get => glyphStyle;
@@ -48,17 +55,32 @@ namespace Zakfo.Unphased.Features.planner {
             }
         }
         public IRelayCommand<OverlayChoice> RemoveTargetCommand => removeTarget ??= new RelayCommand<OverlayChoice>(RemoveTarget);
+        public IRelayCommand SelectAllPlanetsCommand => selectAllPlanets ??= new RelayCommand(
+            () => SetOverlays(Planets, enabled: true, targetsChanged: false));
+        public IRelayCommand SelectAllTargetsCommand => selectAllTargets ??= new RelayCommand(
+            () => SetOverlays(Targets.Where(choice => !choice.Enabled).Take(MaximumDisplayedTargets - enabledTargetCount),
+                enabled: true, targetsChanged: true));
+        public IRelayCommand ResetPlanetsCommand => resetPlanets ??= new RelayCommand(
+            () => SetOverlays(Planets, enabled: false, targetsChanged: false));
+        public IRelayCommand ResetTargetsCommand => resetTargets ??= new RelayCommand(
+            () => SetOverlays(Targets, enabled: false, targetsChanged: true));
+
+        private bool CanEnableTarget => enabledTargetCount < MaximumDisplayedTargets;
 
         internal IReadOnlyList<OverlayTrack> OverlayTracks => overlayTracks;
 
         internal BodyIllumination? PlanetPreviewPhase(OverlayChoice choice) {
             var row = selectedNight;
-            var track = overlayTracks.FirstOrDefault(track => ReferenceEquals(track.Choice, choice));
-            if (row == null || track == null || track.Phases.Count == 0) return null;
-
+            if (row == null) return null;
             var instant = scrubMinutes is { } minutes ? row.Chart.TimeAtMinutes(minutes) : row.Payload.MidnightTime;
-            return track.PhaseAt(instant);
+            if (ReferenceEquals(choice, horizonMoon))
+                return OverlayEphemeris.Phase(NOVAS.Body.Moon, row.Payload.Location, instant);
+            var track = overlayTracks.FirstOrDefault(track => ReferenceEquals(track.Choice, choice));
+            return track?.PhaseAt(instant);
         }
+
+        internal double MoonPreviewAltitude => selectedNight is not { } row ? double.PositiveInfinity :
+            row.Chart.MoonAltitudeAt(scrubMinutes is { } minutes ? row.Chart.TimeAtMinutes(minutes) : row.Payload.MidnightTime);
 
         public IEnumerable<OverlayLegendEntry> OverlayLegend {
             get {
@@ -76,7 +98,9 @@ namespace Zakfo.Unphased.Features.planner {
         }
 
         private void InitializeOverlays() {
-            Planets = PlanetBodies.Select((body, index) => new OverlayChoice(body.ToString(), index, planet: body)).ToArray();
+            horizonMoon.Enabled = true;
+            Planets = PlanetBodies.Select((body, index) => new OverlayChoice(body.ToString(), index, planet: body))
+                .Prepend(horizonMoon).ToArray();
             foreach (var planet in Planets) planet.PropertyChanged += OverlaySelectionChanged;
             Targets = new ReadOnlyObservableCollection<OverlayChoice>(targets);
             ReloadTargets();
@@ -96,9 +120,8 @@ namespace Zakfo.Unphased.Features.planner {
                 }
             }
             OverlayNotice = string.Empty;
-            RaisePropertyChanged(nameof(TargetSelection));
-            RefreshOverlays();
-            ResolveMissingTargetTypes(targets.ToArray());
+            UpdateOverlaySelection(targetsChanged: true);
+            ResolveTargetMetadata(targets);
             HorizonTargetsChanged();
         }
 
@@ -111,9 +134,11 @@ namespace Zakfo.Unphased.Features.planner {
             var existing = targets.FirstOrDefault(choice => choice.Target.Matches(target));
             if (existing != null) {
                 if (!string.IsNullOrWhiteSpace(target.ObjectType) && target.ObjectType != existing.Target.ObjectType) {
-                    existing.SetTargetType(target.ObjectType);
+                    existing.SetTargetMetadata(target.ObjectType, null);
                     SaveTargets();
                     RaisePropertyChanged(nameof(OverlayTracks));
+                    RefreshLunarOccultations();
+                    ResolveTargetMetadata(new[] { existing });
                 }
                 existing.Enabled = true;
                 return;
@@ -122,35 +147,47 @@ namespace Zakfo.Unphased.Features.planner {
             HorizonTargetsChanged();
             SaveTargets();
             added.Enabled = true;
-            ResolveMissingTargetTypes(new[] { added });
+            ResolveTargetMetadata(new[] { added });
         }
 
-        private void ResolveMissingTargetTypes(IReadOnlyList<OverlayChoice> choices) {
-            if (resolveTargetType == null) return;
+        private void ResolveTargetMetadata(IEnumerable<OverlayChoice> choices) {
+            if (resolveTargetCatalog == null) return;
+            bool findExtents = ChartVisibility.DeepSkyProximity.Enabled && VisibleChartElements.HasFlag(ChartElements.TargetAltitude);
             var pending = choices.Select(choice => (Choice: choice, Target: choice.Target))
-                .Where(item => string.IsNullOrWhiteSpace(item.Target.ObjectType)).ToArray();
+                .Where(item => string.IsNullOrWhiteSpace(item.Target.ObjectType)
+                    || (findExtents && item.Choice.Enabled && item.Target.Extent?.IsValid != true
+                        && LunarOccultationSearch.IsExtendedType(item.Target.ObjectType)))
+                .Where(pendingCatalogLookups.Add).ToArray();
             if (pending.Length == 0) return;
             _ = Task.Run(() => {
                 foreach (var (choice, target) in pending) {
+                    CatalogMatch match = null;
                     try {
-                        var type = resolveTargetType(target);
-                        if (string.IsNullOrWhiteSpace(type)) continue;
-                        OnUi(() => {
-                            // The user may have removed the entry, changed profiles, or supplied its type.
-                            if (!targets.Contains(choice) || !ReferenceEquals(choice.Target, target)) return;
-                            choice.SetTargetType(type);
-                            SaveTargets();
-                            RaisePropertyChanged(nameof(OverlayTracks));
-                        });
+                        match = resolveTargetCatalog(target);
                     } catch (Exception ex) {
-                        Logger.Error($"Unphased could not look up the catalog type of {target.Name}", ex);
+                        Logger.Error($"Unphased could not look up the catalogue details of {target.Name}", ex);
                     }
+                    OnUi(() => {
+                        pendingCatalogLookups.Remove((choice, target));
+                        if (match != null && targets.Contains(choice) && ReferenceEquals(choice.Target, target)) {
+                            var objectType = string.IsNullOrWhiteSpace(target.ObjectType) ? match.ObjectType : target.ObjectType;
+                            if (string.Equals(objectType?.Trim(), match.ObjectType, StringComparison.OrdinalIgnoreCase)
+                                && (target.ObjectType != objectType || target.Extent != match.Extent)) {
+                                choice.SetTargetMetadata(objectType, match.Extent);
+                                SaveTargets();
+                                RaisePropertyChanged(nameof(OverlayTracks));
+                                if (choice.Enabled) RefreshLunarOccultations();
+                            }
+                        }
+                        if (OccultationSearchNotice == WaitingForCatalog && !WaitingForTargetMetadata)
+                            FindOrCancelOccultation();
+                    });
                 }
             });
         }
 
         private OverlayChoice AddTargetChoice(FramingTarget target) {
-            var choice = new OverlayChoice(target.Name, nextTargetStyle++, target: target);
+            var choice = new OverlayChoice(target.Name, nextTargetStyle++, target: target, canEnable: () => CanEnableTarget);
             choice.PropertyChanged += OverlaySelectionChanged;
             targets.Add(choice);
             return choice;
@@ -160,17 +197,50 @@ namespace Zakfo.Unphased.Features.planner {
             if (choice == null || !targets.Remove(choice)) return;
             choice.PropertyChanged -= OverlaySelectionChanged;
             SaveTargets();
-            RaisePropertyChanged(nameof(TargetSelection));
-            RefreshOverlays();
+            UpdateOverlaySelection(targetsChanged: true);
             HorizonTargetsChanged();
         }
 
         private void SaveTargets() => settings.OverlayTargetsJson = JsonSerializer.Serialize(targets.Select(choice => choice.Target));
 
         private void OverlaySelectionChanged(object sender, PropertyChangedEventArgs e) {
-            if (e.PropertyName != nameof(OverlayChoice.Enabled)) return;
-            RaisePropertyChanged(nameof(PlanetSelection));
-            RaisePropertyChanged(nameof(TargetSelection));
+            if (e.PropertyName != nameof(OverlayChoice.Enabled) || updatingOverlays) return;
+            if (ReferenceEquals(sender, horizonMoon)) {
+                RaisePropertyChanged(nameof(PlanetSelection));
+                RaisePropertyChanged(nameof(MoonOverlayVisible));
+                return;
+            }
+            var choice = (OverlayChoice)sender;
+            if (choice.Enabled && choice.Target != null) ResolveTargetMetadata(new[] { choice });
+            UpdateOverlaySelection(targetsChanged: choice.Target != null);
+        }
+
+        private void SetOverlays(IEnumerable<OverlayChoice> choices, bool enabled, bool targetsChanged) {
+            var changed = choices.Where(choice => choice.Enabled != enabled).ToArray();
+            if (changed.Length == 0) return;
+            updatingOverlays = true;
+            try {
+                foreach (var choice in changed) choice.Enabled = enabled;
+            } finally {
+                updatingOverlays = false;
+            }
+            if (targetsChanged && enabled) ResolveTargetMetadata(changed);
+            UpdateOverlaySelection(targetsChanged);
+        }
+
+        private void UpdateOverlaySelection(bool targetsChanged) {
+            if (targetsChanged) {
+                bool hadRoom = CanEnableTarget;
+                enabledTargetCount = targets.Count(target => target.Enabled);
+                RaisePropertyChanged(nameof(TargetSelection));
+                if (CanEnableTarget != hadRoom) {
+                    RaisePropertyChanged(nameof(TargetLimitNotice));
+                    foreach (var target in targets) target.RefreshCanToggle();
+                }
+            } else {
+                RaisePropertyChanged(nameof(PlanetSelection));
+                RaisePropertyChanged(nameof(MoonOverlayVisible));
+            }
             RefreshOverlays();
         }
 
@@ -181,12 +251,13 @@ namespace Zakfo.Unphased.Features.planner {
         }
 
         private void RefreshOverlays() {
+            RefreshLunarOccultations();
             int revision = Interlocked.Increment(ref overlayRevision);
             if (overlayTracks.Count > 0) PublishTracks(Array.Empty<OverlayTrack>());
             OverlayNotice = string.Empty;
             var row = selectedNight;
             if (row == null || row.Payload.SunSeries.Count == 0) return;
-            var selected = Planets.Concat(Targets).Where(choice => choice.Enabled).ToArray();
+            var selected = Planets.Concat(Targets).Where(choice => choice.Enabled && !ReferenceEquals(choice, horizonMoon)).ToArray();
             if (selected.Length == 0) return;
 
             var first = row.Payload.FrameNoon;
