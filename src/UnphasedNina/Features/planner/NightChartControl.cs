@@ -55,7 +55,10 @@ namespace Zakfo.Unphased.Features.planner {
             RequestRerender();
         }
 
-        private bool Shows(ChartElements element) => chartElements.HasFlag(element);
+        private bool Shows(ChartElements element) => chartElements.HasFlag(element) &&
+            (hookedPlanner?.MoonOverlayVisible != false ||
+                element is not (ChartElements.MoonAltitude or ChartElements.MoonGlyph or ChartElements.MoonLabel
+                    or ChartElements.Moonrise or ChartElements.Moonset));
 
         // Mirror of the planner's scrub position (minutes from frame noon, null = off).
         // The planner owns it, this is only what OnRender draws.
@@ -79,6 +82,8 @@ namespace Zakfo.Unphased.Features.planner {
 
         private void HookPlanner() {
             CancelMouseScrub();
+            occultationMarkers.Clear();
+            ShowLunarOccultation(null);
             dragMetrics = null;
             if (hookedPlanner != null) hookedPlanner.PropertyChanged -= PlannerChanged;
             hookedPlanner = FindPlanner(DataContext);
@@ -118,6 +123,12 @@ namespace Zakfo.Unphased.Features.planner {
             if (e.PropertyName == nameof(NightPlannerVM.VisibleChartElements)) SetChartElements(hookedPlanner.VisibleChartElements);
             if (e.PropertyName is nameof(NightPlannerVM.OverlayTracks) or nameof(NightPlannerVM.GlyphStyle)) RequestRerender();
             if (e.PropertyName == nameof(NightPlannerVM.CustomHorizonSamples)) RequestRerender();
+            if (e.PropertyName == nameof(NightPlannerVM.MoonOverlayVisible)) RequestRerender();
+            if (e.PropertyName == nameof(NightPlannerVM.LunarOccultations)) {
+                occultationMarkers.Clear();
+                ShowLunarOccultation(null);
+                RequestRerender();
+            }
             if (e.PropertyName is nameof(NightPlannerVM.SunColor) or nameof(NightPlannerVM.MoonColor)
                 or nameof(NightPlannerVM.HorizonColor)) {
                 // All three are re-read together: the palette resolves every role against
@@ -174,6 +185,7 @@ namespace Zakfo.Unphased.Features.planner {
         }
 
         private void RenderChart(DrawingContext dc) {
+            occultationMarkers.Clear();
             double w = ActualWidth, h = ActualHeight;
             if (w <= 10 || h <= 10) return;
             if (row == null) {
@@ -204,6 +216,7 @@ namespace Zakfo.Unphased.Features.planner {
                 DrawChartLayers(dc, w, h, sx, sy, spanMinutes);
             }
             DrawScrub(dc, w, h, sx, sy, spanMinutes);
+            DrawLunarOccultations(dc, w, h, sx, sy, spanMinutes);
             DrawLegend(dc);
         }
 
@@ -493,8 +506,12 @@ namespace Zakfo.Unphased.Features.planner {
             var chart = row.Chart;
             var instant = chart.TimeAtMinutes(minutes);
 
-            string readout = chart.ScrubReadout(minutes);
-            var s = LabelSize(readout, NoteFs);
+            bool includeMoon = hookedPlanner?.MoonOverlayVisible != false;
+            var moonPhase = includeMoon ? chart.MoonPhaseAt(minutes) : null;
+            string readout = chart.ScrubReadout(minutes, moonPhase?.Fraction, includeMoon);
+            var horizonReadout = hookedPlanner?.CustomHorizonReadout(minutes);
+            if (!string.IsNullOrEmpty(horizonReadout)) readout += "\n" + horizonReadout;
+            var s = LabelSize(readout, NoteFs, w);
             double left = x + 6;
             if (left + s.Width > w) left = x - 6 - s.Width;
             double top = 3;
@@ -512,7 +529,7 @@ namespace Zakfo.Unphased.Features.planner {
             }
             var readoutBox = new Rect(Math.Clamp(left, 0, Math.Max(0, w - s.Width)),
                 Math.Clamp(top, 0, Math.Max(0, h - s.Height)), s.Width, s.Height);
-            DrawScrubGlyphs(dc, w, h, sy, x, minutes, instant, legend, readoutBox);
+            DrawScrubGlyphs(dc, w, h, sy, x, instant, legend, readoutBox, moonPhase);
             DrawChip(dc, readout, NoteFs, left, top, ink, w, h);
         }
 
@@ -531,6 +548,11 @@ namespace Zakfo.Unphased.Features.planner {
             base.OnMouseLeftButtonDown(e);
             if (row == null) return;
             Focus();
+            if (OccultationAt(e.GetPosition(this)) is { } occurrence) {
+                ShowLunarOccultation(occurrence, activate: true);
+                e.Handled = true;
+                return;
+            }
             dragMetrics = hookedPlanner?.MeasureScrub == true ? new DragMetrics() : null;
             CaptureMouse();
             MoveMouseScrub(e.GetPosition(this).X, immediately: true);
@@ -541,6 +563,17 @@ namespace Zakfo.Unphased.Features.planner {
         protected override void OnMouseMove(MouseEventArgs e) {
             base.OnMouseMove(e);
             if (IsMouseCaptured) MoveMouseScrub(e.GetPosition(this).X);
+            else ShowLunarOccultation(OccultationAt(e.GetPosition(this)));
+        }
+
+        protected override void OnMouseLeave(MouseEventArgs e) {
+            base.OnMouseLeave(e);
+            ShowLunarOccultation(null);
+        }
+
+        protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e) {
+            base.OnLostKeyboardFocus(e);
+            ShowLunarOccultation(null);
         }
 
         protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) {
@@ -596,8 +629,9 @@ namespace Zakfo.Unphased.Features.planner {
                 case Key.Right: StepScrub(1); e.Handled = true; break;
                 case Key.Home: SetScrubDirect(0); e.Handled = true; break;
                 case Key.End: SetScrubDirect(SpanMinutes); e.Handled = true; break;
+                case Key.Enter: e.Handled = OpenNextLunarOccultation(); break;
                 case Key.Escape:
-                case Key.Delete: ClearScrub(); e.Handled = true; break;
+                case Key.Delete: ShowLunarOccultation(null); ClearScrub(); e.Handled = true; break;
             }
         }
 
@@ -617,26 +651,9 @@ namespace Zakfo.Unphased.Features.planner {
         }
 
         /// <summary>
-        /// Draw the moon as a phase glyph, not a dot: the lit part is bounded by
-        /// the outer limb semicircle on the lit side and by the terminator, which
-        /// is the half ellipse of half-width r*(1-2f) implied by illuminated
-        /// fraction f - bulging toward the dark side when gibbous, toward the lit
-        /// side when crescent.
-        /// </summary>
-        private void DrawMoonGlyph(DrawingContext dc, double cx, double cy, double r, double illum, bool litOnRight) {
-            var brush = palette.MoonTrack(scheme);
-            var outline = new Pen(brush, 1.0);
-            if (illum <= 0.01) {
-                // New moon: nothing is lit, so show the unlit outline only.
-                dc.DrawEllipse(null, outline, new Point(cx, cy), r, r);
-                return;
-            }
-            dc.DrawGeometry(brush, outline, MoonPhaseGeometry(cx, cy, r, illum, litOnRight));
-        }
-
-        /// <summary>
-        /// The lit part of a phase glyph as a geometry. Public so the shape
-        /// logic is unit-testable without a rendering pass.
+        /// The lit part of a phase disc, bounded by the outer semicircle and
+        /// the elliptical terminator. The renderer rotates this geometry to
+        /// the angle of the bright limb relative to the observer's horizon.
         /// </summary>
         public static Geometry MoonPhaseGeometry(double cx, double cy, double r, double illum, bool litOnRight) {
             double f = Math.Clamp(illum, 0.0, 1.0);
@@ -686,8 +703,9 @@ namespace Zakfo.Unphased.Features.planner {
         }
 
         /// <summary>Box size a label will occupy, for centring and right-aligning it.</summary>
-        private Size LabelSize(string text, double size) {
+        private Size LabelSize(string text, double size, double maxWidth = double.PositiveInfinity) {
             var t = DrawText(text, size, Brushes.Black);
+            if (t.Width + 2 * ChipPadX > maxWidth) t.MaxTextWidth = Math.Max(1, maxWidth - 2 * ChipPadX);
             return new Size(t.Width + 2 * ChipPadX, t.Height + 2 * ChipPadY);
         }
 
@@ -699,6 +717,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// </summary>
         private void DrawChip(DrawingContext dc, string text, double size, double x, double y, Brush ink, double w, double h) {
             var t = DrawText(text, size, ink);
+            if (t.Width + 2 * ChipPadX > w) t.MaxTextWidth = Math.Max(1, w - 2 * ChipPadX);
             x = Math.Clamp(x, 0, Math.Max(0, w - t.Width - 2 * ChipPadX));
             y = Math.Clamp(y, 0, Math.Max(0, h - t.Height - 2 * ChipPadY));
             var box = new Rect(x, y, t.Width + 2 * ChipPadX, t.Height + 2 * ChipPadY);

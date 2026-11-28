@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="UnphasedNina.Tests" />
+    <EmbeddedResource Include="../../assets/photorealistic-glyphs.png" LogicalName="PhotorealisticGlyphs.png" />
   </ItemGroup>
   <Import Project="../../build/Nina.targets" />
   <Import Project="../../build/Plugin.targets" />

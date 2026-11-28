@@ -9,8 +9,14 @@ using System.Windows.Media;
 using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Features.planner {
+    internal sealed record CatalogExtent(double RightAscensionHours, double DeclinationDegrees, double LongestDiameterArcseconds) {
+        internal bool IsValid => double.IsFinite(RightAscensionHours) && RightAscensionHours is >= 0 and < 24
+            && double.IsFinite(DeclinationDegrees) && Math.Abs(DeclinationDegrees) <= 90
+            && double.IsFinite(LongestDiameterArcseconds) && LongestDiameterArcseconds is > 0 and <= 648000;
+    }
+
     internal sealed record FramingTarget(string Id, string Name, double RightAscensionHours, double DeclinationDegrees,
-        string ObjectType = null) {
+        string ObjectType = null, CatalogExtent Extent = null) {
         public bool IsValid => !string.IsNullOrWhiteSpace(Name)
             && double.IsFinite(RightAscensionHours) && RightAscensionHours >= 0 && RightAscensionHours < 24
             && double.IsFinite(DeclinationDegrees) && Math.Abs(DeclinationDegrees) <= 90;
@@ -32,11 +38,15 @@ namespace Zakfo.Unphased.Features.planner {
     }
 
     public sealed class OverlayChoice : BaseINPC {
-        internal OverlayChoice(string name, int styleIndex, NOVAS.Body? planet = null, FramingTarget target = null) {
+        private readonly Func<bool> canEnable;
+
+        internal OverlayChoice(string name, int styleIndex, NOVAS.Body? planet = null, FramingTarget target = null,
+            Func<bool> canEnable = null) {
             Name = name;
             StyleIndex = styleIndex;
             Planet = planet;
             Target = target;
+            this.canEnable = canEnable;
         }
 
         public string Name { get; }
@@ -44,16 +54,20 @@ namespace Zakfo.Unphased.Features.planner {
         internal NOVAS.Body? Planet { get; }
         internal FramingTarget Target { get; private set; }
 
-        internal void SetTargetType(string objectType) {
-            Target = Target with { ObjectType = objectType };
+        internal void SetTargetMetadata(string objectType, CatalogExtent extent) {
+            Target = Target with { ObjectType = objectType, Extent = extent };
             RaisePropertyChanged(nameof(Target));
         }
 
         private bool enabled;
+        public bool CanToggle => enabled || (canEnable?.Invoke() ?? true);
+
+        internal void RefreshCanToggle() => RaisePropertyChanged(nameof(CanToggle));
+
         public bool Enabled {
             get => enabled;
             set {
-                if (enabled == value) return;
+                if (enabled == value || (value && !CanToggle)) return;
                 enabled = value;
                 RaisePropertyChanged();
             }
@@ -131,13 +145,16 @@ namespace Zakfo.Unphased.Features.planner {
             var body = planet switch {
                 NOVAS.Body.Mercury => Body.Mercury,
                 NOVAS.Body.Venus => Body.Venus,
+                NOVAS.Body.Moon => Body.Moon,
                 _ => (Body?)null
             };
             if (!body.HasValue) return null;
             var at = new AstroTime(time.UtcDateTime);
             var observer = new Observer(site.Lat, site.Lon, site.Elev);
-            var planetPosition = Horizontal(body.Value, at, observer);
-            var sun = Horizontal(Body.Sun, at, observer);
+            var target = Astronomy.Equator(body.Value, at, observer, EquatorEpoch.OfDate, Aberration.Corrected);
+            var sunPosition = Astronomy.Equator(Body.Sun, at, observer, EquatorEpoch.OfDate, Aberration.Corrected);
+            var planetPosition = Astronomy.Horizon(at, observer, target.ra, target.dec, Refraction.None);
+            var sun = Astronomy.Horizon(at, observer, sunPosition.ra, sunPosition.dec, Refraction.None);
             const double radians = Math.PI / 180;
             double azimuthDifference = (sun.azimuth - planetPosition.azimuth) * radians;
             double sunAltitude = sun.altitude * radians;
@@ -147,13 +164,12 @@ namespace Zakfo.Unphased.Features.planner {
             double right = Math.Cos(sunAltitude) * Math.Sin(azimuthDifference);
             double up = Math.Cos(planetAltitude) * Math.Sin(sunAltitude)
                 - Math.Sin(planetAltitude) * Math.Cos(sunAltitude) * Math.Cos(azimuthDifference);
-            return new BodyIllumination(Astronomy.Illumination(body.Value, at).phase_fraction,
-                Math.Atan2(-up, right) / radians);
-        }
-
-        private static Topocentric Horizontal(Body body, AstroTime time, Observer observer) {
-            var coordinates = Astronomy.Equator(body, time, observer, EquatorEpoch.OfDate, Aberration.Corrected);
-            return Astronomy.Horizon(time, observer, coordinates.ra, coordinates.dec, Refraction.None);
+            // The lunar phase angle uses the observer-to-Moon and Moon-to-Sun vectors.
+            // The observer-to-Moon vector points away from the observer, reversing the cosine.
+            double fraction = body == Body.Moon
+                ? (1 - Math.Cos(Astronomy.AngleBetween(target.vec, sunPosition.vec - target.vec) * radians)) / 2
+                : Astronomy.Illumination(body.Value, at).phase_fraction;
+            return new BodyIllumination(fraction, Math.Atan2(-up, right) / radians);
         }
 
         internal static (double Altitude, double Azimuth) SolarHorizontal(NOVAS.Body body, Site site, DateTimeOffset time) {

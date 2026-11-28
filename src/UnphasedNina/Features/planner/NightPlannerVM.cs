@@ -100,17 +100,20 @@ namespace Zakfo.Unphased.Features.planner {
 
         public NightPlannerVM(PluginSettings settings) : this(settings, null) { }
 
-        internal NightPlannerVM(PluginSettings settings, Func<FramingTarget, string> resolveTargetType) {
+        internal NightPlannerVM(PluginSettings settings, Func<FramingTarget, CatalogMatch> resolveTargetCatalog) {
             this.settings = settings;
             ui = Dispatcher.CurrentDispatcher;
-            this.resolveTargetType = resolveTargetType;
+            this.resolveTargetCatalog = resolveTargetCatalog;
             selectedDate = DateTimeOffset.Now.Date;
             Nights = new ObservableCollection<NightRowVM>();
             InitializeOverlays();
             InitializeChartElements();
             settings.PropertyChanged += (_, e) => {
                 if (e.PropertyName is nameof(PluginSettings.SiteLatOverride) or nameof(PluginSettings.SiteLonOverride))
-                    OnUi(RequestRecompute);
+                    OnUi(() => {
+                        pendingOccultation = null;
+                        RequestRecompute();
+                    });
                 if (e.PropertyName == nameof(PluginSettings.Scheme))
                     OnUi(() => {
                         RaisePropertyChanged(nameof(Scheme));
@@ -124,6 +127,8 @@ namespace Zakfo.Unphased.Features.planner {
                     OnUi(ReloadTargets);
                 if (e.PropertyName == nameof(PluginSettings.ActiveHorizon))
                     OnUi(HorizonProfileChanged);
+                if (e.PropertyName == nameof(PluginSettings.DeepSkyClearanceArcminutes))
+                    OnUi(RefreshLunarOccultations);
             };
         }
 
@@ -175,6 +180,8 @@ namespace Zakfo.Unphased.Features.planner {
         }
 
         private void SetSelectedDate(DateTime day) {
+            CancelForwardOccultation();
+            if (pendingOccultation is { } pending && pending.Day != day) pendingOccultation = null;
             selectedDate = day;
             RaisePropertyChanged(nameof(SelectedDate));
             RaisePropertyChanged(nameof(SelectedDateForPicker));
@@ -219,6 +226,7 @@ namespace Zakfo.Unphased.Features.planner {
             RaisePropertyChanged(nameof(ScrubLabel));
             RefreshOverlays();
             RefreshCustomHorizon();
+            ApplyPendingOccultationScrub();
         }
 
         /// <summary>Header caption; follows the selected row, not just the anchor date.</summary>
@@ -434,6 +442,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// panel has no Refresh button - so it stays private.
         /// </summary>
         private void RequestRecompute() {
+            CancelForwardOccultation();
             var site = EffectiveSiteOrNull();
             if (site == null) {
                 ++computeToken;

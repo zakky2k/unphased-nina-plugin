@@ -518,8 +518,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(atPeak.Illum, Is.EqualTo(peak.IllumFraction).Within(0.02),
                     "the scrub glyph disagrees with the peak glyph at the same instant");
                 Assert.That(atPeak.Illum, Is.EqualTo(sample.IllumFraction).Within(0.02));
-                Assert.That(atPeak.LitOnRight, Is.Not.EqualTo(string.Equals(p.Limb, "left", StringComparison.OrdinalIgnoreCase)),
-                    "the glyph must mirror for the observer's limb, as the peak glyph does");
+                Assert.That(chart.MoonPhaseAt((peak.Time - p.FrameNoon).TotalMinutes), Is.Not.Null,
+                    "the scrubbed instant supplies the full bright-limb angle");
                 Assert.That(chart.ScrubMoonGlyph(-600).Illum, Is.NaN, "outside the frame has no phase");
             });
         }

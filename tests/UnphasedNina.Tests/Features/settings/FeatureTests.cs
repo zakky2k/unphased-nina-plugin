@@ -314,6 +314,18 @@ namespace Zakfo.Unphased.Tests.Features.settings {
         }
 
         [Test]
+        public void LegacySavedExperimentalOccultationsStartDisabled() {
+            int oldFlags = (int)(ChartElements.Default | ChartElements.LunarOccultations);
+            WithSettingsFile($$"""{"chartDefaults":{{oldFlags}}}""", _ => {
+                using var settings = new PluginSettings(ProfilesWithAstrometry(50, 14).Object);
+                settings.Initialize();
+                var planner = new NightPlannerVM(settings);
+                Assert.That(settings.ChartDefaults.LunarOccultations.Enabled, Is.False);
+                Assert.That(planner.ChartVisibility.LunarOccultations.Enabled, Is.False);
+            });
+        }
+
+        [Test]
         public void SavedChartDefaultsAreIndependentOfTheLiveChartAndPersistAcrossRestarts() {
             var profiles = ProfilesWithAstrometry(50.0875, 14.4213);
             using var settings = new PluginSettings(profiles.Object);
@@ -328,7 +340,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
 
                 Assert.That(planner.VisibleChartElements, Is.EqualTo(ChartElements.Default));
                 planner.ShowAllChartElementsCommand.Execute(null);
-                Assert.That(planner.ChartElementOptions.All(option => option.Enabled), Is.True);
+                Assert.That(planner.VisibleChartElements, Is.EqualTo(ChartElements.All & ~ChartElements.LunarOccultations));
                 Assert.That(planner.ShowCustomHorizon, Is.True);
                 planner.HideAllChartElementsCommand.Execute(null);
                 Assert.That(planner.ChartElementOptions.All(option => !option.Enabled), Is.True);

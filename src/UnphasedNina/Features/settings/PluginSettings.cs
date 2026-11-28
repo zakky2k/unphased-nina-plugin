@@ -72,7 +72,19 @@ namespace Zakfo.Unphased.Features.settings {
         // means "follow the scheme", which for the sun and the moon is the live N.I.N.A.
         // theme brush, and for the horizon is the plugin's own green.
         private string sunColor = string.Empty, moonColor = string.Empty, horizonColor = string.Empty;
+        private int deepSkyClearanceArcminutes = 10;
         public ChartElementPreset ChartDefaults { get; } = new();
+
+        public int DeepSkyClearanceArcminutes {
+            get => deepSkyClearanceArcminutes;
+            set {
+                int bounded = Math.Clamp(value, 1, LunarOccultationSearch.MaximumClearanceArcminutes);
+                if (deepSkyClearanceArcminutes == bounded) return;
+                deepSkyClearanceArcminutes = bounded;
+                SaveGlobal();
+                RaisePropertyChanged();
+            }
+        }
 
         private void OnChartDefaultsChanged(object sender, System.ComponentModel.PropertyChangedEventArgs args) => SaveGlobal();
 
@@ -120,9 +132,12 @@ namespace Zakfo.Unphased.Features.settings {
                 sunColor = ReadHex(doc, "sunColor");
                 moonColor = ReadHex(doc, "moonColor");
                 horizonColor = ReadHex(doc, "horizonColor");
+                if (root.TryGetProperty("deepSkyClearanceArcminutes", out var clearance) && clearance.ValueKind == JsonValueKind.Number
+                    && clearance.TryGetInt32(out int arcminutes))
+                    deepSkyClearanceArcminutes = Math.Clamp(arcminutes, 1, LunarOccultationSearch.MaximumClearanceArcminutes);
                 if (root.TryGetProperty("chartDefaults", out var defaults) && defaults.ValueKind == JsonValueKind.Number
                     && defaults.TryGetInt32(out int flags) && flags >= 0)
-                    ChartDefaults.Value = (ChartElements)flags;
+                    ChartDefaults.Value = (ChartElements)flags & ~ChartElements.LunarOccultations;
                 return carriedNightFlag;
             } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) {
                 return false;
@@ -554,7 +569,10 @@ namespace Zakfo.Unphased.Features.settings {
             var temporaryPath = $"{globalPath}.{Guid.NewGuid():N}.tmp";
             try {
                 Directory.CreateDirectory(Path.GetDirectoryName(globalPath));
-                var payload = JsonSerializer.Serialize(new { sunColor, moonColor, horizonColor, chartDefaults = (int)ChartDefaults.Value });
+                var payload = JsonSerializer.Serialize(new {
+                    sunColor, moonColor, horizonColor, deepSkyClearanceArcminutes,
+                    chartDefaults = (int)(ChartDefaults.Value & ~ChartElements.LunarOccultations)
+                });
                 File.WriteAllText(temporaryPath, payload);
                 File.Move(temporaryPath, globalPath, true);
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {

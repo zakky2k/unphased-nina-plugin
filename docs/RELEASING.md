@@ -4,16 +4,18 @@
 
 Start from a clean, committed checkout. Use the [build requirements](../README.md#build-from-source)
 and run [`Build-Release.ps1`](../build/Build-Release.ps1) in PowerShell 7
-from the repository root. Replace the example tag with the version you are publishing.
+from the repository root. Update the version in [Plugin.props](../build/Plugin.props),
+the README download link, the changelog and the handoff before committing.
 
 ```powershell
-./build/Build-Release.ps1 -Tag v0.8.3.0 -Repository zakky2k/unphased-nina-plugin -Channel Beta
+./build/Build-Release.ps1 -Tag v0.9.0.0 -Repository zakky2k/unphased-nina-plugin -Channel Beta
 ```
 
 Both `-Repository` and `-Tag` are required. `-Repository` takes the GitHub
 `owner/repository` and sets the manifest's `Repository` URL. `-Tag` takes the
 four-part release tag with a leading `v`. The script uses both values to construct
-the manifest's installer URL. Use `-Channel Beta` for the opt-in beta channel.
+the manifest's installer URL. For example, the 0.9.0 release uses assembly version
+`0.9.0.0` and tag `v0.9.0.0`. Use `-Channel Beta` for the opt-in beta channel.
 
 The script runs the Release build and tests, then writes the ZIP and manifest to
 `artifacts/release/`.
@@ -33,6 +35,8 @@ and the bundled MPL-2.0 licence. Tagging and uploading are manual steps.
 3. Confirm that the public installer URL downloads the ZIP and that its SHA-256
    matches `Installer.Checksum` before submitting the manifest. Keep the verified
    ZIP unchanged.
+4. Archive the verified manifest in `catalogue/manifest.<version>.json` in a
+   separate commit so the release tag still identifies the packaged source.
 
 ## Submit to the N.I.N.A. catalogue
 

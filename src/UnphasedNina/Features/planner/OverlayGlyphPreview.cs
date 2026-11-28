@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using NINA.Astrometry;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Media;
@@ -33,7 +34,7 @@ namespace Zakfo.Unphased.Features.planner {
 
         private void OnPlannerPropertyChanged(object sender, PropertyChangedEventArgs args) {
             if (args.PropertyName is nameof(NightPlannerVM.GlyphStyle) or nameof(NightPlannerVM.Scheme)
-                or nameof(NightPlannerVM.OverlayTracks) or nameof(NightPlannerVM.ScrubMinutes))
+                or nameof(NightPlannerVM.OverlayTracks) or nameof(NightPlannerVM.ScrubMinutes) or nameof(NightPlannerVM.SelectedNight))
                 InvalidateVisual();
         }
 
@@ -43,16 +44,18 @@ namespace Zakfo.Unphased.Features.planner {
             var style = planner.GlyphStyle;
             var scheme = planner.Scheme;
             var centre = new Point(ActualWidth / 2, ActualHeight / 2);
-            var ink = OverlayStyle.BrushFor(choice.StyleIndex, scheme);
+            var ink = choice.Planet == NOVAS.Body.Moon ? Palette.MoonTrack(scheme) : OverlayStyle.BrushFor(choice.StyleIndex, scheme);
             var background = Palette.ChipFill(scheme);
             if (choice.Planet is not { } body) {
-                DeepSkyGlyph.Draw(dc, choice.Target.ObjectType, centre, DeepSkyGlyph.Radius, ink, background);
+                NightChartControl.DrawTargetGlyph(dc, choice.Target.ObjectType, centre,
+                    NightChartControl.TargetGlyphRadius(style), ink, background, style, scheme);
                 return;
             }
             double radius = NightChartControl.GlyphRadius(style, body);
             NightChartControl.DrawPlanetGlyph(dc, body, centre, radius, ink, background, style,
-                planner.PlanetPreviewPhase(choice), scheme == ChartScheme.Night,
-                VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                style == PlanetGlyphStyle.Basic ? null : planner.PlanetPreviewPhase(choice), scheme == ChartScheme.Night,
+                VisualTreeHelper.GetDpi(this).PixelsPerDip,
+                body == NOVAS.Body.Moon ? planner.MoonPreviewAltitude : double.PositiveInfinity);
         }
     }
 }

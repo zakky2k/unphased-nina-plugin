@@ -4,11 +4,11 @@
      obtain one at https://mozilla.org/MPL/2.0/. -->
 <!-- The same geometry as the Path elements in Features/settings/Resources.xaml, and
      PillarIdentityTests fails if the two stop matching. 64 x 64 canvas, stroke 2, rounded
-     caps and joins. stroke="currentColor" so the host page supplies the colour. The three
+     caps and joins. The explicit colour keeps this standalone image legible in light and dark themes. The three
      altitude curves are the point of this one: what the planner compares from night to night
      is the shape of the sky, not a date. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"
-     fill="none" stroke="currentColor" stroke-width="2"
+     fill="none" stroke="#757B85" stroke-width="2"
      stroke-linecap="round" stroke-linejoin="round">
   <path d="M14 16 H50 A2 2 0 0 1 52 18 V50 A2 2 0 0 1 50 52 H14 A2 2 0 0 1 12 50 V18 A2 2 0 0 1 14 16 Z"/>
   <path d="M20 11 V18 M44 11 V18 M12 24 H52"/>
