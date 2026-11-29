@@ -264,20 +264,13 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private static Color AtlasColour(string hex) => PlannerPalette.ParseHex(hex)?.Color ?? Colors.Black;
 
-        /// <summary>Show the saved atlas colours on the swatches and the inversion checkbox.</summary>
+        /// <summary>Sync the inversion checkbox with saved settings; the header colour swatches
+        /// bind their rectangles directly to the settings brushes, so they need no repainting.</summary>
         private void SyncColourControls() {
             var settings = dock?.AtlasSettings;
             if (settings == null) return;
-            OverlaySwatch.Background = settings.AtlasOverlayColorBrush;
-            GridSwatch.Background = settings.AtlasGridColorBrush;
             NightInvert.IsChecked = settings.AtlasNightInvert;
         }
-
-        private void OnPickOverlayColour(object sender, RoutedEventArgs e) =>
-            dock?.AtlasSettings.PickAtlasOverlayColorCommand.Execute(null);
-
-        private void OnPickGridColour(object sender, RoutedEventArgs e) =>
-            dock?.AtlasSettings.PickAtlasGridColorCommand.Execute(null);
 
         private void OnNightInvertChanged(object sender, RoutedEventArgs e) {
             var settings = dock?.AtlasSettings;
