@@ -18,6 +18,17 @@
                 <ComboBoxItem Content="Atlas"/>
                 <ComboBoxItem Content="Photo"/>
             </ComboBox>
+            <!-- Optional, click-only downloads from NASA; the plugin never fetches these by itself. -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+                <Button x:Name="DownloadElevation" Height="26" MinWidth="44" Margin="0,0,4,0" Padding="4,0"
+                        Opacity=".85" Click="OnDownloadElevation" Tag="&#x2193; elev"
+                        AutomationProperties.Name="Download higher resolution NASA elevation map"
+                        ToolTip="Optional one-time 33 MB download of NASA's 5760x2880 elevation map for sharper terrain shadows in both views. Press again to cancel."/>
+                <Button x:Name="DownloadColor" Height="26" MinWidth="44" Padding="4,0"
+                        Opacity=".85" Click="OnDownloadColor" Tag="&#x2193; 16K"
+                        AutomationProperties.Name="Download 16K NASA photo map"
+                        ToolTip="Optional one-time 178 MB download of NASA's 16K photo map for sharper zoomed Photo view detail. Press again to cancel."/>
+            </StackPanel>
             <ComboBox x:Name="Orientation" SelectedIndex="0" Height="32" MinWidth="134" Margin="0,0,4,0"
                       AutomationProperties.Name="Lunar orientation" SelectionChanged="OnOrientationChanged">
                 <ComboBoxItem Content="Lunar North Up"/>
@@ -27,38 +38,40 @@
                 <!-- N.I.N.A.'s toggle template hides CheckBox content, so the labels are explicit. -->
                 <TextBlock Text="Names" VerticalAlignment="Center" Margin="0,0,4,0"
                            Foreground="{DynamicResource PrimaryBrush}"/>
-                <CheckBox x:Name="Labels" IsChecked="True" Margin="0,0,10,0" Click="OnOverlaysChanged"
+                <CheckBox x:Name="Labels" IsChecked="True" Margin="0,0,2,0" Click="OnOverlaysChanged"
                           AutomationProperties.Name="Feature names" ToolTip="Show named feature labels"/>
+                <Slider x:Name="NamesDetail" Width="52" Minimum="0" Maximum="1" Value="0.5" Margin="0,0,10,0"
+                        VerticalAlignment="Center" IsSnapToTickEnabled="False" ValueChanged="OnDetailLevelChanged"
+                        AutomationProperties.Name="Label density"
+                        ToolTip="How many names to show at once: slide right to include smaller, minor features"/>
                 <TextBlock Text="Outlines" VerticalAlignment="Center" Margin="0,0,4,0"
                            Foreground="{DynamicResource PrimaryBrush}"/>
-                <CheckBox x:Name="Outlines" IsChecked="True" Margin="0,0,10,0" Click="OnOverlaysChanged"
+                <CheckBox x:Name="Outlines" IsChecked="True" Margin="0,0,2,0" Click="OnOverlaysChanged"
                           AutomationProperties.Name="Mare outlines" ToolTip="Show mare outline shapes"/>
+                <Slider x:Name="OutlinesDetail" Width="52" Minimum="0" Maximum="1" Value="0.5" Margin="0,0,10,0"
+                        VerticalAlignment="Center" IsSnapToTickEnabled="False" ValueChanged="OnDetailLevelChanged"
+                        AutomationProperties.Name="Outline density"
+                        ToolTip="How many crater and mare outlines to draw: slide right to include smaller craters"/>
                 <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,4,0"
                            Foreground="{DynamicResource PrimaryBrush}"/>
                 <CheckBox x:Name="ShowGrid" Margin="0,0,10,0" Click="OnOverlaysChanged"
                           AutomationProperties.Name="Lunar grid" ToolTip="Show the lunar latitude and longitude grid"/>
                 <TextBlock Text="Shadows" VerticalAlignment="Center" Margin="0,0,4,0"
                            Foreground="{DynamicResource PrimaryBrush}"/>
-                <CheckBox x:Name="Shadows" IsChecked="True" Margin="0,0,4,0" Click="OnOverlaysChanged"
+                <CheckBox x:Name="Shadows" IsChecked="True" Margin="0,0,10,0" Click="OnOverlaysChanged"
                           AutomationProperties.Name="Terrain and crater shadows"
                           ToolTip="Simulated shadows cast across the surface by the Sun angle, ray-marched from the NASA elevation model and applied in both Photo and Atlas views"/>
+                <TextBlock Text="Night labels" VerticalAlignment="Center" Margin="0,0,4,0"
+                           Foreground="{DynamicResource PrimaryBrush}"/>
+                <CheckBox x:Name="NightLabels" Margin="0,0,4,0" Click="OnOverlaysChanged"
+                          AutomationProperties.Name="Names and outlines on the shaded side"
+                          ToolTip="Keep showing names and outlines past the terminator; off hides them on the night side"/>
             </WrapPanel>
         </WrapPanel>
         <Grid x:Name="Viewport" Grid.Row="1" ClipToBounds="True" Background="{DynamicResource BackgroundBrush}"
               SizeChanged="OnViewportResized" MouseWheel="OnZoom" MouseLeftButtonDown="OnPanStart"
               MouseLeftButtonUp="OnPanEnd" MouseMove="OnPan" MouseLeave="OnPointerLeave"
               LostMouseCapture="OnPanCaptureLost">
-            <!-- Optional, click-only downloads from NASA; the plugin never fetches these by itself. -->
-            <StackPanel HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,8,8">
-                <Button x:Name="DownloadElevation" Height="26" MinWidth="44" Margin="0,0,0,4" Padding="4,0"
-                        HorizontalAlignment="Right" Opacity=".85" Click="OnDownloadElevation" Tag="&#x2193; elev"
-                        AutomationProperties.Name="Download higher resolution NASA elevation map"
-                        ToolTip="Optional one-time 33 MB download of NASA's 5760x2880 elevation map for sharper terrain shadows in both views. Press again to cancel."/>
-                <Button x:Name="DownloadColor" Height="26" MinWidth="44" Padding="4,0"
-                        HorizontalAlignment="Right" Opacity=".85" Click="OnDownloadColor" Tag="&#x2193; 16K"
-                        AutomationProperties.Name="Download 16K NASA photo map"
-                        ToolTip="Optional one-time 178 MB download of NASA's 16K photo map for sharper zoomed Photo view detail. Press again to cancel."/>
-            </StackPanel>
             <Canvas x:Name="DiskLayer" IsHitTestVisible="False" Visibility="Collapsed">
                 <Grid x:Name="Disk" RenderTransformOrigin="0,0">
                     <Grid.RenderTransform>

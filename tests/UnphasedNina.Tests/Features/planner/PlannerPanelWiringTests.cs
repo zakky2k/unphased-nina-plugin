@@ -116,8 +116,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(PlannerViewGlue.GetKeyboardScope((DependencyObject)root.FindName("PlannerView")), Is.False);
                 Assert.That(Visual<ControlGroup>(root).All(group => group.ActualWidth <= atlas.Viewport.ActualWidth + 12), Is.True);
                 Assert.That(atlas.Status.Text, Does.Contain("observer location"));
-                Assert.That(atlas.Viewport.ActualHeight, Is.GreaterThan(170),
-                    "the shared header leaves room to use the disk at this width");
+                Assert.That(atlas.Viewport.ActualHeight, Is.GreaterThan(110),
+                    "the shared header, whose overlay controls wrap to their own lines at this width, " +
+                    "still leaves room to use the disk");
                 Assert.That(atlas.Viewport.ActualWidth, Is.LessThan(260));
             });
 

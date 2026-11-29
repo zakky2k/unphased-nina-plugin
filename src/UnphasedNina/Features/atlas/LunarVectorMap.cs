@@ -24,6 +24,8 @@ namespace Zakfo.Unphased.Features.atlas {
         private Point center;
         private double radius;
         private bool atlas, night, labels = true, outlines = true, grid, shadows = true;
+        private bool nightFeatures;
+        private double nameLevel = .5, outlineLevel = .5;
         private LunarFeature selected;
         private Geometry shadow;
         private BitmapSource relief;
@@ -49,11 +51,18 @@ namespace Zakfo.Unphased.Features.atlas {
             InvalidateVisual();
         }
 
-        internal void SetOverlays(bool labels, bool outlines, bool grid, bool shadows) {
+        internal void SetOverlays(bool labels, bool outlines, bool grid, bool shadows, bool nightFeatures) {
             this.labels = labels;
             this.outlines = outlines;
             this.grid = grid;
             this.shadows = shadows;
+            this.nightFeatures = nightFeatures;
+            InvalidateVisual();
+        }
+
+        internal void SetLevels(double names, double outlines) {
+            nameLevel = Math.Clamp(names, 0, 1);
+            outlineLevel = Math.Clamp(outlines, 0, 1);
             InvalidateVisual();
         }
 
@@ -98,18 +107,27 @@ namespace Zakfo.Unphased.Features.atlas {
             var padded = visible;
             padded.Inflate(20, 20);
             var occupied = new List<Rect>();
+            double fitRadiusPixels = Math.Min(ActualWidth, ActualHeight) / 2;
+            var sun = frame.Geometry.Sun;
+            // Density sliders move the pixel floor for minor features and the label budget;
+            // at their middle position the thresholds match the previous fixed floors exactly.
+            double minorFloor = radius <= fitRadiusPixels * 1.2 ? 26 : 12;
+            double nameMin = minorFloor * Math.Max(.15, 2 - 2 * nameLevel);
+            double ringMin = Math.Max(2, 8 * Math.Max(.15, 2 - 2 * outlineLevel));
+            double gate = Math.Min(nameMin, minorFloor * Math.Max(.15, 2 - 2 * outlineLevel));
+            int labelBudget = (int)(36 * (1 + Math.Max(0, nameLevel - .5) * 6.4));
             foreach (var feature in Data.Value.Features) {
                 if (!labels && !outlines && feature != selected) continue;
+                if (!nightFeatures && feature != selected && Vector3.Dot(feature.Direction, sun) < 0) continue;
                 if (!frame.TryProject(feature.Direction, out var projected)) continue;
                 var point = Map(projected);
                 double diameter = radius * feature.Diameter / LunarAtlasGeometry.RadiusKm;
-                double fitRadius = Math.Min(ActualWidth, ActualHeight) / 2;
                 bool isLandingSite = feature.Kind == "Landing site";
-                bool showLandingSite = isLandingSite && radius >= fitRadius * 1.45;
+                bool showLandingSite = isLandingSite && radius >= fitRadiusPixels * 1.45;
                 if (!padded.Contains(point) || (!feature.Major && !showLandingSite && feature != selected &&
-                    diameter < (radius <= fitRadius * 1.2 ? 26 : 12)))
+                    diameter < gate))
                     continue;
-                bool hasRing = outlines && feature.Kind == "Crater" && diameter >= 8;
+                bool hasRing = outlines && feature.Kind == "Crater" && diameter >= ringMin;
                 if (hasRing) {
                     if (atlas && shadows) DrawCraterShadow(drawing, frame, feature, diameter);
                     DrawPolygon(drawing, frame, CraterRing(feature), null, rim);
@@ -117,7 +135,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (showLandingSite && labels) drawing.DrawEllipse(ink, null, point, 2, 2);
                 if (feature == selected) drawing.DrawEllipse(null, new Pen(ink, 1.4), point, 6, 6);
                 var labelBounds = Rect.Empty;
-                if ((labels || feature == selected) && occupied.Count < 36) {
+                if (((labels && (feature.Major || showLandingSite || diameter >= nameMin)) || feature == selected)
+                    && occupied.Count < labelBudget) {
                     var text = new FormattedText(feature.Name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
                         LabelTypeface, feature == selected ? 13 : 11, ink, VisualTreeHelper.GetDpi(this).PixelsPerDip);
                     labelBounds = FindLabel(point, text.Width + 6, text.Height, visible, occupied, feature == selected);
