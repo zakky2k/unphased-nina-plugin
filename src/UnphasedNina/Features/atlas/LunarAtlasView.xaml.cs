@@ -181,7 +181,8 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnPresentationChanged(object sender, SelectionChangedEventArgs e) => RequestFrame();
 
         private void OnOverlaysChanged(object sender, RoutedEventArgs e) =>
-            Map.SetOverlays(Labels.IsChecked == true, Outlines.IsChecked == true, ShowGrid.IsChecked == true);
+            Map.SetOverlays(Labels.IsChecked == true, Outlines.IsChecked == true, ShowGrid.IsChecked == true,
+                Shadows.IsChecked == true);
 
         private void OnFit(object sender, EventArgs e) {
             pan = default;

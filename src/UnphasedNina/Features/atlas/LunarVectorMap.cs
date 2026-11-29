@@ -22,7 +22,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private LunarProjection? projection;
         private Point center;
         private double radius;
-        private bool atlas, night, labels = true, outlines = true, grid;
+        private bool atlas, night, labels = true, outlines = true, grid, shadows = true;
         private LunarFeature selected;
         private Geometry shadow;
 
@@ -42,10 +42,11 @@ namespace Zakfo.Unphased.Features.atlas {
             InvalidateVisual();
         }
 
-        internal void SetOverlays(bool labels, bool outlines, bool grid) {
+        internal void SetOverlays(bool labels, bool outlines, bool grid, bool shadows) {
             this.labels = labels;
             this.outlines = outlines;
             this.grid = grid;
+            this.shadows = shadows;
             InvalidateVisual();
         }
 
@@ -100,8 +101,10 @@ namespace Zakfo.Unphased.Features.atlas {
                     diameter < (radius <= fitRadius * 1.2 ? 26 : 12)))
                     continue;
                 bool hasRing = outlines && feature.Kind == "Crater" && diameter >= 8;
-                if (hasRing)
+                if (hasRing) {
+                    if (atlas && shadows) DrawCraterShadow(drawing, frame, feature, diameter);
                     DrawPolygon(drawing, frame, CraterRing(feature), null, rim);
+                }
                 if (showLandingSite && labels) drawing.DrawEllipse(ink, null, point, 2, 2);
                 if (feature == selected) drawing.DrawEllipse(null, new Pen(ink, 1.4), point, 6, 6);
                 var labelBounds = Rect.Empty;
@@ -207,6 +210,74 @@ namespace Zakfo.Unphased.Features.atlas {
                 float t = i * MathF.Tau / 36;
                 return feature.Direction * MathF.Cos(angle) + (east * MathF.Cos(t) + north * MathF.Sin(t)) * MathF.Sin(angle);
             }).ToArray();
+        }
+
+        // Prototype cast-shadow model: a parametric crater of depth 0.08 * diameter (clamped to
+        // 0.2-4 km) near the terminator paints a floor crescent plus an anti-sunward tail over the
+        // rim. Both fade out between 10 and 4 degrees of sun elevation, and the tail never crosses
+        // into lunar night.
+        private void DrawCraterShadow(DrawingContext drawing, LunarProjection frame, LunarFeature feature, double ringPixels) {
+            if (ringPixels < 6) return;
+            var n = feature.Direction;
+            var sun = frame.Geometry.Sun;
+            float sinElev = Vector3.Dot(n, sun);
+            if (sinElev <= 0) return;
+            double limit = 10 * Math.PI / 180, dusk = 4 * Math.PI / 180, elevation = Math.Asin(sinElev);
+            if (elevation >= limit) return;
+            var towards = sun - n * sinElev;
+            if (towards.LengthSquared() < 1e-8f) return;
+            towards = Vector3.Normalize(towards);
+            var lateral = Vector3.Cross(n, towards);
+            double a = feature.Diameter / (2 * LunarAtlasGeometry.RadiusKm);
+            double height = Math.Clamp(feature.Diameter * .08, .2, 4) / LunarAtlasGeometry.RadiusKm;
+            // The floor darkens by depth / tan(elevation), but the tail past the rim ends where the
+            // Sun would dip below that point's horizon, so no shadow reaches into lunar night.
+            double floor = height / Math.Tan(elevation);
+            double w = Math.Min(1.98 * a, floor);
+            double length = Math.Min(Math.Min(floor, a * 6), Math.Max(0, elevation - a * 1.05));
+            if (w < .02 * a) return;
+            var loops = new List<List<Vector3>>();
+            static Vector3 Surface(Vector3 up, Vector3 x, Vector3 y, double dx, double dy) =>
+                Vector3.Normalize(up + x * (float)dx + y * (float)dy);
+            // Floor crescent: crater disk minus the same disk slid sunward by the shadow width.
+            double theta = Math.Acos(w / (2 * a)), phi = Math.Acos(-w / (2 * a));
+            var crescent = new List<Vector3>();
+            for (int i = 0; i <= 24; i++) {
+                double t = theta + (Math.Tau - 2 * theta) * i / 24.0;
+                crescent.Add(Surface(n, towards, lateral, a * Math.Cos(t), a * Math.Sin(t)));
+            }
+            for (int i = 24; i >= 0; i--) {
+                double t = phi + (Math.Tau - 2 * phi) * i / 24.0;
+                crescent.Add(Surface(n, towards, lateral, w + a * Math.Cos(t), a * Math.Sin(t)));
+            }
+            loops.Add(crescent);
+            // Cast blob: an elongated tail pouring over the far rim away from the Sun, never past
+            // the crater centre, cut where the floor crescent already covers the same ground.
+            double cx = -(a * .75 + length / 2), rx = length / 2 + a * .1, ry = a * .8;
+            double cut = Math.Clamp((Math.Min(-w / 2, -a * .55) - cx) / rx, -1.01, 1.01);
+            if (cut > -1 && length > .05 * a) {
+                double start = Math.Acos(Math.Min(cut, 1));
+                var blob = new List<Vector3>();
+                for (int i = 0; i <= 32; i++) {
+                    double t = start + (Math.Tau - 2 * start) * i / 32.0;
+                    blob.Add(Surface(n, towards, lateral, cx + rx * Math.Cos(t), ry * Math.Sin(t)));
+                }
+                loops.Add(blob);
+            }
+            var geometry = new StreamGeometry { FillRule = FillRule.Nonzero };
+            using (var path = geometry.Open()) {
+                foreach (var loop in loops) {
+                    var points = new List<Point>(loop.Count);
+                    foreach (var direction in loop) {
+                        if (!frame.TryProject(direction, out var normalized)) return;
+                        points.Add(Map(normalized));
+                    }
+                    path.BeginFigure(points[0], true, true);
+                    path.PolyLineTo(points.Skip(1).ToArray(), true, false);
+                }
+            }
+            byte alpha = (byte)(255 * Math.Clamp((limit - elevation) / (limit - dusk), 0, 1) * (night ? .8 : .55));
+            drawing.DrawGeometry(Brush((uint)(alpha << 24 | (night ? 0 : 0x0b111a))), null, geometry);
         }
 
         private static Geometry Shadow(LunarProjection frame) {
