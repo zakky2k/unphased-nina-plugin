@@ -12,26 +12,54 @@ namespace Zakfo.Unphased.Features.atlas {
     internal static class LunarAtlasRenderer {
         internal const int FrameSize = 1536;
         private const float Tau = 2 * MathF.PI;
+        private static readonly object ColorGate = new();
         private static PhotoTexture? color;
 
-        internal static void InvalidateColor() => color = null;
+        internal static void InvalidateColor() {
+            lock (ColorGate) color = null;
+        }
 
-        private static PhotoTexture Color() => color ??=
-            LunarAtlasAssets.HighColor() ?? LoadColor(Open("LunarAtlas.Color.jpg"));
+        private static PhotoTexture Color() {
+            lock (ColorGate) {
+                if (color != null) return color;
+                var detailed = LunarAtlasAssets.HighColor();
+                if (detailed != null) return color = detailed;
+                using var embedded = Open("LunarAtlas.Color.jpg");
+                return color = LoadColor(embedded);
+            }
+        }
 
         internal static BitmapSource Render(LunarAtlasGeometry geometry, bool horizonUp, CancellationToken token,
-            bool relief = true, bool nightVision = false, float shadowStrength = 1f, PhotoTexture source = null) =>
+            bool nightVision = false, PhotoTexture source = null) =>
             Render(new LunarProjection(geometry, horizonUp), new Rect(-1, -1, 2, 2), FrameSize, FrameSize,
-                token, relief, nightVision, shadowStrength, source);
+                token, nightVision, source);
 
         internal static BitmapSource Render(LunarProjection projection, Rect bounds, int width, int height,
-            CancellationToken token, bool relief = true, bool nightVision = false, float shadowStrength = 1f,
-            PhotoTexture source = null) {
+            CancellationToken token, bool nightVision = false, PhotoTexture source = null) =>
+            RenderPhoto(projection, bounds, width, height, token, nightVision, source, null).Unlit;
+
+        internal static PhotoFrame RenderWithSlopeLighting(LunarProjection projection, Rect bounds, int width,
+            int height, CancellationToken token, bool nightVision, bool detail = false) {
+            using var terrain = detail
+                ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
+                : null;
+            return RenderPhoto(projection, bounds, width, height, token, nightVision, null,
+                terrain == null ? LunarElevation.Current : new LunarElevation.HeightGrid(terrain), detail);
+        }
+
+        private static PhotoFrame RenderPhoto(LunarProjection projection, Rect bounds, int width, int height,
+            CancellationToken token, bool nightVision, PhotoTexture source, LunarElevation.HeightGrid grid,
+            bool detail = false) {
             token.ThrowIfCancellationRequested();
             var texture = source ?? Color();
-            var grid = relief ? LunarElevation.Current : null;
-            var sun = projection.Geometry.Sun;
+            // The overview already contains enough samples until the projection can show
+            // more detail than its equatorial texel spacing.
+            var asset = detail && Math.Min(bounds.Width / width, bounds.Height / height) < Tau / texture.Width
+                ? texture.DetailAsset : null;
+            using var tiles = asset == null ? null : new LunarRasterCache.Reader(asset.Path, asset.Width, asset.Height, false);
             var pixels = new byte[width * height * 4];
+            var lit = grid == null ? null : new byte[pixels.Length];
+            var sun = projection.Geometry.Sun;
             float dx = (float)(bounds.Width / width), dy = (float)(bounds.Height / height);
             float left = (float)bounds.Left, top = (float)bounds.Top;
             float pixelRadius = 1 / Math.Max(dx, dy);
@@ -48,40 +76,54 @@ namespace Zakfo.Unphased.Features.atlas {
                     int index = (y * width + x) * 4;
                     pixels[index + 3] = (byte)Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) * pixelRadius * 255 + 128, 0, 255);
 
-                    float incidence = Vector3.Dot(normal, sun);
                     float longitude = MathF.Atan2(normal.Y, normal.X);
                     float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
                     float u = .5f + longitude / Tau;
                     float v = .5f - latitude / MathF.PI;
-                    if (grid != null) {
-                        var gradient = grid.Slopes(u, v, latitude);
-                        var east = new Vector3(-MathF.Sin(longitude), MathF.Cos(longitude), 0);
-                        var north = Vector3.Cross(normal, east);
-                        var terrain = Vector3.Normalize(normal - east * gradient.X - north * gradient.Y);
-                        float localIncidence = Vector3.Dot(terrain, sun);
-                        // Blend slopes out in the outermost limb, where a spherical
-                        // silhouette cannot represent terrain occlusion.
-                        incidence += (localIncidence - incidence) * Math.Clamp((emission - .06f) * 5, 0, 1);
-                    }
-                    // A lunar surface is more backscattering than a Lambert sphere.
-                    // Mix Lommel-Seeliger and cosine terms, then apply to sRGB color.
-                    // Phase shading is now part of the shadow control rather than always on:
-                    // at zero strength the whole disc, night side included, shows evenly lit.
-                    float light = incidence <= 0 ? 0 : MathF.Sqrt(Math.Clamp(
-                        1.55f * incidence / (incidence + Math.Max(.025f, emission)) + .225f * incidence, 0, 1));
-                    if (shadowStrength < 1f) light = 1f - shadowStrength * (1f - light);
-                    SampleColor(texture, u, v, light * pixels[index + 3] / 255, pixels, index);
+                    float alphaFactor = pixels[index + 3] / 255f;
+                    if (tiles == null) SampleColor(texture, u, v, alphaFactor, pixels, index);
+                    else SampleColor(tiles, u, v, alphaFactor, pixels, index);
                     if (nightVision) {
                         float luma = .0722f * pixels[index] + .7152f * pixels[index + 1] + .2126f * pixels[index + 2];
                         pixels[index] = pixels[index + 1] = 0;
                         pixels[index + 2] = (byte)(.7f * luma);
                     }
+                    if (lit != null) {
+                        float gain = 1;
+                        float incidence = Vector3.Dot(normal, sun);
+                        if (incidence > 0 && emission > .06f) {
+                            var east = new Vector3(-MathF.Sin(longitude), MathF.Cos(longitude), 0);
+                            var north = Vector3.Cross(normal, east);
+                            var slope = grid.Slopes(u, v, latitude);
+                            var terrain = Vector3.Normalize(normal - east * slope.X - north * slope.Y);
+                            gain = SlopeLightingGain(incidence, Vector3.Dot(terrain, sun), emission);
+                        }
+                        byte alpha = pixels[index + 3];
+                        lit[index + 3] = alpha;
+                        for (int channel = 0; channel < 3; channel++)
+                            lit[index + channel] = (byte)Math.Clamp(MathF.Round(pixels[index + channel] * gain), 0, alpha);
+                    }
                 }
             }
 
-            var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
-            bitmap.Freeze();
-            return bitmap;
+            BitmapSource Freeze(byte[] data) {
+                var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, data, width * 4);
+                bitmap.Freeze();
+                return bitmap;
+            }
+            return new(Freeze(pixels), lit == null ? null : Freeze(lit));
+        }
+
+        internal static float SlopeLightingGain(float sphereIncidence, float terrainIncidence, float emission) {
+            // Compare local reflectance with perfectly flat terrain at the same point.
+            // Flat terrain has unit gain at every Sun angle, including near the terminator.
+            float Reflectance(float incidence) {
+                float sun = Math.Max(0, incidence);
+                return 1.55f * sun / (sun + Math.Max(.025f, emission)) + .225f * sun;
+            }
+            const float floor = .12f;
+            float gain = MathF.Sqrt((floor + Reflectance(terrainIncidence)) / (floor + Reflectance(sphereIncidence)));
+            return 1 + (Math.Clamp(gain, .45f, 1.40f) - 1) * Math.Clamp((emission - .06f) * 5, 0, 1);
         }
 
         private static void SampleColor(PhotoTexture texture, float u, float v, float light, byte[] pixels, int index) {
@@ -111,6 +153,21 @@ namespace Zakfo.Unphased.Features.atlas {
             d = next + right;
         }
 
+        private static void SampleColor(LunarRasterCache.Reader tiles, float u, float v, float light, byte[] pixels, int index) {
+            int width = tiles.Width;
+            GetSample(u, v, width, tiles.Height, out int a, out int b, out int c, out int d, out float x, out float y);
+            a = tiles.ColorAt(a % width, a / width);
+            b = tiles.ColorAt(b % width, b / width);
+            c = tiles.ColorAt(c % width, c / width);
+            d = tiles.ColorAt(d % width, d / width);
+            for (int channel = 0; channel < 3; channel++) {
+                int shift = channel * 8;
+                float top = (a >> shift & 255) * (1 - x) + (b >> shift & 255) * x;
+                float bottom = (c >> shift & 255) * (1 - x) + (d >> shift & 255) * x;
+                pixels[index + channel] = (byte)((top * (1 - y) + bottom * y) * light);
+            }
+        }
+
         internal static PhotoTexture LoadColor(Stream stream, int expectedWidth = 8192) {
             var source = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             if (source.PixelWidth != expectedWidth || source.PixelHeight != expectedWidth / 2)
@@ -125,6 +182,9 @@ namespace Zakfo.Unphased.Features.atlas {
         private static Stream Open(string name) => typeof(LunarAtlasRenderer).Assembly.GetManifestResourceStream(name)
             ?? throw new InvalidDataException($"Missing embedded lunar atlas asset {name}.");
 
-        internal sealed record PhotoTexture(byte[] Color, int Width, int Height);
+        internal sealed record PhotoTexture(byte[] Color, int Width, int Height) {
+            internal LunarAtlasAssets.NasaAsset? DetailAsset { get; init; }
+        }
+        internal readonly record struct PhotoFrame(BitmapSource Unlit, BitmapSource Lit);
     }
 }

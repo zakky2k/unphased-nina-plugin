@@ -1,0 +1,141 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using NUnit.Framework;
+using Zakfo.Unphased.Features.atlas;
+
+namespace Zakfo.Unphased.Tests.Features.planner;
+
+[TestFixture, Apartment(ApartmentState.STA)]
+public sealed class LunarTiledRasterTests {
+    [Test]
+    public void ElevationCachePreservesNativeSamplesAndProducesAveragedPreview() {
+        const int width = 1032, height = width / 2;
+        var pixels = new ushort[width * height];
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+                pixels[y * width + x] = (ushort)(10000 + x + y);
+        var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Gray16, null, pixels, width * 2);
+        var path = Path.GetTempFileName();
+        try {
+            LunarRasterCache.Convert(bitmap, path, true, CancellationToken.None);
+            using var reader = new LunarRasterCache.Reader(path, width, height, true);
+            Assert.That(reader.HeightAt(511, 511), Is.EqualTo(5.511).Within(.0001));
+            Assert.That(reader.HeightAt(512, 512), Is.EqualTo(5.512).Within(.0001));
+            Assert.That(reader.HeightAt(width - 1, height - 1), Is.EqualTo(reader.HighestKm));
+            var average = LunarRasterCache.ReadPreview(path, stream => {
+                using var zlib = new System.IO.Compression.ZLibStream(stream, System.IO.Compression.CompressionMode.Decompress);
+                using var samples = new BinaryReader(zlib);
+                return samples.ReadUInt16();
+            });
+            Assert.That(average, Is.EqualTo(10003));
+        } finally {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public void PhotoCacheDecodesTilesAndPreviewAcrossPartialEdges() {
+        const int width = 1032, height = width / 2;
+        var pixels = new byte[width * height * 3];
+        for (int i = 0; i < pixels.Length; i += 3) {
+            pixels[i] = 160;
+            pixels[i + 1] = 50;
+            pixels[i + 2] = 220;
+        }
+        var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr24, null, pixels, width * 3);
+        var path = Path.GetTempFileName();
+        try {
+            LunarRasterCache.Convert(bitmap, path, false, CancellationToken.None);
+            using var reader = new LunarRasterCache.Reader(path, width, height, false);
+            int ChannelsAt(int x, int y) => reader.ColorAt(x, y);
+            Assert.That(ChannelsAt(511, 511), Is.EqualTo(ChannelsAt(width - 1, height - 1)));
+            Assert.That((ChannelsAt(512, 512) & 255), Is.EqualTo(160).Within(3));
+            var preview = LunarRasterCache.ReadPreview(path, stream => {
+                using var jpeg = new MemoryStream();
+                stream.CopyTo(jpeg);
+                jpeg.Position = 0;
+                return LunarAtlasRenderer.LoadColor(jpeg, width / 4);
+            });
+            Assert.That(preview.Color[0], Is.EqualTo(160).Within(3));
+        } finally {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public void Rgb48ReaderKeepsTheHighByteAndChangesRgbToBgr() {
+        // The high and low bytes differ so this catches byte-order and channel-order mistakes.
+        int[] codes = [256, 0x01, 0x12, 0x02, 0x34, 0x03, 0x56, 257];
+        var strip = new byte[9];
+        for (int i = 0; i < codes.Length; i++)
+            for (int bit = 0; bit < 9; bit++)
+                if ((codes[i] & (1 << (8 - bit))) != 0)
+                    strip[(i * 9 + bit) / 8] |= (byte)(1 << (7 - (i * 9 + bit) % 8));
+
+        (ushort Tag, ushort Type, uint Count, uint Value)[] tags = [
+            (256, 3, 1, 1), (257, 3, 1, 2), (258, 3, 3, 160), (259, 3, 1, 5),
+            (262, 3, 1, 2), (273, 4, 2, 168), (277, 3, 1, 3),
+            (278, 3, 1, 1), (279, 4, 2, 176)
+        ];
+        using var source = new MemoryStream();
+        using var writer = new BinaryWriter(source);
+        writer.Write(0x002a4949u);
+        writer.Write(8u);
+        writer.Write((ushort)tags.Length);
+        foreach (var tag in tags) {
+            writer.Write(tag.Tag);
+            writer.Write(tag.Type);
+            writer.Write(tag.Count);
+            writer.Write(tag.Value);
+        }
+        source.Position = 160;
+        for (int i = 0; i < 3; i++) writer.Write((ushort)16);
+        source.Position = 168;
+        writer.Write(184u);
+        writer.Write(184u);
+        writer.Write((uint)strip.Length);
+        writer.Write((uint)strip.Length);
+        writer.Write(strip);
+        source.Position = 0;
+        var reader = new LunarRgb48Tiff(source, 1, 2);
+        var bgr = new byte[3];
+        reader.ReadBand(0, 1, bgr, CancellationToken.None);
+        Assert.That(bgr, Is.EqualTo(new byte[] { 0x56, 0x34, 0x12 }));
+    }
+
+    [TestCase("lroc_color_poles.tif"), TestCase("lroc_color_16bit_srgb.tif"), TestCase("ldem_64_uint.tif")]
+    [Explicit("Converts a full-size NASA TIFF in UNPHASED_NASA_FIXTURES and measures the cache.")]
+    public void ConvertsPublishedNasaSource(string file) {
+        var folder = Environment.GetEnvironmentVariable("UNPHASED_NASA_FIXTURES");
+        Assert.That(folder, Is.Not.Null);
+        var options = file.StartsWith("ldem", StringComparison.Ordinal)
+            ? LunarAtlasAssets.ElevationOptions : LunarAtlasAssets.PhotoOptions;
+        var asset = Array.Find(options, item => item.File == file);
+        Assert.That(asset, Is.Not.Null);
+        var path = Path.Combine(folder, file + ".test-cache");
+        using var source = File.OpenRead(Path.Combine(folder, file));
+        Assert.That(source.Length, Is.EqualTo(asset.Bytes));
+        Assert.That(Convert.ToHexString(SHA256.HashData(source)), Is.EqualTo(asset.Checksum));
+        source.Position = 0;
+        try {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            LunarAtlasAssets.ConvertNasa(source, path, asset, CancellationToken.None);
+            using var reader = new LunarRasterCache.Reader(path, asset.Width, asset.Height, asset.Elevation);
+            if (asset.Elevation) {
+                Assert.That(reader.HeightAt(asset.Width - 1, asset.Height - 1), Is.InRange(0, reader.HighestKm));
+            } else {
+                Assert.That(reader.ColorAt(asset.Width / 2, asset.Height / 2), Is.Not.Zero);
+            }
+            TestContext.WriteLine($"{file}: {source.Length} bytes source, {new FileInfo(path).Length} bytes cache, {timer.Elapsed.TotalSeconds:F1} s");
+        } finally {
+            File.Delete(path);
+        }
+    }
+}

@@ -5,18 +5,90 @@ using NUnit.Framework;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Zakfo.Unphased.Core;
 using Zakfo.Unphased.Features.atlas;
 
 namespace Zakfo.Unphased.Tests.Features.planner {
     [NonParallelizable, Apartment(ApartmentState.STA)]
     public class LunarAtlasRenderSmoke {
+        [Test, Explicit("Converts the pinned USGS archive and exercises the optional crater overlay.")]
+        public void RenderRobbinsCraterOverlay() {
+            var archivePath = Environment.GetEnvironmentVariable("UNPHASED_ROBBINS_ARCHIVE");
+            Assert.That(File.Exists(archivePath), Is.True, "Set UNPHASED_ROBBINS_ARCHIVE to the USGS download");
+            var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
+            Directory.CreateDirectory(folder);
+            var cache = Path.Combine(folder, $"robbins-{Guid.NewGuid():N}.gz");
+            try {
+                using var archive = File.OpenRead(archivePath);
+                Assert.That(Convert.ToHexString(SHA256.HashData(archive)), Is.EqualTo(LunarAtlasAssets.RobbinsSha256));
+                archive.Position = 0;
+                var timer = Stopwatch.StartNew();
+                LunarCraterCatalog.ConvertArchive(archive, cache, CancellationToken.None);
+                TestContext.WriteLine($"Robbins cache: {new FileInfo(cache).Length} bytes, conversion: {timer.ElapsedMilliseconds} ms");
+                timer.Restart();
+                var catalog = LunarCraterCatalog.Load(cache);
+                Assert.That(catalog, Is.Not.Null);
+                TestContext.WriteLine($"Robbins index load: {timer.ElapsedMilliseconds} ms");
+
+                var frame = new LunarProjection(LunarAtlasGeometry.Calculate(Utc(31, 18), new Site(50.0755, 14.4378, 250)), false);
+                var area = new Size(900, 700);
+                const double radius = 4000;
+                Point ToPixels(Point projected, Point origin) => new(origin.X + projected.X * radius, origin.Y + projected.Y * radius);
+                Assert.That(frame.TryProject(LunarProjection.Direction(9.5224, -18.9003), out var named), Is.True);
+                var origin = new Point(area.Width / 2 - named.X * radius, area.Height / 2 - named.Y * radius);
+                var map = new LunarVectorMap();
+                map.Measure(area);
+                map.Arrange(new Rect(area));
+                map.SetFrame(frame, true, false);
+                map.SetOverlays(false, 0, true);
+                map.SetLevels(1);
+                map.SetViewport(origin, radius);
+                map.SetCraterCatalog(catalog);
+
+                var bitmap = new RenderTargetBitmap((int)area.Width, (int)area.Height, 96, 96, PixelFormats.Pbgra32);
+                void Render() {
+                    map.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+                    bitmap.Clear();
+                    bitmap.Render(map);
+                }
+                timer.Restart();
+                Render();
+                TestContext.WriteLine($"Rendered zoomed atlas with Robbins outlines: {timer.ElapsedMilliseconds} ms");
+                Save(bitmap, Path.Combine(folder, "robbins-crater-atlas.png"));
+                Assert.That(map.Select(ToPixels(named, origin))?.Name, Is.EqualTo("Copernicus A"));
+
+                var normalized = new Rect(-origin.X / radius, -origin.Y / radius, area.Width / radius, area.Height / radius);
+                var selected = catalog.Candidates(frame, normalized, 3 * LunarAtlasGeometry.RadiusKm / radius)
+                    .Select(crater => {
+                        bool visible = frame.TryProject(crater.Direction, out var point) && normalized.Contains(point);
+                        return (crater.Name, Point: ToPixels(point, origin), Visible: visible);
+                    })
+                    .First(candidate => candidate.Visible && map.Select(candidate.Point)?.Name == candidate.Name);
+
+                map.SetFrame(frame, false, false);
+                Render();
+                Assert.That(map.Select(selected.Point)?.Name, Is.EqualTo(selected.Name), "the same crater is inspectable in Photo");
+                map.Select(new Point(-100, -100));
+                map.SetLevels(0);
+                Render();
+                Assert.That(map.Select(selected.Point), Is.Null);
+                map.SetLevels(1);
+                map.SetCraterCatalog(null);
+                Render();
+                Assert.That(map.Select(selected.Point)?.Name, Is.Not.EqualTo(selected.Name));
+            } finally {
+                File.Delete(cache);
+            }
+        }
+
         [Test, Explicit("Checks the bundled 8K NASA texture and exports a photo crop from it.")]
         public void VerifyAndRenderBundledPhotoTexture() {
             using var stream = typeof(LunarAtlasRenderer).Assembly.GetManifestResourceStream("LunarAtlas.Color.jpg");
@@ -55,13 +127,16 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             TestContext.WriteLine($"migrated to JPEG, {new FileInfo(LunarAtlasAssets.ColorCachePath).Length} bytes");
         }
 
-        [Test, Explicit("Decodes the installed 16K JPEG cache through the production loader and crops it.")]
+        [Test, Explicit("Decodes the installed high-resolution photo cache through the production loader and crops it.")]
         public void InstalledJpegPhotoCacheDecodes() {
             Assert.That(LunarAtlasAssets.ColorInstalled, Is.True, "this machine has the 16K cache installed");
             var texture = LunarAtlasAssets.HighColor();
-            Assert.That(texture, Is.Not.Null, "the production loader returns the decoded 16K texture");
-            Assert.That(texture.Width, Is.EqualTo(LunarAtlasAssets.ColorWidth));
-            Assert.That(texture.Height, Is.EqualTo(LunarAtlasAssets.ColorHeight));
+            Assert.That(texture, Is.Not.Null, "the production loader returns the decoded high-resolution texture");
+            var asset = LunarAtlasAssets.Selected(false);
+            int width = asset == null ? LunarAtlasAssets.ColorWidth : asset.Tiled ? asset.Width / 4 : asset.Width;
+            int height = asset == null ? LunarAtlasAssets.ColorHeight : asset.Tiled ? asset.Height / 4 : asset.Height;
+            Assert.That(texture.Width, Is.EqualTo(width));
+            Assert.That(texture.Height, Is.EqualTo(height));
             var geometry = LunarAtlasGeometry.Calculate(Utc(27, 12), new Site(50.0755, 14.4378, 250));
             var projection = new LunarProjection(geometry, false);
             var render = LunarAtlasRenderer.Render(projection, new Rect(-.65, -.60, .97, .78), 969, 779,
@@ -90,6 +165,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                         TestContext.WriteLine($"Row {row}, January {day}: {timer.Elapsed.TotalMilliseconds:F1} ms for {bitmap.PixelWidth}px");
                         var disk = new Rect(column * 400 + 8, row * 400 + 8, 384, 384);
                         drawing.DrawImage(bitmap, disk);
+                        drawing.DrawImage(LunarShadowRelief.Render(new LunarProjection(geometry, true), 768, CancellationToken.None), disk);
                         drawing.DrawEllipse(null, new Pen(Brushes.DimGray, .7), new Point(disk.X + 192, disk.Y + 192), 192, 192);
                         column++;
                     }
@@ -111,12 +187,16 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             using (var drawing = zoom.RenderOpen()) {
                 drawing.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 880, 440));
                 foreach (bool relief in new[] { false, true }) {
-                    var bitmap = LunarAtlasRenderer.Render(sunrise, horizonUp: false, CancellationToken.None, relief);
+                    var bitmap = LunarAtlasRenderer.Render(sunrise, horizonUp: false, CancellationToken.None);
                     double radius = bitmap.PixelWidth / 2.0;
                     int x = (int)(radius * (1 + scale * Vector3.Dot(crater, right)));
                     int y = (int)(radius * (1 - scale * Vector3.Dot(crater, sunrise.North)));
                     var crop = new CroppedBitmap(bitmap, new Int32Rect(x - 55, y - 55, 110, 110));
-                    drawing.DrawImage(crop, new Rect(relief ? 440 : 0, 0, 440, 440));
+                    var bounds = new Rect(relief ? 440 : 0, 0, 440, 440);
+                    drawing.DrawImage(crop, bounds);
+                    var mask = LunarShadowRelief.Render(new LunarProjection(sunrise, false), bitmap.PixelWidth,
+                        CancellationToken.None, relief ? null : new LunarElevation.HeightGrid(new float[8], 4, 2));
+                    drawing.DrawImage(new CroppedBitmap(mask, new Int32Rect(x - 55, y - 55, 110, 110)), bounds);
                 }
             }
             var closeup = new RenderTargetBitmap(880, 440, 96, 96, PixelFormats.Pbgra32);
@@ -125,8 +205,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             TestContext.WriteLine(folder);
         }
 
-        [Test, Explicit("Prototype check: crops Copernicus from the vector atlas with shadows off and on.")]
-        public void RenderVectorCraterShadowPrototype() {
+        [Test, Explicit("Crops Copernicus from the vector atlas with shadows off and on.")]
+        public void RenderVectorCraterShadows() {
             var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
             Directory.CreateDirectory(folder);
             var prague = new Site(50.0755, 14.4378, 250);
@@ -144,6 +224,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                         var map = new LunarVectorMap();
                         map.SetFrame(new LunarProjection(geometry, false), true, false);
                         map.SetOverlays(false, row == 1 ? 1d : 0d, true);
+                        if (row == 1)
+                            map.SetShadowMask(LunarShadowRelief.Render(new LunarProjection(geometry, false), 768, CancellationToken.None));
                         map.Measure(new Size(2000, 2000));
                         map.Arrange(new Rect(0, 0, 2000, 2000));
                         map.SetViewport(new Point(1000, 1000), 950);
@@ -194,7 +276,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                         var map = new LunarVectorMap();
                         map.SetFrame(frame, true, false);
                         map.SetOverlays(false, row == 1 ? 1d : 0d, true);
-                        map.SetRelief(row == 1 ? relief : null);
+                        map.SetShadowMask(row == 1 ? relief : null);
                         map.Measure(new Size(800, 800));
                         map.Arrange(new Rect(0, 0, 800, 800));
                         map.SetViewport(new Point(400, 400), 380);
@@ -230,7 +312,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     var map = new LunarVectorMap();
                     map.SetFrame(frame, true, false);
                     map.SetOverlays(false, row == 1 ? 1d : 0d, true);
-                    map.SetRelief(row == 1 ? relief : null);
+                    map.SetShadowMask(row == 1 ? relief : null);
                     map.Measure(new Size(2000, 2000));
                     map.Arrange(new Rect(0, 0, 2000, 2000));
                     map.SetViewport(new Point(1000, 1000), 950);
@@ -271,7 +353,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     map.SetFrame(frame, true, false);
                     map.SetOverlays(false, 1, nightFeatures);
                     map.SetLevels(levels);
-                    map.SetRelief(relief);
+                    map.SetShadowMask(relief);
                     map.Measure(new Size(420, 420));
                     map.Arrange(new Rect(0, 0, 420, 420));
                     map.SetViewport(new Point(210, 210), 200);
@@ -290,7 +372,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 var mapZoom = new LunarVectorMap();
                 mapZoom.SetFrame(frame, true, false);
                 mapZoom.SetOverlays(false, 1, false);
-                mapZoom.SetRelief(relief);
+                mapZoom.SetShadowMask(relief);
                 mapZoom.Measure(new Size(2400, 2400));
                 mapZoom.Arrange(new Rect(0, 0, 2400, 2400));
                 mapZoom.SetViewport(new Point(1200 - tychoPoint.X * 2280, 1200 - tychoPoint.Y * 2280), 2280);
@@ -319,16 +401,17 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var prague = new Site(50.0755, 14.4378, 250);
             var geometry = LunarAtlasGeometry.Calculate(new DateTimeOffset(2026, 12, 2, 14, 52, 36, TimeSpan.Zero), prague);
             var frame = new LunarProjection(geometry, true);
+            var mask = LunarShadowRelief.Render(frame, 768, CancellationToken.None);
             var preview = new DrawingVisual();
             using (var drawing = preview.RenderOpen()) {
                 drawing.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 1680, 420));
                 int column = 0;
                 foreach (double strength in new[] { 0d, .25, .5, 1 }) {
-                    var relief = strength > 0 ? LunarShadowRelief.Render(frame, 768, CancellationToken.None, (float)strength) : null;
+                    var relief = strength > 0 ? mask : null;
                     var map = new LunarVectorMap();
                     map.SetFrame(frame, true, false);
                     map.SetOverlays(false, strength, false);
-                    map.SetRelief(relief);
+                    map.SetShadowMask(relief);
                     map.Measure(new Size(420, 420));
                     map.Arrange(new Rect(0, 0, 420, 420));
                     map.SetViewport(new Point(210, 210), 200);
@@ -341,7 +424,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                         Assert.That(relief, Is.Null, "the far-left stop runs no shadow pass at all");
                     if (strength == 1)
                         Assert.That(relief != null ? CountShadowPixels(relief) : 0, Is.GreaterThan(8_000),
-                            "the far-right stop covers the night side and dusk ramp");
+                            "the far-right stop covers the night side and terrain shadows");
                     column++;
                 }
             }
@@ -359,6 +442,136 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             int strong = 0;
             for (int i = 3; i < pixels.Length; i += 4) if (pixels[i] > 100) strong++;
             return strong;
+        }
+
+        [Test, Explicit("Writes matching Photo crops with the preview and refined shadow masks.")]
+        public void RenderHighZoomShadows() {
+            var geometry = LunarAtlasGeometry.Calculate(Utc(26, 6), new Site(50.0755, 14.4378, 250));
+            var projection = new LunarProjection(geometry, false);
+            var bounds = new Rect(-.08, .38, .47, .29);
+            const int width = 1130, height = 697;
+            var photo = LunarAtlasRenderer.Render(projection, bounds, width, height, CancellationToken.None);
+            var grid = LunarElevation.Current;
+            var overview = LunarShadowRelief.Render(projection, 1536, CancellationToken.None, grid);
+            var timer = Stopwatch.StartNew();
+            var refined = LunarShadowRelief.Render(projection, bounds, width, height, CancellationToken.None,
+                refineEdges: true, grid: grid);
+            TestContext.WriteLine($"Elevation {grid.Width} × {grid.Height}, refined {width} × {height} mask in {timer.Elapsed.TotalMilliseconds:F0} ms");
+
+            var viewport = new Rect(0, 0, width, height);
+            double sx = width / bounds.Width, sy = height / bounds.Height;
+            var disk = new Rect((-1 - bounds.X) * sx, (-1 - bounds.Y) * sy, 2 * sx, 2 * sy);
+            var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
+            Directory.CreateDirectory(folder);
+            foreach (var (mask, destination, name) in new[] {
+                (overview, disk, "shadows-zoom-preview.png"), (refined, viewport, "shadows-zoom-refined.png")
+            }) {
+                var visual = new DrawingVisual();
+                using (var drawing = visual.RenderOpen()) {
+                    drawing.PushClip(new RectangleGeometry(viewport));
+                    drawing.DrawImage(photo, viewport);
+                    drawing.DrawImage(mask, destination);
+                    drawing.Pop();
+                }
+                var target = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+                target.Render(visual);
+                Save(target, Path.Combine(folder, name));
+            }
+        }
+
+        [Test, Explicit("Compares Photo with slope lighting and shadows at 0%, 50% and 100%.")]
+        public void RenderPhotoSlopeLightingLevels() {
+            var geometry = LunarAtlasGeometry.Calculate(Utc(26, 6), new Site(50.0755, 14.4378, 250));
+            var projection = new LunarProjection(geometry, false);
+            var bounds = new Rect(-.08, .38, .47, .29);
+            const int width = 720, height = 444;
+            var photo = LunarAtlasRenderer.RenderWithSlopeLighting(projection, bounds, width, height, CancellationToken.None, false);
+            var mask = LunarShadowRelief.Render(projection, bounds, width, height, CancellationToken.None,
+                refineEdges: true, includeSlope: false);
+            var visual = new DrawingVisual();
+            using (var drawing = visual.RenderOpen()) {
+                for (int i = 0; i < 3; i++) {
+                    var panel = new Rect(i * width, 0, width, height);
+                    drawing.DrawImage(photo.Unlit, panel);
+                    drawing.PushOpacity(i / 2d);
+                    drawing.DrawImage(photo.Lit, panel);
+                    drawing.Pop();
+                    drawing.PushOpacity(i / 2d);
+                    drawing.DrawImage(mask, panel);
+                    drawing.Pop();
+                }
+            }
+            var target = new RenderTargetBitmap(width * 3, height, 96, 96, PixelFormats.Pbgra32);
+            target.Render(visual);
+            var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
+            Directory.CreateDirectory(folder);
+            Save(target, Path.Combine(folder, "photo-slope-lighting-levels.png"));
+            TestContext.WriteLine("Left to right: 0%, 50%, 100% Shadow.");
+        }
+
+        [Test, Explicit("Re-measures each atlas render stage on the installed caches, with a 16 ppd elevation comparison.")]
+        public void ProfileRenderStages() {
+            var geometry = LunarAtlasGeometry.Calculate(Utc(26, 6), new Site(50.0755, 14.4378, 250));
+            var projection = new LunarProjection(geometry, false);
+            var bounds = new Rect(-.08, .38, .47, .29);
+            const int width = 1130, height = 697;
+            var selectedPhoto = LunarAtlasAssets.Selected(false);
+            var selectedElevation = LunarAtlasAssets.Selected(true);
+            TestContext.WriteLine($"Selected photo cache: {selectedPhoto?.Cache ?? "embedded 8K"} (16K file present: " +
+                $"{LunarAtlasAssets.ColorInstalled}); selected elevation: {selectedElevation?.Cache ?? "embedded"}, " +
+                $"{(selectedElevation == null ? 0 : LunarAtlasAssets.CacheBytes(selectedElevation.Path) / 1048576)} MiB on disk");
+            var keep = new System.Collections.Generic.List<object>();
+            LunarElevation.HeightGrid grid = null;
+            Stage("cold elevation load", () => grid = LunarElevation.Current);
+            TestContext.WriteLine($"Elevation grid {grid.Width} × {grid.Height}, {grid.CellKm * 1000:F0} m/sample");
+            LunarAtlasRenderer.InvalidateColor();
+            Stage("cold photo decode + 64x64 projection", () =>
+                keep.Add(LunarAtlasRenderer.Render(projection, new Rect(-1, -1, 2, 2), 64, 64, CancellationToken.None)));
+            Stage($"photo {width}x{height}", () =>
+                keep.Add(LunarAtlasRenderer.Render(projection, bounds, width, height, CancellationToken.None)));
+            Stage($"photo + slopes {width}x{height}", () =>
+                keep.Add(LunarAtlasRenderer.RenderWithSlopeLighting(projection, bounds, width, height, CancellationToken.None, false)));
+            Stage("photo shadow preview 768", () =>
+                keep.Add(LunarShadowRelief.Render(projection, 768, CancellationToken.None)));
+            Stage("photo shadow preview 1536", () =>
+                keep.Add(LunarShadowRelief.Render(projection, 1536, CancellationToken.None)));
+            Stage($"photo shadow crop {width}x{height} without edge refinement", () =>
+                keep.Add(LunarShadowRelief.Render(projection, bounds, width, height, CancellationToken.None)));
+            Stage($"photo shadow crop {width}x{height} with edge refinement", () =>
+                keep.Add(LunarShadowRelief.Render(projection, bounds, width, height, CancellationToken.None, refineEdges: true)));
+            Stage($"atlas shadow crop {width}x{height} with edge refinement", () =>
+                keep.Add(LunarShadowRelief.Render(projection, bounds, width, height, CancellationToken.None,
+                    refineEdges: true, includeSlope: false)));
+            Stage("photo shadow crop 2260x1394 with edge refinement", () =>
+                keep.Add(LunarShadowRelief.Render(projection, bounds, 2260, 1394, CancellationToken.None, refineEdges: true)));
+            // Compare against the coarser 16 ppd grid on the same geometry, whatever the selection says.
+            var grid16Path = Path.Combine(LunarAtlasAssets.FolderPath, "elevation-16.zlib");
+            if (File.Exists(grid16Path)) {
+                LunarElevation.HeightGrid grid16 = null;
+                Stage("16 ppd elevation load", () => grid16 = LunarElevation.ReadZlibGrid(grid16Path));
+                TestContext.WriteLine($"16 ppd grid {grid16.Width} × {grid16.Height}, {grid16.CellKm * 1000:F0} m/sample");
+                Stage($"16 ppd photo shadow crop {width}x{height} with edge refinement", () =>
+                    keep.Add(LunarShadowRelief.Render(projection, bounds, width, height, CancellationToken.None, refineEdges: true, grid: grid16)));
+                Stage("16 ppd photo shadow crop 2260x1394 with edge refinement", () =>
+                    keep.Add(LunarShadowRelief.Render(projection, bounds, 2260, 1394, CancellationToken.None, refineEdges: true, grid: grid16)));
+                Stage("16 ppd photo shadow preview 1536", () =>
+                    keep.Add(LunarShadowRelief.Render(projection, 1536, CancellationToken.None, grid: grid16)));
+            }
+            GC.KeepAlive(keep);
+            var memory = Process.GetCurrentProcess();
+            TestContext.WriteLine($"Process at the end: working set {memory.WorkingSet64 / 1048576.0:F0} MiB, " +
+                $"private memory {memory.PrivateMemorySize64 / 1048576.0:F0} MiB");
+        }
+
+        private static void Stage(string name, Action action) {
+            var process = Process.GetCurrentProcess();
+            var cpu0 = process.TotalProcessorTime;
+            var alloc0 = GC.GetAllocatedBytesForCurrentThread();
+            var timer = Stopwatch.StartNew();
+            action();
+            TestContext.WriteLine($"{name}: wall {timer.Elapsed.TotalMilliseconds:F0} ms, process CPU " +
+                $"{(process.TotalProcessorTime - cpu0).TotalMilliseconds:F0} ms, thread allocations " +
+                $"{(GC.GetAllocatedBytesForCurrentThread() - alloc0) / 1048576.0:F1} MiB");
         }
 
         private static DateTimeOffset Utc(int day, int hour) => new(2026, 1, day, hour, 0, 0, TimeSpan.Zero);

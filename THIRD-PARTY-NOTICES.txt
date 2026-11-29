@@ -70,9 +70,9 @@ NASA imagery is used for an informational visualization without implying endorse
 
 Optional Lunar Atlas detail upgrades — downloaded on request, never redistributed
 -------------------------------------------------------------------------------
-The plugin offers two buttons that, only when pressed, download larger NASA products from
-the same CGI Moon Kit release (SVS 4720, https://svs.gsfc.nasa.gov/4720/), verify them
-against the pinned SHA-256 below, convert them into compact caches under
+Photo view offers Base photo and Elevation map menus for optional downloads from NASA's
+CGI Moon Kit (SVS 4720, https://svs.gsfc.nasa.gov/4720/). After confirmation the plugin
+validates the source file, converts it into a local cache under
 %LOCALAPPDATA%\Unphased\lunar-atlas, and delete the originals. Nothing is fetched unless
 the person clicks the button, and the plugin works fully without these files.
   lroc_color_poles_16k.tif — 16,384 × 8,192 color map, 187,004,094 bytes,
@@ -85,6 +85,20 @@ the person clicks the button, and the plugin works fully without these files.
   (converted to a zlib-compressed little-endian grid in the original half-metre units and
   datum, softly pre-filtered to several kilometres of detail, used for slope shading and
   for the ray-marched shadow relief in both Photo and Atlas views)
+  lroc_color_poles.tif — 2019 full-size color map, 27,360 × 13,680, 518,090,428 bytes,
+  SHA-256 15A6B44B26DC963123EA6E14C4E1E193DAA00162D8B40AC36BF3CC0E0740D287, at
+  https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles.tif
+  lroc_color_16bit_srgb.tif — 2025 full-size 16-bit sRGB color map,
+  27,360 × 13,680, 2,618,490,100 bytes,
+  SHA-256 4BE1ED002F72C2A96AB245AF64CF8A84C560D5498A2A7E7E3B568D38E2833752, at
+  https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_16bit_srgb.tif
+  ldem_64_uint.tif — global 64 samples per degree elevation map,
+  23,040 × 11,520, 530,934,146 bytes,
+  SHA-256 0F40BCE8B42864DEDDB6943A38474879E691D5B20647AA5E54C2612B23106499, at
+  https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_64_uint.tif
+The two full-size photos are converted to display-ready JPEG tiles. The 2025 source's
+16-bit channels are converted to 8-bit sRGB for display. The 64 ppd terrain cache keeps
+native 16-bit samples in compressed tiles and includes a reduced grid for the overview.
 Credit and media usage as above: NASA's Scientific Visualization Studio, CGI Moon Kit
 (Ernie Wright and Noah Petro); elevation from LRO LOLA data, color from LRO LROC WAC.
 
@@ -93,16 +107,41 @@ Lunar Atlas vector map — embedded in UnphasedNina.dll
 Feature names and coordinates: International Astronomical Union Working Group for Planetary
 System Nomenclature and USGS Astrogeology Science Center, Gazetteer of Planetary Nomenclature,
 Moon center-point GIS download, accessed November 29, 2026. Public domain.
+The Gazetteer is maintained by USGS for the IAU working group, with NASA support.
 https://planetarynames.wr.usgs.gov/Page/MOON/target
+https://planetarynames.wr.usgs.gov/GIS_Downloads
+https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/MOON_nomenclature_center_pts.kmz
 https://planetarynames.wr.usgs.gov/Page/FAQ
 
 Mare outlines: Lunar Reconnaissance Orbiter Camera team, LROC_GLOBAL_MARE_180,
 NASA Planetary Data System. Credit: NASA/LROC and Nelson et al. (2014).
 https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_LROC_GLOBAL_MARE
+Nelson, D. M., Koeber, S. D., Daud, K., Robinson, M. S., Watters, T. R., Banks, M. E.,
+and Williams, N. R. (2014). Mapping lunar maria extents and lobate scarps using LROC
+image products. 45th Lunar and Planetary Science Conference, abstract 2861.
 https://www.hou.usra.edu/meetings/lpsc2014/pdf/2861.pdf
 
-Unphased reduces both products to a compact overview. Crater rings are drawn from
-catalogued centers and diameters. Mare polygons are generalized outlines.
+Unphased bundles 8,971 IAU-adopted features in the supported descriptor classes, including
+small and lettered craters. Crater rings use catalogued centers and diameters. Mare polygons
+are generalized outlines.
+
+Robbins lunar crater overlay — optional download
+------------------------------------------------
+Stuart J. Robbins (Southwest Research Institute), Moon Crater Database v1, 2018-08-15.
+Publisher: USGS Astrogeology Science Center, NASA Planetary Data System Cartography and
+Imaging Sciences Node Annex. Source measurements use LRO LROC WAC, LRO LOLA and
+SELENE/Kaguya Terrain Camera data.
+https://astrogeology.usgs.gov/search/map/moon_crater_database_v1_robbins
+
+Robbins, S. J. (2019). A New Global Database of Lunar Impact Craters >1–2 km: 1. Crater
+Locations and Sizes, Comparisons With Published Databases, and Global Analysis.
+Journal of Geophysical Research: Planets, 124, 871–892. https://doi.org/10.1029/2018JE005592
+
+USGS archive: 96,227,201 bytes, SHA-256
+694137E141138892555D0F976446875331D3317EA506DDF055D91B917CA307AB.
+https://astrogeology.usgs.gov/ckan/dataset/f89f5478-b69a-486c-b9b5-30d7b0c5ad2b/resource/c4f25cc2-4f8a-4207-a845-5e176da3ac5a/download/lunar_crater_database_robbins_2018
+The plugin verifies the archive and keeps a local cache of 1,296,796 catalog IDs, circle-fit
+centers, and diameters. The release archive does not include the Robbins data.
 
 Build tooling in this repository (not shipped to users)
 ------------------------------------------------------

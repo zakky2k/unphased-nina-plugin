@@ -175,9 +175,48 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             panel.AtlasInstant = instant;
             WaitForAtlas(() => atlas.Surface.Source != null, atlas);
             var first = (BitmapSource)atlas.Surface.Source;
+            var lit = atlas.SlopeSurface.Source;
+            Assert.That(lit, Is.Not.Null);
             var center = new byte[4];
-            first.CopyPixels(new Int32Rect(first.PixelWidth / 2, first.PixelHeight / 2, 1, 1), center, 4, 0);
+            var mask = atlas.Map.ShadowMask;
+            Assert.That(mask, Is.Not.Null);
+            mask.CopyPixels(new Int32Rect(mask.PixelWidth / 2, mask.PixelHeight / 2, 1, 1), center, 4, 0);
             Assert.That(center, Is.EqualTo(new byte[] { 0, 0, 0, 255 }), "latest request is the thin crescent");
+            double detailBefore = atlas.FeatureDetail.Value;
+            atlas.FeatureDetail.Value = 0;
+            Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(.6));
+            Assert.That(atlas.SlopeSurface.Opacity, Is.EqualTo(.6));
+            int strength60 = CompositeCenter();
+            atlas.ShadowLevel.Value = 1;
+            int strength100 = CompositeCenter();
+            Assert.That(atlas.SlopeSurface.Opacity, Is.EqualTo(1));
+            Assert.That(strength100, Is.Zero, "the fully shadowed side is black at 100%");
+            atlas.ShadowLevel.Value = .5;
+            Assert.That(atlas.Surface.Source, Is.SameAs(first));
+            Assert.That(atlas.Map.ShadowMask, Is.SameAs(mask));
+            int strength50 = CompositeCenter();
+            Assert.That(atlas.SlopeSurface.Source, Is.SameAs(lit));
+            Assert.That(atlas.SlopeSurface.Opacity, Is.EqualTo(.5));
+            atlas.ShadowLevel.Value = 0;
+            Assert.That(atlas.Surface.Source, Is.SameAs(first), "disabling shading keeps Photo available");
+            int strength0 = CompositeCenter();
+            Assert.That(atlas.SlopeSurface.Opacity, Is.Zero, "the fully visible disk has no directional lighting at 0%");
+            Assert.That(strength100, Is.LessThan(strength50));
+            Assert.That(strength60, Is.GreaterThan(strength100).And.LessThan(strength50));
+            Assert.That(strength50, Is.LessThan(strength0));
+            atlas.ShadowLevel.Value = 1;
+            atlas.FeatureDetail.Value = detailBefore;
+
+            int CompositeCenter() {
+                host.UpdateLayout();
+                atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+                var viewport = atlas.Viewport;
+                var target = new RenderTargetBitmap((int)viewport.ActualWidth, (int)viewport.ActualHeight,
+                    96, 96, PixelFormats.Pbgra32);
+                target.Render(viewport);
+                target.CopyPixels(new Int32Rect(target.PixelWidth / 2, target.PixelHeight / 2, 1, 1), center, 4, 0);
+                return center[2];
+            }
 
             host.Width = 1024;
             host.Height = 1100;
@@ -188,11 +227,18 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(atlas.DiskScale.ScaleX, Is.GreaterThan(1));
             Assert.That(atlas.Surface.Source, Is.SameAs(first), "zoom is a transform of the rendered bitmap");
             WaitForAtlas(() => atlas.Detail.Source != null, atlas);
+            Assert.That(atlas.SlopeDetail.Source, Is.Not.Null);
             Assert.That(((BitmapSource)atlas.Detail.Source).PixelWidth, Is.LessThan((int)atlas.Viewport.ActualWidth + 2));
+            WaitForAtlas(() => atlas.Map.ShadowDetail.HasValue, atlas);
+            var shadowDetail = atlas.Map.ShadowDetail.Value;
+            Assert.That(shadowDetail.Mask.PixelWidth, Is.EqualTo(((BitmapSource)atlas.Detail.Source).PixelWidth));
+            Assert.That(shadowDetail.Mask.PixelHeight, Is.EqualTo(((BitmapSource)atlas.Detail.Source).PixelHeight));
+            Assert.That(atlas.Surface.Source, Is.SameAs(first), "refining shadows does not rebuild the Photo preview");
             var zoom = Group(root, "ZOOM");
             Assert.That(zoom.Status, Is.EqualTo(panel.AtlasZoomLabel));
             Visual<Button>(zoom).Single(b => Equals(b.Content, "Fit to Disk")).Command.Execute(null);
             Assert.That(atlas.DiskScale.ScaleX, Is.EqualTo(1));
+            Assert.That(atlas.Map.ShadowDetail, Is.Null, "returning to fit disc drops the zoomed crop");
 
             astro.Object.Elevation = 425;
             astro.Raise(a => a.PropertyChanged += null, new System.ComponentModel.PropertyChangedEventArgs(nameof(IAstrometrySettings.Elevation)));
@@ -225,11 +271,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         [Test]
         public void DetailDialogCarriesCopyableLinkAndConfirmButtons() {
             var window = LunarAtlasDetailDialog.Build("Optional NASA elevation detail",
-                "Downloads NASA's elevation map once.", LunarAtlasAssets.ElevationUrl, "Download ~33 MB");
+                "Downloads NASA's elevation map once.", LunarAtlasAssets.ElevationOptions[0].Url, "Download ~33 MB");
             var body = (System.Windows.Controls.StackPanel)window.Content;
             var link = (System.Windows.Controls.TextBox)body.Children[2];
             Assert.That(link.IsReadOnly, Is.True, "the source link is selectable text, not a bare label");
-            Assert.That(link.Text, Is.EqualTo(LunarAtlasAssets.ElevationUrl));
+            Assert.That(link.Text, Is.EqualTo(LunarAtlasAssets.ElevationOptions[0].Url));
             var buttons = (System.Windows.Controls.StackPanel)body.Children[4];
             var primary = (System.Windows.Controls.Button)buttons.Children[0];
             var cancel = (System.Windows.Controls.Button)buttons.Children[1];
@@ -261,6 +307,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             WaitForAtlas(() => atlas.SkyReadout.Text.Contains("RA"), atlas);
             Assert.That(atlas.Surface.Source, Is.Null);
             Assert.That(atlas.SkyReadout.Text, Does.Contain("Dec"));
+            Assert.That(atlas.DownloadElevation.Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(atlas.DownloadColor.Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(atlas.OverlayDetailValue.Text, Is.EqualTo("50%"));
 
             var geometry = Core.LunarAtlasGeometry.Calculate(panel.AtlasInstant, settings.EffectiveAtlasSite().Value);
             var projection = new LunarProjection(geometry, false);
@@ -282,17 +331,38 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             atlas.Map.Select(new Point(-1000, -1000));
             atlas.FeatureDetail.Value = 0;
             atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            Assert.That(atlas.OverlayDetailValue.Text, Is.EqualTo("Off"));
             target.Render(atlas.Viewport);
             Assert.That(atlas.Map.Select(location), Is.Null, "the left stop hides even Copernicus");
             atlas.FeatureDetail.Value = 1;
             atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            Assert.That(atlas.OverlayDetailValue.Text, Is.EqualTo("All"));
             target.Render(atlas.Viewport);
             Assert.That(atlas.Map.Select(location)?.Name, Is.EqualTo("Copernicus"), "the right stop keeps major features");
 
             atlas.Presentation.SelectedIndex = 1;
             WaitForAtlas(() => atlas.Surface.Source != null, atlas);
+            Assert.That(atlas.DownloadElevation.Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(atlas.DownloadColor.Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(atlas.DownloadElevation.Content, Is.EqualTo("Elevation map ▾"));
+            Assert.That(atlas.DownloadColor.Content, Is.EqualTo("Base photo ▾"));
+            atlas.DownloadElevation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.That(atlas.DownloadElevation.ContextMenu.Items.OfType<MenuItem>()
+                .Select(item => item.Header.ToString()), Has.Some.Contains("506.3 MiB"));
+            atlas.DownloadElevation.ContextMenu.IsOpen = false;
+            atlas.DownloadColor.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var photoChoices = atlas.DownloadColor.ContextMenu.Items.OfType<MenuItem>().Select(item => item.Header.ToString());
+            Assert.That(photoChoices, Has.Some.Contains("178.3 MiB"));
+            Assert.That(photoChoices, Has.Some.Contains("494.1 MiB"));
+            Assert.That(photoChoices, Has.Some.Contains("2.4 GiB"));
+            atlas.DownloadColor.ContextMenu.IsOpen = false;
             target.Render(atlas.Viewport);
             Assert.That(atlas.Map.Select(location)?.Name, Is.EqualTo("Copernicus"));
+
+            atlas.Presentation.SelectedIndex = 0;
+            atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            Assert.That(atlas.DownloadElevation.Visibility, Is.EqualTo(Visibility.Collapsed));
+            Assert.That(atlas.DownloadColor.Visibility, Is.EqualTo(Visibility.Collapsed));
         }
 
         [Test, Explicit("Profiles WPF viewport redraws at around 1,000 pixels.")]

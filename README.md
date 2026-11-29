@@ -70,11 +70,48 @@ the disk. The night palette gives the Moon a red tint. The surface, lighting and
 **Atlas** draws an offline vector map with mare outlines and named features. **Photo** renders the
 bundled 8,192 × 4,096 NASA color map and redraws the visible area after a zoom or pan, so craters
 stay sharp when zoomed in. Both show the Moon's
-apparent topocentric RA/Dec and let you toggle names, outlines and the lunar grid. Hover for lunar
-coordinates or click a named feature for its location and size.
+apparent topocentric RA/Dec and offer **Overlay Details** and a lunar grid. Hover for lunar coordinates
+or click a feature for its location and size.
 
-Photo imagery is NASA's CGI Moon Kit (SVS 4720) shipped in pre-rendered form — no downloads, no
-network use. See THIRD-PARTY-NOTICES.txt for the credit and links to the original files.
+The bundled map includes 8,971 named features, including small and lettered craters.
+The optional **Robbins crater overlay** downloads a 92 MiB USGS archive after confirmation and
+caches the crater positions and diameters locally (about 16.5 MiB). Zoom in to see additional outlines in Atlas
+or Photo, raise **Overlay Details** for smaller craters, and click an unnamed crater for its
+Robbins catalog ID. The overlay works offline after installation and can be removed from
+the same button. In Photo view, **Base photo** and **Elevation map** compare NASA downloads
+by resolution and size. Choose a map to see its source and required free space before
+downloading. You can switch between installed maps, return to the bundled maps, or remove
+individual caches from the same menus. The selected elevation map applies to both views.
+
+| Menu | Map | Resolution | Download |
+| --- | --- | --- | --- |
+| Base photo | NASA 2019 16K | 16,384 × 8,192 | 178.3 MiB |
+| Base photo | NASA 2019 full TIFF | 27,360 × 13,680 | 494.1 MiB |
+| Base photo | NASA 2025 full 16-bit TIFF | 27,360 × 13,680 | 2.4 GiB |
+| Elevation map | NASA LOLA 16 ppd | 5,760 × 2,880 | 31.7 MiB |
+| Elevation map | NASA LOLA 64 ppd | 23,040 × 11,520 | 506.3 MiB |
+
+The full-size photos and 64 ppd terrain are converted into local tiles for close zoom.
+The original TIFF is discarded after conversion. Installed maps work offline.
+
+### Lunar Atlas sources
+
+- **Names and positions** come from the *Gazetteer of Planetary Nomenclature*, maintained by the
+  USGS Astrogeology Science Center for the International Astronomical Union Working Group for
+  Planetary System Nomenclature, with NASA support. Moon GIS export accessed November 29, 2026.
+  [Gazetteer](https://planetarynames.wr.usgs.gov/Page/MOON/target) · [Moon GIS download](https://planetarynames.wr.usgs.gov/GIS_Downloads)
+- **Additional crater outlines** use Stuart J. Robbins (Southwest Research Institute), *Moon
+  Crater Database v1* (2018), published by the USGS Astrogeology Science Center for NASA's
+  Planetary Data System Annex. The overlay uses the circle fits from the catalog.
+  [USGS dataset](https://astrogeology.usgs.gov/search/map/moon_crater_database_v1_robbins) · [Robbins (2019)](https://doi.org/10.1029/2018JE005592)
+- **Photo and elevation** come from NASA's Scientific Visualization Studio *CGI Moon Kit*
+  (Ernie Wright and Noah Petro), using LRO LROC WAC imagery and LRO LOLA elevation.
+  [NASA CGI Moon Kit and original files](https://svs.gsfc.nasa.gov/4720/)
+- **Mare outlines** use NASA/LROC's `LROC_GLOBAL_MARE_180` dataset, credited to the Lunar
+  Reconnaissance Orbiter Camera team and Nelson et al. (2014).
+  [LROC data](https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_LROC_GLOBAL_MARE) · [Nelson et al.](https://www.hou.usra.edu/meetings/lpsc2014/pdf/2861.pdf)
+
+See [third-party notices](THIRD-PARTY-NOTICES.txt) for file links, download checksums, and software credits.
 
 ## Options
 

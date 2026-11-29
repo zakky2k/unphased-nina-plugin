@@ -16,9 +16,13 @@ progress. The plugin targets **.NET 8 for Windows** and requires
   the package-size budget and the Windows render measurements for the current state.
 - Regenerate the bundled vector map with [`tools/prepare-lunar-atlas.py`](../tools/prepare-lunar-atlas.py)
   (IAU/USGS KMZ + mare shapefile → `assets/lunar-map.tsv.gz`).
-- Photo ships a pre-rendered 8K NASA color JPEG (`assets/lroc_color_8k.jpg`) embedded in the
-  plugin; the plugin performs no network access at runtime. Regenerate it with
+- Photo ships an embedded 8K NASA color JPEG (`assets/lroc_color_8k.jpg`). Both views work
+  offline with the bundled maps. The 16K color and elevation upgrades are explicit
+  downloads. Regenerate the embedded texture with
   [`tools/prepare-lunar-photo.py`](../tools/prepare-lunar-photo.py) (NASA 8K TIFF → JPEG q90 4:4:4).
+- Both views composite the same mask from `LunarShadowRelief`. The Shadow slider changes
+  the mask's opacity. The phase edge is antialiased over one mask pixel and the same mask
+  carries cast shadows. Photo uses the same slider to fade in directional slope lighting.
 - Run the atlas WPF smoke tests in a separate `dotnet test` invocation from
   `RenderThePanelAtTwoWidths`; both create WPF applications and clash in one run.
 - CHANGELOG.md carries an in-development entry for 0.9.1.1; there is no download link or

@@ -31,8 +31,7 @@ was derived from the Horizons airless azimuth and elevation.
 
 The largest difference is the near-full bright-limb position angle at Sydney.
 The Sun projection is shorter near full Moon, so the angle is more sensitive to
-small vector differences. The low-resolution height map can move the apparent
-local terminator relative to the smooth-sphere illumination fraction.
+small vector differences. The reference illumination fraction uses smooth-sphere geometry.
 
 Run `dotnet test UnphasedNina.slnx -c Release --filter FullyQualifiedName~LunarAtlasGeometryTests`
 for the stored comparisons. The explicit WPF test
@@ -40,12 +39,21 @@ for the stored comparisons. The explicit WPF test
 comparison at Copernicus. The maps use matching north-up, east-right grids. The
 near-full renders show Mare Crisium and Tycho on the expected sides after applying
 the different horizon rotations. At Copernicus, the reduced elevation map shows
-an illuminated rim where the smooth sphere gives a uniform terminator. Relief
-uses local surface normals. Terrain cast shadows and fine crater-floor detail
-are outside the renderer's scope.
+terrain shadows near the geometric terminator. Both modes composite the same mask.
+The terminator is antialiased over approximately one mask pixel. The surface relief
+uses local slopes and marches toward the Sun over the curved surface for up to 210 km.
+The model estimates partial terrain shadow using the apparent solar disc and uses
+a reference sphere for the limb. Detail is limited by the elevation grid and the
+mask's maximum resolution.
+
+Photo computes slope reflectance relative to level terrain at the same location.
+Sun-facing and opposing slopes change brightness while level terrain keeps its
+original brightness. At 0%, the slider shows the unshaded Photo texture.
+At 100%, the shared mask puts fully occluded terrain and the lunar night side at black.
 
 - [JPL Horizons manual](https://ssd.jpl.nasa.gov/horizons/manual.html)
 - [NASA CGI Moon Kit](https://svs.gsfc.nasa.gov/4720/)
+- [NASA Artemis II observations of the lunar terminator](https://science.nasa.gov/feature/artemis-ii-preliminary-lunar-science-report/)
 - [USGS Gazetteer of Planetary Nomenclature, Copernicus](https://planetarynames.wr.usgs.gov/Feature/1296)
 
 ## Package and Windows rendering
@@ -56,15 +64,16 @@ are outside the renderer's scope.
 | Release ZIP with Atlas and Photo views | 3,703,932 |
 | Release ZIP with the bundled 8K color texture | 11,033,518 |
 | Compressed increase for the 8K color texture | 7,329,586 |
-| Compressed increase since before Lunar Atlas | 8,920,884 |
+| 0.9.1.1 terminator candidate ZIP | 11,047,333 |
+| Compressed increase since before Lunar Atlas | 8,934,699 |
 | Embedded vector map as installed | 136,698 |
 | Embedded color + elevation + vector assets as installed | 8,897,942 |
 
 The Release archive passed schema, checksum, version, licence and file-list checks.
 Packaging rejected a deliberately oversized test archive before it could be written
 to the release output. The size gate now allows the atlas to add at most 10.5 MB,
-which the 8K build meets with 1.58 MB of headroom. A JPEG cannot compress further
-inside the ZIP, so the archive grows by roughly the texture size.
+which the 0.9.1.1 candidate meets with 1.57 MB of headroom. The ZIP compresses
+the JPEG only slightly, so the archive grows by roughly the texture size.
 
 The Windows WPF harness exercised the shared calendar and header, mode handoff,
 a 260-DIP dock, viewport resize, zoom and fit, rapid time changes, the night
@@ -81,6 +90,18 @@ asset decode. The machine reports WPF tier 2, NVIDIA RTX 4090 and AMD Radeon
 Graphics. End-to-end frame pacing inside N.I.N.A. on an integrated-GPU system
 remains to be measured.
 
+The 0.9.1.1 shadow tests check a one-pixel transition at two mask sizes on flat
+terrain, a synthetic ridge on the Sun-facing side, and 0%, 50% and 100% opacity
+without rebuilding the Photo surface. In the visual smoke run, four 768-pixel
+terrain masks took 270–334 ms to generate on the worker thread. A strength change
+reuses the completed mask.
+
+Zoomed views use the disk mask during interaction and render a viewport-resolution
+crop after input settles. The crop supersamples high-contrast edges and replaces
+the preview within its bounds. `RenderHighZoomShadows` compares both masks over
+the same Photo crop. With the installed 16K photo and 5,760 × 2,880 elevation
+grid, the 1,130 × 697 refined mask took about 1.4 seconds on the worker thread.
+
 Run the atlas smoke tests in a separate `dotnet test` invocation from
 `RenderThePanelAtTwoWidths`, which creates its WPF application on a dedicated thread.
 
@@ -90,7 +111,8 @@ and 463 generalized mare polygons from the LROC WAC boundary product. Run
 shapefile ZIP, and the destination `assets/lunar-map.tsv.gz` to regenerate it.
 The Atlas view uses approximate crater rings and preserves phase and libration.
 
-Photo ships one pre-rendered texture and never talks to the network. The source is
+Photo works offline with the embedded texture. The optional 16K color and elevation
+downloads require an explicit confirmation. The bundled texture source is
 the NASA SVS 4720 `lroc_color_poles_8k.tif`, 50,641,970 bytes with SHA-256
 4AF8B0CD4D50C30851359D98E7E72040240DD8D03256B58B345B5B76E9EDB4EF. It is encoded
 without resampling at JPEG quality 90 with 4:4:4 chroma to `assets/lroc_color_8k.jpg`,
@@ -101,5 +123,5 @@ derivative. The explicit smoke test `VerifyAndRenderBundledPhotoTexture` checks 
 embedded copy's hash and 8,192 × 4,096 size and exports a Copernicus crop to
 `photo-crop-8k.png`; the crop shows finer markings on the lit terrain than the former
 2K texture. Decoded, the texture is one 100.7 MB RGB buffer held by the renderer's
-lazy cache for the process lifetime. Photo keeps using the bundled elevation map, so
-relief resolution at the terminator is unchanged.
+cache for the process lifetime. Both views use the bundled elevation grid by default
+and refresh their shared shadow mask after a detail map is installed or removed.

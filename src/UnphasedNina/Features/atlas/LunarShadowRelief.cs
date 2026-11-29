@@ -2,137 +2,146 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.Numerics;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Features.atlas {
-    /// <summary>
-    /// Ray-marched shadow relief carrying the whole shading model: one continuous phase ramp
-    /// from the sub-solar point to the night polygon, terrain cast shadows marched sunward
-    /// through the shared elevation grid (the embedded 1024x512 NASA grid, or the optional
-    /// downloaded 5760x2880 grid) fading in smoothly toward the terminator, and slope detail.
-    /// A strength scalar from the shadow slider scales the whole overlay; zero leaves the disk
-    /// untouched. The result is one translucent darkening bitmap (premultiplied Pbgra32 over
-    /// the unit disk) drawn identically in photo and atlas modes. The grid datum offset
-    /// cancels because heights compare to the local pixel, so no vertical bias correction is
-    /// needed.
-    /// </summary>
+    /// <summary>One black alpha mask for phase and terrain shadows in both lunar views.</summary>
     internal static class LunarShadowRelief {
-        // Ray steps no coarser than half a grid cell; shadows are sought up to the reach of
-        // the tallest relief, and no further than 210 km where the march stops paying off.
-        // Occlusion is graded, not binary: the deepest amount by which terrain clips the
-        // sight line fades in across this penumbra, which keeps kilometre-scale relief from
-        // aliasing into speckle at low Sun angles.
-        private const float MaxStep = MathF.PI / 720, MaxReach = .12f, TallestReliefKm = 9.5f;
-        private const float PenumbraKm = 1.5f;
-        // Cast shadows matter only at low Sun angles and fade to nothing linearly at this
-        // elevation, so there is no hard boundary where the terrain detail switches on.
-        private const float CastSunCutoffDegrees = 25f;
-        // Full night coverage at the terminator, dark enough to read as the unlit side on its
-        // own, and the exponent of the phase ramp: gentle near the sub-solar point,
-        // steepening smoothly toward the terminator.
-        private const float NightCoverage = 232f, PhaseExponent = 1.25f;
+        private const float MaxRayStep = MathF.PI / 720;
+        private const float MaxRayArc = .12f; // Approximately 210 km.
+        private const float SolarRadiusTangent = .00465f; // Mean solar angular radius, about 0.27°.
+        private const float ElevationDatumKm = (float)LunarAtlasGeometry.RadiusKm - 10f;
+        // Half the cell of the disk-wide elevation preview, about 950 m. Ray marches use this
+        // as their finest step: dense detail tiles raise the height accuracy of each sample,
+        // but the sun's 1.5 km penumbra means shorter steps add cost, not shadow detail.
+        private const float MarchCellKm = (float)LunarAtlasGeometry.RadiusKm * MathF.Tau / LunarAtlasAssets.ElevationWidth * .5f;
 
         internal static BitmapSource Render(LunarProjection frame, int size, CancellationToken token,
-            float strength = 1f) {
+            LunarElevation.HeightGrid grid = null, bool includeSlope = true) =>
+            Render(frame, new Rect(-1, -1, 2, 2), size, size, token, grid: grid, includeSlope: includeSlope);
+
+        internal static BitmapSource Render(LunarProjection frame, Rect bounds, int width, int height,
+            CancellationToken token, bool refineEdges = false, LunarElevation.HeightGrid grid = null, bool includeSlope = true) {
+            token.ThrowIfCancellationRequested();
+            using var terrain = grid == null && refineEdges
+                ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
+                : null;
+            grid ??= terrain == null ? LunarElevation.Current : new LunarElevation.HeightGrid(terrain);
             var sun = frame.Geometry.Sun;
-            var grid = LunarElevation.Current;
-            float step = Math.Min(MaxStep, .5f * grid.CellKm / (float)LunarAtlasGeometry.RadiusKm);
-            var pixels = new byte[size * size * 4];
-            for (int y = 0; y < size; y++) {
+            var pixels = new byte[width * height * 4];
+            float dx = (float)(bounds.Width / width), dy = (float)(bounds.Height / height);
+            float left = (float)bounds.X, top = (float)bounds.Y;
+            float pixel = Math.Max(dx, dy), edgeSearch = 2 * MathF.Sqrt(pixel);
+            float rayStep = Math.Min(MaxRayStep, Math.Max(.5f * grid.CellKm, MarchCellKm) / ElevationDatumKm);
+            for (int y = 0; y < height; y++) {
                 token.ThrowIfCancellationRequested();
-                float sy = (y + .5f) * 2 / size - 1;
+                float sy = top + (y + .5f) * dy;
                 if (Math.Abs(sy) >= 1) continue;
                 float half = MathF.Sqrt(1 - sy * sy);
-                int start = Math.Max(0, (int)((1 - half) * size / 2));
-                int end = Math.Min(size, (int)((1 + half) * size / 2) + 1);
+                int start = Math.Max(0, (int)((-half - left) / dx));
+                int end = Math.Min(width, (int)((half - left) / dx) + 1);
                 for (int x = start; x < end; x++) {
-                    float sx = (x + .5f) * 2 / size - 1;
-                    if (!frame.TryNormalAt(sx, sy, out var normal, out float emission)) continue;
-                    float sinElev = Vector3.Dot(normal, sun);
-                    int index = (y * size + x) * 4;
-                    if (sinElev <= 0) {
-                        // Night-side texels carry the full scaled night coverage rather than
-                        // staying transparent: the phase ramp reaches its maximum exactly at
-                        // the terminator, and a transparent overlay would let the stretched
-                        // bilinear raster cut a bright hairline right at its edge.
-                        byte night = (byte)(NightCoverage * strength
-                            * Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) * size / 2 * 255 + 128, 0, 255) / 255);
-                        pixels[index] = (byte)(0x1a * night / 255);
-                        pixels[index + 1] = (byte)(0x11 * night / 255);
-                        pixels[index + 2] = (byte)(0x0b * night / 255);
-                        pixels[index + 3] = night;
-                        continue;
-                    }
-
-                    float longitude = MathF.Atan2(normal.Y, normal.X);
-                    float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
-                    float u = .5f + longitude / MathF.Tau, v = .5f - latitude / MathF.PI;
-                    float h0 = grid.SampleKm(u, v);
-
-                    // Local slope shading: how much the patch tilts away from the Sun.
-                    var east = new Vector3(-MathF.Sin(longitude), MathF.Cos(longitude), 0);
-                    var north = Vector3.Cross(normal, east);
-                    var slope = grid.Slopes(u, v, latitude);
-                    var terrain = Vector3.Normalize(normal - east * slope.X - north * slope.Y);
-                    float shade = (sinElev - Vector3.Dot(terrain, sun)) * 110;
-                    float alpha = Math.Clamp(shade, 0, 80);
-
-                    if (sinElev < MathF.Sin(CastSunCutoffDegrees * MathF.PI / 180) && sinElev > .004f) {
-                        var towards = sun - normal * sinElev;
-                        if (towards.LengthSquared() > 1e-8f) {
-                            towards = Vector3.Normalize(towards);
-                            float tanElev = sinElev / MathF.Sqrt(MathF.Max(1e-6f, 1 - sinElev * sinElev));
-                            float reach = MathF.Min(MaxReach, TallestReliefKm / ((float)LunarAtlasGeometry.RadiusKm * tanElev));
-                            float worst = -PenumbraKm;
-                            for (float t = step; t <= reach + 1e-6f; t += step) {
-                                var sample = normal * MathF.Cos(t) + towards * MathF.Sin(t);
-                                float uSample = .5f + MathF.Atan2(sample.Y, sample.X) / MathF.Tau;
-                                float vSample = .5f - MathF.Asin(Math.Clamp(sample.Z, -1, 1)) / MathF.PI;
-                                float margin = grid.SampleKm(uSample, vSample) - h0
-                                    - tanElev * (float)LunarAtlasGeometry.RadiusKm * MathF.Sin(t);
-                                if (margin > worst) {
-                                    worst = margin;
-                                    if (worst >= PenumbraKm) break;
-                                }
-                            }
-                            if (worst > -PenumbraKm) {
-                                float degrees = MathF.Asin(sinElev) * 180 / MathF.PI;
-                                float soft = (worst + PenumbraKm) / (2 * PenumbraKm);
-                                // Linear fade to nothing at the cutoff elevation: the terrain
-                                // detail joins the phase ramp without a visible onset line.
-                                alpha = MathF.Max(alpha, soft * (CastSunCutoffDegrees - degrees)
-                                    / CastSunCutoffDegrees * 165f);
-                            }
-                        }
-                    }
-
-                    // Slope and occlusion detail is unreliable in the extreme limb foreshortening,
-                    // and the terminator polygon already handles lunar night.
-                    alpha *= Math.Clamp((emission - .06f) * 5, 0f, 1f) * Math.Clamp(sinElev * 80, 0f, 1f);
-                    // One continuous phase ramp across the lit side replaces the old narrow
-                    // dusk band: coverage grows smoothly from nothing at the sub-solar point
-                    // to the full night coverage at the terminator (keyed to the Sun angle,
-                    // never to emission, which is limb foreshortening, not sunlight). This is
-                    // the phase lighting of the old photo-mode renderer, now shared by both
-                    // views in the single overlay, so brightness fades from the normal lit
-                    // disc to darkness without plateaus or onset lines. The strength scalar
-                    // scales the whole model; zero leaves the disc fully lit.
-                    alpha = MathF.Max(alpha, NightCoverage * MathF.Pow(Math.Max(0f, 1 - sinElev), PhaseExponent));
-                    float edge = Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) * size / 2 * 255 + 128, 0, 255);
-                    float coverage = alpha * strength * edge / 255;
-                    if (coverage < .5f) continue;
-                    byte a = (byte)coverage;
-                    pixels[index] = (byte)(0x1a * a / 255);
-                    pixels[index + 1] = (byte)(0x11 * a / 255);
-                    pixels[index + 2] = (byte)(0x0b * a / 255);
-                    pixels[index + 3] = a;
+                    float sx = left + (x + .5f) * dx;
+                    pixels[(y * width + x) * 4 + 3] = (byte)MathF.Round(255 * Coverage(sx, sy, 1));
                 }
             }
-            var bitmap = BitmapSource.Create(size, size, 96, 96, PixelFormats.Pbgra32, null, pixels, size * 4);
+            if (refineEdges) {
+                // Re-evaluate high-contrast pixels at four subpixel locations. Keep the
+                // source pass immutable so edge detection is independent of scan order.
+                var coarse = new byte[width * height];
+                for (int i = 0; i < coarse.Length; i++) coarse[i] = pixels[i * 4 + 3];
+                for (int y = 1; y < height - 1; y++) {
+                    token.ThrowIfCancellationRequested();
+                    float sy = top + (y + .5f) * dy;
+                    for (int x = 1; x < width - 1; x++) {
+                        int i = y * width + x;
+                        int a = coarse[i];
+                        if (Math.Abs(a - coarse[i - 1]) < 48 && Math.Abs(a - coarse[i + 1]) < 48 &&
+                            Math.Abs(a - coarse[i - width]) < 48 && Math.Abs(a - coarse[i + width]) < 48) continue;
+                        float sx = left + (x + .5f) * dx;
+                        float qx = dx * .25f, qy = dy * .25f;
+                        float sum = Coverage(sx - qx, sy - qy, .5f) + Coverage(sx + qx, sy - qy, .5f)
+                            + Coverage(sx - qx, sy + qy, .5f) + Coverage(sx + qx, sy + qy, .5f);
+                        pixels[i * 4 + 3] = (byte)MathF.Round(sum * (255 * .25f));
+                    }
+                }
+            }
+            var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
             bitmap.Freeze();
             return bitmap;
+
+            float Coverage(float sx, float sy, float footprint) {
+                if (!frame.TryNormalAt(sx, sy, out var normal, out float emission)) return 0;
+                float incidence = Vector3.Dot(normal, sun);
+                float night = Math.Abs(incidence) <= edgeSearch
+                    ? NightPixelCoverage(frame, sx, sy, dx * footprint / 2, dy * footprint / 2, incidence)
+                    : incidence < 0 ? 1 : 0;
+                float blocked = incidence > 0 && night < 1
+                    ? TerrainShade(grid, normal, sun, incidence, rayStep, includeSlope, emission)
+                    : 0;
+                float limb = Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) / (pixel * footprint) + .5f, 0, 1);
+                return (night + (1 - night) * blocked) * limb;
+            }
+        }
+
+        private static float NightPixelCoverage(LunarProjection frame, float x, float y, float halfX, float halfY, float incidence) {
+            // Measure the change in signed solar incidence across one projected pixel.
+            // The width follows the sampling footprint, including foreshortening at the limb.
+            float At(float sx, float sy) => frame.TryNormalAt(sx, sy, out var normal, out _)
+                ? Vector3.Dot(normal, frame.Geometry.Sun)
+                : incidence;
+            float width = Math.Abs(At(x + halfX, y) - At(x - halfX, y))
+                + Math.Abs(At(x, y + halfY) - At(x, y - halfY));
+            return width > 1e-7f ? Math.Clamp(.5f - incidence / width, 0, 1) : incidence < 0 ? 1 : 0;
+        }
+
+        private static float TerrainShade(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
+            float incidence, float step, bool includeSlope, float emission) {
+            float longitude = MathF.Atan2(normal.Y, normal.X);
+            float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
+            float u = .5f + longitude / MathF.Tau, v = .5f - latitude / MathF.PI;
+            float occlusion = CastOcclusion(grid, normal, sun, incidence, grid.SampleKm(u, v), step);
+            // Photo lights its slopes directly, so its shared mask only adds cast shadows.
+            if (!includeSlope || occlusion >= 1) return occlusion;
+            var east = new Vector3(-MathF.Sin(longitude), MathF.Cos(longitude), 0);
+            var north = Vector3.Cross(normal, east);
+            var gradient = grid.Slopes(u, v, latitude);
+            var terrain = Vector3.Normalize(normal - east * gradient.X - north * gradient.Y);
+            float localIncidence = Vector3.Dot(terrain, sun);
+            float slopeShade = Math.Clamp((incidence - localIncidence) * .6f / Math.Max(incidence, .1f), 0, .75f);
+            return Math.Max(slopeShade * Math.Clamp((emission - .06f) * 5, 0, 1), occlusion);
+        }
+
+        private static float CastOcclusion(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
+            float incidence, float localKm, float step) {
+            float heightRoom = (grid.HighestKm - localKm) / ElevationDatumKm;
+            float cosine = MathF.Sqrt(Math.Max(0, 1 - incidence * incidence));
+            if (heightRoom <= 0 || cosine < 1e-6f) return 0;
+            var sunward = (sun - normal * incidence) / cosine;
+            float tanElevation = incidence / cosine;
+            // Estimate where the curved surface loses sight of even the highest terrain.
+            // Use the lower edge of the solar disk so the bound also covers partial shadows.
+            float lowerTan = Math.Max(0, tanElevation - SolarRadiusTangent);
+            float reach = Math.Min(MaxRayArc, 2 * heightRoom / (MathF.Sqrt(lowerTan * lowerTan + 2 * heightRoom) + lowerTan));
+            float deepest = -1;
+            for (float arc = step; arc <= reach; arc += step) {
+                var (sin, cos) = MathF.SinCos(arc);
+                var sample = normal * cos + sunward * sin;
+                float u = .5f + MathF.Atan2(sample.Y, sample.X) / MathF.Tau;
+                float v = .5f - MathF.Asin(Math.Clamp(sample.Z, -1, 1)) / MathF.PI;
+                float sampleKm = grid.SampleKm(u, v);
+                float radius = ElevationDatumKm + sampleKm;
+                float horizontal = radius * sin;
+                float sinHalfArc = MathF.Sin(arc * .5f);
+                float margin = sampleKm - localKm - 2 * radius * sinHalfArc * sinHalfArc - horizontal * tanElevation;
+                deepest = Math.Max(deepest, margin / (horizontal * SolarRadiusTangent));
+                if (deepest >= 1) return 1;
+            }
+            // Fraction of the circular solar disk below the highest sampled obstruction.
+            return deepest == -1 ? 0 : .5f + (MathF.Asin(deepest) + deepest * MathF.Sqrt(1 - deepest * deepest)) / MathF.PI;
         }
     }
 }
