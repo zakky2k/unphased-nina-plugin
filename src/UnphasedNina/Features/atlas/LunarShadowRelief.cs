@@ -42,8 +42,19 @@ namespace Zakfo.Unphased.Features.atlas {
                     float sx = (x + .5f) * 2 / size - 1;
                     if (!frame.TryNormalAt(sx, sy, out var normal, out float emission)) continue;
                     float sinElev = Vector3.Dot(normal, sun);
-                    if (sinElev <= 0) continue;
                     int index = (y * size + x) * 4;
+                    if (sinElev <= 0) {
+                        // Night-side texels carry the ramp's maximum coverage rather than
+                        // staying transparent: the polygon beneath the terminator edge has
+                        // the same colour anyway, but a transparent overlay lets the
+                        // stretched bilinear raster cut a bright hairline exactly there.
+                        byte night = (byte)(178 * Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) * size / 2 * 255 + 128, 0, 255) / 255);
+                        pixels[index] = (byte)(0x1a * night / 255);
+                        pixels[index + 1] = (byte)(0x11 * night / 255);
+                        pixels[index + 2] = (byte)(0x0b * night / 255);
+                        pixels[index + 3] = night;
+                        continue;
+                    }
 
                     float longitude = MathF.Atan2(normal.Y, normal.X);
                     float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
@@ -88,12 +99,11 @@ namespace Zakfo.Unphased.Features.atlas {
                     // and the terminator polygon already handles lunar night.
                     alpha *= Math.Clamp((emission - .06f) * 5, 0f, 1f) * Math.Clamp(sinElev * 80, 0f, 1f);
                     // A dusk gradient hugging the day side of the terminator, keyed to the Sun
-                    // angle (emission is limb foreshortening, not sunlight): the flat atlas base
-                    // has no lighting falloff, so without this a bright band shows between the
-                    // night polygon and the first terrain shadows. The brightness ramps down from
-                    // full daylight toward the night edge instead. Baked into the same overlay so
-                    // both views keep sharing one shadow pass.
-                    alpha = MathF.Max(alpha, Math.Clamp((.27f - sinElev) / .27f, 0f, 1f) * 142f);
+                    // angle (emission is limb foreshortening, not sunlight). One tight, near
+                    // linear ramp from full daylight down to the night polygon's darkness,
+                    // whose alpha it matches at sinElev 0 so there is no seam. Baked into the
+                    // same overlay so both views keep sharing one shadow pass.
+                    alpha = MathF.Max(alpha, Math.Clamp((.11f - sinElev) / .11f, 0f, 1f) * 178f);
                     float edge = Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) * size / 2 * 255 + 128, 0, 255);
                     float coverage = alpha * edge / 255;
                     if (coverage < .5f) continue;

@@ -276,6 +276,19 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(atlas.Map.CoordinatesAt(location)?.Latitude, Is.EqualTo(9.62).Within(.02));
             Assert.That(atlas.Map.CoordinatesAt(location)?.Longitude, Is.EqualTo(-20.08).Within(.02));
 
+            // The detail slider's far-left stop hides names and outlines completely,
+            // replacing the old checkboxes: nothing is left to hit, even for a major
+            // crater. A feature the user has selected stays drawn, so clear that first.
+            atlas.Map.Select(new Point(-1000, -1000));
+            atlas.FeatureDetail.Value = 0;
+            atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            target.Render(atlas.Viewport);
+            Assert.That(atlas.Map.Select(location), Is.Null, "the left stop hides even Copernicus");
+            atlas.FeatureDetail.Value = 1;
+            atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            target.Render(atlas.Viewport);
+            Assert.That(atlas.Map.Select(location)?.Name, Is.EqualTo("Copernicus"), "the right stop keeps major features");
+
             atlas.Presentation.SelectedIndex = 1;
             WaitForAtlas(() => atlas.Surface.Source != null, atlas);
             target.Render(atlas.Viewport);

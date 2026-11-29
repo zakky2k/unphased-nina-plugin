@@ -51,18 +51,18 @@ namespace Zakfo.Unphased.Features.atlas {
             InvalidateVisual();
         }
 
-        internal void SetOverlays(bool labels, bool outlines, bool grid, bool shadows, bool nightFeatures) {
-            this.labels = labels;
-            this.outlines = outlines;
+        internal void SetOverlays(bool grid, bool shadows, bool nightFeatures) {
             this.grid = grid;
             this.shadows = shadows;
             this.nightFeatures = nightFeatures;
             InvalidateVisual();
         }
 
-        internal void SetLevels(double names, double outlines) {
-            nameLevel = Math.Clamp(names, 0, 1);
-            outlineLevel = Math.Clamp(outlines, 0, 1);
+        internal void SetLevels(double detail) {
+            nameLevel = outlineLevel = Math.Clamp(detail, 0, 1);
+            // The slider's far-left stop hides both layers completely,
+            // which is what the old separate on/off checkboxes did.
+            labels = outlines = nameLevel > 0;
             InvalidateVisual();
         }
 
