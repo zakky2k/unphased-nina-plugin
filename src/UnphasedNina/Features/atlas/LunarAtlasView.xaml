@@ -40,8 +40,8 @@
                 <TextBlock Text="Shadows" VerticalAlignment="Center" Margin="0,0,4,0"
                            Foreground="{DynamicResource PrimaryBrush}"/>
                 <CheckBox x:Name="Shadows" IsChecked="True" Margin="0,0,4,0" Click="OnOverlaysChanged"
-                          AutomationProperties.Name="Crater shadows"
-                          ToolTip="Simulated crater shadows near the terminator from the crater height and the Sun angle"/>
+                          AutomationProperties.Name="Terrain and crater shadows"
+                          ToolTip="Simulated shadows cast across the surface by the Sun angle, ray-marched from the bundled NASA elevation model"/>
             </WrapPanel>
         </WrapPanel>
         <Grid x:Name="Viewport" Grid.Row="1" ClipToBounds="True" Background="{DynamicResource BackgroundBrush}"

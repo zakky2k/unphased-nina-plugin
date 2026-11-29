@@ -19,12 +19,14 @@ using UserControl = System.Windows.Controls.UserControl;
 
 namespace Zakfo.Unphased.Features.atlas {
     public partial class LunarAtlasView : UserControl {
+        // Ray-marched relief resolution for the disk underlay; the vector overlays stay sharp.
+        private const int ReliefSize = 768;
         private PlannerDockableVM dock;
         private IAstrometrySettings astrometry;
         private CancellationTokenSource pending;
         private CancellationTokenSource detailPending;
         private readonly DispatcherTimer detailTimer;
-        private (DateTimeOffset Instant, Site Site, bool Horizon, bool NightVision, bool Photo)? displayed;
+        private (DateTimeOffset Instant, Site Site, bool Horizon, bool NightVision, bool Photo, bool Relief)? displayed;
         private LunarProjection? projection;
         private Vector pan;
         private Point dragPosition;
@@ -112,12 +114,14 @@ namespace Zakfo.Unphased.Features.atlas {
             if (dock == null) return;
             var site = dock.AtlasSettings.EffectiveAtlasSite();
             var request = (Instant: dock.AtlasInstant, Site: site.GetValueOrDefault(), Horizon: Orientation.SelectedIndex == 1,
-                NightVision: dock.AtlasSettings.Scheme == ChartScheme.Night, Photo: IsPhoto);
+                NightVision: dock.AtlasSettings.Scheme == ChartScheme.Night, Photo: IsPhoto,
+                Relief: !IsPhoto && Shadows?.IsChecked == true);
             if (site.HasValue && displayed == request) return;
             pending?.Cancel();
             pending = null;
             displayed = null;
             projection = null;
+            Map.SetRelief(null);
             Map.SetFrame(null, !request.Photo, request.NightVision);
             Surface.Source = null;
             DiskLayer.Visibility = System.Windows.Visibility.Collapsed;
@@ -132,10 +136,12 @@ namespace Zakfo.Unphased.Features.atlas {
                 await Task.Delay(90, job.Token).ConfigureAwait(false);
                 var frame = await Task.Run(() => {
                     var geometry = LunarAtlasGeometry.Calculate(request.Instant, request.Site);
+                    var projection = new LunarProjection(geometry, request.Horizon);
                     var bitmap = request.Photo ? LunarAtlasRenderer.Render(geometry, request.Horizon, job.Token,
                         nightVision: request.NightVision) : null;
-                    return (Projection: new LunarProjection(geometry, request.Horizon),
-                        Bitmap: bitmap, Readout: SkyPosition(request.Instant, request.Site, geometry.IlluminatedFraction));
+                    var relief = request.Relief ? LunarShadowRelief.Render(projection, ReliefSize, job.Token) : null;
+                    return (Projection: projection, Bitmap: bitmap, Relief: relief,
+                        Readout: SkyPosition(request.Instant, request.Site, geometry.IlluminatedFraction));
                 }, job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (pending != job || job.IsCancellationRequested) return;
@@ -147,6 +153,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     }
                     Surface.Source = frame.Bitmap;
                     projection = frame.Projection;
+                    Map.SetRelief(frame.Relief);
                     Map.SetFrame(projection, !request.Photo, request.NightVision);
                     ShowFeature(Map.Selected);
                     SkyReadout.Text = frame.Readout;
@@ -180,9 +187,11 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnPresentationChanged(object sender, SelectionChangedEventArgs e) => RequestFrame();
 
-        private void OnOverlaysChanged(object sender, RoutedEventArgs e) =>
-            Map.SetOverlays(Labels.IsChecked == true, Outlines.IsChecked == true, ShowGrid.IsChecked == true,
-                Shadows.IsChecked == true);
+        private void OnOverlaysChanged(object sender, RoutedEventArgs e) {
+            var reliefWanted = Shadows.IsChecked == true;
+            Map.SetOverlays(Labels.IsChecked == true, Outlines.IsChecked == true, ShowGrid.IsChecked == true, reliefWanted);
+            if (displayed is not { } shown || shown.Relief != reliefWanted) RequestFrame();
+        }
 
         private void OnFit(object sender, EventArgs e) {
             pan = default;
