@@ -16,6 +16,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="UnphasedNina.Tests" />
     <EmbeddedResource Include="../../assets/photorealistic-glyphs.png" LogicalName="PhotorealisticGlyphs.png" />
+    <EmbeddedResource Include="../../assets/lroc_color_2k.jpg" LogicalName="LunarAtlas.Color.jpg" />
+    <EmbeddedResource Include="../../assets/lunar-elevation-1024.zlib" LogicalName="LunarAtlas.Elevation.zlib" />
+    <EmbeddedResource Include="../../assets/lunar-map.tsv.gz" LogicalName="LunarAtlas.Map.gz" />
   </ItemGroup>
   <Import Project="../../build/Nina.targets" />
   <Import Project="../../build/Plugin.targets" />

@@ -370,6 +370,7 @@ namespace Zakfo.Unphased.Features.settings {
         }
 
         internal CustomHorizon ActiveHorizon => profiles.ActiveProfile?.AstrometrySettings?.Horizon;
+        internal IAstrometrySettings ActiveAstrometry => profiles.ActiveProfile?.AstrometrySettings;
 
         private void OnHorizonChanged(object sender, EventArgs args) => RaisePropertyChanged(nameof(ActiveHorizon));
 
@@ -558,6 +559,16 @@ namespace Zakfo.Unphased.Features.settings {
             return null;
         }
 
+        internal Core.Site? EffectiveAtlasSite() {
+            var site = EffectiveSite();
+            if (site is not { } coordinates || Math.Abs(coordinates.Lat) > 90 || Math.Abs(coordinates.Lon) > 180)
+                return null;
+            // A coordinate override describes a different site. The settings have no
+            // corresponding elevation override, so use sea level in that case.
+            double elevation = SiteOverrideActive ? 0 : ActiveAstrometry?.Elevation ?? 0;
+            return new Core.Site(coordinates.Lat, coordinates.Lon, double.IsFinite(elevation) ? elevation : 0);
+        }
+
         private static bool TryCoord(string text, out double value) {
             value = 0;
             return !string.IsNullOrWhiteSpace(text) &&
@@ -586,6 +597,7 @@ namespace Zakfo.Unphased.Features.settings {
         }
 
         private void OnProfileChanged(object sender, EventArgs args) {
+            RaisePropertyChanged(nameof(ActiveAstrometry));
             RaisePropertyChanged(nameof(OverlayTargetsJson));
             RaisePropertyChanged(nameof(ActiveHorizon));
             RaisePropertyChanged(nameof(SiteLatOverride));

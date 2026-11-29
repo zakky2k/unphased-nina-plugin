@@ -6,7 +6,8 @@
 <ResourceDictionary x:Class="Zakfo.Unphased.Features.planner.Resources"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:planner="clr-namespace:Zakfo.Unphased.Features.planner">
+    xmlns:planner="clr-namespace:Zakfo.Unphased.Features.planner"
+    xmlns:atlas="clr-namespace:Zakfo.Unphased.Features.atlas">
 
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="/UnphasedNina;component/Features/ChartElementControls.xaml" />
@@ -65,6 +66,10 @@
         </Setter>
     </Style>
 
+    <Style x:Key="HeaderControlGroupStyle" TargetType="planner:ControlGroup" BasedOn="{StaticResource ControlGroupStyle}">
+        <Setter Property="MaxWidth" Value="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}"/>
+    </Style>
+
     <!-- Data template for the plugin's dockable panel. N.I.N.A.'s pane
          template selector looks up "<VM type full name>_Dockable" in the
          merged application resources, which is what the code-behind below
@@ -94,8 +99,21 @@
     </Style>
 
     <DataTemplate x:Key="PlannerDockableTemplate">
-        <Grid Margin="4" planner:PlannerViewGlue.NightPalette="{Binding Planner.Scheme}"
-            planner:PlannerViewGlue.KeyboardScope="True"
+        <Grid Background="{DynamicResource BackgroundBrush}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <WrapPanel Margin="8,5,8,1">
+                <RadioButton Content="Night Planner" Margin="0,0,12,4"
+                             Foreground="{DynamicResource PrimaryBrush}"
+                             IsChecked="{Binding IsPlannerActive, Mode=OneWay}" Command="{Binding ShowPlannerCommand}"/>
+                <RadioButton Content="Lunar Atlas" Margin="0,0,0,4"
+                             Foreground="{DynamicResource PrimaryBrush}"
+                             IsChecked="{Binding IsAtlasActive, Mode=OneWay}" Command="{Binding ShowAtlasCommand}"/>
+            </WrapPanel>
+        <Grid x:Name="PlannerView" Grid.Row="1" Margin="4" planner:PlannerViewGlue.NightPalette="{Binding Planner.Scheme}"
+            planner:PlannerViewGlue.KeyboardScope="{Binding IsPlannerActive, FallbackValue=True}"
             Background="{DynamicResource BackgroundBrush}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -103,156 +121,145 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- Round 11: the header is four labelled clusters side by side, each with its
-                 readout directly under its own buttons, in place of the three rows of controls
-                 that round 10 left behind. Widths are written on the clusters (360 / 230 / 230 /
-                 284) because the grammar only means something if the same class of button is the
-                 same width in every cluster, and 12 DIP between clusters is the only separator -
-                 no rules, no boxes around whole groups.
-                 Inside a cluster, buttons are sized by attribute, never by Style: an explicit
-                 Style on a Button replaces N.I.N.A.'s implicit button template and the chrome
-                 disappears, leaving flat rectangles. Width (not MinWidth) is deliberate this time
-                 round - round 10 established that a min width is a floor, so word buttons grew
-                 past it while symbol buttons stayed put. Here the label is chosen to fit the box
-                 rather than the box being chosen to fit the label, and the panel test measures the
-                 text inside each button to prove nothing is clipped. 32 DIP tall, 13 DIP text,
-                 48 modifier / 126 central, 4 DIP apart.
-                 The clusters are in a WrapPanel because the four of them need about 1140 DIP, and
-                 a dockable panel is narrower than that whenever it is parked on a side. At 620 DIP
-                 they fall into two rows of two, each cluster still whole. Clipping a button off
-                 the edge of the panel - which is what happened while everything shared one row - is
-                 the failure this layout cannot produce. -->
+            <!-- The four shared groups wrap as a unit. Their inner columns
+                 shrink at narrow dock widths while retaining N.I.N.A. control styles. -->
             <StackPanel Grid.Row="0">
             <WrapPanel Margin="2,2,2,4">
-                <!-- Date navigation: the calendar is the primary control and the arrows nudge
-                     the same value it shows, so they can never drift apart. The calendar is a
-                     stock WPF DatePicker - no new dependency: N.I.N.A. styles it app-wide
-                     (NINA.WPF.Base/Resources/Styles/DatePicker.xaml, merged in App.xaml) and its
-                     own SkyAtlas view uses the same control, so the panel looks like the rest of
-                     the application. It is given the central width (126) as an attribute rather
-                     than through a template, so it is the same size as `reset zoom` beside it
-                     while keeping the chrome N.I.N.A. gives it. It carries the chart attachment
-                     because it replaced the night list, which is where the first-computation
-                     kick-off used to live. The buttons name their own Foreground rather than
-                     leaving it to N.I.N.A.'s button style: in the normal scheme that resolves to
-                     the very brush the style would have used, so nothing changes, and at night it
-                     picks up the shadowed night-vision value. The button bodies are deliberately
-                     left alone - recolouring those means overriding N.I.N.A.'s own style, which
-                     would either flatten the hover feedback or leak into the app palette. There is
-                     no Refresh button: the panel works a window out when it loads and widens it by
-                     ten nights when the calendar gets near an edge, so pressing one had nothing
-                     left to do. The cluster's status box carries the night the chart is showing. -->
-                <planner:ControlGroup Style="{StaticResource ControlGroupStyle}" Header="DATE" Width="360" Margin="0,0,12,6"
-                    Status="{Binding Planner.SelectedDateLabel}" ToolTip="{Binding Planner.SiteDetails}">
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="&#8249;" Width="48" Height="32" Padding="6,4" Margin="0,0,4,0"
+                <planner:ControlGroup Header="DATE" Width="360" Margin="0,0,12,6" ToolTip="{Binding Planner.SiteDetails}">
+                    <planner:ControlGroup.Style>
+                        <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
+                            <Setter Property="Status" Value="{Binding Planner.SelectedDateLabel}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsAtlasActive}" Value="True">
+                                    <Setter Property="Status" Value="{Binding AtlasDateLabel}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </planner:ControlGroup.Style>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="52*" MinWidth="32"/>
+                            <ColumnDefinition Width="130*" MinWidth="106"/>
+                            <ColumnDefinition Width="52*" MinWidth="32"/>
+                            <ColumnDefinition Width="126*" MinWidth="56"/>
+                        </Grid.ColumnDefinitions>
+                        <Button Content="&#8249;" Height="32" Padding="6,4" Margin="0,0,4,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding PrevNightCommand}"
-                            ToolTip="One night earlier"/>
-                        <DatePicker Width="126" Height="32" Margin="0,0,4,0" VerticalAlignment="Center"
-                            SelectedDate="{Binding Planner.SelectedDateForPicker, Mode=TwoWay}"
-                            planner:PlannerViewGlue.Chart="{Binding ElementName=NightChart}"
-                            ToolTip="Pick the night by calendar day (the day the night ends on). The arrows step one night either way."/>
-                        <Button Content="&#8250;" Width="48" Height="32" Padding="6,4" Margin="0,0,4,0"
+                            ToolTip="One day earlier"/>
+                        <DatePicker Grid.Column="1" Height="32" Margin="0,0,4,0" VerticalAlignment="Center"
+                            SelectedDate="{Binding HeaderDate, Mode=TwoWay}"
+                            ToolTip="{Binding DatePickerToolTip}"
+                            planner:PlannerViewGlue.Chart="{Binding ElementName=NightChart}"/>
+                        <Button Grid.Column="2" Content="&#8250;" Height="32" Padding="6,4" Margin="0,0,4,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding NextNightCommand}"
-                            ToolTip="One night later"/>
-                        <Button Content="Tonight" Width="126" Height="32" Padding="6,4" Margin="0,0,0,0"
+                            ToolTip="One day later"/>
+                        <Button Grid.Column="3" Content="{Binding DateResetLabel}" Height="32" Padding="6,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding TonightCommand}"
-                            ToolTip="Jump back to tonight"/>
-                    </StackPanel>
+                            ToolTip="Return to the current date"/>
+                    </Grid>
                 </planner:ControlGroup>
 
-                <!-- Chart frame length. One night is noon to noon, like the desktop planner; a week
-                     fits the same pixels. The panel width is not allowed to decide this on its own -
-                     a wide panel used to show two nights unasked. `reset zoom` is the central
-                     control, with the two modifiers either side, so the group is one gesture in
-                     three places: shrink, back to one night, grow.
-                     Enabled state is bound to the view model rather than left to the commands: in a
-                     dockable pane a click on + did not re-query the - button, which left it greyed
-                     out and the frame could only ever grow. `reset zoom` binds IsEnabled to the same
-                     CanZoomIn, because "is there anything left to shrink" and "is a reset worth
-                     pressing" are the same condition. -->
-                <planner:ControlGroup Style="{StaticResource ControlGroupStyle}" Header="ZOOM" Width="230" Margin="0,0,12,6"
-                    Status="{Binding Planner.ZoomLabel}">
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="-" Width="48" Height="32" Padding="6,4" Margin="0,0,4,0"
+                <planner:ControlGroup Header="ZOOM" Width="230" Margin="0,0,12,6">
+                    <planner:ControlGroup.Style>
+                        <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
+                            <Setter Property="Status" Value="{Binding Planner.ZoomLabel}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsAtlasActive}" Value="True">
+                                    <Setter Property="Status" Value="{Binding AtlasZoomLabel}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </planner:ControlGroup.Style>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="52*"/>
+                            <ColumnDefinition Width="130*"/>
+                            <ColumnDefinition Width="48*"/>
+                        </Grid.ColumnDefinitions>
+                        <Button Content="-" Height="32" Padding="6,4" Margin="0,0,4,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
-                            IsEnabled="{Binding Planner.CanZoomIn}"
+                            IsEnabled="{Binding CanZoomLess}"
                             Command="{Binding ZoomInCommand}"
-                            ToolTip="Fewer nights on the chart (down to one night, noon to noon)"/>
-                        <Button Content="reset zoom" Width="126" Height="32" Padding="6,4" Margin="0,0,4,0"
+                            ToolTip="Decrease the zoom setting"/>
+                        <Button Grid.Column="1" Content="{Binding ZoomResetLabel}" Height="32" Padding="6,4" Margin="0,0,4,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
-                            IsEnabled="{Binding Planner.CanZoomIn}"
+                            IsEnabled="{Binding CanResetZoom}"
                             Command="{Binding ResetZoomCommand}"
-                            ToolTip="Back to one night on the chart"/>
-                        <Button Content="+" Width="48" Height="32" Padding="6,4" Margin="0,0,0,0"
+                            ToolTip="Restore the default view"/>
+                        <Button Grid.Column="2" Content="+" Height="32" Padding="6,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
-                            IsEnabled="{Binding Planner.CanZoomOut}"
+                            IsEnabled="{Binding CanZoomMore}"
                             Command="{Binding ZoomOutCommand}"
-                            ToolTip="More nights on the chart (up to a week)"/>
-                    </StackPanel>
+                            ToolTip="Increase the zoom setting"/>
+                    </Grid>
                 </planner:ControlGroup>
 
-                <!-- The hour marker on the chart. `off` is the central control - it is the state,
-                     the arrows only nudge it - and it sits between them so the cluster reads as one
-                     control with three answers. The status box under it says where the marker is
-                     rather than explaining how to start one: the caption above names the cluster,
-                     so the sentence "Scrub off - click the chart or use the hour buttons" was doing
-                     the labelling twice and was the first thing to be cut off in a narrow panel.
-                     How to scrub lives in the arrows' tooltips and on the chart itself. -->
-                <planner:ControlGroup Style="{StaticResource ControlGroupStyle}" Header="TIME SCRUB" Width="230" Margin="0,0,12,6"
-                    Status="{Binding Planner.ScrubLabel}">
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="&lt; hr" Width="48" Height="32" Padding="6,4" Margin="0,0,4,0"
+                <planner:ControlGroup Header="TIME SCRUB" Width="230" Margin="0,0,12,6">
+                    <planner:ControlGroup.Style>
+                        <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
+                            <Setter Property="Status" Value="{Binding Planner.ScrubLabel}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsAtlasActive}" Value="True">
+                                    <Setter Property="Status" Value="{Binding AtlasTimeLabel}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </planner:ControlGroup.Style>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="52*"/>
+                            <ColumnDefinition Width="130*"/>
+                            <ColumnDefinition Width="48*"/>
+                        </Grid.ColumnDefinitions>
+                        <Button Content="&lt; hr" Height="32" Padding="6,4" Margin="0,0,4,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding ScrubBackCommand}"
-                            ToolTip="Scrub one hour earlier (also left arrow or Shift + wheel over the chart)"/>
-                        <Button Content="off" Width="126" Height="32" Padding="6,4" Margin="0,0,4,0"
-                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                            FontSize="13" FontWeight="SemiBold"
-                            Foreground="{DynamicResource ButtonForegroundBrush}"
-                            Command="{Binding ScrubClearCommand}"
-                            ToolTip="Remove the scrub marker (also: Escape over the chart)"/>
-                        <Button Content="hr &gt;" Width="48" Height="32" Padding="6,4" Margin="0,0,0,0"
+                            ToolTip="One hour earlier"/>
+                        <Grid Grid.Column="1" Height="32" Margin="0,0,4,0">
+                            <Button Content="off" Height="32" Padding="6,4"
+                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                FontSize="13" FontWeight="SemiBold"
+                                Foreground="{DynamicResource ButtonForegroundBrush}"
+                                Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}"
+                                Command="{Binding ScrubClearCommand}"
+                                ToolTip="Remove the scrub marker (also: Escape over the chart)"/>
+                            <atlas:AtlasTimeBox VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                Style="{DynamicResource {x:Type TextBox}}"
+                                AutomationProperties.Name="Atlas time in UTC"
+                                ToolTip="UTC time (HH:mm:ss). Press Enter to apply."
+                                Text="{Binding AtlasTimeForEditing, Mode=TwoWay, ValidatesOnExceptions=True}"
+                                Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"/>
+                        </Grid>
+                        <Button Grid.Column="2" Content="hr &gt;" Height="32" Padding="6,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding ScrubForwardCommand}"
-                            ToolTip="Scrub one hour later (also right arrow or Shift + wheel over the chart)"/>
-                    </StackPanel>
+                            ToolTip="One hour later"/>
+                    </Grid>
                 </planner:ControlGroup>
 
-                <!-- The panel's own palette, in three buttons rather than a night switch: there is
-                     no off for a palette, and a switch has nowhere to put a third scheme. They are
-                     exclusive because one setting sits behind them, and the status box reads that
-                     setting rather than the last click, because the same choice also exists on the
-                     plugin's options page. Night recolours the chart and this panel's chrome;
-                     Enhanced is chart-only and leaves the panel looking like N.I.N.A.
-                     Three equal buttons is the one cluster with no modifier/central relationship, so
-                     all three get the same fixed width. The active scheme is also outlined - a 1 DIP
-                     border on the button, transparent when that scheme is not the one in effect.
-                     The outline is a Border around the button rather than a property of the button:
-                     a Border has no chrome to lose, and changing the brush instead of the thickness
-                     keeps the cluster exactly 284 DIP wide whichever scheme is on. -->
-                <planner:ControlGroup Style="{StaticResource ControlGroupStyle}" Header="DISPLAY PALETTE" Width="284" Margin="0,0,0,6"
+                <!-- One setting drives the palette in both modes and the Options page. -->
+                <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="DISPLAY PALETTE" Width="284" Margin="0,0,0,6"
                     Status="{Binding Planner.SchemeLabel}">
-                    <StackPanel Orientation="Horizontal">
+                    <UniformGrid Columns="3">
                         <!-- The scheme in effect is outlined rather than highlighted, and the outline
                              is a Border around the button rather than anything done to the button: a
                              Border has no N.I.N.A. chrome to lose. The brush lives only in the style,
@@ -272,7 +279,7 @@
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
-                            <Button Content="default" Width="86" Height="32" Padding="6,4"
+                            <Button Content="default" MaxWidth="86" Height="32" Padding="6,4"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 FontSize="13" FontWeight="SemiBold"
                                 Foreground="{DynamicResource ButtonForegroundBrush}"
@@ -291,7 +298,7 @@
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
-                            <Button Content="night" Width="86" Height="32" Padding="6,4"
+                            <Button Content="night" MaxWidth="86" Height="32" Padding="6,4"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 FontSize="13" FontWeight="SemiBold"
                                 Foreground="{DynamicResource ButtonForegroundBrush}"
@@ -310,18 +317,18 @@
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
-                            <Button Content="enhanced" Width="86" Height="32" Padding="6,4"
+                            <Button Content="enhanced" MaxWidth="86" Height="32" Padding="6,4"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 FontSize="13" FontWeight="SemiBold"
                                 Foreground="{DynamicResource ButtonForegroundBrush}"
                                 Command="{Binding EnhancedSchemeCommand}"
                                 ToolTip="High contrast - navy chart: sun amber, moon pale blue, horizon teal. The three curves stay apart by hue rather than brightness, which is what a red-green viewer needs. Chart only - the panel keeps your N.I.N.A. colours. The button says enhanced because this row is narrow; elsewhere it is High contrast."/>
                         </Border>
-                    </StackPanel>
+                    </UniformGrid>
                 </planner:ControlGroup>
             </WrapPanel>
 
-            <Grid>
+            <Grid Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="5*"/>
                     <ColumnDefinition Width="4*"/>
@@ -577,7 +584,8 @@
             </StackPanel>
 
             <!-- The summary follows the selected night. Extra chips wrap on narrow docks. -->
-            <Grid Grid.Row="1" Margin="2,0,2,1">
+            <Grid Grid.Row="1" Margin="2,0,2,1"
+                  Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -645,7 +653,11 @@
             <!-- The chart takes the whole of the remaining panel now the night strip is
                  gone; it no longer has to share the row with a scrolling list. -->
             <planner:NightChartControl x:Name="NightChart" Grid.Row="2" Margin="2" MinHeight="160"
+                Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}"
                 ToolTip="Drag across the chart to move the time marker. Shift + wheel steps by an hour."/>
+            <atlas:LunarAtlasView Grid.Row="2"
+                Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"/>
+        </Grid>
         </Grid>
     </DataTemplate>
 </ResourceDictionary>

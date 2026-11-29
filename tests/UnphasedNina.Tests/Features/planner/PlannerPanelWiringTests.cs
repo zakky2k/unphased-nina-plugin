@@ -6,12 +6,17 @@ using NINA.Profile.Interfaces;
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Zakfo.Unphased.Features.atlas;
 using Zakfo.Unphased.Features.planner;
+using Zakfo.Unphased.Features.settings;
 
 namespace Zakfo.Unphased.Tests.Features.planner {
     /// <summary>
@@ -78,6 +83,240 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
+        public void AtlasTakesTheExactScrubInstantAndKeepsPlannerStateAtNarrowWidth() {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            host.Width = 260;
+            var planner = panel.Planner;
+            planner.SetZoom(2);
+            planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            planner.SelectedDate = PlannerFixture.Local(2026, 11, 25, 0, 0);
+            planner.SetMouseScrub(383.456789);
+            planner.ShowCustomHorizon = true;
+            var selected = planner.SelectedNight;
+            var scrub = planner.ScrubMinutes;
+            var instant = selected.Chart.TimeAtMinutes(scrub.Value);
+            var root = Panel(panel);
+            var chart = Only<NightChartControl>(root);
+            var atlas = Only<LunarAtlasView>(root);
+            var picker = Only<DatePicker>(root);
+            var now = Visual<Button>(Group(root, "DATE")).Single(b => Equals(b.Content, "Tonight"));
+            var switchToAtlas = Visual<RadioButton>(root).Single(b => Equals(b.Content, "Lunar Atlas"));
+            switchToAtlas.Command.Execute(null);
+            host.UpdateLayout();
+            WaitForAtlas(() => atlas.Status.Text.Contains("observer location"), atlas);
+            Assert.Multiple(() => {
+                Assert.That(switchToAtlas.IsChecked, Is.True);
+                Assert.That(panel.AtlasInstant, Is.EqualTo(instant));
+                Assert.That(picker.SelectedDate, Is.EqualTo(instant.UtcDateTime.Date));
+                Assert.That(now.Content, Is.EqualTo("Now"));
+                Assert.That(atlas.IsVisible, Is.True);
+                Assert.That(chart.IsVisible, Is.False);
+                Assert.That(PlannerViewGlue.GetKeyboardScope((DependencyObject)root.FindName("PlannerView")), Is.False);
+                Assert.That(Visual<ControlGroup>(root).All(group => group.ActualWidth <= atlas.Viewport.ActualWidth + 12), Is.True);
+                Assert.That(atlas.Status.Text, Does.Contain("observer location"));
+                Assert.That(atlas.Viewport.ActualHeight, Is.GreaterThan(170),
+                    "the shared header leaves room to use the disk at this width");
+                Assert.That(atlas.Viewport.ActualWidth, Is.LessThan(260));
+            });
+
+            picker.SetCurrentValue(DatePicker.SelectedDateProperty, new DateTime(2026, 1, 26));
+            Assert.That(panel.AtlasInstant.TimeOfDay, Is.EqualTo(instant.ToUniversalTime().TimeOfDay));
+            var timeInput = Only<AtlasTimeBox>(root);
+            timeInput.SetCurrentValue(TextBox.TextProperty, "06:00:00");
+            timeInput.GetBindingExpression(TextBox.TextProperty).UpdateSource();
+            Assert.That(panel.AtlasInstant, Is.EqualTo(new DateTimeOffset(2026, 1, 26, 6, 0, 0, TimeSpan.Zero)));
+            panel.ScrubForwardCommand.Execute(null);
+            Assert.That(Group(root, "TIME SCRUB").Status, Is.EqualTo("07:00:00 UTC"));
+            var beforeNow = DateTimeOffset.UtcNow;
+            now.Command.Execute(null);
+            Assert.That(panel.AtlasInstant, Is.InRange(beforeNow, DateTimeOffset.UtcNow));
+            panel.ShowPlannerCommand.Execute(null);
+            host.UpdateLayout();
+            Assert.Multiple(() => {
+                Assert.That(atlas.IsVisible, Is.False);
+                Assert.That(chart.IsVisible, Is.True);
+                Assert.That(Only<DatePicker>(root), Is.SameAs(picker));
+                Assert.That(picker.SelectedDate, Is.EqualTo(planner.SelectedDateForPicker));
+                Assert.That(now.Content, Is.EqualTo("Tonight"));
+                Assert.That(Only<NightChartControl>(root), Is.SameAs(chart));
+                Assert.That(planner.SelectedNight, Is.SameAs(selected));
+                Assert.That(planner.ScrubMinutes, Is.EqualTo(scrub));
+                Assert.That(planner.ZoomNights, Is.EqualTo(2));
+                Assert.That(planner.ShowCustomHorizon, Is.True);
+            });
+            planner.ClearScrub();
+            var before = DateTimeOffset.UtcNow;
+            panel.ShowAtlasCommand.Execute(null);
+            Assert.That(panel.AtlasInstant, Is.InRange(before, DateTimeOffset.UtcNow));
+        }
+
+        [Test]
+        public void AtlasUsesLatestTimeAndFollowsProfileAndOverrideChanges() {
+            PluginSettings.Shared?.Dispose();
+            var profiles = Mock.Get(ProfilesWithNoSite());
+            var profile = Mock.Get(profiles.Object.ActiveProfile);
+            var astro = new Mock<IAstrometrySettings>();
+            astro.SetupProperty(a => a.Latitude, 50.0755);
+            astro.SetupProperty(a => a.Longitude, 14.4378);
+            astro.SetupProperty(a => a.Elevation, 250);
+            profile.SetupGet(p => p.AstrometrySettings).Returns(astro.Object);
+            var panel = new PlannerDockableVM(profiles.Object, new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            var instant = new DateTimeOffset(2026, 1, 19, 18, 0, 0, TimeSpan.Zero);
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            var root = Panel(panel);
+            var atlas = Only<LunarAtlasView>(root);
+            panel.ShowAtlasCommand.Execute(null);
+            atlas.Presentation.SelectedIndex = 1;
+            panel.AtlasInstant = instant.AddDays(12);
+            panel.AtlasInstant = instant;
+            WaitForAtlas(() => atlas.Surface.Source != null, atlas);
+            var first = (BitmapSource)atlas.Surface.Source;
+            var center = new byte[4];
+            first.CopyPixels(new Int32Rect(first.PixelWidth / 2, first.PixelHeight / 2, 1, 1), center, 4, 0);
+            Assert.That(center, Is.EqualTo(new byte[] { 0, 0, 0, 255 }), "latest request is the thin crescent");
+
+            host.Width = 1024;
+            host.Height = 1100;
+            host.UpdateLayout();
+            Assert.That(atlas.Viewport.ActualWidth, Is.InRange(960, 1024));
+            atlas.Viewport.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice, 0, 120) { RoutedEvent = UIElement.MouseWheelEvent });
+            Assert.That(atlas.DiskScale.ScaleX, Is.GreaterThan(1));
+            Assert.That(atlas.Surface.Source, Is.SameAs(first), "zoom is a transform of the rendered bitmap");
+            WaitForAtlas(() => atlas.Detail.Source != null, atlas);
+            Assert.That(((BitmapSource)atlas.Detail.Source).PixelWidth, Is.LessThan((int)atlas.Viewport.ActualWidth + 2));
+            var zoom = Group(root, "ZOOM");
+            Assert.That(zoom.Status, Is.EqualTo(panel.AtlasZoomLabel));
+            Visual<Button>(zoom).Single(b => Equals(b.Content, "Fit to Disk")).Command.Execute(null);
+            Assert.That(atlas.DiskScale.ScaleX, Is.EqualTo(1));
+
+            astro.Object.Elevation = 425;
+            astro.Raise(a => a.PropertyChanged += null, new System.ComponentModel.PropertyChangedEventArgs(nameof(IAstrometrySettings.Elevation)));
+            WaitForAtlas(() => atlas.Surface.Source != null && atlas.Surface.Source != first, atlas);
+            Assert.That(panel.AtlasSettings.EffectiveAtlasSite()?.Elev, Is.EqualTo(425));
+            var second = atlas.Surface.Source;
+            panel.AtlasSettings.SiteLatOverride = "-33.8688";
+            panel.AtlasSettings.SiteLonOverride = "151.2093";
+            WaitForAtlas(() => atlas.Surface.Source != null && atlas.Surface.Source != second, atlas);
+            Assert.That(panel.AtlasSettings.EffectiveAtlasSite()?.Lat, Is.EqualTo(-33.8688));
+
+            panel.AtlasInstant = instant.AddDays(12);
+            var previous = atlas.Surface.Source;
+            WaitForAtlas(() => atlas.Surface.Source != null && atlas.Surface.Source != previous, atlas);
+            var color = atlas.Surface.Source;
+            panel.NightSchemeCommand.Execute(null);
+            WaitForAtlas(() => atlas.Surface.Source != null && atlas.Surface.Source != color, atlas);
+            ((BitmapSource)atlas.Surface.Source).CopyPixels(new Int32Rect(first.PixelWidth / 2, first.PixelHeight / 2, 1, 1), center, 4, 0);
+            Assert.That(center[0], Is.Zero);
+            Assert.That(center[1], Is.Zero);
+            Assert.That(center[2], Is.GreaterThan(0));
+            panel.DefaultSchemeCommand.Execute(null);
+
+            var replacement = ProfilesWithNoSite().ActiveProfile;
+            profiles.SetupGet(s => s.ActiveProfile).Returns(replacement);
+            profiles.Raise(s => s.ProfileChanged += null, EventArgs.Empty);
+            WaitForAtlas(() => atlas.Surface.Source == null && atlas.Status.Text.Contains("observer location"), atlas);
+        }
+
+        private static void WaitForAtlas(Func<bool> condition, LunarAtlasView atlas) {
+            var timer = Stopwatch.StartNew();
+            while (!condition() && timer.Elapsed < TimeSpan.FromSeconds(8)) {
+                atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Thread.Sleep(10);
+            }
+            Assert.That(condition(), Is.True, atlas.Status.Text);
+        }
+
+        [Test]
+        public void VectorAtlasProjectsTheNamedFeaturesWithoutLoadingPhoto() {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            settings.SiteLatOverride = "50.0755";
+            settings.SiteLonOverride = "14.4378";
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            var atlas = Only<LunarAtlasView>(Panel(panel));
+            panel.ShowAtlasCommand.Execute(null);
+            panel.AtlasInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
+            WaitForAtlas(() => atlas.SkyReadout.Text.Contains("RA"), atlas);
+            Assert.That(atlas.Surface.Source, Is.Null);
+            Assert.That(atlas.PackButton.IsVisible, Is.False);
+            Assert.That(atlas.SkyReadout.Text, Does.Contain("Dec"));
+
+            var geometry = Core.LunarAtlasGeometry.Calculate(panel.AtlasInstant, settings.EffectiveAtlasSite().Value);
+            var projection = new LunarProjection(geometry, false);
+            Assert.That(projection.TryProject(LunarProjection.Direction(9.62, -20.08), out var point), Is.True);
+            double radius = atlas.Disk.Width / 2;
+            var location = new Point(atlas.DiskPosition.X + radius * (1 + point.X),
+                atlas.DiskPosition.Y + radius * (1 + point.Y));
+            var target = new RenderTargetBitmap((int)atlas.Viewport.ActualWidth, (int)atlas.Viewport.ActualHeight,
+                96, 96, PixelFormats.Pbgra32);
+            target.Render(atlas.Viewport);
+            var copernicus = atlas.Map.Select(location);
+            Assert.That(copernicus?.Name, Is.EqualTo("Copernicus"));
+            Assert.That(atlas.Map.CoordinatesAt(location)?.Latitude, Is.EqualTo(9.62).Within(.02));
+            Assert.That(atlas.Map.CoordinatesAt(location)?.Longitude, Is.EqualTo(-20.08).Within(.02));
+
+            atlas.Presentation.SelectedIndex = 1;
+            WaitForAtlas(() => atlas.Surface.Source != null, atlas);
+            target.Render(atlas.Viewport);
+            Assert.That(atlas.Map.Select(location)?.Name, Is.EqualTo("Copernicus"));
+            Assert.That(atlas.PackButton.IsVisible, Is.True);
+        }
+
+        [Test, Explicit("Profiles WPF viewport redraws at around 1,000 pixels.")]
+        public void ProfileAtlasPanAndZoom() {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            settings.SiteLatOverride = "50.0755";
+            settings.SiteLonOverride = "14.4378";
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            host.Width = 1024;
+            host.Height = 1060;
+            var root = Panel(panel);
+            var atlas = Only<LunarAtlasView>(root);
+            panel.ShowAtlasCommand.Execute(null);
+            atlas.Presentation.SelectedIndex = 1;
+            panel.AtlasInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
+            WaitForAtlas(() => atlas.Surface.Source != null, atlas);
+            var source = atlas.Surface.Source;
+            var viewport = atlas.Viewport;
+            var target = new RenderTargetBitmap((int)viewport.ActualWidth, (int)viewport.ActualHeight,
+                96, 96, PixelFormats.Pbgra32);
+            var times = new List<double>();
+            for (int frame = 0; frame < 130; frame++) {
+                var timer = Stopwatch.StartNew();
+                double scale = 1.6 + .5 * Math.Sin(frame * .09);
+                atlas.DiskScale.ScaleX = atlas.DiskScale.ScaleY = scale;
+                atlas.DiskPosition.X = (viewport.ActualWidth - atlas.Disk.Width * scale) / 2 + 110 * Math.Sin(frame * .1);
+                atlas.DiskPosition.Y = (viewport.ActualHeight - atlas.Disk.Height * scale) / 2 + 75 * Math.Cos(frame * .1);
+                target.Clear();
+                target.Render(viewport);
+                if (frame >= 10) times.Add(timer.Elapsed.TotalMilliseconds);
+            }
+            times.Sort();
+            Assert.That(atlas.Surface.Source, Is.SameAs(source));
+            TestContext.WriteLine($"{target.PixelWidth} × {target.PixelHeight}, WPF tier {RenderCapability.Tier >> 16}, " +
+                $"software raster captures, {times.Count} frames, median {times[times.Count / 2]:F2} ms, p95 {times[113]:F2} ms.");
+
+            atlas.Presentation.SelectedIndex = 0;
+            WaitForAtlas(() => atlas.SkyReadout.Text.Contains("RA"), atlas);
+            host.UpdateLayout();
+            var preview = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            preview.Render(root);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(preview));
+            var folder = System.IO.Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
+            System.IO.Directory.CreateDirectory(folder);
+            using var stream = System.IO.File.Create(System.IO.Path.Combine(folder, "vector-atlas-dock.png"));
+            encoder.Save(stream);
+        }
+
+        [Test]
         public void ThePanelCarriesACalendarAndNoScrollingNightList() {
             var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
             panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, 0.99) });
@@ -130,6 +369,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, 0.99) });
 
             var root = Panel(panel);
+            var plannerView = (FrameworkElement)root.FindName("PlannerView");
             var paletteButtons = Visual<Button>(root)
                 .Where(b => (b.GetBindingExpression(System.Windows.Controls.Primitives.ButtonBase.CommandProperty)
                         ?.ParentBinding?.Path?.Path ?? string.Empty)
@@ -139,9 +379,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.Multiple(() => {
                 Assert.That(paletteButtons, Has.Count.EqualTo(3), "one button per palette");
                 Assert.That(Visual<CheckBox>(Group(root, "DISPLAY PALETTE")), Is.Empty, "a palette has no off");
-                Assert.That(root.GetValue(PlannerViewGlue.NightPaletteProperty), Is.EqualTo(ChartScheme.Default),
+                Assert.That(plannerView.GetValue(PlannerViewGlue.NightPaletteProperty), Is.EqualTo(ChartScheme.Default),
                     "the panel opens on the theme palette");
-                Assert.That(root.Resources.Contains("BackgroundBrush"), Is.False,
+                Assert.That(plannerView.Resources.Contains("BackgroundBrush"), Is.False,
                     "and it installs no chrome of its own while it is there");
                 Assert.That(Group(root, "DISPLAY PALETTE").Status, Is.EqualTo("palette: N.I.N.A. theme"),
                     "the cluster's own status box spells out the scheme in effect in the words the "
@@ -160,10 +400,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Press(paletteButtons, "night");
             Assert.Multiple(() => {
                 Assert.That(panel.Planner.Scheme, Is.EqualTo(ChartScheme.Night), "the button drives the shared setting");
-                Assert.That(root.GetValue(PlannerViewGlue.NightPaletteProperty), Is.EqualTo(ChartScheme.Night),
-                    "the panel root follows the setting, rather than a copy of it");
-                Assert.That(root.Resources.Contains("BackgroundBrush"), Is.True,
-                    "night puts the red palette in this panel's own resources");
+                Assert.That(plannerView.GetValue(PlannerViewGlue.NightPaletteProperty), Is.EqualTo(ChartScheme.Night));
+                Assert.That(plannerView.Resources.Contains("BackgroundBrush"), Is.True,
+                    "night puts the red palette in the planner view's resources");
                 Assert.That(Visual<TextBlock>(root).Select(t => t.Text), Does.Contain("palette: Night vision"),
                     "and the readout beside the buttons says so");
                 Assert.That(Outlined(OutlineOf(paletteButtons.Single(b => (b.Content as string) == "night"))), Is.True,
@@ -175,7 +414,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Press(paletteButtons, "enhanced");
             Assert.Multiple(() => {
                 Assert.That(panel.Planner.Scheme, Is.EqualTo(ChartScheme.Enhanced));
-                Assert.That(root.Resources.Contains("BackgroundBrush"), Is.False,
+                Assert.That(plannerView.Resources.Contains("BackgroundBrush"), Is.False,
                     "Enhanced is a chart-only palette: the panel keeps the user's N.I.N.A. colours");
             });
 
@@ -278,14 +517,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(buttons.Count(b => central.Contains(b.Content as string)), Is.EqualTo(3),
                     "and Tonight, reset zoom and the scrub on/off button are the central control of their cluster");
                 Assert.That(buttons.Count(b => trio.Contains(b.Content as string)), Is.EqualTo(3));
-                Assert.That(buttons.Where(b => modifiers.Contains(b.Content as string)).Select(b => b.ActualWidth).Distinct(),
+                Assert.That(buttons.Where(b => modifiers.Contains(b.Content as string)).Select(b => Math.Round(b.ActualWidth, 2)).Distinct(),
                     Is.EquivalentTo(new[] { 48.0 }), "the modifier class renders 48 DIP wide, in every cluster it appears in");
-                Assert.That(buttons.Where(b => central.Contains(b.Content as string)).Select(b => b.ActualWidth).Distinct(),
+                Assert.That(buttons.Where(b => central.Contains(b.Content as string)).Select(b => Math.Round(b.ActualWidth, 2)).Distinct(),
                     Is.EquivalentTo(new[] { 126.0 }), "and the central control 126 DIP, whether it says `off` or `reset zoom`");
                 Assert.That(buttons.Where(b => trio.Contains(b.Content as string)).Select(b => b.ActualWidth).Distinct(),
                     Is.EquivalentTo(new[] { 86.0 }), "the palette trio is equal to itself");
-                Assert.That(Only<DatePicker>(root).ActualWidth, Is.EqualTo(126.0),
-                    "the calendar is a central control too - the stock control takes the width as an attribute, so it keeps N.I.N.A.'s chrome");
+                Assert.That(Only<DatePicker>(root).ActualWidth, Is.EqualTo(126.0).Within(.01),
+                    "the calendar is the same width as a central button at the standard group width");
                 Assert.That(Only<DatePicker>(root).ActualHeight, Is.EqualTo(32.0),
                     "and it sits on the same line as the buttons beside it");
             });
@@ -453,7 +692,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var status = Visual<TextBlock>(root).Single(t => TextSource(t) == "Planner.StatusText");
             var chipStrip = (FrameworkElement)chipBoxes.Select(b => b.Parent).Distinct().Single();
             Assert.Multiple(() => {
-                Assert.That(((Grid)root).RowDefinitions, Has.Count.EqualTo(3),
+                Assert.That(((Grid)root.FindName("PlannerView")).RowDefinitions, Has.Count.EqualTo(3),
                     "clusters, figures, chart - the header is one band now, not three rows of loose controls");
                 Assert.That(Grid.GetRow(Only<NightChartControl>(root)), Is.EqualTo(2),
                     "and the chart still gets the rest of the panel");

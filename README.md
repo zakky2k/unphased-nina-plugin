@@ -58,6 +58,24 @@ weather forecasts, atmospheric transparency and local light pollution.
 - **Glyph style** offers photorealistic artwork for the Sun, Moon, planets and deep-sky object types. The Moon's shading follows the observing site and time, with simulated warming near the horizon in Photorealistic mode.
 - **Lunar occultations** is experimental and starts off each session. Enable it to mark predicted events for displayed planets and single stars. **Deep-sky proximity** estimates close passes for displayed targets with a catalogue size. **Find next** searches enabled alerts up to 90 days ahead and jumps to the event. Hover over a marker for timing details.
 
+## Lunar Atlas
+
+In builds with Lunar Atlas, select **Lunar Atlas** at the top of the Unphased dock. The view opens at the
+chart's scrubbed instant, or at the current time when the chart has no marker. Use the same calendar to
+pick a UTC date, then edit the UTC time or step it by an hour with the time scrub arrows. **Now** sets
+both to the current instant. Use the zoom buttons or scroll over the disk to zoom, and drag to pan.
+**Fit to Disk** restores the centered view. Switch between **Lunar North Up** and **Horizon Up** above
+the disk. The night palette gives the Moon a red tint. The surface, lighting and relief work offline.
+
+**Atlas** draws an offline vector map with mare outlines and named features. **Photo** uses the
+bundled NASA imagery and redraws the visible area after a zoom or pan. Both show the Moon's
+apparent topocentric RA/Dec and let you toggle names, outlines and the lunar grid. Hover for lunar
+coordinates or click a named feature for its location and size.
+
+In **Photo**, **Download 4K…** offers the optional NASA color map and shows its 13.1 MB download and
+storage cost before confirmation. **Remove 4K** returns Photo to the bundled map. Both resolutions
+use the bundled elevation map.
+
 ## Options
 
 **Observatory location** uses the active N.I.N.A. profile by default. To plan for another
