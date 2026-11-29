@@ -79,11 +79,48 @@
                         SmallChange="0.1" LargeChange="0.1" ValueChanged="OnShadowStrengthChanged"
                         AutomationProperties.Name="Shadow darkness"
                         ToolTip="How dark the shading is, in 10% steps: far left shows the whole disc evenly lit with no phase or terrain shading, far right is full darkness. One model covers the Sun-angle phase shading and the ray-marched cast shadows from the NASA elevation map, applied identically in Photo and Atlas views."/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                            Visibility="{Binding IsSelected, ElementName=PhotoPresentation, Converter={StaticResource PhotoButtonVisibility}, FallbackValue=Collapsed}">
+                    <TextBlock Text="Contrast" VerticalAlignment="Center" Margin="0,0,4,0"
+                               Foreground="{DynamicResource PrimaryBrush}"/>
+                    <Slider x:Name="ImageContrast" Width="76" Minimum="0.5" Maximum="1.5" Value="1" Margin="0,0,4,0"
+                            VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.05"
+                            SmallChange="0.05" LargeChange="0.05" ValueChanged="OnContrastChanged"
+                            AutomationProperties.Name="Photo contrast"
+                            ToolTip="Stretches the photo tones in 5% steps around mid grey, redrawn live while dragging: below 100% the surface looks flatter, above 100% bright and dark areas separate more. The 2025 16-bit mosaic is already auto-balanced to match the 2019 mosaic, so use this to taste. Names, outlines and terrain shading are not affected."/>
+                    <TextBlock VerticalAlignment="Center" Width="34" Margin="0,0,10,0"
+                               Foreground="{DynamicResource PrimaryBrush}"
+                               Text="{Binding Value, ElementName=ImageContrast, StringFormat={}{0:P0}}"/>
+                </StackPanel>
                 <TextBlock Text="Night labels" VerticalAlignment="Center" Margin="0,0,4,0"
                            Foreground="{DynamicResource PrimaryBrush}"/>
                 <CheckBox x:Name="NightLabels" Margin="0,0,4,0" Click="OnOverlaysChanged"
                           AutomationProperties.Name="Names and outlines on the shaded side"
                           ToolTip="Keep showing names and outlines past the terminator; off hides them on the night side"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Overlay" VerticalAlignment="Center" Margin="6,0,3,0"
+                               Foreground="{DynamicResource PrimaryBrush}"/>
+                    <Button x:Name="OverlayColourButton" Height="24" Width="24" Margin="0,0,6,0" Padding="2"
+                            Click="OnPickOverlayColour"
+                            AutomationProperties.Name="Overlay colour"
+                            ToolTip="Colour of feature names, outlines and markers on the sunlit side, in both Photo and Atlas views. Opens the standard colour dialog; the swatch shows the current choice.">
+                        <Border x:Name="OverlaySwatch" Background="Black" BorderBrush="#80808080" BorderThickness="1"/>
+                    </Button>
+                    <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,3,0"
+                               Foreground="{DynamicResource PrimaryBrush}"/>
+                    <Button x:Name="GridColourButton" Height="24" Width="24" Margin="0,0,6,0" Padding="2"
+                            Click="OnPickGridColour"
+                            AutomationProperties.Name="Grid colour"
+                            ToolTip="Colour of the lunar latitude and longitude grid on the sunlit side. Opens the standard colour dialog.">
+                        <Border x:Name="GridSwatch" Background="Black" BorderBrush="#80808080" BorderThickness="1"/>
+                    </Button>
+                    <TextBlock Text="Invert night" VerticalAlignment="Center" Margin="0,0,3,0"
+                               Foreground="{DynamicResource PrimaryBrush}"/>
+                    <CheckBox x:Name="NightInvert" IsChecked="True" VerticalAlignment="Center"
+                              Click="OnNightInvertChanged"
+                              AutomationProperties.Name="Invert colour on the night side"
+                              ToolTip="Draw overlays and grid in the opposite colour past the terminator: black names stay readable on the shaded half as white. Label backings always oppose the text."/>
+                </StackPanel>
             </WrapPanel>
         </WrapPanel>
         <Grid x:Name="Viewport" Grid.Row="1" ClipToBounds="True" Background="{DynamicResource BackgroundBrush}"

@@ -72,6 +72,11 @@ namespace Zakfo.Unphased.Features.settings {
         // means "follow the scheme", which for the sun and the moon is the live N.I.N.A.
         // theme brush, and for the horizon is the plugin's own green.
         private string sunColor = string.Empty, moonColor = string.Empty, horizonColor = string.Empty;
+        // Lunar Atlas annotation colours: names, outlines and markers share the first,
+        // the latitude/longitude grid uses the second. Empty means the default black;
+        // the lunar night side draws the complement while atlasNightInvert is on.
+        private string atlasOverlayColor = string.Empty, atlasGridColor = string.Empty;
+        private bool atlasNightInvert = true;
         private int deepSkyClearanceArcminutes = 10;
         public ChartElementPreset ChartDefaults { get; } = new();
 
@@ -132,6 +137,10 @@ namespace Zakfo.Unphased.Features.settings {
                 sunColor = ReadHex(doc, "sunColor");
                 moonColor = ReadHex(doc, "moonColor");
                 horizonColor = ReadHex(doc, "horizonColor");
+                atlasOverlayColor = ReadHex(doc, "atlasOverlayColor");
+                atlasGridColor = ReadHex(doc, "atlasGridColor");
+                if (root.TryGetProperty("atlasNightInvert", out var nightInvert))
+                    atlasNightInvert = nightInvert.ValueKind != JsonValueKind.False;
                 if (root.TryGetProperty("deepSkyClearanceArcminutes", out var clearance) && clearance.ValueKind == JsonValueKind.Number
                     && clearance.TryGetInt32(out int arcminutes))
                     deepSkyClearanceArcminutes = Math.Clamp(arcminutes, 1, LunarOccultationSearch.MaximumClearanceArcminutes);
@@ -264,7 +273,7 @@ namespace Zakfo.Unphased.Features.settings {
                 : $"{role}: pinned to {pinned}, currently {painted}";
         }
 
-        private IRelayCommand pickSun, pickMoon, pickHorizon, resetColours;
+        private IRelayCommand pickSun, pickMoon, pickHorizon, pickAtlasOverlay, pickAtlasGrid, resetColours;
 
         /// <summary>Pick the sun curve colour.</summary>
         public IRelayCommand PickSunColorCommand =>
@@ -277,6 +286,58 @@ namespace Zakfo.Unphased.Features.settings {
         /// <summary>Pick the horizon line colour.</summary>
         public IRelayCommand PickHorizonColorCommand =>
             pickHorizon ??= new RelayCommand(() => PickColour(horizonColor, PlannerPalette.EffectiveHorizon(horizonColor, scheme), c => HorizonColor = c));
+
+        /// <summary>
+        /// Atlas feature name, outline and marker colour. Empty follows the default
+        /// black; the lunar night side draws the complement while <see cref="AtlasNightInvert"/> is on.
+        /// </summary>
+        public string AtlasOverlayColor {
+            get => atlasOverlayColor;
+            set {
+                var normalized = NormalizeHex(value);
+                if (atlasOverlayColor == normalized) return;
+                atlasOverlayColor = normalized;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasOverlayColor));
+                RaisePropertyChanged(nameof(AtlasOverlayColorBrush));
+            }
+        }
+
+        /// <summary>Atlas latitude/longitude grid colour; empty follows the default black.</summary>
+        public string AtlasGridColor {
+            get => atlasGridColor;
+            set {
+                var normalized = NormalizeHex(value);
+                if (atlasGridColor == normalized) return;
+                atlasGridColor = normalized;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasGridColor));
+                RaisePropertyChanged(nameof(AtlasGridColorBrush));
+            }
+        }
+
+        /// <summary>Draw atlas overlays and grid in the complement colour on the lunar night side.</summary>
+        public bool AtlasNightInvert {
+            get => atlasNightInvert;
+            set {
+                if (atlasNightInvert == value) return;
+                atlasNightInvert = value;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasNightInvert));
+            }
+        }
+
+        public Brush AtlasOverlayColorBrush => PlannerPalette.ParseHex(atlasOverlayColor) ?? Brushes.Black;
+
+        public Brush AtlasGridColorBrush => PlannerPalette.ParseHex(atlasGridColor) ?? Brushes.Black;
+
+        /// <summary>Pick the atlas overlay colour.</summary>
+        public IRelayCommand PickAtlasOverlayColorCommand =>
+            pickAtlasOverlay ??= new RelayCommand(() => PickColour(atlasOverlayColor, Brushes.Black, c => AtlasOverlayColor = c));
+
+        /// <summary>Pick the atlas grid colour.</summary>
+        public IRelayCommand PickAtlasGridColorCommand =>
+            pickAtlasGrid ??= new RelayCommand(() => PickColour(atlasGridColor, Brushes.Black, c => AtlasGridColor = c));
 
         /// <summary>
         /// Drop every picked colour. The sun and the moon go back to the live N.I.N.A.
@@ -582,6 +643,7 @@ namespace Zakfo.Unphased.Features.settings {
                 Directory.CreateDirectory(Path.GetDirectoryName(globalPath));
                 var payload = JsonSerializer.Serialize(new {
                     sunColor, moonColor, horizonColor, deepSkyClearanceArcminutes,
+                    atlasOverlayColor, atlasGridColor, atlasNightInvert,
                     chartDefaults = (int)(ChartDefaults.Value & ~ChartElements.LunarOccultations)
                 });
                 File.WriteAllText(temporaryPath, payload);

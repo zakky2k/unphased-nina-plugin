@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.1.1 Beta (in development, unreleased)
+## 0.9.1.2 Beta (in development, unreleased)
 
 - The new Lunar Atlas panel draws the Moon as it appears from your observing site at the
   selected time, entirely offline: an Atlas view of named craters, mountains and maria from
@@ -26,6 +26,15 @@
   reads heights at full detail while the sun rays advance on a coarser grid, so refined shadows
   with the largest maps render about four times faster. The zoom limit now rises with the
   installed map resolution, up to 48×.
+- The 2025 full 16-bit photo is automatically balanced on load to match the 2019 mosaic, fixing
+  its washed-out, over-bright look without re-downloading anything. A new Contrast slider in the
+  Photo toolbar (50–150% in 5% steps) stretches the photo tones live while you drag; names,
+  outlines and terrain shading are unaffected.
+- Two colour pickers in the Lunar Atlas toolbar set the overlay colour (names, outlines, markers)
+  and the grid colour, in both views. Both default to black on the sunlit side, and an
+  "Invert night" switch (on by default) draws them in the opposite colour past the terminator,
+  so labels and grid stay readable on the shaded half. Label backings always oppose the text;
+  choices are saved with the plugin settings.
 - The bundled IAU/USGS Gazetteer includes 8,971 named features, including small and lettered
   craters. An optional Robbins overlay adds zoom-dependent outlines and click-to-inspect catalog
   IDs for smaller craters in both views. The options page lists the Lunar Atlas data sources.
