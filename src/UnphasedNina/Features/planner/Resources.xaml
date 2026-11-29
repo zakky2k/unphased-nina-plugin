@@ -419,6 +419,62 @@
                         </Button>
                     </Grid>
                 </planner:ControlGroup>
+
+                <!-- LUNAR CONSOLE: the readouts that used to sit under the disc, moved up into
+                     the header as a sixth group, on the atlas tab only. The group's own 2 DIP
+                     frame in the theme's ButtonBackgroundBrush is the separator from the colour
+                     seat, drawn in the same brush as the other five groups' frames. Three
+                     outlined sub-boxes - COORDS, TARGET, PHASE - repeat the thin BorderBrush
+                     outline the status boxes use, and the shared status box under them carries
+                     the cursor's selenographic position, so the console speaks the same
+                     caption/controls/status grammar as every other group. Like the seat it
+                     retires below 404 DIP of header: measured at 260 DIP, the three boxes stack
+                     into ~130 DIP of extra header and leave the disc only 26 DIP tall - the
+                     atlas is unusable before the readouts are worth keeping. -->
+                <planner:ControlGroup Header="LUNAR CONSOLE" Margin="0,0,0,6"
+                                      Status="{Binding AtlasConsoleCursor}">
+                    <planner:ControlGroup.Style>
+                        <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsAtlasActive}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel},
+                                               Converter={StaticResource IsBelowWidth}, ConverterParameter=404}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </planner:ControlGroup.Style>
+                    <WrapPanel VerticalAlignment="Center">
+                        <Border BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
+                                Padding="4,1" Margin="0,0,6,0">
+                            <StackPanel>
+                                <TextBlock Text="COORDS" FontSize="9" Foreground="{DynamicResource SecondaryBrush}"/>
+                                <TextBlock Text="{Binding AtlasConsoleSky}" Foreground="{DynamicResource PrimaryBrush}"
+                                           ToolTip="The Moon's centre against the stars, apparent and topocentric for the profile site at the scrub time, with its altitude and azimuth above that site's horizon."/>
+                            </StackPanel>
+                        </Border>
+                        <Border BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
+                                Padding="4,1" Margin="0,0,6,0" MaxWidth="210">
+                            <StackPanel>
+                                <TextBlock Text="TARGET" FontSize="9" Foreground="{DynamicResource SecondaryBrush}"/>
+                                <TextBlock Text="{Binding AtlasConsoleTarget}" Foreground="{DynamicResource PrimaryBrush}"
+                                           TextWrapping="Wrap"
+                                           ToolTip="The feature selected by clicking the disc: name, kind, selenographic position and diameter where it has one."/>
+                            </StackPanel>
+                        </Border>
+                        <Border BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
+                                Padding="4,1">
+                            <StackPanel>
+                                <TextBlock Text="PHASE" FontSize="9" Foreground="{DynamicResource SecondaryBrush}"/>
+                                <TextBlock Text="{Binding AtlasConsolePhase}" Foreground="{DynamicResource PrimaryBrush}"
+                                           ToolTip="How much of the disc is sunlit and the named phase, then the age since new moon, the distance from Earth, and how wide the Moon looks in the sky."/>
+                            </StackPanel>
+                        </Border>
+                    </WrapPanel>
+                </planner:ControlGroup>
             </WrapPanel>
 
             <Grid Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}">

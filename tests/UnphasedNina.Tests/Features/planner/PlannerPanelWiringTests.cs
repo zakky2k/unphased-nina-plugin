@@ -308,12 +308,22 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             settings.SiteLatOverride = "50.0755";
             settings.SiteLonOverride = "14.4378";
             panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
-            var atlas = Only<LunarAtlasView>(Panel(panel));
+            var root = Panel(panel);
+            var atlas = Only<LunarAtlasView>(root);
             panel.ShowAtlasCommand.Execute(null);
             panel.AtlasInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
-            WaitForAtlas(() => atlas.SkyReadout.Text.Contains("RA"), atlas);
+            WaitForAtlas(() => panel.AtlasConsoleSky.Contains("RA"), atlas);
             Assert.That(atlas.Surface.Source, Is.Null);
-            Assert.That(atlas.SkyReadout.Text, Does.Contain("Dec"));
+            Assert.That(panel.AtlasConsoleSky, Does.Contain("Dec").And.Contain("Alt"));
+            Assert.That(panel.AtlasConsolePhase, Does.Contain("% lit · Full Moon"),
+                "the scrub instant sits inside the full-moon name bin, the day before the fixtures' full moon");
+            Assert.That(panel.AtlasConsoleTarget, Is.EqualTo("Click atlas to select"),
+                "the console prompts before the disc is clicked instead of sitting empty");
+            var console = Group(root, "LUNAR CONSOLE");
+            Assert.That(console.IsVisible, Is.True, "the console opens with the atlas tab");
+            Assert.That(Visual<TextBlock>(console).Select(t => t.Text),
+                Is.SupersetOf(new[] { "COORDS", "TARGET", "PHASE" }),
+                "three captioned sub-boxes: the Moon's place, the click-selected target, and the cycle");
             Assert.That(atlas.DownloadElevation.Visibility, Is.EqualTo(Visibility.Collapsed));
             Assert.That(atlas.DownloadColor.Visibility, Is.EqualTo(Visibility.Collapsed));
             Assert.That(atlas.OverlayDetailValue.Text, Is.EqualTo("50%"));
@@ -409,7 +419,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 $"software raster captures, {times.Count} frames, median {times[times.Count / 2]:F2} ms, p95 {times[113]:F2} ms.");
 
             atlas.Presentation.SelectedIndex = 0;
-            WaitForAtlas(() => atlas.SkyReadout.Text.Contains("RA"), atlas);
+            WaitForAtlas(() => panel.AtlasConsoleSky.Contains("RA"), atlas);
             host.UpdateLayout();
             var preview = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
             preview.Render(root);
@@ -829,9 +839,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 .Distinct()
                 .ToList();
             Assert.Multiple(() => {
-                Assert.That(strip.Children, Has.Count.EqualTo(5),
+                Assert.That(strip.Children, Has.Count.EqualTo(6),
                     "the clusters wrap as whole clusters - the four planner ones plus the atlas "
-                    + "colour seat, which only opens on the Lunar Atlas tab");
+                    + "colour seat and the LUNAR CONSOLE, which only open on the Lunar Atlas tab");
                 Assert.That(clusters.Sum(g => g.ActualWidth + g.Margin.Left + g.Margin.Right),
                     Is.GreaterThan(strip.ActualWidth),
                     "the four clusters still ask for more than one row at this width, which is "

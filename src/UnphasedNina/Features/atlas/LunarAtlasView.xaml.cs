@@ -181,7 +181,8 @@ namespace Zakfo.Unphased.Features.atlas {
             SlopeSurface.Source = null;
             DiskLayer.Visibility = System.Windows.Visibility.Collapsed;
             ClearDetail();
-            SkyReadout.Text = PointerReadout.Text = FeatureReadout.Text = string.Empty;
+            dock.SetAtlasConsole(string.Empty, string.Empty);
+            dock.SetAtlasConsoleCursor(string.Empty);
             Status.Text = site.HasValue ? "Rendering Moon…" : "Set an observer location in the N.I.N.A. profile or Unphased options.";
             if (!site.HasValue) return;
 
@@ -201,7 +202,7 @@ namespace Zakfo.Unphased.Features.atlas {
                         ? LunarShadowRelief.Render(projection, initialMaskSize, job.Token, includeSlope: !request.Photo)
                         : null;
                     return (Projection: projection, Photo: photo, Relief: relief,
-                        Readout: SkyPosition(request.Instant, request.Site, geometry.IlluminatedFraction));
+                        Readout: ConsoleReadouts(request.Instant, request.Site, geometry));
                 }, job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (pending != job || job.IsCancellationRequested) return;
@@ -217,7 +218,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     Map.SetShadowMask(frame.Relief);
                     Map.SetFrame(projection, !request.Photo, request.NightVision);
                     ShowFeature(Map.Selected);
-                    SkyReadout.Text = frame.Readout;
+                    dock.SetAtlasConsole(frame.Readout.Sky, frame.Readout.Phase);
                     displayed = request;
                     DiskLayer.Visibility = request.Photo ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
                     Status.Text = string.Empty;
@@ -674,7 +675,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnPan(object sender, MouseEventArgs e) {
             var cursor = e.GetPosition(Viewport);
             var coordinates = Map.CoordinatesAt(cursor);
-            PointerReadout.Text = coordinates is { } p ? $"Cursor  {LunarCoordinates(p.Latitude, p.Longitude)}" : string.Empty;
+            dock?.SetAtlasConsoleCursor(coordinates is { } p ? LunarCoordinates(p.Latitude, p.Longitude) : string.Empty);
             if (!Viewport.IsMouseCaptured ||
                 (!movedDuringDrag && (cursor - dragStart).LengthSquared < 16)) return;
             movedDuringDrag = true;
@@ -689,27 +690,34 @@ namespace Zakfo.Unphased.Features.atlas {
             Viewport.ReleaseMouseCapture();
         }
 
-        private void ShowFeature(LunarFeature feature) {
-            FeatureReadout.Text = feature == null ? string.Empty :
-                $"{feature.Name} · {feature.Kind} · {LunarCoordinates(feature.Latitude, feature.Longitude)}" +
-                (feature.Diameter > 0 ? $" · {feature.Diameter:0.#} km" : string.Empty);
-        }
+        private void ShowFeature(LunarFeature feature) => dock?.SetAtlasConsoleTarget(feature == null
+            ? "Click atlas to select"
+            : $"{feature.Name} · {feature.Kind}\n{LunarCoordinates(feature.Latitude, feature.Longitude)}" +
+              (feature.Diameter > 0 ? $" · {feature.Diameter:0.#} km" : string.Empty));
 
         private void OnPanCaptureLost(object sender, MouseEventArgs e) => Viewport.Cursor = null;
-        private void OnPointerLeave(object sender, MouseEventArgs e) => PointerReadout.Text = string.Empty;
+        private void OnPointerLeave(object sender, MouseEventArgs e) => dock?.SetAtlasConsoleCursor(string.Empty);
 
         private static string LunarCoordinates(double latitude, double longitude) =>
             string.Create(CultureInfo.InvariantCulture,
                 $"{Math.Abs(latitude):0.00}°{(latitude < 0 ? 'S' : 'N')}  {Math.Abs(longitude):0.00}°{(longitude < 0 ? 'W' : 'E')}");
 
-        private static string SkyPosition(DateTimeOffset instant, Site site, double illuminated) {
+        // The two data boxes of the header console, computed on the render worker alongside
+        // the geometry: the Moon's place in the sky, and the state of the lunar cycle.
+        private static (string Sky, string Phase) ConsoleReadouts(DateTimeOffset instant, Site site, LunarAtlasGeometry geometry) {
             var at = new AstroTime(instant.UtcDateTime);
-            var equator = Astronomy.Equator(Body.Moon, at, new Observer(site.Lat, site.Lon, site.Elev),
-                EquatorEpoch.OfDate, Aberration.Corrected);
+            var observer = new Observer(site.Lat, site.Lon, site.Elev);
+            var equator = Astronomy.Equator(Body.Moon, at, observer, EquatorEpoch.OfDate, Aberration.Corrected);
+            var horizon = Astronomy.Horizon(at, observer, equator.ra, equator.dec, Refraction.None);
             int ra = (int)Math.Round(equator.ra * 3600) % 86400;
             int dec = (int)Math.Round(Math.Abs(equator.dec) * 3600);
-            return string.Create(CultureInfo.InvariantCulture,
-                $"Moon  RA {ra / 3600:00}h {ra / 60 % 60:00}m {ra % 60:00}s  Dec {(equator.dec < 0 ? "−" : "+")}{dec / 3600:00}° {dec / 60 % 60:00}′ {dec % 60:00}″  ·  {illuminated:P1} lit");
+            return (
+                string.Create(CultureInfo.InvariantCulture,
+                    $"RA {ra / 3600:00}h {ra / 60 % 60:00}m {ra % 60:00}s  Dec {(equator.dec < 0 ? "−" : "+")}{dec / 3600:00}° {dec / 60 % 60:00}′ {dec % 60:00}″\n" +
+                    $"Alt {horizon.altitude:0.0}°  Az {horizon.azimuth:0.0}°"),
+                string.Create(CultureInfo.InvariantCulture,
+                    $"{geometry.IlluminatedFraction:P1} lit · {geometry.PhaseName}\n" +
+                    $"{geometry.PhaseAgeDays:0.0} d old · {geometry.ObserverDistanceKm:N0} km · ⌀ {geometry.AngularDiameterArcMinutes:0.0}′"));
         }
     }
 }
