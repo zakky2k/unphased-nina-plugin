@@ -193,19 +193,31 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             double detailBefore = atlas.FeatureDetail.Value;
             atlas.FeatureDetail.Value = 0;
             Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(.6));
+            // The two tone sliders share one framed box wearing the same 2 DIP frame as the
+            // header control groups, and the shadow slider reads out its strength: the percent,
+            // with Off at one end and Full at the other.
+            Assert.That(Visual<Slider>(atlas.ToneBox).Select(s => s.Name),
+                Is.EquivalentTo(new[] { "ShadowLevel", "ImageContrast" }),
+                "the shadow and contrast sliders live inside the tone box, not loose in the toolbar");
+            Assert.That(atlas.ToneBox.BorderThickness, Is.EqualTo(new System.Windows.Thickness(2)),
+                "the box wears the same 2 DIP frame as the header control groups");
+            Assert.That(atlas.ShadowLevelValue.Text, Is.EqualTo("60%"));
             Assert.That(atlas.SlopeSurface.Opacity, Is.EqualTo(.6));
             int strength60 = CompositeCenter();
             atlas.ShadowLevel.Value = 1;
+            Assert.That(atlas.ShadowLevelValue.Text, Is.EqualTo("Full"));
             int strength100 = CompositeCenter();
             Assert.That(atlas.SlopeSurface.Opacity, Is.EqualTo(1));
             Assert.That(strength100, Is.Zero, "the fully shadowed side is black at 100%");
             atlas.ShadowLevel.Value = .5;
+            Assert.That(atlas.ShadowLevelValue.Text, Is.EqualTo("50%"));
             Assert.That(atlas.Surface.Source, Is.SameAs(first));
             Assert.That(atlas.Map.ShadowMask, Is.SameAs(mask));
             int strength50 = CompositeCenter();
             Assert.That(atlas.SlopeSurface.Source, Is.SameAs(lit));
             Assert.That(atlas.SlopeSurface.Opacity, Is.EqualTo(.5));
             atlas.ShadowLevel.Value = 0;
+            Assert.That(atlas.ShadowLevelValue.Text, Is.EqualTo("Off"));
             Assert.That(atlas.Surface.Source, Is.SameAs(first), "disabling shading keeps Photo available");
             int strength0 = CompositeCenter();
             Assert.That(atlas.SlopeSurface.Opacity, Is.Zero, "the fully visible disk has no directional lighting at 0%");
@@ -731,8 +743,17 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(buttons.Count(b => central.Contains(b.Content as string)), Is.EqualTo(3),
                     "and Tonight, Fix and the scrub on/off button are the central control of their cluster");
                 Assert.That(buttons.Count(b => trio.Contains(b.Content as string)), Is.EqualTo(3));
-                Assert.That(buttons.Where(b => modifiers.Contains(b.Content as string)).Select(b => Math.Round(b.ActualWidth, 2)).Distinct(),
-                    Is.EquivalentTo(new[] { 48.0 }), "the modifier class renders 48 DIP wide, in every cluster it appears in");
+                var modifierButtons = buttons.Where(b => modifiers.Contains(b.Content as string)).ToList();
+                var modifierWidth = modifierButtons.First().ActualWidth;
+                Assert.That(modifierButtons.Select(b => Math.Round(b.ActualWidth, 2)).Distinct().ToList(),
+                    Has.Count.EqualTo(1), "the modifier class renders one shared width in every cluster it appears in");
+                var hourLabel = Visual<TextBlock>(modifierButtons.Single(b => (string)b.Content == "< hr"))
+                    .Single(t => t.Text == "< hr");
+                Assert.That(hourLabel.DesiredSize.Width + 6.0, Is.LessThanOrEqualTo(modifierWidth + 0.5),
+                    "the width reference, `< hr`, carries its floor of 3 DIP of side padding");
+                Assert.That(hourLabel.DesiredSize.Width + 14.0, Is.GreaterThanOrEqualTo(modifierWidth + 0.5),
+                    "and the reference is nothing wider than that: the dead space of the old fixed "
+                    + "48 DIP boxes is gone, the one-character buttons wear this width too");
 
                 // The two action buttons are one shared shape, not a 126 DIP grid cell: Fix is
                 // exactly as wide as Tonight/Now, whatever that text needs.
@@ -740,8 +761,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 var fix = buttons.Single(b => (b.Content as string) == "Fix");
                 Assert.That(fix.ActualWidth, Is.EqualTo(tonight.ActualWidth).Within(0.5),
                     "Fix is the same width as Tonight - the shared action size across the date and zoom clusters");
+                var tonightLabel = Visual<TextBlock>(tonight).Single(t => t.Text == "Tonight");
+                Assert.That(tonightLabel.DesiredSize.Width + 16.0, Is.LessThanOrEqualTo(tonight.ActualWidth + 0.5),
+                    "and the action button gives its word 8 DIP either side, 3 DIP more than it used to");
 
-                // The palette trio sizes itself off `Enhanced` with 5 DIP of side padding each,
+                // The palette trio sizes itself off `Enhanced` with 8 DIP of side padding each,
                 // and the other two stretch to match; capitalised so the words read as labels.
                 var trioButtons = buttons.Where(b => trio.Contains(b.Content as string)).ToList();
                 Assert.That(trioButtons.Select(b => b.ActualWidth).Distinct().ToList(), Has.Count.EqualTo(1),
@@ -749,8 +773,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 var enhancedLabel = Visual<TextBlock>(trioButtons.Single(b => (string)b.Content == "Enhanced"))
                     .Single(t => t.Text == "Enhanced");
                 Assert.That(trioButtons.Max(b => b.ActualWidth),
-                    Is.EqualTo(enhancedLabel.DesiredSize.Width + 12.0).Within(1.0),
-                    "the reference button is `Enhanced` with 5 DIP each side, and nothing wider");
+                    Is.EqualTo(enhancedLabel.DesiredSize.Width + 18.0).Within(1.0),
+                    "the reference button is `Enhanced` with 8 DIP each side - plus the 1 DIP chrome "
+                    + "border a side N.I.N.A.'s button template adds - and nothing wider");
 
                 Assert.That(Only<DatePicker>(root).ActualWidth, Is.InRange(88.0, 129.0),
                     "the calendar keeps a usable width but no longer carries the dead space the "
@@ -760,12 +785,15 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             });
 
             // A fixed width that the label overflows is invisible in XAML and obvious on screen, so
-            // the text is measured inside the button that carries it. 10 DIP is the tightest padding
-            // the design allows: the trimmed action buttons carry 5 DIP either side of the word.
+            // the text is measured inside the button that carries it. 6 DIP (3 DIP a side) is the
+            // tightest padding the design allows: text must never sit on the button's boundary.
+            // Nothing wider than its own words plus padding appears here either: the modifier
+            // class is pinned to the `< hr` reference above, the trio to `Enhanced`, and Tonight/
+            // Fix and off grow only from their fixed padding - no dead space anywhere.
             foreach (var button in buttons) {
                 var label = Visual<TextBlock>(button).SingleOrDefault(t => (string)t.Text == (string)button.Content);
                 Assert.That(label, Is.Not.Null, $"the {button.Content} button has no label of its own to measure");
-                Assert.That(label.DesiredSize.Width + 10.0, Is.LessThanOrEqualTo(button.ActualWidth),
+                Assert.That(label.DesiredSize.Width + 6.0, Is.LessThanOrEqualTo(button.ActualWidth + 0.5),
                     $"`{button.Content}` does not fit the box the design gives it");
             }
 
@@ -849,6 +877,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             panel.Planner.SelectedDate = PlannerFixture.Local(2026, 11, 26, 0, 0);
             panel.Planner.SetZoom(3);
             panel.Planner.SetScrub(20 * 60);
+            // The trim of the modifier buttons (48 DIP boxes down to one width fitted to `< hr`)
+            // made the four planner clusters narrower, so the default 900 DIP host now fits them on
+            // one line. This test is about wrapping, so it asks for the dock width that overflows.
+            host.Width = 840;
 
             var root = Panel(panel);
             // The atlas colour seat lives in the same strip but is collapsed while this tab is

@@ -2,6 +2,19 @@
 
 ## 0.9.2.0 Beta (in development, unreleased)
 
+- **A padding rule for buttons, and the tone sliders get a home.** Buttons now follow one
+  design floor: at least 3 px of clear text-to-edge padding, and no dead space wider than
+  what keeps a group consistent. Concretely: the six modifier buttons (‹ ›, − +, < hr, hr >)
+  drop their fixed 48 DIP boxes and share one width, fitted by the reference pair `< hr` /
+  `hr >` at exactly 3 px a side; the Now/Tonight (and matching Fix) buttons and the palette
+  trio grow their side padding from 5 px to 8 px, with all three palette buttons kept equal
+  to `Enhanced`; and the console Copy button gets explicit 5 px side padding. In the atlas
+  toolbar the Shadow and Contrast sliders now sit in one framed box wearing the same faint
+  2 DIP group frame as the header clusters, the **Shadows** label reads **Shadow intensity**,
+  and the slider carries a readout to its right — the percentage, with **Off** at 0% and
+  **Full** at 100%. For the print release: the printer button is planned to sit directly
+  above the console's Copy button, at the same dimensions.
+
 - **The console's status row tidied up.** The cursor readout box is now a fixed 115 DIP —
   measured once from the widest coordinate the format can ever print ("90.00°S 180.00°W")
   plus a 5 DIP buffer — so it stops resizing under the pointer. The four overlay toggles

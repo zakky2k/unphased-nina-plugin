@@ -72,26 +72,51 @@
                         </TextBlock.Style>
                     </TextBlock>
                 </StackPanel>
-                <TextBlock Text="Shadows" VerticalAlignment="Center" Margin="0,0,4,0"
-                           Foreground="{DynamicResource PrimaryBrush}"/>
-                <Slider x:Name="ShadowLevel" Width="76" Minimum="0" Maximum="1" Value="0.6" Margin="0,0,10,0"
-                        VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.1"
-                        SmallChange="0.1" LargeChange="0.1" ValueChanged="OnShadowStrengthChanged"
-                        AutomationProperties.Name="Shadow darkness"
-                        ToolTip="How dark the shading is, in 10% steps: far left shows the whole disc evenly lit with no phase or terrain shading, far right is full darkness. One model covers the Sun-angle phase shading and the ray-marched cast shadows from the NASA elevation map, applied identically in Photo and Atlas views."/>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
-                            Visibility="{Binding IsSelected, ElementName=PhotoPresentation, Converter={StaticResource PhotoButtonVisibility}, FallbackValue=Collapsed}">
-                    <TextBlock Text="Contrast" VerticalAlignment="Center" Margin="0,0,4,0"
-                               Foreground="{DynamicResource PrimaryBrush}"/>
-                    <Slider x:Name="ImageContrast" Width="76" Minimum="0.5" Maximum="1.5" Value="1" Margin="0,0,4,0"
-                            VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.05"
-                            SmallChange="0.05" LargeChange="0.05" ValueChanged="OnContrastChanged"
-                            AutomationProperties.Name="Photo contrast"
-                            ToolTip="Stretches the photo tones in 5% steps around mid grey, redrawn live while dragging: below 100% the surface looks flatter, above 100% bright and dark areas separate more. The 2025 16-bit mosaic is already auto-balanced to match the 2019 mosaic, so use this to taste. Names, outlines and terrain shading are not affected."/>
-                    <TextBlock VerticalAlignment="Center" Width="34" Margin="0,0,10,0"
-                               Foreground="{DynamicResource PrimaryBrush}"
-                               Text="{Binding Value, ElementName=ImageContrast, StringFormat={}{0:P0}}"/>
-                </StackPanel>
+                <!-- The two tone sliders - shadow strength and photo contrast - share one framed
+                     box, wearing the same 2 DIP ButtonBackgroundBrush frame as the header control
+                     groups, so they read as a single cluster. The shadow readout says Off at 0%
+                     and Full at 100%, the way the Overlay Details readout says Off and All. -->
+                <Border x:Name="ToneBox" BorderThickness="2" BorderBrush="{DynamicResource ButtonBackgroundBrush}"
+                        Background="Transparent" CornerRadius="3" Padding="4,2" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Shadow intensity" VerticalAlignment="Center" Margin="0,0,4,0"
+                                   Foreground="{DynamicResource PrimaryBrush}"/>
+                        <Slider x:Name="ShadowLevel" Width="76" Minimum="0" Maximum="1" Value="0.6" Margin="0,0,4,0"
+                                VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.1"
+                                SmallChange="0.1" LargeChange="0.1" ValueChanged="OnShadowStrengthChanged"
+                                AutomationProperties.Name="Shadow intensity"
+                                ToolTip="How dark the shading is, in 10% steps: far left (Off) shows the whole disc evenly lit with no phase or terrain shading, far right (Full) is full darkness. One model covers the Sun-angle phase shading and the ray-marched cast shadows from the NASA elevation map, applied identically in Photo and Atlas views."/>
+                        <TextBlock x:Name="ShadowLevelValue" VerticalAlignment="Center" Width="30" Margin="0,0,4,0"
+                                   Foreground="{DynamicResource PrimaryBrush}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="{Binding Value, ElementName=ShadowLevel, StringFormat={}{0:0%}}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Value, ElementName=ShadowLevel}" Value="0">
+                                            <Setter Property="Text" Value="Off"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Value, ElementName=ShadowLevel}" Value="1">
+                                            <Setter Property="Text" Value="Full"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                    Visibility="{Binding IsSelected, ElementName=PhotoPresentation, Converter={StaticResource PhotoButtonVisibility}, FallbackValue=Collapsed}">
+                            <TextBlock Text="Contrast" VerticalAlignment="Center" Margin="0,0,4,0"
+                                       Foreground="{DynamicResource PrimaryBrush}"/>
+                            <Slider x:Name="ImageContrast" Width="76" Minimum="0.5" Maximum="1.5" Value="1" Margin="0,0,4,0"
+                                    VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.05"
+                                    SmallChange="0.05" LargeChange="0.05" ValueChanged="OnContrastChanged"
+                                    AutomationProperties.Name="Photo contrast"
+                                    ToolTip="Stretches the photo tones in 5% steps around mid grey, redrawn live while dragging: below 100% the surface looks flatter, above 100% bright and dark areas separate more. The 2025 16-bit mosaic is already auto-balanced to match the 2019 mosaic, so use this to taste. Names, outlines and terrain shading are not affected."/>
+                            <TextBlock VerticalAlignment="Center" Width="34"
+                                       Foreground="{DynamicResource PrimaryBrush}"
+                                       Text="{Binding Value, ElementName=ImageContrast, StringFormat={}{0:P0}}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
                 <!-- The grid and night-side toggles now live unboxed in the header LUNAR CONSOLE
                      (Resources.xaml), bound straight to the settings they write. -->
             </WrapPanel>
