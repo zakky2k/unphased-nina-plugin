@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.9.1.1 Beta (in development, unreleased)
+
+- The new Lunar Atlas panel draws the Moon as it appears from your observing site at the
+  selected time, entirely offline: an Atlas view of named craters, mountains and maria from
+  IAU/USGS map data, and a Photo view textured with NASA's pre-rendered Lunar Reconnaissance
+  Orbiter mosaic. Scroll to zoom, drag to pan, choose Lunar North Up or Horizon Up, and click
+  a feature for its name and coordinates.
+- One shading model drives both views: a smooth phase gradient from the sunlit side into the
+  dark side, plus terrain shadows ray-marched from NASA's elevation map, with long shadow
+  crescents near the terminator. A Shadow slider sets the shading from 0% (the whole disc
+  shown evenly lit) to 100% in 10% steps.
+- One Detail slider controls how many feature names and outlines the Atlas view draws, in
+  10% steps; its far-left stop hides them completely. A Night labels switch keeps names and
+  outlines readable past the terminator.
+- Two optional, click-only downloads sharpen the views: NASA's 16K photo map for crisp zoomed
+  Photo detail (kept as a compressed JPEG cache) and NASA's high-resolution elevation map for
+  sharper terrain shadows. Each opens an information dialog first with the original NASA
+  source links and pinned checksums, and installed maps can be removed again with the space
+  they used shown.
+
 ## 0.9.0.0 Beta
 
 - The custom horizon scrub readout shows the reference object's azimuth, altitude and clearance.
