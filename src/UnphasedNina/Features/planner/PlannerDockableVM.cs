@@ -64,7 +64,6 @@ namespace Zakfo.Unphased.Features.planner {
             }
         }
 
-        private const string AtlasTimeFormat = "HH:mm:ss.FFFFFFF";
         private const double MinAtlasZoom = .5;
         private const double DefaultAtlasZoomCap = 12;
         private double maxAtlasZoom = DefaultAtlasZoomCap;
@@ -94,19 +93,23 @@ namespace Zakfo.Unphased.Features.planner {
             ? "Pick the date in UTC. The current UTC time of day is kept."
             : "Pick the calendar day the night ends on.";
         public string AtlasDateLabel => AtlasInstant.ToString("ddd d MMM yyyy", CultureInfo.CurrentCulture);
-        public string AtlasTimeLabel => AtlasInstant.ToString("HH:mm:ss 'UTC'", CultureInfo.InvariantCulture);
+        // Display is to the minute: the scrub keeps full sub-second precision internally, but
+        // the header never shows seconds or the chart's fractional dust.
+        public string AtlasTimeLabel => AtlasInstant.ToString("HH:mm 'UTC'", CultureInfo.InvariantCulture);
+        private static readonly string[] AtlasTimeInputFormats = { "HH:mm", "HH:mm:ss", "HH:mm:ss.FFFFFFF" };
         public string AtlasTimeForEditing {
-            get => AtlasInstant.ToString(AtlasTimeFormat, CultureInfo.InvariantCulture);
+            get => AtlasInstant.ToString("HH:mm", CultureInfo.InvariantCulture);
             set {
                 if (!IsAtlasActive) return;
-                if (!TimeOnly.TryParseExact(value?.Trim(), AtlasTimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
-                    throw new FormatException("Enter a UTC time as HH:mm:ss.");
+                if (!TimeOnly.TryParseExact(value?.Trim(), AtlasTimeInputFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+                    throw new FormatException("Enter a UTC time as HH:mm.");
                 AtlasInstant = new DateTimeOffset(AtlasInstant.Date + time.ToTimeSpan(), TimeSpan.Zero);
             }
         }
 
         public string DateResetLabel => IsAtlasActive ? "Now" : "Tonight";
-        public string ZoomResetLabel => IsAtlasActive ? "Fit to Disk" : "reset zoom";
+        // One short word, one shared button width with Now/Tonight.
+        public string ZoomResetLabel => "Fix";
         public string AtlasZoomLabel => AtlasZoom.ToString("P0", CultureInfo.InvariantCulture);
         public bool CanZoomLess => IsAtlasActive ? AtlasZoom > MinAtlasZoom : Planner.CanZoomIn;
         public bool CanZoomMore => IsAtlasActive ? AtlasZoom < maxAtlasZoom : Planner.CanZoomOut;

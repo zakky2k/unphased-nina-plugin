@@ -2,6 +2,16 @@
 
 ## 0.9.1.2 Beta (in development, unreleased)
 
+- **The header now reads as five groups.** Each cluster — DATE, ZOOM, TIME SCRUB, DISPLAY
+  PALETTE and ATLAS COLOURS — is surrounded by a thick blue line, and each group's status box
+  is trimmed level with its own buttons instead of trailing empty space. The clusters size
+  themselves to their content: `Now` and `Fix` carry 5 DIP either side of the word and share
+  one width, the palette trio is sized off `Enhanced` (labels now `Default` / `Night` /
+  `Enhanced`), and every content row is the same 34 DIP so all five status boxes sit at the
+  same height. The time scrub shows `HH:mm` — no seconds or milliseconds on screen — while the
+  scrub keeps its full precision internally. Below ~300 DIP of header the blue frames drop
+  out, the same courtesy the colour seat already extends to a very narrow dock.
+
 - The new Lunar Atlas panel draws the Moon as it appears from your observing site at the
   selected time, entirely offline: an Atlas view of named craters, mountains and maria from
   IAU/USGS map data, and a Photo view textured with NASA's pre-rendered Lunar Reconnaissance

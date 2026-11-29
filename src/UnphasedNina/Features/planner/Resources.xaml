@@ -16,6 +16,11 @@
     <BooleanToVisibilityConverter x:Key="CurveSwatchVisibility"/>
     <planner:IsBelowWidthConverter x:Key="IsBelowWidth"/>
 
+    <!-- The thick blue line that frames each header cluster, so the five groups read as
+         groups. Deliberately not a theme brush: the user asked for blue by name, and this
+         is the one line the panel may own. -->
+    <SolidColorBrush x:Key="ClusterFrameBrush" Color="#FF4FA3E0"/>
+
     <Style x:Key="NightSummaryChipStyle" TargetType="Border">
         <Setter Property="Padding" Value="6,2"/>
         <Setter Property="Margin" Value="0,0,6,3"/>
@@ -42,9 +47,16 @@
           previews and this round's pictures build the panel. Keyed plus explicit: the cluster
           carries its own grammar wherever it is built. -->
     <Style x:Key="ControlGroupStyle" TargetType="{x:Type planner:ControlGroup}">
+        <Setter Property="BorderThickness" Value="2"/>
+        <Setter Property="BorderBrush" Value="{StaticResource ClusterFrameBrush}"/>
+        <Setter Property="Padding" Value="4,2"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type planner:ControlGroup}">
+                    <Border BorderThickness="{TemplateBinding BorderThickness}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        Background="Transparent" CornerRadius="3" Padding="{TemplateBinding Padding}"
+                        SnapsToDevicePixels="True">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -62,6 +74,7 @@
                                 Foreground="{DynamicResource SecondaryBrush}"/>
                         </Border>
                     </Grid>
+                    </Border>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -69,6 +82,16 @@
 
     <Style x:Key="HeaderControlGroupStyle" TargetType="planner:ControlGroup" BasedOn="{StaticResource ControlGroupStyle}">
         <Setter Property="MaxWidth" Value="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}"/>
+        <Style.Triggers>
+            <!-- The frames are chrome, and at a very narrow dock chrome costs the disc rows
+               it cannot spare: below this width the clusters drop to their old unframed
+               geometry, the same reasoning that hides the atlas colour seat. -->
+            <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel},
+                           Converter={StaticResource IsBelowWidth}, ConverterParameter=300}" Value="True">
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Padding" Value="0"/>
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
 
     <!-- Data template for the plugin's dockable panel. N.I.N.A.'s pane
@@ -126,7 +149,7 @@
                  shrink at narrow dock widths while retaining N.I.N.A. control styles. -->
             <StackPanel Grid.Row="0">
             <WrapPanel Margin="2,2,2,4">
-                <planner:ControlGroup Header="DATE" Width="360" Margin="0,0,12,6" ToolTip="{Binding Planner.SiteDetails}">
+                <planner:ControlGroup Header="DATE" Margin="0,0,12,6" ToolTip="{Binding Planner.SiteDetails}">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
                             <Setter Property="Status" Value="{Binding Planner.SelectedDateLabel}"/>
@@ -137,30 +160,30 @@
                             </Style.Triggers>
                         </Style>
                     </planner:ControlGroup.Style>
-                    <Grid>
+                    <Grid Height="34">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="52*" MinWidth="32"/>
-                            <ColumnDefinition Width="130*" MinWidth="106"/>
-                            <ColumnDefinition Width="52*" MinWidth="32"/>
-                            <ColumnDefinition Width="126*" MinWidth="56"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <Button Content="&#8249;" Height="32" Padding="6,4" Margin="0,0,4,0"
+                        <Button Content="&#8249;" Width="48" Height="32" Padding="6,4" Margin="0,0,4,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding PrevNightCommand}"
                             ToolTip="One day earlier"/>
-                        <DatePicker Grid.Column="1" Height="32" Margin="0,0,4,0" VerticalAlignment="Center"
+                        <DatePicker Grid.Column="1" Height="32" MinWidth="88" Margin="0,0,4,0" VerticalAlignment="Center"
                             SelectedDate="{Binding HeaderDate, Mode=TwoWay}"
                             ToolTip="{Binding DatePickerToolTip}"
                             planner:PlannerViewGlue.Chart="{Binding ElementName=NightChart}"/>
-                        <Button Grid.Column="2" Content="&#8250;" Height="32" Padding="6,4" Margin="0,0,4,0"
+                        <Button Grid.Column="2" Content="&#8250;" Width="48" Height="32" Padding="6,4" Margin="0,0,4,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding NextNightCommand}"
                             ToolTip="One day later"/>
-                        <Button Grid.Column="3" Content="{Binding DateResetLabel}" Height="32" Padding="6,4"
+                        <Button x:Name="DateResetButton" Grid.Column="3" Content="{Binding DateResetLabel}" Height="32" Padding="5,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
@@ -169,7 +192,7 @@
                     </Grid>
                 </planner:ControlGroup>
 
-                <planner:ControlGroup Header="ZOOM" Width="230" Margin="0,0,12,6">
+                <planner:ControlGroup Header="ZOOM" Margin="0,0,12,6">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
                             <Setter Property="Status" Value="{Binding Planner.ZoomLabel}"/>
@@ -180,27 +203,31 @@
                             </Style.Triggers>
                         </Style>
                     </planner:ControlGroup.Style>
-                    <Grid>
+                    <Grid Height="34">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="52*"/>
-                            <ColumnDefinition Width="130*"/>
-                            <ColumnDefinition Width="48*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <Button Content="-" Height="32" Padding="6,4" Margin="0,0,4,0"
+                        <Button Content="-" Width="48" Height="32" Padding="6,4" Margin="0,0,4,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             IsEnabled="{Binding CanZoomLess}"
                             Command="{Binding ZoomInCommand}"
                             ToolTip="Decrease the zoom setting"/>
-                        <Button Grid.Column="1" Content="{Binding ZoomResetLabel}" Height="32" Padding="6,4" Margin="0,0,4,0"
+                        <!-- `Fix` is deliberately the same width as the DATE cluster's Now/Tonight
+                             button: one shared shape for the two action buttons in the header row. -->
+                        <Button Grid.Column="1" Content="{Binding ZoomResetLabel}"
+                            Width="{Binding ActualWidth, ElementName=DateResetButton}"
+                            Height="32" Padding="6,4" Margin="0,0,4,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             IsEnabled="{Binding CanResetZoom}"
                             Command="{Binding ResetZoomCommand}"
                             ToolTip="Restore the default view"/>
-                        <Button Grid.Column="2" Content="+" Height="32" Padding="6,4"
+                        <Button Grid.Column="2" Content="+" Width="48" Height="32" Padding="6,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
@@ -210,7 +237,7 @@
                     </Grid>
                 </planner:ControlGroup>
 
-                <planner:ControlGroup Header="TIME SCRUB" Width="230" Margin="0,0,12,6">
+                <planner:ControlGroup Header="TIME SCRUB" Margin="0,0,12,6">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
                             <Setter Property="Status" Value="{Binding Planner.ScrubLabel}"/>
@@ -221,20 +248,20 @@
                             </Style.Triggers>
                         </Style>
                     </planner:ControlGroup.Style>
-                    <Grid>
+                    <Grid Height="34">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="52*"/>
-                            <ColumnDefinition Width="130*"/>
-                            <ColumnDefinition Width="48*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <Button Content="&lt; hr" Height="32" Padding="6,4" Margin="0,0,4,0"
+                        <Button Content="&lt; hr" Width="48" Height="32" Padding="6,4" Margin="0,0,4,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding ScrubBackCommand}"
                             ToolTip="One hour earlier"/>
-                        <Grid Grid.Column="1" Height="32" Margin="0,0,4,0">
-                            <Button Content="off" Height="32" Padding="6,4"
+                        <Grid Grid.Column="1" Height="32" MinWidth="56" Margin="0,0,4,0">
+                            <Button Content="off" Width="48" Height="32" Padding="6,4"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 FontSize="13" FontWeight="SemiBold"
                                 Foreground="{DynamicResource ButtonForegroundBrush}"
@@ -244,11 +271,11 @@
                             <atlas:AtlasTimeBox VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                 Style="{DynamicResource {x:Type TextBox}}"
                                 AutomationProperties.Name="Atlas time in UTC"
-                                ToolTip="UTC time (HH:mm:ss). Press Enter to apply."
+                                ToolTip="UTC time (HH:mm; seconds also accepted). Press Enter to apply."
                                 Text="{Binding AtlasTimeForEditing, Mode=TwoWay, ValidatesOnExceptions=True}"
                                 Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"/>
                         </Grid>
-                        <Button Grid.Column="2" Content="hr &gt;" Height="32" Padding="6,4"
+                        <Button Grid.Column="2" Content="hr &gt;" Width="48" Height="32" Padding="6,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
@@ -257,8 +284,12 @@
                     </Grid>
                 </planner:ControlGroup>
 
-                <!-- One setting drives the palette in both modes and the Options page. -->
-                <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="DISPLAY PALETTE" Width="284" Margin="0,0,0,6"
+                <!-- One setting drives the palette in both modes and the Options page. No fixed
+                     width: the trio sizes itself off `Enhanced` at 5 DIP of side padding, and the
+                     UniformGrid makes the other two match. The outline Border pads nothing and
+                     owns 1 DIP, so the content row is 34 DIP - the reference band every other
+                     cluster's buttons and status box are level with. -->
+                <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="DISPLAY PALETTE" Margin="0,0,0,6"
                     Status="{Binding Planner.SchemeLabel}">
                     <UniformGrid Columns="3">
                         <!-- The scheme in effect is outlined rather than highlighted, and the outline
@@ -268,7 +299,7 @@
                              and all three schemes would be outlined at once. The thickness is fixed
                              at 1 DIP either way, so choosing a palette moves the outline without
                              moving the buttons. -->
-                        <Border Padding="2" CornerRadius="2" BorderThickness="1" Margin="0,0,2,0">
+                        <Border Padding="0" CornerRadius="2" BorderThickness="1" Margin="0,0,2,0">
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Setter Property="BorderBrush" Value="Transparent"/>
@@ -280,14 +311,14 @@
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
-                            <Button Content="default" MaxWidth="86" Height="32" Padding="6,4"
+                            <Button Content="Default" Height="32" Padding="5,4"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 FontSize="13" FontWeight="SemiBold"
                                 Foreground="{DynamicResource ButtonForegroundBrush}"
                                 Command="{Binding DefaultSchemeCommand}"
-                                ToolTip="N.I.N.A. theme - paint the chart with the theme you picked in N.I.N.A. The button says default because this row is narrow; the options page, the description and the README all call it N.I.N.A. theme."/>
+                                ToolTip="N.I.N.A. theme - paint the chart with the theme you picked in N.I.N.A. The button says Default because this row is narrow; the options page, the description and the README all call it N.I.N.A. theme."/>
                         </Border>
-                        <Border Padding="2" CornerRadius="2" BorderThickness="1" Margin="0,0,2,0">
+                        <Border Padding="0" CornerRadius="2" BorderThickness="1" Margin="0,0,2,0">
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Setter Property="BorderBrush" Value="Transparent"/>
@@ -299,14 +330,14 @@
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
-                            <Button Content="night" MaxWidth="86" Height="32" Padding="6,4"
+                            <Button Content="Night" Height="32" Padding="5,4"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 FontSize="13" FontWeight="SemiBold"
                                 Foreground="{DynamicResource ButtonForegroundBrush}"
                                 Command="{Binding NightSchemeCommand}"
-                                ToolTip="Night vision - red night-vision chart, in the same red palette N.I.N.A.'s own night button uses - for this panel only. The app-wide version is the eye button in N.I.N.A.'s title bar. The button says night because this row is narrow; elsewhere it is Night vision."/>
+                                ToolTip="Night vision - red night-vision chart, in the same red palette N.I.N.A.'s own night button uses - for this panel only. The app-wide version is the eye button in N.I.N.A.'s title bar. The button says Night because this row is narrow; elsewhere it is Night vision."/>
                         </Border>
-                        <Border Padding="2" CornerRadius="2" BorderThickness="1" Margin="0,0,0,0">
+                        <Border Padding="0" CornerRadius="2" BorderThickness="1" Margin="0,0,2,0">
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Setter Property="BorderBrush" Value="Transparent"/>
@@ -318,12 +349,12 @@
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
-                            <Button Content="enhanced" MaxWidth="86" Height="32" Padding="6,4"
+                            <Button Content="Enhanced" Height="32" Padding="5,4"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 FontSize="13" FontWeight="SemiBold"
                                 Foreground="{DynamicResource ButtonForegroundBrush}"
                                 Command="{Binding EnhancedSchemeCommand}"
-                                ToolTip="High contrast - navy chart: sun amber, moon pale blue, horizon teal. The three curves stay apart by hue rather than brightness, which is what a red-green viewer needs. Chart only - the panel keeps your N.I.N.A. colours. The button says enhanced because this row is narrow; elsewhere it is High contrast."/>
+                                ToolTip="High contrast - navy chart: sun amber, moon pale blue, horizon teal. The three curves stay apart by hue rather than brightness, which is what a red-green viewer needs. Chart only - the panel keeps your N.I.N.A. colours. The button says Enhanced because this row is narrow; elsewhere it is High contrast."/>
                         </Border>
                     </UniformGrid>
                 </planner:ControlGroup>
@@ -331,11 +362,12 @@
                 <!-- The lunar annotation colours, in the spare space beside the palette when the
                      panel is wide enough to seat them there, and only while the Lunar Atlas tab is
                      active. Same grammar as the options page pickers: a solid bordered rectangle
-                     that opens the colour dialog and paints the current choice. Below ~404 DIP of
-                     header width the seat beside the palette is gone, so the group hides rather
-                     than taking a whole header row away from the disc; the toolbar's controls
-                     stay reachable. -->
-                <planner:ControlGroup Header="ATLAS COLOURS" Width="120" Margin="0,0,0,6"
+                     that opens the colour dialog and paints the current choice. The two clusters
+                     now size themselves - 231 DIP for the palette, 127 DIP for the seat - so
+                     together they need ~358 DIP; the gate stays at 404 so a fresh header line can
+                     still hold both. Below that the group hides rather than taking a whole header
+                     row away from the disc; the toolbar's controls stay reachable. -->
+                <planner:ControlGroup Header="ATLAS COLOURS" Margin="0,0,0,6"
                                       Status="{Binding AtlasSettings.AtlasColoursReadout}">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
@@ -353,28 +385,29 @@
                     </planner:ControlGroup.Style>
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
+                        <!-- Two 17 DIP rows: the same 34 DIP content band the other clusters
+                             carry, so this status box lands level with theirs. -->
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="4"/>
-                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="17"/>
+                            <RowDefinition Height="17"/>
                         </Grid.RowDefinitions>
                         <TextBlock Text="Overlay" VerticalAlignment="Center"
                                    Foreground="{DynamicResource PrimaryBrush}"
                                    ToolTip="Colour of the feature names, outlines and markers on the sunlit side of the Moon, in both Photo and Atlas views; Invert night in the atlas toolbar flips it past the terminator."/>
-                        <Button Grid.Column="1" Padding="4,3"
+                        <Button Grid.Column="1" Padding="1,0" VerticalAlignment="Center"
                             Command="{Binding AtlasSettings.PickAtlasOverlayColorCommand}"
                             AutomationProperties.Name="Overlay colour"
                             ToolTip="Colour of the feature names, outlines and markers on the sunlit side of the Moon. Click to open the colour dialog; the rectangle shows the current choice.">
                             <Border Width="44" Height="12" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
                                 Background="{Binding AtlasSettings.AtlasOverlayColorBrush}"/>
                         </Button>
-                        <TextBlock Grid.Row="2" Text="Grid" VerticalAlignment="Center"
+                        <TextBlock Grid.Row="1" Text="Grid" VerticalAlignment="Center"
                                    Foreground="{DynamicResource PrimaryBrush}"
                                    ToolTip="Colour of the lunar latitude and longitude grid on the sunlit side, matching the Grid switch in the atlas toolbar."/>
-                        <Button Grid.Row="2" Grid.Column="1" Padding="4,3"
+                        <Button Grid.Row="1" Grid.Column="1" Padding="1,0" VerticalAlignment="Center"
                             Command="{Binding AtlasSettings.PickAtlasGridColorCommand}"
                             AutomationProperties.Name="Grid colour"
                             ToolTip="Colour of the lunar latitude and longitude grid on the sunlit side. Click to open the colour dialog.">

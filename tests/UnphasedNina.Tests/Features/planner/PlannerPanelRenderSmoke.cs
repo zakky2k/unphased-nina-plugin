@@ -75,8 +75,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 panel.Planner.SelectedDate = new DateTime(2026, 11, 25);
 
                 // 1200 shows the four clusters on one line; 900 and 620 are where the WrapPanel
-                // earns its keep, because the clusters ask for about 1140 DIP between them and a
-                // narrow dock has to drop whole clusters to a second line rather than clip a button.
+                // earns its keep: the clusters size themselves now - DATE 278, ZOOM 173, TIME
+                // SCRUB 172, PALETTE 231 DIP, about 855 between them - so a narrower dock drops
+                // whole clusters to a second line rather than clipping a button.
                 foreach (var width in new[] { 1200, 900, 620 }) paths.Add(Render(panel, width, "planner-panel"));
                 panel.Planner.AddFramingTarget(new FramingTarget("M31", "M 31", .7123, 41.269, "GALXY"));
                 panel.Planner.AddFramingTarget(new FramingTarget("M33", "M 33", 1.5641, 30.660, "GALXY"));
