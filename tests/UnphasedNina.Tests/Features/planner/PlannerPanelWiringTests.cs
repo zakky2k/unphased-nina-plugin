@@ -120,7 +120,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     "the shared header, whose standard-sized download and overlay controls wrap " +
                     "to their own lines at this width, still leaves room to use the disk; the " +
                     "colour seat has left the toolbar and is hidden here, which is what lifted " +
-                    "this floor from 73.6 back above 85 (measured 93.6)");
+                    "this floor from 73.6 back above 85 (measured 91.6: five 34 DIP rows and " +
+                    "hidden frames leave 2 DIP less than the old 93.6)");
                 Assert.That(atlas.Viewport.ActualWidth, Is.LessThan(260));
             });
 
@@ -131,7 +132,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             timeInput.GetBindingExpression(TextBox.TextProperty).UpdateSource();
             Assert.That(panel.AtlasInstant, Is.EqualTo(new DateTimeOffset(2026, 1, 26, 6, 0, 0, TimeSpan.Zero)));
             panel.ScrubForwardCommand.Execute(null);
-            Assert.That(Group(root, "TIME SCRUB").Status, Is.EqualTo("07:00:00 UTC"));
+            Assert.That(Group(root, "TIME SCRUB").Status, Is.EqualTo("07:00 UTC"));
             var beforeNow = DateTimeOffset.UtcNow;
             now.Command.Execute(null);
             Assert.That(panel.AtlasInstant, Is.InRange(beforeNow, DateTimeOffset.UtcNow));
@@ -238,7 +239,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(atlas.Surface.Source, Is.SameAs(first), "refining shadows does not rebuild the Photo preview");
             var zoom = Group(root, "ZOOM");
             Assert.That(zoom.Status, Is.EqualTo(panel.AtlasZoomLabel));
-            Visual<Button>(zoom).Single(b => Equals(b.Content, "Fit to Disk")).Command.Execute(null);
+            Visual<Button>(zoom).Single(b => Equals(b.Content, "Fix")).Command.Execute(null);
             Assert.That(atlas.DiskScale.ScaleX, Is.EqualTo(1));
             Assert.That(atlas.Map.ShadowDetail, Is.Null, "returning to fit disc drops the zoomed crop");
 
@@ -487,17 +488,17 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     "the cluster's own status box spells out the scheme in effect in the words the "
                     + "options page and the description use, so the outline below is a shortcut rather "
                     + "than the only answer");
-                Assert.That(paletteButtons.Select(b => b.Content), Is.EquivalentTo(new[] { "default", "night", "enhanced" }),
-                    "the buttons themselves keep the short forms - 86 DIP does not hold \"N.I.N.A. theme\" - "
-                    + "and their tooltips give the full names, so there is one name per palette with the "
-                    + "abbreviation pointing back at it");
+                Assert.That(paletteButtons.Select(b => b.Content), Is.EquivalentTo(new[] { "Default", "Night", "Enhanced" }),
+                    "the buttons themselves keep the short forms, capitalised as labels - they size "
+                    + "to `Enhanced`, which does not hold \"N.I.N.A. theme\" - and their tooltips give "
+                    + "the full names, so there is one name per palette with the abbreviation pointing back at it");
                 Assert.That(paletteButtons.Select(OutlineOf).Count(Outlined), Is.EqualTo(1),
                     "exactly one palette button is outlined, and it is the one in effect");
-                Assert.That(Outlined(OutlineOf(paletteButtons.Single(b => (b.Content as string) == "default"))), Is.True,
+                Assert.That(Outlined(OutlineOf(paletteButtons.Single(b => (b.Content as string) == "Default"))), Is.True,
                     "which at the start is the theme palette");
             });
 
-            Press(paletteButtons, "night");
+            Press(paletteButtons, "Night");
             Assert.Multiple(() => {
                 Assert.That(panel.Planner.Scheme, Is.EqualTo(ChartScheme.Night), "the button drives the shared setting");
                 Assert.That(plannerView.GetValue(PlannerViewGlue.NightPaletteProperty), Is.EqualTo(ChartScheme.Night));
@@ -505,20 +506,20 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     "night puts the red palette in the planner view's resources");
                 Assert.That(Visual<TextBlock>(root).Select(t => t.Text), Does.Contain("palette: Night vision"),
                     "and the readout beside the buttons says so");
-                Assert.That(Outlined(OutlineOf(paletteButtons.Single(b => (b.Content as string) == "night"))), Is.True,
-                    "the outline follows the scheme: it moved off `default` and onto `night`");
+                Assert.That(Outlined(OutlineOf(paletteButtons.Single(b => (b.Content as string) == "Night"))), Is.True,
+                    "the outline follows the scheme: it moved off `Default` and onto `Night`");
                 Assert.That(paletteButtons.Select(OutlineOf).Count(Outlined), Is.EqualTo(1),
                     "and only ever one button wears it");
             });
 
-            Press(paletteButtons, "enhanced");
+            Press(paletteButtons, "Enhanced");
             Assert.Multiple(() => {
                 Assert.That(panel.Planner.Scheme, Is.EqualTo(ChartScheme.Enhanced));
                 Assert.That(plannerView.Resources.Contains("BackgroundBrush"), Is.False,
                     "Enhanced is a chart-only palette: the panel keeps the user's N.I.N.A. colours");
             });
 
-            Press(paletteButtons, "default");
+            Press(paletteButtons, "Default");
             Assert.That(panel.Planner.Scheme, Is.EqualTo(ChartScheme.Default), "and the theme palette comes back");
         }
 
@@ -590,8 +591,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 .Except(Visual<Button>(Only<DatePicker>(root)))
                 .ToList();
 
-            // Two night arrows, Tonight, three scrub buttons, three zoom buttons (`-`, `reset
-            // zoom`, `+`), three palettes.
+            // Two night arrows, Tonight, three scrub buttons, three zoom buttons (`-`, `Fix`,
+            // `+`), three palettes.
             Assert.That(buttons, Has.Count.EqualTo(12));
             Assert.Multiple(() => {
                 Assert.That(buttons.Select(b => b.ActualHeight), Is.All.EqualTo(32.0),
@@ -609,33 +610,49 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
             // The two classes, and the one cluster that has no modifier relationship: the palette.
             var modifiers = new[] { "\u2039", "\u203A", "-", "+", "< hr", "hr >" };
-            var central = new[] { "Tonight", "reset zoom", "off" };
-            var trio = new[] { "default", "night", "enhanced" };
+            var central = new[] { "Tonight", "Fix", "off" };
+            var trio = new[] { "Default", "Night", "Enhanced" };
             Assert.Multiple(() => {
                 Assert.That(buttons.Count(b => modifiers.Contains(b.Content as string)), Is.EqualTo(6),
                     "both night arrows, both zoom symbols, and both hour buttons are the modifier class");
                 Assert.That(buttons.Count(b => central.Contains(b.Content as string)), Is.EqualTo(3),
-                    "and Tonight, reset zoom and the scrub on/off button are the central control of their cluster");
+                    "and Tonight, Fix and the scrub on/off button are the central control of their cluster");
                 Assert.That(buttons.Count(b => trio.Contains(b.Content as string)), Is.EqualTo(3));
                 Assert.That(buttons.Where(b => modifiers.Contains(b.Content as string)).Select(b => Math.Round(b.ActualWidth, 2)).Distinct(),
                     Is.EquivalentTo(new[] { 48.0 }), "the modifier class renders 48 DIP wide, in every cluster it appears in");
-                Assert.That(buttons.Where(b => central.Contains(b.Content as string)).Select(b => Math.Round(b.ActualWidth, 2)).Distinct(),
-                    Is.EquivalentTo(new[] { 126.0 }), "and the central control 126 DIP, whether it says `off` or `reset zoom`");
-                Assert.That(buttons.Where(b => trio.Contains(b.Content as string)).Select(b => b.ActualWidth).Distinct(),
-                    Is.EquivalentTo(new[] { 86.0 }), "the palette trio is equal to itself");
-                Assert.That(Only<DatePicker>(root).ActualWidth, Is.EqualTo(126.0).Within(.01),
-                    "the calendar is the same width as a central button at the standard group width");
+
+                // The two action buttons are one shared shape, not a 126 DIP grid cell: Fix is
+                // exactly as wide as Tonight/Now, whatever that text needs.
+                var tonight = buttons.Single(b => (b.Content as string) == "Tonight");
+                var fix = buttons.Single(b => (b.Content as string) == "Fix");
+                Assert.That(fix.ActualWidth, Is.EqualTo(tonight.ActualWidth).Within(0.5),
+                    "Fix is the same width as Tonight - the shared action size across the date and zoom clusters");
+
+                // The palette trio sizes itself off `Enhanced` with 5 DIP of side padding each,
+                // and the other two stretch to match; capitalised so the words read as labels.
+                var trioButtons = buttons.Where(b => trio.Contains(b.Content as string)).ToList();
+                Assert.That(trioButtons.Select(b => b.ActualWidth).Distinct().ToList(), Has.Count.EqualTo(1),
+                    "the palette trio is equal to itself, however narrow the words are");
+                var enhancedLabel = Visual<TextBlock>(trioButtons.Single(b => (string)b.Content == "Enhanced"))
+                    .Single(t => t.Text == "Enhanced");
+                Assert.That(trioButtons.Max(b => b.ActualWidth),
+                    Is.EqualTo(enhancedLabel.DesiredSize.Width + 12.0).Within(1.0),
+                    "the reference button is `Enhanced` with 5 DIP each side, and nothing wider");
+
+                Assert.That(Only<DatePicker>(root).ActualWidth, Is.InRange(88.0, 129.0),
+                    "the calendar keeps a usable width but no longer carries the dead space the "
+                    + "old fixed columns added");
                 Assert.That(Only<DatePicker>(root).ActualHeight, Is.EqualTo(32.0),
                     "and it sits on the same line as the buttons beside it");
             });
 
             // A fixed width that the label overflows is invisible in XAML and obvious on screen, so
-            // the text is measured inside the button that carries it. 12 DIP is the button's own
-            // padding, which the chrome adds to the text either side.
+            // the text is measured inside the button that carries it. 10 DIP is the tightest padding
+            // the design allows: the trimmed action buttons carry 5 DIP either side of the word.
             foreach (var button in buttons) {
                 var label = Visual<TextBlock>(button).SingleOrDefault(t => (string)t.Text == (string)button.Content);
                 Assert.That(label, Is.Not.Null, $"the {button.Content} button has no label of its own to measure");
-                Assert.That(label.DesiredSize.Width + 12.0, Is.LessThanOrEqualTo(button.ActualWidth),
+                Assert.That(label.DesiredSize.Width + 10.0, Is.LessThanOrEqualTo(button.ActualWidth),
                     $"`{button.Content}` does not fit the box the design gives it");
             }
 
@@ -663,7 +680,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         /// <summary>
-        /// Round 10: `reset zoom`, sitting between `-` and `+`. Seven presses of `-` to get home
+        /// Round 10: `Fix`, sitting between `-` and `+`. Seven presses of `-` to get home
         /// from a week is a chore rather than a reset, so one button does it. It runs through the
         /// button's own binding, because what the markup can get wrong is which lever a button
         /// pulls, and the enabled state is checked too: the button shares Planner.CanZoomIn with
@@ -686,14 +703,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
             var root = Panel(panel);
             var buttons = Visual<Button>(root).Except(Visual<Button>(Only<DatePicker>(root))).ToList();
-            var reset = buttons.Single(b => (b.Content as string) == "reset zoom");
+            var reset = buttons.Single(b => (b.Content as string) == "Fix");
             var minus = buttons.Single(b => (b.Content as string) == "-");
             Assert.Multiple(() => {
                 Assert.That(reset.IsEnabled, Is.True, "at five nights there is something left to shrink");
                 Assert.That(reset.IsEnabled, Is.EqualTo(minus.IsEnabled), "and it is live exactly when `-` is");
             });
 
-            Press(buttons, "reset zoom");
+            Press(buttons, "Fix");
             Assert.Multiple(() => {
                 Assert.That(panel.Planner.ZoomNights, Is.EqualTo(1), "one press, one night, from five");
                 Assert.That(Visual<TextBlock>(root).Select(t => t.Text), Does.Contain("1 night"),
@@ -743,6 +760,21 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     + "the brief asks for - not a colour this plugin invented");
             });
 
+            // Each group of related controls is surrounded by a thick blue line, so the header
+            // reads as five groups rather than a strip of loose widgets.
+            Assert.Multiple(() => {
+                Assert.That(clusters.Select(g => g.BorderThickness.Left).Distinct(),
+                    Is.EquivalentTo(new[] { 2.0 }), "every cluster wears a 2 DIP frame");
+                Assert.That(clusters.Select(g => ((System.Windows.Media.SolidColorBrush)
+                        g.GetValue(ControlGroup.BorderBrushProperty)).Color).Distinct(),
+                    Is.EquivalentTo(new[] { System.Windows.Media.Color.FromRgb(0x4F, 0xA3, 0xE0) }),
+                    "and it is blue by name, not the theme's accent colour");
+                Assert.That(clusters.Select(c => Math.Round(StatusBox(c).TranslatePoint(
+                            new System.Windows.Point(0, 0), c).Y)).Distinct().ToList(),
+                    Has.Count.EqualTo(1),
+                    "and every readout box starts at the same height inside its frame: all five "
+                    + "content rows are the 34 DIP the palette sets, so the boxes are level");
+            });
             // The pairing itself, on the resolved text rather than a binding path: a readout that
             // belongs to the wrong cluster would look perfectly laid out.
             Assert.Multiple(() => {
@@ -761,16 +793,17 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var zoom = Group(root, "ZOOM");
             var zoomBox = StatusBox(zoom);
             Assert.Multiple(() => {
-                Assert.That(zoomBox.ActualWidth, Is.EqualTo(zoom.ActualWidth),
-                    "the readout box spans the whole cluster, so it reads as part of it");
+                Assert.That(zoomBox.ActualWidth, Is.EqualTo(zoom.ActualWidth - 12).Within(0.5),
+                    "the readout is trimmed to its cluster's content column - it ends where the "
+                    + "frame's 2 DIP line and 4 DIP of padding begin, and stops trailing the "
+                    + "buttons' right edge with empty space");
                 Assert.That(zoomBox.TranslatePoint(new System.Windows.Point(0, 0), zoom).Y,
                     Is.GreaterThan(32.0), "and it sits below the buttons, not beside them");
             });
 
             // The clusters are the wrap unit, so a narrow dock gets 2x2 rather than a clipped
-            // `reset zoom`. The 900 DIP host these tests run in is already narrow enough to show it:
-            // the four clusters ask for more than a row of that width, so at least one of them is
-            // drawn on a second line here, and nothing has been squeezed to get there.
+            // `Fix`. Since the clusters now size themselves to their content, "does it fit in a
+            // row" is measured at render time rather than summed from agreed fixed widths.
             var strip = (WrapPanel)zoom.Parent;
             var rows = clusters
                 .Select(g => Math.Round(g.TranslatePoint(new System.Windows.Point(0, 0), root).Y))
@@ -780,8 +813,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(strip.Children, Has.Count.EqualTo(5),
                     "the clusters wrap as whole clusters - the four planner ones plus the atlas "
                     + "colour seat, which only opens on the Lunar Atlas tab");
-                Assert.That(clusters.Sum(g => g.Width + g.Margin.Left + g.Margin.Right), Is.EqualTo(1140.0),
-                    "the four clusters ask for 1140 DIP side by side, which is what the agreed numbers add up to");
+                Assert.That(clusters.Sum(g => g.ActualWidth + g.Margin.Left + g.Margin.Right),
+                    Is.GreaterThan(strip.ActualWidth),
+                    "the four clusters still ask for more than one row at this width, which is "
+                    + "what pushes at least one of them onto a second line");
                 Assert.That(rows, Has.Count.GreaterThanOrEqualTo(2),
                     "and in a panel this width they wrap onto a second line instead of shrinking");
                 Assert.That(clusters.Select(g => g.ActualWidth).Max(), Is.AtMost(root.ActualWidth),
@@ -812,8 +847,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         /// <summary>
         /// The atlas colour pickers keep their seat beside the display palette in the shared
         /// header: open while the Lunar Atlas tab is active and the header is wide enough to
-        /// seat them there, closed otherwise - so a narrow dock never lets them take a whole
-        /// header row away from the disc.
+        /// seat them on the palette's line, closed otherwise - so a narrow dock never lets
+        /// them take a whole header row away from the disc. The 620 DIP host is one where the
+        /// wrapped rows end with palette and seat sharing a line; the old 470 host now wraps
+        /// the palette off that line and the gate would strand the seat alone on its own.
         /// </summary>
         [Test]
         public void TheAtlasColourSeatOpensBesideThePaletteOnlyWhenThereIsRoom() {
@@ -821,7 +858,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
             using var settings = panel.AtlasSettings;
             panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
-            host.Width = 470;
+            host.Width = 620;
             var root = Panel(panel);
             var seat = Group(root, "ATLAS COLOURS");
             Assert.That(seat.IsVisible, Is.False, "the seat belongs to the atlas tab, not the planner tab");
@@ -833,7 +870,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var seatTop = seat.TranslatePoint(new System.Windows.Point(0, 0), root).Y;
             var paletteTop = palette.TranslatePoint(new System.Windows.Point(0, 0), root).Y;
             Assert.Multiple(() => {
-                Assert.That(seat.IsVisible, Is.True, "a 470 DIP panel has room for the palette and the seat on one line");
+                Assert.That(seat.IsVisible, Is.True, "a 620 DIP panel has room for the palette and the seat on one line");
                 Assert.That(seatTop, Is.EqualTo(paletteTop).Within(1.0), "the seat shares the palette row instead of starting its own");
                 Assert.That(pickers, Has.Count.EqualTo(2), "one solid rectangle per colour, each labelled in the cluster");
                 Assert.That(pickers.Select(b => b.Command),
