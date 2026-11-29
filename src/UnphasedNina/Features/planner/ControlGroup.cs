@@ -32,15 +32,17 @@ namespace Zakfo.Unphased.Features.planner {
             DefaultStyleKeyProperty.OverrideMetadata(typeof(ControlGroup), new FrameworkPropertyMetadata(typeof(ControlGroup)));
 
         /// <summary>
-        /// The text in the outlined box under the controls - what that cluster currently says,
+        /// The content in the outlined box under the controls - what that cluster currently says,
         /// not a description of what the buttons do. Kept separate from Header so a cluster can
-        /// say "1 night" without the caption having to become a sentence.
+        /// say "1 night" without the caption having to become a sentence. Almost always a string;
+        /// the LUNAR CONSOLE puts a small panel in there instead, to spend the box's dead space
+        /// on two toggle controls beside the cursor readout.
         /// </summary>
         public static readonly DependencyProperty StatusProperty =
-            DependencyProperty.Register(nameof(Status), typeof(string), typeof(ControlGroup), new PropertyMetadata(string.Empty));
+            DependencyProperty.Register(nameof(Status), typeof(object), typeof(ControlGroup), new PropertyMetadata(string.Empty));
 
-        public string Status {
-            get => (string)GetValue(StatusProperty);
+        public object Status {
+            get => GetValue(StatusProperty);
             set => SetValue(StatusProperty, value);
         }
     }

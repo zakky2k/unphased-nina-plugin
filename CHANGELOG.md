@@ -10,8 +10,15 @@
   select" until you click the disc; **PHASE** gives the lit percentage with the named phase
   (New Moon, Waxing Crescent … Waning Crescent), the age since new moon, the distance from
   Earth and how wide the Moon looks in arcminutes. The console's status box carries the
-  cursor's selenographic position while the pointer is on the disc, so the bottom edge of the
-  atlas is now entirely disc.
+  cursor's selenographic position — kept after the pointer leaves so you can copy it — plus
+  the **Night labels** and **Invert night** toggles, moved out of the atlas toolbar into what
+  used to be dead space; the toolbar now holds only the grid toggle.
+
+- **Console text is selectable, and COORDS reads like a spreadsheet.** Every figure in the
+  console — captions, labels, values and the cursor position — is a read-only text box, so
+  it can be highlighted, copied with Ctrl+C and pasted anywhere. RA and Alt share one label
+  column and Dec and Az the next, each value starting at the same x with the same gap: RA over
+  Alt, Dec over Az, values lined up in columns.
 
 - **The header now reads as five groups.** Each cluster — DATE, ZOOM, TIME SCRUB, DISPLAY
   PALETTE and ATLAS COLOURS — is surrounded by a thick blue line, and each group's status box

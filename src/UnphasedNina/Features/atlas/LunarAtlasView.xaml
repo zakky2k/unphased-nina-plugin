@@ -92,22 +92,13 @@
                                Foreground="{DynamicResource PrimaryBrush}"
                                Text="{Binding Value, ElementName=ImageContrast, StringFormat={}{0:P0}}"/>
                 </StackPanel>
-                <TextBlock Text="Night labels" VerticalAlignment="Center" Margin="0,0,4,0"
-                           Foreground="{DynamicResource PrimaryBrush}"/>
-                <CheckBox x:Name="NightLabels" Margin="0,0,4,0" Click="OnOverlaysChanged"
-                          AutomationProperties.Name="Names and outlines on the shaded side"
-                          ToolTip="Keep showing names and outlines past the terminator; off hides them on the night side"/>
-                <TextBlock Text="Invert night" VerticalAlignment="Center" Margin="6,0,3,0"
-                           Foreground="{DynamicResource PrimaryBrush}"/>
-                <CheckBox x:Name="NightInvert" IsChecked="True" VerticalAlignment="Center"
-                          Click="OnNightInvertChanged"
-                          AutomationProperties.Name="Invert colour on the night side"
-                          ToolTip="Draw overlays and grid in the opposite colour past the terminator: black names stay readable on the shaded half as white. Label backings always oppose the text."/>
+                <!-- The two night-side toggles moved into the LUNAR CONSOLE status box in the
+                     planner header (Resources.xaml); the settings they write are unchanged. -->
             </WrapPanel>
         </WrapPanel>
         <Grid x:Name="Viewport" Grid.Row="1" ClipToBounds="True" Background="{DynamicResource BackgroundBrush}"
               SizeChanged="OnViewportResized" MouseWheel="OnZoom" MouseLeftButtonDown="OnPanStart"
-              MouseLeftButtonUp="OnPanEnd" MouseMove="OnPan" MouseLeave="OnPointerLeave"
+              MouseLeftButtonUp="OnPanEnd" MouseMove="OnPan"
               LostMouseCapture="OnPanCaptureLost">
             <Canvas x:Name="DiskLayer" IsHitTestVisible="False" Visibility="Collapsed">
                 <Grid x:Name="Disk" RenderTransformOrigin="0,0">

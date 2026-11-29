@@ -160,16 +160,27 @@ namespace Zakfo.Unphased.Features.planner {
         // carries them so the header template, which lives far away from the atlas view, can
         // bind to them. The target box keeps its text across re-renders: the selected feature
         // stays selected while the site or palette races a new frame.
-        private string atlasConsoleSky = string.Empty, atlasConsoleTarget = "Click atlas to select",
+        private string atlasConsoleRa = string.Empty, atlasConsoleDec = string.Empty,
+            atlasConsoleAlt = string.Empty, atlasConsoleAz = string.Empty,
+            atlasConsoleTarget = "Click atlas to select",
             atlasConsolePhase = string.Empty, atlasConsoleCursor = string.Empty;
-        public string AtlasConsoleSky => atlasConsoleSky;
+        public string AtlasConsoleRa => atlasConsoleRa;
+        public string AtlasConsoleDec => atlasConsoleDec;
+        public string AtlasConsoleAlt => atlasConsoleAlt;
+        public string AtlasConsoleAz => atlasConsoleAz;
         public string AtlasConsoleTarget => atlasConsoleTarget;
         public string AtlasConsolePhase => atlasConsolePhase;
         public string AtlasConsoleCursor => atlasConsoleCursor;
-        internal void SetAtlasConsole(string sky, string phase) {
-            atlasConsoleSky = sky;
+        internal void SetAtlasConsole(string ra, string dec, string alt, string az, string phase) {
+            atlasConsoleRa = ra;
+            atlasConsoleDec = dec;
+            atlasConsoleAlt = alt;
+            atlasConsoleAz = az;
             atlasConsolePhase = phase;
-            RaisePropertyChanged(nameof(AtlasConsoleSky));
+            RaisePropertyChanged(nameof(AtlasConsoleRa));
+            RaisePropertyChanged(nameof(AtlasConsoleDec));
+            RaisePropertyChanged(nameof(AtlasConsoleAlt));
+            RaisePropertyChanged(nameof(AtlasConsoleAz));
             RaisePropertyChanged(nameof(AtlasConsolePhase));
         }
         internal void SetAtlasConsoleTarget(string target) {
