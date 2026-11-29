@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.9.1.3 Beta (in development, unreleased)
+## 0.9.2.0 Beta (in development, unreleased)
+
+- **The console's status row tidied up.** The cursor readout box is now a fixed 115 DIP —
+  measured once from the widest coordinate the format can ever print ("90.00°S 180.00°W")
+  plus a 5 DIP buffer — so it stops resizing under the pointer. The four overlay toggles
+  moved onto that same status row, starting 5 DIP past the box's right border, and the Copy
+  button moved back up to stand beside the PHASE box. A new `docs/atlas-findings.md` logs
+  the atlas dataset corrections (SLIM at Shioli crater, 13.3°S, not 2.5°S) and the rebuild
+  and layout gotchas found along the way.
+
+## 0.9.1.3 Beta
 
 - **The Moon's human footprint: every landing, crash and impact site.** A new embedded layer —
   66 sites from NASA's NSSDCA anthropogenic-impacts table (cross-checked against LROC's
