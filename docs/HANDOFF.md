@@ -2,10 +2,24 @@
 
 ## Baseline
 
-The source and [installer](../README.md) are **0.9.0 Beta**, with assembly version **0.9.0.0**.
-The plugin targets **.NET 8 for Windows** and requires
+The published [installer](../README.md) stays **0.9.0 Beta**, with assembly version **0.9.0.0**.
+main carries the working version **0.9.1.0** — not a release — with the Lunar Atlas feature in
+progress. The plugin targets **.NET 8 for Windows** and requires
 **N.I.N.A. 3.2.0.9001** or later. Use the **.NET 10 SDK** pinned in
 [`global.json`](../global.json) and use N.I.N.A. 3.2 as the host compatibility reference.
+
+## Lunar Atlas (in progress, 0.9.1.0)
+
+- The atlas views live in [`Features/atlas/`](../src/UnphasedNina/Features/atlas/); the shared
+  maths is [`LunarAtlasGeometry`](../src/UnphasedCore/LunarAtlasGeometry.cs) in UnphasedCore.
+- [LUNAR-ATLAS-VALIDATION.md](LUNAR-ATLAS-VALIDATION.md) records the JPL Horizons comparison,
+  the package-size budget and the Windows render measurements for the current state.
+- Regenerate the bundled vector map with [`tools/prepare-lunar-atlas.py`](../tools/prepare-lunar-atlas.py)
+  (IAU/USGS KMZ + mare shapefile → `assets/lunar-map.tsv.gz`).
+- Run the atlas WPF smoke tests in a separate `dotnet test` invocation from
+  `RenderThePanelAtTwoWidths`; both create WPF applications and clash in one run.
+- No changelog entry, download link or catalogue manifest for 0.9.1.0 until it is released;
+  follow [RELEASING.md](RELEASING.md) when it is.
 
 ## Where to start
 
