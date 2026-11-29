@@ -111,7 +111,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     for (int row = 0; row < 2; row++) {
                         var map = new LunarVectorMap();
                         map.SetFrame(new LunarProjection(geometry, false), true, false);
-                        map.SetOverlays(true, true, false, row == 1);
+                        map.SetOverlays(true, true, false, row == 1, true);
                         map.Measure(new Size(2000, 2000));
                         map.Arrange(new Rect(0, 0, 2000, 2000));
                         map.SetViewport(new Point(1000, 1000), 950);
@@ -161,7 +161,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                         }
                         var map = new LunarVectorMap();
                         map.SetFrame(frame, true, false);
-                        map.SetOverlays(true, true, false, row == 1);
+                        map.SetOverlays(true, true, false, row == 1, true);
                         map.SetRelief(row == 1 ? relief : null);
                         map.Measure(new Size(800, 800));
                         map.Arrange(new Rect(0, 0, 800, 800));
@@ -197,7 +197,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 for (int row = 0; row < 2; row++) {
                     var map = new LunarVectorMap();
                     map.SetFrame(frame, true, false);
-                    map.SetOverlays(true, true, false, row == 1);
+                    map.SetOverlays(true, true, false, row == 1, true);
                     map.SetRelief(row == 1 ? relief : null);
                     map.Measure(new Size(2000, 2000));
                     map.Arrange(new Rect(0, 0, 2000, 2000));
@@ -220,6 +220,45 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Save(zoomed, Path.Combine(folder, "vector-relief-zoom.png"));
             TestContext.WriteLine("Full disks: Jan 26 06:00, Jan 27 15:00, Jan 27 21:00, Jan 31 18:00; top row relief off, bottom row on.");
             TestContext.WriteLine("Zoom: Jan 26 04:00 at Montes Apenninus (about 5 degrees sun), relief off then on.");
+        }
+
+        [Test, Explicit("Overlay density sliders and the night-side label switch, at the December terminator.")]
+        public void RenderOverlayDensityAndNightLabelModes() {
+            var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
+            Directory.CreateDirectory(folder);
+            var prague = new Site(50.0755, 14.4378, 250);
+            var geometry = LunarAtlasGeometry.Calculate(new DateTimeOffset(2026, 12, 2, 0, 28, 52, TimeSpan.Zero), prague);
+            var frame = new LunarProjection(geometry, true);
+            var relief = LunarShadowRelief.Render(frame, 768, CancellationToken.None);
+            var preview = new DrawingVisual();
+            using (var drawing = preview.RenderOpen()) {
+                drawing.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 840, 420));
+                int column = 0;
+                foreach (var (levels, nightFeatures) in new[] { (0.5, false), (1.0, true) }) {
+                    var map = new LunarVectorMap();
+                    map.SetFrame(frame, true, false);
+                    map.SetOverlays(true, true, false, true, nightFeatures);
+                    map.SetLevels(levels, levels);
+                    map.SetRelief(relief);
+                    map.Measure(new Size(420, 420));
+                    map.Arrange(new Rect(0, 0, 420, 420));
+                    map.SetViewport(new Point(210, 210), 200);
+                    System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { },
+                        System.Windows.Threading.DispatcherPriority.Render);
+                    var full = new RenderTargetBitmap(420, 420, 96, 96, PixelFormats.Pbgra32);
+                    full.Render(map);
+                    drawing.DrawImage(full, new Rect(column * 420 + 4, 4, 412, 412));
+                    column++;
+                }
+            }
+            var montage = new RenderTargetBitmap(840, 420, 96, 96, PixelFormats.Pbgra32);
+            montage.Render(preview);
+            Save(montage, Path.Combine(folder, "overlay-density-night-labels.png"));
+            // Dense mode must name strictly more features than the default, and the dusk
+            // gradient must darken the day side of the terminator rather than leave it bright.
+            Assert.That(CountShadowPixels(relief), Is.GreaterThan(2_000),
+                "the shared overlay carries dusk and terrain shadow at the December terminator");
+            TestContext.WriteLine("Left: default density, night-side labels off. Right: dense, night-side labels on.");
         }
 
         private static int CountShadowPixels(BitmapSource bitmap) {

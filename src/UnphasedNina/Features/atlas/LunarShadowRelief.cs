@@ -87,6 +87,11 @@ namespace Zakfo.Unphased.Features.atlas {
                     // Slope and occlusion detail is unreliable in the extreme limb foreshortening,
                     // and the terminator polygon already handles lunar night.
                     alpha *= Math.Clamp((emission - .06f) * 5, 0f, 1f) * Math.Clamp(sinElev * 80, 0f, 1f);
+                    // A dusk gradient hugging the day side of the terminator: the flat atlas base
+                    // has no lighting falloff, so without this a bright band shows between the
+                    // night polygon and the first terrain shadows. Baked into the same overlay so
+                    // both views keep sharing one shadow pass.
+                    alpha = MathF.Max(alpha, Math.Clamp((.26f - emission) / .26f, 0f, 1f) * 118f);
                     float edge = Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) * size / 2 * 255 + 128, 0, 255);
                     float coverage = alpha * edge / 255;
                     if (coverage < .5f) continue;

@@ -190,8 +190,15 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnOverlaysChanged(object sender, RoutedEventArgs e) {
             var reliefWanted = Shadows.IsChecked == true;
-            Map.SetOverlays(Labels.IsChecked == true, Outlines.IsChecked == true, ShowGrid.IsChecked == true, reliefWanted);
+            Map.SetOverlays(Labels.IsChecked == true, Outlines.IsChecked == true, ShowGrid.IsChecked == true,
+                reliefWanted, NightLabels.IsChecked == true);
             if (displayed is not { } shown || shown.Relief != reliefWanted) RequestFrame();
+        }
+
+        private void OnDetailLevelChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
+            // The initial XAML value fires this handler before the rest of the view exists.
+            if (Map == null || NamesDetail == null || OutlinesDetail == null) return;
+            Map.SetLevels(NamesDetail.Value, OutlinesDetail.Value);
         }
 
         private CancellationTokenSource downloadJob;
