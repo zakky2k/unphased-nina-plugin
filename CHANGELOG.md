@@ -2,6 +2,17 @@
 
 ## 0.9.1.3 Beta (in development, unreleased)
 
+- **A LUNAR CONSOLE sits in the header beside the atlas colour seat.** The readouts that used
+  to run along the bottom of the disc moved up: one more group in the same style — red all-caps
+  caption, theme-brush frame, status box — with three outlined sub-boxes. **COORDS** shows the
+  Moon's RA and Dec plus its altitude and azimuth above your site's horizon; **TARGET** names
+  the selected feature with its kind, position and diameter, and prompts "Click atlas to
+  select" until you click the disc; **PHASE** gives the lit percentage with the named phase
+  (New Moon, Waxing Crescent … Waning Crescent), the age since new moon, the distance from
+  Earth and how wide the Moon looks in arcminutes. The console's status box carries the
+  cursor's selenographic position while the pointer is on the disc, so the bottom edge of the
+  atlas is now entirely disc.
+
 - **The header now reads as five groups.** Each cluster — DATE, ZOOM, TIME SCRUB, DISPLAY
   PALETTE and ATLAS COLOURS — is surrounded by a thick blue line, and each group's status box
   is trimmed level with its own buttons instead of trailing empty space. The clusters size

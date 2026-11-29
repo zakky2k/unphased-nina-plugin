@@ -17,6 +17,45 @@ public readonly record struct LunarAtlasGeometry(
 
     public double IlluminatedFraction => (1 + Math.Clamp(Vector3.Dot(Observer, Sun), -1, 1)) / 2.0;
 
+    /// <summary>Mean synodic month, new moon to new moon.</summary>
+    public const double SynodicMonthDays = 29.530588853;
+
+    /// <summary>
+    /// Elongation of the Moon from the Sun as seen from Earth, measured
+    /// counter-clockwise about the ecliptic north - the +Z axis of the body-fixed
+    /// axes this record stores (prime meridian, east, pole). The record holds the
+    /// two rays from the Moon, so atan2 first measures the signed phase angle at
+    /// the Moon, Sun-ray to Earth-ray. The wanted angle sits at Earth's end
+    /// instead, between the ray to the Sun - parallel to the Moon's, the Sun being
+    /// 390 distances away for every one Earth is - and the reverse of the Earth
+    /// ray; that turns the phase angle into its supplement, Elongation = 180 + A.
+    /// The Moon orbits prograde, so the angle grows through the cycle: 0 new, 90
+    /// first quarter, 180 full, 270 last quarter - under 180 is waxing, over 180
+    /// waning. Both directions sit within a couple of degrees of the lunar
+    /// equator, so sweeping in-plane measures the elongation in longitude to that
+    /// accuracy - well inside the 22.5 degrees of slack the phase names allow.
+    /// </summary>
+    public double ElongationDegrees {
+        get {
+            double z = Sun.X * Observer.Y - Sun.Y * Observer.X;   // (Sun x Observer) . pole
+            double angle = Math.Atan2(z, Vector3.Dot(Sun, Observer)) / Radians + 180;
+            return angle < 0 ? angle + 360 : angle;
+        }
+    }
+
+    /// <summary>Days since the last new moon, on the mean synodic month.</summary>
+    public double PhaseAgeDays => ElongationDegrees / 360 * SynodicMonthDays;
+
+    /// <summary>How wide the Moon looks from this site, in arcminutes.</summary>
+    public double AngularDiameterArcMinutes =>
+        2 * Math.Asin(Math.Clamp(RadiusKm / ObserverDistanceKm, 0, 1)) / Radians * 60;
+
+    /// <summary>The eight named phases, in 45-degree bins centred on the cardinal ones.</summary>
+    public string PhaseName => PhaseNames[(int)((((ElongationDegrees + 22.5) % 360) + 360) % 360 / 45)];
+    private static readonly string[] PhaseNames = {
+        "New Moon", "Waxing Crescent", "First Quarter", "Waxing Gibbous",
+        "Full Moon", "Waning Gibbous", "Last Quarter", "Waning Crescent" };
+
     public static LunarAtlasGeometry Calculate(DateTimeOffset instant, Site site) {
         var time = new AstroTime(instant.UtcDateTime);
         var observer = new Observer(site.Lat, site.Lon, site.Elev);

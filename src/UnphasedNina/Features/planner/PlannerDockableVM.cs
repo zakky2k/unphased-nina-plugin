@@ -155,6 +155,34 @@ namespace Zakfo.Unphased.Features.planner {
             }
         }
 
+        // The LUNAR CONSOLE group in the shared header, on the atlas tab. The atlas view owns
+        // the strings because it has the ephemeris and geometry in hand each frame; the VM only
+        // carries them so the header template, which lives far away from the atlas view, can
+        // bind to them. The target box keeps its text across re-renders: the selected feature
+        // stays selected while the site or palette races a new frame.
+        private string atlasConsoleSky = string.Empty, atlasConsoleTarget = "Click atlas to select",
+            atlasConsolePhase = string.Empty, atlasConsoleCursor = string.Empty;
+        public string AtlasConsoleSky => atlasConsoleSky;
+        public string AtlasConsoleTarget => atlasConsoleTarget;
+        public string AtlasConsolePhase => atlasConsolePhase;
+        public string AtlasConsoleCursor => atlasConsoleCursor;
+        internal void SetAtlasConsole(string sky, string phase) {
+            atlasConsoleSky = sky;
+            atlasConsolePhase = phase;
+            RaisePropertyChanged(nameof(AtlasConsoleSky));
+            RaisePropertyChanged(nameof(AtlasConsolePhase));
+        }
+        internal void SetAtlasConsoleTarget(string target) {
+            if (atlasConsoleTarget == target) return;
+            atlasConsoleTarget = target;
+            RaisePropertyChanged(nameof(AtlasConsoleTarget));
+        }
+        internal void SetAtlasConsoleCursor(string cursor) {
+            if (atlasConsoleCursor == cursor) return;
+            atlasConsoleCursor = cursor;
+            RaisePropertyChanged(nameof(AtlasConsoleCursor));
+        }
+
         private void SetAtlasActive(bool active) {
             if (isAtlasActive == active) return;
             if (active) {

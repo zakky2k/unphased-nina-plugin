@@ -133,13 +133,7 @@
                        Margin="12" TextAlignment="Center" TextWrapping="Wrap"
                        Foreground="{DynamicResource PrimaryBrush}" IsHitTestVisible="False"/>
         </Grid>
-        <WrapPanel x:Name="Readouts" Grid.Row="2" Margin="0,4,0,0" TextElement.Foreground="{DynamicResource SecondaryBrush}">
-            <TextBlock x:Name="SkyReadout" Margin="0,0,8,0" TextWrapping="Wrap"
-                       MaxWidth="{Binding ActualWidth, ElementName=Readouts}"
-                       ToolTip="Moon center, apparent topocentric RA and Dec of date"/>
-            <TextBlock x:Name="PointerReadout" Margin="0,0,8,0"/>
-            <TextBlock x:Name="FeatureReadout" Margin="0,0,8,0" TextWrapping="Wrap"
-                       MaxWidth="{Binding ActualWidth, ElementName=Readouts}"/>
-        </WrapPanel>
+        <!-- The readouts that used to sit here moved to the LUNAR CONSOLE group in the
+             shared header, so the disc keeps the whole bottom edge. -->
     </Grid>
 </UserControl>

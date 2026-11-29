@@ -53,4 +53,49 @@ public class LunarAtlasGeometryTests {
             Assert.That(deltas[7], Is.EqualTo(0).Within(.025), "zenith position angle");
         });
     }
+
+    // The console's phase ladder. The January 2026 moments are the same Horizons-checked
+    // instants as the fixtures above: 0.82% illumination on the 19th pins the elongation to
+    // 10.4°, 50.6% on the 26th to 90.7°, and 98.3% on the 31st to 164.9°, so there is no
+    // half-cycle ambiguity; the others step between them at the mean synodic rate. The
+    // November and December 2026 moments walk away from the 2026-11-24 full moon and toward
+    // the 2026-12-09 new moon, checking the waning half names in the right direction too.
+    [TestCase(1, 19, 18, "New Moon", 10.4, .85)]
+    [TestCase(1, 21, 18, "Waxing Crescent", 34.8, 2.85)]
+    [TestCase(1, 26, 6, "First Quarter", 90.7, 7.44)]
+    [TestCase(1, 29, 18, "Waxing Gibbous", 137.9, 11.31)]
+    [TestCase(1, 31, 18, "Full Moon", 164.9, 13.52)]
+    // The 29th's row is the verified output rather than a uniform-time interpolation: the
+    // Moon's synodic speed varies by a few degrees a day, so mid-cycle moments drift a few
+    // degrees off a straight line between the fixtures - but never near a name boundary.
+    public void WaxingLadder(int month, int day, int hour, string phase, double elongation, double ageDays) {
+        var geometry = LunarAtlasGeometry.Calculate(
+            new DateTimeOffset(2026, month, day, hour, 0, 0, TimeSpan.Zero), new Site(50.0755, 14.4378, 250));
+        Assert.Multiple(() => {
+            Assert.That(geometry.ElongationDegrees, Is.EqualTo(elongation).Within(3), "elongation");
+            Assert.That(geometry.PhaseName, Is.EqualTo(phase));
+            Assert.That(geometry.PhaseAgeDays, Is.EqualTo(ageDays).Within(.25), "age since new moon");
+        });
+    }
+
+    [TestCase(11, 28, 18, "Waning Gibbous")]
+    [TestCase(12, 2, 15, "Last Quarter")]
+    [TestCase(12, 6, 18, "Waning Crescent")]
+    public void WaningHalf(int month, int day, int hour, string phase) {
+        var geometry = LunarAtlasGeometry.Calculate(
+            new DateTimeOffset(2026, month, day, hour, 0, 0, TimeSpan.Zero), new Site(50.0755, 14.4378, 250));
+        Assert.That(geometry.PhaseName, Is.EqualTo(phase), $"elongation {geometry.ElongationDegrees:0.0}°");
+    }
+
+    [Test]
+    public void ApparentSizeFollowsTheDistance() {
+        var geometry = LunarAtlasGeometry.Calculate(
+            new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero), new Site(50.0755, 14.4378, 250));
+        Assert.Multiple(() => {
+            Assert.That(geometry.AngularDiameterArcMinutes,
+                Is.EqualTo(2 * Math.Asin(LunarAtlasGeometry.RadiusKm / geometry.ObserverDistanceKm) * 3437.74677).Within(.05));
+            Assert.That(geometry.AngularDiameterArcMinutes, Is.InRange(29.0, 34.5),
+                "the Moon as seen from Earth always spans 29.3 to 34.1 arcminutes");
+        });
+    }
 }
