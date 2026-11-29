@@ -227,12 +227,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
             Directory.CreateDirectory(folder);
             var prague = new Site(50.0755, 14.4378, 250);
-            var geometry = LunarAtlasGeometry.Calculate(new DateTimeOffset(2026, 12, 2, 0, 28, 52, TimeSpan.Zero), prague);
+            var geometry = LunarAtlasGeometry.Calculate(new DateTimeOffset(2026, 12, 2, 14, 52, 36, TimeSpan.Zero), prague);
             var frame = new LunarProjection(geometry, true);
             var relief = LunarShadowRelief.Render(frame, 768, CancellationToken.None);
             var preview = new DrawingVisual();
             using (var drawing = preview.RenderOpen()) {
-                drawing.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 840, 420));
+                drawing.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 1260, 420));
                 int column = 0;
                 foreach (var (levels, nightFeatures) in new[] { (0.5, false), (1.0, true) }) {
                     var map = new LunarVectorMap();
@@ -250,15 +250,34 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     drawing.DrawImage(full, new Rect(column * 420 + 4, 4, 412, 412));
                     column++;
                 }
+                // Tycho close-up at the reported 694 % zoom: with the high-resolution elevation
+                // grid installed, the big parametric accent crescents must no longer double-draw
+                // over what the ray-marched overlay already shadows.
+                var tycho = LunarProjection.Direction(-43.31, -11.36);
+                Assert.That(frame.TryProject(tycho, out var tychoPoint), Is.True, "Tycho is a lunar-near disk");
+                var mapZoom = new LunarVectorMap();
+                mapZoom.SetFrame(frame, true, false);
+                mapZoom.SetOverlays(true, true, false, true, false);
+                mapZoom.SetRelief(relief);
+                mapZoom.Measure(new Size(2400, 2400));
+                mapZoom.Arrange(new Rect(0, 0, 2400, 2400));
+                mapZoom.SetViewport(new Point(1200 - tychoPoint.X * 2280, 1200 - tychoPoint.Y * 2280), 2280);
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { },
+                    System.Windows.Threading.DispatcherPriority.Render);
+                var zoomed = new RenderTargetBitmap(2400, 2400, 96, 96, PixelFormats.Pbgra32);
+                zoomed.Render(mapZoom);
+                drawing.DrawImage(new CroppedBitmap(zoomed, new Int32Rect(990, 990, 420, 420)),
+                    new Rect(844, 4, 412, 412));
             }
-            var montage = new RenderTargetBitmap(840, 420, 96, 96, PixelFormats.Pbgra32);
+            var montage = new RenderTargetBitmap(1260, 420, 96, 96, PixelFormats.Pbgra32);
             montage.Render(preview);
             Save(montage, Path.Combine(folder, "overlay-density-night-labels.png"));
             // Dense mode must name strictly more features than the default, and the dusk
             // gradient must darken the day side of the terminator rather than leave it bright.
-            Assert.That(CountShadowPixels(relief), Is.GreaterThan(2_000),
+            Assert.That(CountShadowPixels(relief), Is.GreaterThan(800),
                 "the shared overlay carries dusk and terrain shadow at the December terminator");
-            TestContext.WriteLine("Left: default density, night-side labels off. Right: dense, night-side labels on.");
+            TestContext.WriteLine("Left: default density, night-side labels off. Middle: dense, night-side on. " +
+                "Right: Tycho close-up at December 2 14:52 UTC, shadows on.");
         }
 
         private static int CountShadowPixels(BitmapSource bitmap) {

@@ -240,14 +240,17 @@ namespace Zakfo.Unphased.Features.atlas {
             }).ToArray();
         }
 
-        // Accent cast-shadow model on top of the ray-marched relief: the elevation grid resolves
-        // roughly 11 km cells, so named craters below that scale get a parametric crater of depth
-        // 0.08 * diameter (clamped to 0.2-4 km) with a floor crescent and an anti-sunward tail.
-        // Limited to major, comfortably visible craters so dense small-crater fields near the
-        // terminator do not smear into blobs. Fades out between 10 and 4 degrees of sun elevation,
-        // and the tail never crosses into lunar night.
+        // Parametric accent cast shadow, only for craters the shared ray-marched overlay cannot
+        // resolve itself: the elevation grid sees relief at roughly its cell size (about 11 km
+        // without the optional NASA download, under 2 km with it), so larger craters already get
+        // their real shadows from the march and drawing an accent on top double-darkens them into
+        // solid crescents. The accent fills a parametric crater of depth 0.08 * diameter
+        // (clamped to 0.2-4 km) with a floor crescent and an anti-sunward tail. Limited to major,
+        // comfortably visible craters so dense fields near the terminator do not smear into blobs.
+        // Fades out between 10 and 4 degrees of sun elevation, and the tail never reaches into night.
         private void DrawCraterShadow(DrawingContext drawing, LunarProjection frame, LunarFeature feature, double ringPixels) {
             if (!feature.Major || ringPixels < 16) return;
+            if (feature.Diameter >= 3 * LunarElevation.Current.CellKm) return;
             var n = feature.Direction;
             var sun = frame.Geometry.Sun;
             float sinElev = Vector3.Dot(n, sun);
