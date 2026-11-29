@@ -10,15 +10,27 @@
   select" until you click the disc; **PHASE** gives the lit percentage with the named phase
   (New Moon, Waxing Crescent … Waning Crescent), the age since new moon, the distance from
   Earth and how wide the Moon looks in arcminutes. The console's status box carries the
-  cursor's selenographic position — kept after the pointer leaves so you can copy it — plus
-  the **Night labels** and **Invert night** toggles, moved out of the atlas toolbar into what
-  used to be dead space; the toolbar now holds only the grid toggle.
+  cursor's selenographic position — kept after the pointer leaves so you can copy it — and
+  since that string is all it ever holds, the box stops just past the text instead of
+  stretching the group. The **Grid**, **Night labels** and **Invert night** toggles sit unboxed
+  in the console's control row beside the readouts they drive: the atlas toolbar now holds no
+  checkbox at all, and the grid choice is remembered across sessions like its two siblings.
 
 - **Console text is selectable, and COORDS reads like a spreadsheet.** Every figure in the
   console — captions, labels, values and the cursor position — is a read-only text box, so
   it can be highlighted, copied with Ctrl+C and pasted anywhere. RA and Alt share one label
   column and Dec and Az the next, each value starting at the same x with the same gap: RA over
   Alt, Dec over Az, values lined up in columns.
+
+- **The header row lines up again, and the status text is red again.** Every group's status box
+  now hangs from its own frame's bottom border, so when the console makes the row taller it is
+  empty space that grows between a group's buttons and their readout — all six readouts keep one
+  shared bottom line, and they are plain status text in the caption red, exactly like the four
+  planner groups had before the console joined. **Horizon Up is the atlas default**, so a fresh
+  atlas tab shows the Moon turned the way it hangs in your own sky at the profile site and scrub
+  time; *Lunar North Up* stays one click away and rotates the disc to the Moon's own rotation
+  axis. The console also keeps the same 12 DIP gap from ATLAS COLOURS as every other pair of
+  groups.
 
 - **The header now reads as five groups.** Each cluster — DATE, ZOOM, TIME SCRUB, DISPLAY
   PALETTE and ATLAS COLOURS — is surrounded by a thick blue line, and each group's status box

@@ -126,7 +126,8 @@ namespace Zakfo.Unphased.Features.atlas {
             // The overlay toggles and swatches now live in the header console, bound straight to
             // these settings, so a change here just needs the map redrawn with the new values.
             if (e.PropertyName is nameof(PluginSettings.AtlasOverlayColor) or nameof(PluginSettings.AtlasGridColor)
-                or nameof(PluginSettings.AtlasNightInvert) or nameof(PluginSettings.AtlasNightLabels)) {
+                or nameof(PluginSettings.AtlasNightInvert) or nameof(PluginSettings.AtlasNightLabels)
+                or nameof(PluginSettings.AtlasGrid)) {
                 Dispatcher.InvokeAsync(UpdateOverlays);
                 return;
             }
@@ -255,13 +256,11 @@ namespace Zakfo.Unphased.Features.atlas {
             RequestFrame();
         }
 
-        private void OnOverlaysChanged(object sender, RoutedEventArgs e) => UpdateOverlays();
-
         private void UpdateOverlays() {
-            // The night-side toggles live in the header console, bound to these settings, so the
-            // map reads its overlay state from the settings rather than from view controls.
+            // The grid and night-side toggles live in the header console, bound to these settings,
+            // so the map reads its overlay state from the settings rather than from view controls.
             var settings = dock?.AtlasSettings;
-            Map.SetOverlays(ShowGrid.IsChecked == true, ShadowLevel.Value,
+            Map.SetOverlays(settings?.AtlasGrid == true, ShadowLevel.Value,
                 settings?.AtlasNightLabels == true,
                 AtlasColour(settings?.AtlasOverlayColor), AtlasColour(settings?.AtlasGridColor),
                 settings?.AtlasNightInvert != false);

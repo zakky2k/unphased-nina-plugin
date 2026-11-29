@@ -36,7 +36,11 @@
                     Click="OnDownloadRobbins" Tag="Robbins crater overlay"
                     AutomationProperties.Name="Optional Robbins lunar crater overlay"
                     ToolTip="Opens information about the optional 92 MiB USGS crater download, or removes it when already installed. On first installation, the download is converted locally to a 16.5 MiB cache. The overlay works offline after that and adds crater outlines when zoomed in."/>
-            <ComboBox x:Name="Orientation" SelectedIndex="0" Height="32" MinWidth="134" Margin="0,0,4,0"
+            <!-- Horizon Up is the default: it matches what the eye sees looking up at the real
+                 sky from the profile site, lunar north wherever the parallactic angle puts it.
+                 Lunar North Up rotates the disc so the Moon's own rotation axis - its north
+                 pole - always points at the top of the screen. -->
+            <ComboBox x:Name="Orientation" SelectedIndex="1" Height="32" MinWidth="134" Margin="0,0,4,0"
                       AutomationProperties.Name="Lunar orientation" SelectionChanged="OnOrientationChanged">
                 <ComboBoxItem Content="Lunar North Up"/>
                 <ComboBoxItem Content="Horizon Up"/>
@@ -68,10 +72,6 @@
                         </TextBlock.Style>
                     </TextBlock>
                 </StackPanel>
-                <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,4,0"
-                           Foreground="{DynamicResource PrimaryBrush}"/>
-                <CheckBox x:Name="ShowGrid" Margin="0,0,10,0" Click="OnOverlaysChanged"
-                          AutomationProperties.Name="Lunar grid" ToolTip="Show the lunar latitude and longitude grid"/>
                 <TextBlock Text="Shadows" VerticalAlignment="Center" Margin="0,0,4,0"
                            Foreground="{DynamicResource PrimaryBrush}"/>
                 <Slider x:Name="ShadowLevel" Width="76" Minimum="0" Maximum="1" Value="0.6" Margin="0,0,10,0"
@@ -92,8 +92,8 @@
                                Foreground="{DynamicResource PrimaryBrush}"
                                Text="{Binding Value, ElementName=ImageContrast, StringFormat={}{0:P0}}"/>
                 </StackPanel>
-                <!-- The two night-side toggles moved into the LUNAR CONSOLE status box in the
-                     planner header (Resources.xaml); the settings they write are unchanged. -->
+                <!-- The grid and night-side toggles now live unboxed in the header LUNAR CONSOLE
+                     (Resources.xaml), bound straight to the settings they write. -->
             </WrapPanel>
         </WrapPanel>
         <Grid x:Name="Viewport" Grid.Row="1" ClipToBounds="True" Background="{DynamicResource BackgroundBrush}"

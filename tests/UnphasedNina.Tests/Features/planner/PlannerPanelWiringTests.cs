@@ -334,18 +334,46 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 "three captioned sub-boxes: the Moon's place, the click-selected target, and the cycle");
             var toggles = Visual<CheckBox>(console).ToList();
             Assert.That(toggles.Select(AutomationProperties.GetName), Is.SupersetOf(new[] {
-                "Names and outlines on the shaded side", "Invert colour on the night side" }),
-                "the two night-side overlay toggles moved from the atlas toolbar into the console's status box");
+                "Lunar grid", "Names and outlines on the shaded side", "Invert colour on the night side" }),
+                "the grid and two night-side overlay toggles all live unboxed in the console's control row, wrapped away from the readout boxes");
             Assert.That(toggles.Single(c => AutomationProperties.GetName(c) == "Invert colour on the night side").IsChecked,
                 Is.True, "invert night starts on, straight from the settings");
-            Assert.That(Visual<CheckBox>(atlas).Select(AutomationProperties.GetName),
-                Is.EquivalentTo(new[] { "Lunar grid" }), "the atlas toolbar keeps only the grid toggle");
+            Assert.That(Visual<CheckBox>(atlas), Is.Empty,
+                "the atlas toolbar keeps no checkboxes: the grid toggle joined its two siblings in the console");
+
+            // The alignment complaint from the screenshot: the console's taller readout boxes
+            // stretched the header row and left the other groups' status boxes floating above
+            // their frames. Now every box rests on its own frame's bottom border, so the six
+            // boxes share one bottom line however tall the controls above them are.
+            var headerGroups = Visual<ControlGroup>(root).Where(g => g.IsVisible).ToList();
+            Assert.That(headerGroups, Has.Count.EqualTo(6), "four planner clusters, the colour seat and the console");
+            var consoleStatus = StatusBox(console);
+            Assert.Multiple(() => {
+                // The invariant the screenshot asked for: each box hangs from its OWN frame's
+                // bottom border - the gap from the box's bottom edge to the group's bottom edge
+                // is exactly the frame's 2 DIP line plus 2 DIP of padding, in every group,
+                // whatever row the WrapPanel parked it on and whatever the controls above it weigh.
+                Assert.That(headerGroups.Select(g => {
+                    var box = StatusBox(g);
+                    return Math.Round(g.TranslatePoint(new Point(0, g.ActualHeight), root).Y
+                                    - box.TranslatePoint(new Point(0, box.ActualHeight), root).Y, 1);
+                }).Distinct().ToList(),
+                    Is.EquivalentTo(new[] { 4.0 }),
+                    "all six readout boxes rest on the bottom border of their own frames");
+                Assert.That(consoleStatus.ActualWidth, Is.LessThan(console.ActualWidth / 3),
+                    "the console's box stops just past the cursor readout instead of stretching the whole group");
+                Assert.That(Visual<TextBlock>(consoleStatus).Single().Foreground,
+                    Is.EqualTo(Visual<TextBlock>(StatusBox(Group(root, "DATE"))).Single().Foreground),
+                    "and the cursor text wears the same status red as every other group");
+            });
             Assert.That(atlas.DownloadElevation.Visibility, Is.EqualTo(Visibility.Collapsed));
             Assert.That(atlas.DownloadColor.Visibility, Is.EqualTo(Visibility.Collapsed));
             Assert.That(atlas.OverlayDetailValue.Text, Is.EqualTo("50%"));
 
             var geometry = Core.LunarAtlasGeometry.Calculate(panel.AtlasInstant, settings.EffectiveAtlasSite().Value);
-            var projection = new LunarProjection(geometry, false);
+            // true: the view now opens in its Horizon Up default, so the expected click point is
+            // computed in the same frame the disc is drawn in.
+            var projection = new LunarProjection(geometry, true);
             Assert.That(projection.TryProject(LunarProjection.Direction(9.62, -20.08), out var point), Is.True);
             double radius = atlas.Disk.Width / 2;
             var location = new Point(atlas.DiskPosition.X + radius * (1 + point.X),
@@ -389,8 +417,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(photoChoices, Has.Some.Contains("494.1 MiB"));
             Assert.That(photoChoices, Has.Some.Contains("2.4 GiB"));
             atlas.DownloadColor.ContextMenu.IsOpen = false;
+            // The photo presentation brings the Contrast slider into the toolbar, which re-fits
+            // the disc a few pixels differently - so the click point is recomputed against the
+            // geometry the photo frame is actually showing, not the vector frame's cached pixels.
+            var photoPoint = new Point(atlas.DiskPosition.X + atlas.Disk.Width / 2 * (1 + point.X),
+                atlas.DiskPosition.Y + atlas.Disk.Width / 2 * (1 + point.Y));
             target.Render(atlas.Viewport);
-            Assert.That(atlas.Map.Select(location)?.Name, Is.EqualTo("Copernicus"));
+            Assert.That(atlas.Map.Select(photoPoint)?.Name, Is.EqualTo("Copernicus"),
+                "photo mode keeps the same named feature under the same selenographic point");
 
             atlas.Presentation.SelectedIndex = 0;
             atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
@@ -817,8 +851,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(clusters.Select(c => Math.Round(StatusBox(c).TranslatePoint(
                             new System.Windows.Point(0, 0), c).Y)).Distinct().ToList(),
                     Has.Count.EqualTo(1),
-                    "and every readout box starts at the same height inside its frame: all five "
-                    + "content rows are the 34 DIP the palette sets, so the boxes are level");
+                    "and every readout box starts at the same height inside its frame: each rests on "
+                    + "its frame's bottom border, and these frames are the same height, so the boxes are level");
             });
             // The pairing itself, on the resolved text rather than a binding path: a readout that
             // belongs to the wrong cluster would look perfectly laid out.
