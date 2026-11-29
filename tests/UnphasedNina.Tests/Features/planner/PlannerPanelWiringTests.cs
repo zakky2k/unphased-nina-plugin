@@ -10,6 +10,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -312,18 +313,33 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var atlas = Only<LunarAtlasView>(root);
             panel.ShowAtlasCommand.Execute(null);
             panel.AtlasInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
-            WaitForAtlas(() => panel.AtlasConsoleSky.Contains("RA"), atlas);
+            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
             Assert.That(atlas.Surface.Source, Is.Null);
-            Assert.That(panel.AtlasConsoleSky, Does.Contain("Dec").And.Contain("Alt"));
+            Assert.Multiple(() => {
+                Assert.That(panel.AtlasConsoleRa, Does.Contain("h"), "right ascension as its own cell");
+                Assert.That(panel.AtlasConsoleDec, Does.Contain("°"), "declination as its own cell");
+                Assert.That(panel.AtlasConsoleAlt, Does.Contain("°"));
+                Assert.That(panel.AtlasConsoleAz, Does.Contain("°"));
+            });
             Assert.That(panel.AtlasConsolePhase, Does.Contain("% lit · Full Moon"),
                 "the scrub instant sits inside the full-moon name bin, the day before the fixtures' full moon");
             Assert.That(panel.AtlasConsoleTarget, Is.EqualTo("Click atlas to select"),
                 "the console prompts before the disc is clicked instead of sitting empty");
             var console = Group(root, "LUNAR CONSOLE");
             Assert.That(console.IsVisible, Is.True, "the console opens with the atlas tab");
-            Assert.That(Visual<TextBlock>(console).Select(t => t.Text),
-                Is.SupersetOf(new[] { "COORDS", "TARGET", "PHASE" }),
+            // Every console string is a read-only text box so it can be selected and copied,
+            // including the captions and the four RA/Dec/Alt/Az labels.
+            Assert.That(Visual<TextBox>(console).Select(t => t.Text),
+                Is.SupersetOf(new[] { "COORDS", "TARGET", "PHASE", "RA", "Dec", "Alt", "Az" }),
                 "three captioned sub-boxes: the Moon's place, the click-selected target, and the cycle");
+            var toggles = Visual<CheckBox>(console).ToList();
+            Assert.That(toggles.Select(AutomationProperties.GetName), Is.SupersetOf(new[] {
+                "Names and outlines on the shaded side", "Invert colour on the night side" }),
+                "the two night-side overlay toggles moved from the atlas toolbar into the console's status box");
+            Assert.That(toggles.Single(c => AutomationProperties.GetName(c) == "Invert colour on the night side").IsChecked,
+                Is.True, "invert night starts on, straight from the settings");
+            Assert.That(Visual<CheckBox>(atlas).Select(AutomationProperties.GetName),
+                Is.EquivalentTo(new[] { "Lunar grid" }), "the atlas toolbar keeps only the grid toggle");
             Assert.That(atlas.DownloadElevation.Visibility, Is.EqualTo(Visibility.Collapsed));
             Assert.That(atlas.DownloadColor.Visibility, Is.EqualTo(Visibility.Collapsed));
             Assert.That(atlas.OverlayDetailValue.Text, Is.EqualTo("50%"));
@@ -419,7 +435,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 $"software raster captures, {times.Count} frames, median {times[times.Count / 2]:F2} ms, p95 {times[113]:F2} ms.");
 
             atlas.Presentation.SelectedIndex = 0;
-            WaitForAtlas(() => panel.AtlasConsoleSky.Contains("RA"), atlas);
+            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
             host.UpdateLayout();
             var preview = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
             preview.Render(root);

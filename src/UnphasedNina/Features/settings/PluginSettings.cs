@@ -76,7 +76,7 @@ namespace Zakfo.Unphased.Features.settings {
         // the latitude/longitude grid uses the second. Empty means the default black;
         // the lunar night side draws the complement while atlasNightInvert is on.
         private string atlasOverlayColor = string.Empty, atlasGridColor = string.Empty;
-        private bool atlasNightInvert = true;
+        private bool atlasNightInvert = true, atlasNightLabels;
         private int deepSkyClearanceArcminutes = 10;
         public ChartElementPreset ChartDefaults { get; } = new();
 
@@ -141,6 +141,8 @@ namespace Zakfo.Unphased.Features.settings {
                 atlasGridColor = ReadHex(doc, "atlasGridColor");
                 if (root.TryGetProperty("atlasNightInvert", out var nightInvert))
                     atlasNightInvert = nightInvert.ValueKind != JsonValueKind.False;
+                if (root.TryGetProperty("atlasNightLabels", out var nightLabels))
+                    atlasNightLabels = nightLabels.ValueKind == JsonValueKind.True;
                 if (root.TryGetProperty("deepSkyClearanceArcminutes", out var clearance) && clearance.ValueKind == JsonValueKind.Number
                     && clearance.TryGetInt32(out int arcminutes))
                     deepSkyClearanceArcminutes = Math.Clamp(arcminutes, 1, LunarOccultationSearch.MaximumClearanceArcminutes);
@@ -326,6 +328,17 @@ namespace Zakfo.Unphased.Features.settings {
                 atlasNightInvert = value;
                 SaveGlobal();
                 RaisePropertyChanged(nameof(AtlasNightInvert));
+            }
+        }
+
+        /// <summary>Keep showing atlas names and outlines past the terminator, on the shaded side.</summary>
+        public bool AtlasNightLabels {
+            get => atlasNightLabels;
+            set {
+                if (atlasNightLabels == value) return;
+                atlasNightLabels = value;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasNightLabels));
             }
         }
 
@@ -651,7 +664,7 @@ namespace Zakfo.Unphased.Features.settings {
                 Directory.CreateDirectory(Path.GetDirectoryName(globalPath));
                 var payload = JsonSerializer.Serialize(new {
                     sunColor, moonColor, horizonColor, deepSkyClearanceArcminutes,
-                    atlasOverlayColor, atlasGridColor, atlasNightInvert,
+                    atlasOverlayColor, atlasGridColor, atlasNightInvert, atlasNightLabels,
                     chartDefaults = (int)(ChartDefaults.Value & ~ChartElements.LunarOccultations)
                 });
                 File.WriteAllText(temporaryPath, payload);

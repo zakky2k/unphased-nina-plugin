@@ -84,7 +84,6 @@ namespace Zakfo.Unphased.Features.atlas {
             dock.PropertyChanged += OnDockChanged;
             dock.AtlasFitRequested += OnFit;
             dock.AtlasSettings.PropertyChanged += OnSiteChanged;
-            SyncColourControls();
             UpdateOverlays();
             ObserveAstrometry();
             UpdateZoomCap();
@@ -124,11 +123,11 @@ namespace Zakfo.Unphased.Features.atlas {
                 Dispatcher.InvokeAsync(RequestFrame);
                 return;
             }
-            if (e.PropertyName is nameof(PluginSettings.AtlasOverlayColor) or nameof(PluginSettings.AtlasGridColor)) {
-                Dispatcher.InvokeAsync(() => {
-                    SyncColourControls();
-                    UpdateOverlays();
-                });
+            // The overlay toggles and swatches now live in the header console, bound straight to
+            // these settings, so a change here just needs the map redrawn with the new values.
+            if (e.PropertyName is nameof(PluginSettings.AtlasOverlayColor) or nameof(PluginSettings.AtlasGridColor)
+                or nameof(PluginSettings.AtlasNightInvert) or nameof(PluginSettings.AtlasNightLabels)) {
+                Dispatcher.InvokeAsync(UpdateOverlays);
                 return;
             }
             if (e.PropertyName is nameof(PluginSettings.ActiveAstrometry) or nameof(PluginSettings.SiteLatOverride)
@@ -181,8 +180,9 @@ namespace Zakfo.Unphased.Features.atlas {
             SlopeSurface.Source = null;
             DiskLayer.Visibility = System.Windows.Visibility.Collapsed;
             ClearDetail();
-            dock.SetAtlasConsole(string.Empty, string.Empty);
-            dock.SetAtlasConsoleCursor(string.Empty);
+            dock.SetAtlasConsole(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
+            // The cursor readout is deliberately not cleared here: it tracks the mouse, not the
+            // frame, and wiping it on every re-render would delete a position mid-selection.
             Status.Text = site.HasValue ? "Rendering Moon…" : "Set an observer location in the N.I.N.A. profile or Unphased options.";
             if (!site.HasValue) return;
 
@@ -218,7 +218,8 @@ namespace Zakfo.Unphased.Features.atlas {
                     Map.SetShadowMask(frame.Relief);
                     Map.SetFrame(projection, !request.Photo, request.NightVision);
                     ShowFeature(Map.Selected);
-                    dock.SetAtlasConsole(frame.Readout.Sky, frame.Readout.Phase);
+                    dock.SetAtlasConsole(frame.Readout.Ra, frame.Readout.Dec, frame.Readout.Alt,
+                        frame.Readout.Az, frame.Readout.Phase);
                     displayed = request;
                     DiskLayer.Visibility = request.Photo ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
                     Status.Text = string.Empty;
@@ -257,27 +258,16 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnOverlaysChanged(object sender, RoutedEventArgs e) => UpdateOverlays();
 
         private void UpdateOverlays() {
+            // The night-side toggles live in the header console, bound to these settings, so the
+            // map reads its overlay state from the settings rather than from view controls.
             var settings = dock?.AtlasSettings;
-            Map.SetOverlays(ShowGrid.IsChecked == true, ShadowLevel.Value, NightLabels.IsChecked == true,
+            Map.SetOverlays(ShowGrid.IsChecked == true, ShadowLevel.Value,
+                settings?.AtlasNightLabels == true,
                 AtlasColour(settings?.AtlasOverlayColor), AtlasColour(settings?.AtlasGridColor),
-                NightInvert.IsChecked == true);
+                settings?.AtlasNightInvert != false);
         }
 
         private static Color AtlasColour(string hex) => PlannerPalette.ParseHex(hex)?.Color ?? Colors.Black;
-
-        /// <summary>Sync the inversion checkbox with saved settings; the header colour swatches
-        /// bind their rectangles directly to the settings brushes, so they need no repainting.</summary>
-        private void SyncColourControls() {
-            var settings = dock?.AtlasSettings;
-            if (settings == null) return;
-            NightInvert.IsChecked = settings.AtlasNightInvert;
-        }
-
-        private void OnNightInvertChanged(object sender, RoutedEventArgs e) {
-            var settings = dock?.AtlasSettings;
-            if (settings != null) settings.AtlasNightInvert = NightInvert.IsChecked == true;
-            UpdateOverlays();
-        }
 
         private void OnShadowStrengthChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
             // The initial XAML value fires this handler before the rest of the view exists.
@@ -696,15 +686,18 @@ namespace Zakfo.Unphased.Features.atlas {
               (feature.Diameter > 0 ? $" · {feature.Diameter:0.#} km" : string.Empty));
 
         private void OnPanCaptureLost(object sender, MouseEventArgs e) => Viewport.Cursor = null;
-        private void OnPointerLeave(object sender, MouseEventArgs e) => dock?.SetAtlasConsoleCursor(string.Empty);
+        // No MouseLeave clear: the cursor readout keeps the last hovered point after the pointer
+        // leaves, so the text can still be selected and copied.
 
         private static string LunarCoordinates(double latitude, double longitude) =>
             string.Create(CultureInfo.InvariantCulture,
                 $"{Math.Abs(latitude):0.00}°{(latitude < 0 ? 'S' : 'N')}  {Math.Abs(longitude):0.00}°{(longitude < 0 ? 'W' : 'E')}");
 
-        // The two data boxes of the header console, computed on the render worker alongside
-        // the geometry: the Moon's place in the sky, and the state of the lunar cycle.
-        private static (string Sky, string Phase) ConsoleReadouts(DateTimeOffset instant, Site site, LunarAtlasGeometry geometry) {
+        // The data cells of the header console, computed on the render worker alongside the
+        // geometry: the Moon's place in the sky as four separately aligned cells (RA, Dec, Alt,
+        // Az - the labels live in the XAML grid), and the state of the lunar cycle.
+        private static (string Ra, string Dec, string Alt, string Az, string Phase)
+            ConsoleReadouts(DateTimeOffset instant, Site site, LunarAtlasGeometry geometry) {
             var at = new AstroTime(instant.UtcDateTime);
             var observer = new Observer(site.Lat, site.Lon, site.Elev);
             var equator = Astronomy.Equator(Body.Moon, at, observer, EquatorEpoch.OfDate, Aberration.Corrected);
@@ -712,9 +705,11 @@ namespace Zakfo.Unphased.Features.atlas {
             int ra = (int)Math.Round(equator.ra * 3600) % 86400;
             int dec = (int)Math.Round(Math.Abs(equator.dec) * 3600);
             return (
+                string.Create(CultureInfo.InvariantCulture, $"{ra / 3600:00}h {ra / 60 % 60:00}m {ra % 60:00}s"),
                 string.Create(CultureInfo.InvariantCulture,
-                    $"RA {ra / 3600:00}h {ra / 60 % 60:00}m {ra % 60:00}s  Dec {(equator.dec < 0 ? "−" : "+")}{dec / 3600:00}° {dec / 60 % 60:00}′ {dec % 60:00}″\n" +
-                    $"Alt {horizon.altitude:0.0}°  Az {horizon.azimuth:0.0}°"),
+                    $"{(equator.dec < 0 ? "−" : "+")}{dec / 3600:00}° {dec / 60 % 60:00}′ {dec % 60:00}″"),
+                string.Create(CultureInfo.InvariantCulture, $"{horizon.altitude:0.0}°"),
+                string.Create(CultureInfo.InvariantCulture, $"{horizon.azimuth:0.0}°"),
                 string.Create(CultureInfo.InvariantCulture,
                     $"{geometry.IlluminatedFraction:P1} lit · {geometry.PhaseName}\n" +
                     $"{geometry.PhaseAgeDays:0.0} d old · {geometry.ObserverDistanceKm:N0} km · ⌀ {geometry.AngularDiameterArcMinutes:0.0}′"));
