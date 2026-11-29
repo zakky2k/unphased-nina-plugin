@@ -21,12 +21,14 @@ namespace Zakfo.Unphased.Features.atlas {
     public partial class LunarAtlasView : UserControl {
         // Ray-marched relief resolution for the disk underlay; the vector overlays stay sharp.
         private const int ReliefSize = 768;
+        private const int MaxReliefSize = 1536;
         private PlannerDockableVM dock;
         private IAstrometrySettings astrometry;
         private CancellationTokenSource pending;
         private CancellationTokenSource detailPending;
         private readonly DispatcherTimer detailTimer;
-        private (DateTimeOffset Instant, Site Site, bool Horizon, bool NightVision, bool Photo, bool Relief)? displayed;
+        private readonly DispatcherTimer reliefTimer;
+        private (DateTimeOffset Instant, Site Site, bool Horizon, bool NightVision, bool Photo, bool Relief, int ReliefPixels)? displayed;
         private LunarProjection? projection;
         private Vector pan;
         private Point dragPosition;
@@ -42,6 +44,13 @@ namespace Zakfo.Unphased.Features.atlas {
             detailTimer.Tick += (_, _) => {
                 detailTimer.Stop();
                 RequestDetail();
+            };
+            // After a zoom gesture settles, re-march the relief overlay at the new
+            // on-screen disk size so its terminator gradient keeps its fidelity.
+            reliefTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            reliefTimer.Tick += (_, _) => {
+                reliefTimer.Stop();
+                RequestFrame();
             };
             Loaded += (_, _) => Connect();
             Unloaded += (_, _) => Disconnect();
@@ -111,12 +120,17 @@ namespace Zakfo.Unphased.Features.atlas {
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasZoom)) UpdateViewport();
         }
 
+        // March the relief at the on-screen disk size, quantized to 256 px buckets so
+        // small zoom gestures do not each trigger a re-march; zero when shadows are off.
+        private int ReliefPixels => Shadows?.IsChecked != true ? 0
+            : (int)Math.Clamp(Math.Round(FitDiameter * (dock?.AtlasZoom ?? 1) / 256) * 256, ReliefSize, MaxReliefSize);
+
         private async void RequestFrame() {
             if (dock == null) return;
             var site = dock.AtlasSettings.EffectiveAtlasSite();
             var request = (Instant: dock.AtlasInstant, Site: site.GetValueOrDefault(), Horizon: Orientation.SelectedIndex == 1,
                 NightVision: dock.AtlasSettings.Scheme == ChartScheme.Night, Photo: IsPhoto,
-                Relief: Shadows?.IsChecked == true);
+                Relief: Shadows?.IsChecked == true, ReliefPixels: ReliefPixels);
             if (site.HasValue && displayed == request) return;
             pending?.Cancel();
             pending = null;
@@ -140,7 +154,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     var projection = new LunarProjection(geometry, request.Horizon);
                     var bitmap = request.Photo ? LunarAtlasRenderer.Render(geometry, request.Horizon, job.Token,
                         nightVision: request.NightVision) : null;
-                    var relief = request.Relief ? LunarShadowRelief.Render(projection, ReliefSize, job.Token) : null;
+                    var relief = request.Relief ? LunarShadowRelief.Render(projection, request.ReliefPixels, job.Token) : null;
                     return (Projection: projection, Bitmap: bitmap, Relief: relief,
                         Readout: SkyPosition(request.Instant, request.Site, geometry.IlluminatedFraction));
                 }, job.Token).ConfigureAwait(false);
@@ -190,15 +204,14 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnOverlaysChanged(object sender, RoutedEventArgs e) {
             var reliefWanted = Shadows.IsChecked == true;
-            Map.SetOverlays(Labels.IsChecked == true, Outlines.IsChecked == true, ShowGrid.IsChecked == true,
-                reliefWanted, NightLabels.IsChecked == true);
+            Map.SetOverlays(ShowGrid.IsChecked == true, reliefWanted, NightLabels.IsChecked == true);
             if (displayed is not { } shown || shown.Relief != reliefWanted) RequestFrame();
         }
 
         private void OnDetailLevelChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
             // The initial XAML value fires this handler before the rest of the view exists.
-            if (Map == null || NamesDetail == null || OutlinesDetail == null) return;
-            Map.SetLevels(NamesDetail.Value, OutlinesDetail.Value);
+            if (Map == null || FeatureDetail == null) return;
+            Map.SetLevels(FeatureDetail.Value);
         }
 
         private CancellationTokenSource downloadJob;
@@ -355,6 +368,8 @@ namespace Zakfo.Unphased.Features.atlas {
             double next = dock.BoundAtlasZoom(zoom * Math.Pow(PlannerDockableVM.AtlasZoomStep, e.Delta / 120.0));
             pan = cursor - (cursor - pan) * (next / zoom);
             dock.SetAtlasZoom(next);
+            reliefTimer.Stop();
+            reliefTimer.Start();
             e.Handled = true;
         }
 

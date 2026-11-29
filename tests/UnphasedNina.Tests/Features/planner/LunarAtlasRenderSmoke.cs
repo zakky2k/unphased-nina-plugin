@@ -143,7 +143,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     for (int row = 0; row < 2; row++) {
                         var map = new LunarVectorMap();
                         map.SetFrame(new LunarProjection(geometry, false), true, false);
-                        map.SetOverlays(true, true, false, row == 1, true);
+                        map.SetOverlays(false, row == 1, true);
                         map.Measure(new Size(2000, 2000));
                         map.Arrange(new Rect(0, 0, 2000, 2000));
                         map.SetViewport(new Point(1000, 1000), 950);
@@ -193,7 +193,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                         }
                         var map = new LunarVectorMap();
                         map.SetFrame(frame, true, false);
-                        map.SetOverlays(true, true, false, row == 1, true);
+                        map.SetOverlays(false, row == 1, true);
                         map.SetRelief(row == 1 ? relief : null);
                         map.Measure(new Size(800, 800));
                         map.Arrange(new Rect(0, 0, 800, 800));
@@ -229,7 +229,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 for (int row = 0; row < 2; row++) {
                     var map = new LunarVectorMap();
                     map.SetFrame(frame, true, false);
-                    map.SetOverlays(true, true, false, row == 1, true);
+                    map.SetOverlays(false, row == 1, true);
                     map.SetRelief(row == 1 ? relief : null);
                     map.Measure(new Size(2000, 2000));
                     map.Arrange(new Rect(0, 0, 2000, 2000));
@@ -254,7 +254,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             TestContext.WriteLine("Zoom: Jan 26 04:00 at Montes Apenninus (about 5 degrees sun), relief off then on.");
         }
 
-        [Test, Explicit("Overlay density sliders and the night-side label switch, at the December terminator.")]
+        [Test, Explicit("The combined detail slider at its far-left and far-right stops, plus the night-side label switch.")]
         public void RenderOverlayDensityAndNightLabelModes() {
             var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
             Directory.CreateDirectory(folder);
@@ -266,11 +266,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             using (var drawing = preview.RenderOpen()) {
                 drawing.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 1260, 420));
                 int column = 0;
-                foreach (var (levels, nightFeatures) in new[] { (0.5, false), (1.0, true) }) {
+                foreach (var (levels, nightFeatures) in new[] { (0.0, false), (1.0, true) }) {
                     var map = new LunarVectorMap();
                     map.SetFrame(frame, true, false);
-                    map.SetOverlays(true, true, false, true, nightFeatures);
-                    map.SetLevels(levels, levels);
+                    map.SetOverlays(false, true, nightFeatures);
+                    map.SetLevels(levels);
                     map.SetRelief(relief);
                     map.Measure(new Size(420, 420));
                     map.Arrange(new Rect(0, 0, 420, 420));
@@ -289,7 +289,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(frame.TryProject(tycho, out var tychoPoint), Is.True, "Tycho is a lunar-near disk");
                 var mapZoom = new LunarVectorMap();
                 mapZoom.SetFrame(frame, true, false);
-                mapZoom.SetOverlays(true, true, false, true, false);
+                mapZoom.SetOverlays(false, true, false);
                 mapZoom.SetRelief(relief);
                 mapZoom.Measure(new Size(2400, 2400));
                 mapZoom.Arrange(new Rect(0, 0, 2400, 2400));

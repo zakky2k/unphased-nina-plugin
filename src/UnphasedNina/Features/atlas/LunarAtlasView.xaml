@@ -36,22 +36,13 @@
             </ComboBox>
             <WrapPanel VerticalAlignment="Center">
                 <!-- N.I.N.A.'s toggle template hides CheckBox content, so the labels are explicit. -->
-                <TextBlock Text="Names" VerticalAlignment="Center" Margin="0,0,4,0"
+                <TextBlock Text="Detail" VerticalAlignment="Center" Margin="0,0,4,0"
                            Foreground="{DynamicResource PrimaryBrush}"/>
-                <CheckBox x:Name="Labels" IsChecked="True" Margin="0,0,2,0" Click="OnOverlaysChanged"
-                          AutomationProperties.Name="Feature names" ToolTip="Show named feature labels"/>
-                <Slider x:Name="NamesDetail" Width="52" Minimum="0" Maximum="1" Value="0.5" Margin="0,0,10,0"
-                        VerticalAlignment="Center" IsSnapToTickEnabled="False" ValueChanged="OnDetailLevelChanged"
-                        AutomationProperties.Name="Label density"
-                        ToolTip="How many names to show at once: slide right to include smaller, minor features"/>
-                <TextBlock Text="Outlines" VerticalAlignment="Center" Margin="0,0,4,0"
-                           Foreground="{DynamicResource PrimaryBrush}"/>
-                <CheckBox x:Name="Outlines" IsChecked="True" Margin="0,0,2,0" Click="OnOverlaysChanged"
-                          AutomationProperties.Name="Mare outlines" ToolTip="Show mare outline shapes"/>
-                <Slider x:Name="OutlinesDetail" Width="52" Minimum="0" Maximum="1" Value="0.5" Margin="0,0,10,0"
-                        VerticalAlignment="Center" IsSnapToTickEnabled="False" ValueChanged="OnDetailLevelChanged"
-                        AutomationProperties.Name="Outline density"
-                        ToolTip="How many crater and mare outlines to draw: slide right to include smaller craters"/>
+                <Slider x:Name="FeatureDetail" Width="76" Minimum="0" Maximum="1" Value="0.5" Margin="0,0,10,0"
+                        VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.1"
+                        SmallChange="0.1" LargeChange="0.1" ValueChanged="OnDetailLevelChanged"
+                        AutomationProperties.Name="Name and outline detail"
+                        ToolTip="How much map detail to show: far left hides all names and outlines, far right shows every feature. Names and outlines scale together in 10% steps."/>
                 <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,4,0"
                            Foreground="{DynamicResource PrimaryBrush}"/>
                 <CheckBox x:Name="ShowGrid" Margin="0,0,10,0" Click="OnOverlaysChanged"
