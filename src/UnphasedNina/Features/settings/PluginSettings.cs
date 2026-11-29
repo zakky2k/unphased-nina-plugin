@@ -76,7 +76,7 @@ namespace Zakfo.Unphased.Features.settings {
         // the latitude/longitude grid uses the second. Empty means the default black;
         // the lunar night side draws the complement while atlasNightInvert is on.
         private string atlasOverlayColor = string.Empty, atlasGridColor = string.Empty;
-        private bool atlasNightInvert = true, atlasNightLabels;
+        private bool atlasNightInvert = true, atlasNightLabels, atlasGrid;
         private int deepSkyClearanceArcminutes = 10;
         public ChartElementPreset ChartDefaults { get; } = new();
 
@@ -143,6 +143,8 @@ namespace Zakfo.Unphased.Features.settings {
                     atlasNightInvert = nightInvert.ValueKind != JsonValueKind.False;
                 if (root.TryGetProperty("atlasNightLabels", out var nightLabels))
                     atlasNightLabels = nightLabels.ValueKind == JsonValueKind.True;
+                if (root.TryGetProperty("atlasGrid", out var atlasGridToken))
+                    atlasGrid = atlasGridToken.ValueKind == JsonValueKind.True;
                 if (root.TryGetProperty("deepSkyClearanceArcminutes", out var clearance) && clearance.ValueKind == JsonValueKind.Number
                     && clearance.TryGetInt32(out int arcminutes))
                     deepSkyClearanceArcminutes = Math.Clamp(arcminutes, 1, LunarOccultationSearch.MaximumClearanceArcminutes);
@@ -339,6 +341,17 @@ namespace Zakfo.Unphased.Features.settings {
                 atlasNightLabels = value;
                 SaveGlobal();
                 RaisePropertyChanged(nameof(AtlasNightLabels));
+            }
+        }
+
+        /// <summary>Draw the lunar latitude and longitude grid over the disc.</summary>
+        public bool AtlasGrid {
+            get => atlasGrid;
+            set {
+                if (atlasGrid == value) return;
+                atlasGrid = value;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasGrid));
             }
         }
 
@@ -664,7 +677,7 @@ namespace Zakfo.Unphased.Features.settings {
                 Directory.CreateDirectory(Path.GetDirectoryName(globalPath));
                 var payload = JsonSerializer.Serialize(new {
                     sunColor, moonColor, horizonColor, deepSkyClearanceArcminutes,
-                    atlasOverlayColor, atlasGridColor, atlasNightInvert, atlasNightLabels,
+                    atlasOverlayColor, atlasGridColor, atlasNightInvert, atlasNightLabels, atlasGrid,
                     chartDefaults = (int)(ChartDefaults.Value & ~ChartElements.LunarOccultations)
                 });
                 File.WriteAllText(temporaryPath, payload);

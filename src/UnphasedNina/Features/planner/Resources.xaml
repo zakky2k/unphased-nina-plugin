@@ -84,20 +84,23 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
+                            <!-- The status row soaks up the spare height so its box, aligned to
+                                 this row's bottom, rests on the frame's bottom border. Every
+                                 group is stretched to its header row's height by the WrapPanel,
+                                 so with the frames aligned, all the status boxes share one
+                                 bottom line no matter how tall the controls above them are. -->
+                            <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <TextBlock Text="{TemplateBinding Header}" FontSize="11" FontWeight="SemiBold"
                             Margin="0,0,0,3" Foreground="{DynamicResource SecondaryBrush}"/>
                         <ContentPresenter Grid.Row="1"/>
                         <Border Grid.Row="2" Height="26" Margin="0,4,0,0" Padding="6,0"
-                            CornerRadius="2" BorderThickness="1"
+                            VerticalAlignment="Bottom" CornerRadius="2" BorderThickness="1"
+                            HorizontalAlignment="{TemplateBinding StatusHorizontalAlignment}"
                             BorderBrush="{DynamicResource BorderBrush}">
-                            <!-- Not a fixed TextBlock: almost every cluster fills this box with a
-                                 string, but the LUNAR CONSOLE puts a small panel in it, so the box
-                                 hosts whatever content the cluster supplies. The attached
-                                 TextElement properties below reach the text of both, by inheritance. -->
-                            <ContentPresenter Content="{TemplateBinding Status}" VerticalAlignment="Center"
-                                TextElement.FontSize="12" TextElement.Foreground="{DynamicResource SecondaryBrush}"/>
+                            <TextBlock Text="{TemplateBinding Status}" FontSize="12"
+                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                Foreground="{DynamicResource SecondaryBrush}"/>
                         </Border>
                     </Grid>
                     </Border>
@@ -457,7 +460,9 @@
                      retires below 404 DIP of header: measured at 260 DIP, the three boxes stack
                      into ~130 DIP of extra header and leave the disc only 26 DIP tall - the
                      atlas is unusable before the readouts are worth keeping. -->
-                <planner:ControlGroup Header="LUNAR CONSOLE" Margin="0,0,0,6">
+                <planner:ControlGroup Header="LUNAR CONSOLE" Margin="12,0,0,6"
+                                      Status="{Binding AtlasConsoleCursor, Mode=OneWay}"
+                                      StatusHorizontalAlignment="Left">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -472,30 +477,6 @@
                             </Style.Triggers>
                         </Style>
                     </planner:ControlGroup.Style>
-                    <planner:ControlGroup.Status>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox Style="{StaticResource ConsoleValue}"
-                                     Text="{Binding AtlasConsoleCursor, Mode=OneWay}"
-                                     ToolTip="The point under the mouse cursor, in selenographic latitude and longitude; it stays at the last point hovered after the cursor leaves the disc, so the text can be selected and copied."/>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                <!-- N.I.N.A.'s toggle template hides CheckBox content, so the labels are explicit. -->
-                                <TextBlock Text="Night labels" VerticalAlignment="Center" Margin="0,0,4,0"
-                                           Foreground="{DynamicResource PrimaryBrush}"/>
-                                <CheckBox IsChecked="{Binding AtlasSettings.AtlasNightLabels, Mode=TwoWay}" Margin="0,0,10,0"
-                                          AutomationProperties.Name="Names and outlines on the shaded side"
-                                          ToolTip="Keep showing names and outlines past the terminator; off hides them on the night side"/>
-                                <TextBlock Text="Invert night" VerticalAlignment="Center" Margin="0,0,4,0"
-                                           Foreground="{DynamicResource PrimaryBrush}"/>
-                                <CheckBox IsChecked="{Binding AtlasSettings.AtlasNightInvert, Mode=TwoWay}"
-                                          AutomationProperties.Name="Invert colour on the night side"
-                                          ToolTip="Draw overlays and grid in the opposite colour past the terminator: black names stay readable on the shaded half as white. Label backings always oppose the text."/>
-                            </StackPanel>
-                        </Grid>
-                    </planner:ControlGroup.Status>
                     <WrapPanel VerticalAlignment="Center">
                         <Border BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
                                 Padding="4,1" Margin="0,0,6,0"
@@ -549,6 +530,27 @@
                                 <TextBox Style="{StaticResource ConsoleValue}" Text="{Binding AtlasConsolePhase, Mode=OneWay}"/>
                             </StackPanel>
                         </Border>
+                        <!-- The three overlay toggles the atlas toolbar used to carry now live here,
+                             unboxed, beside the readouts they drive. N.I.N.A.'s toggle template hides
+                             CheckBox content, so each control carries its own label. They wrap with the
+                             boxes above when the header narrows. -->
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,0,0">
+                            <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,4,0"
+                                       Foreground="{DynamicResource PrimaryBrush}"/>
+                            <CheckBox IsChecked="{Binding AtlasSettings.AtlasGrid, Mode=TwoWay}" Margin="0,0,10,0"
+                                      AutomationProperties.Name="Lunar grid"
+                                      ToolTip="Show the lunar latitude and longitude grid"/>
+                            <TextBlock Text="Night labels" VerticalAlignment="Center" Margin="0,0,4,0"
+                                       Foreground="{DynamicResource PrimaryBrush}"/>
+                            <CheckBox IsChecked="{Binding AtlasSettings.AtlasNightLabels, Mode=TwoWay}" Margin="0,0,10,0"
+                                      AutomationProperties.Name="Names and outlines on the shaded side"
+                                      ToolTip="Keep showing names and outlines past the terminator; off hides them on the night side"/>
+                            <TextBlock Text="Invert night" VerticalAlignment="Center" Margin="0,0,4,0"
+                                       Foreground="{DynamicResource PrimaryBrush}"/>
+                            <CheckBox IsChecked="{Binding AtlasSettings.AtlasNightInvert, Mode=TwoWay}"
+                                      AutomationProperties.Name="Invert colour on the night side"
+                                      ToolTip="Draw overlays and grid in the opposite colour past the terminator: black names stay readable on the shaded half as white. Label backings always oppose the text."/>
+                        </StackPanel>
                     </WrapPanel>
                 </planner:ControlGroup>
             </WrapPanel>

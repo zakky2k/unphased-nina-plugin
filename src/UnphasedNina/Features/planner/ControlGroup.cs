@@ -32,18 +32,32 @@ namespace Zakfo.Unphased.Features.planner {
             DefaultStyleKeyProperty.OverrideMetadata(typeof(ControlGroup), new FrameworkPropertyMetadata(typeof(ControlGroup)));
 
         /// <summary>
-        /// The content in the outlined box under the controls - what that cluster currently says,
+        /// The text in the outlined box under the controls - what that cluster currently says,
         /// not a description of what the buttons do. Kept separate from Header so a cluster can
-        /// say "1 night" without the caption having to become a sentence. Almost always a string;
-        /// the LUNAR CONSOLE puts a small panel in there instead, to spend the box's dead space
-        /// on two toggle controls beside the cursor readout.
+        /// say "1 night" without the caption having to become a sentence.
         /// </summary>
         public static readonly DependencyProperty StatusProperty =
-            DependencyProperty.Register(nameof(Status), typeof(object), typeof(ControlGroup), new PropertyMetadata(string.Empty));
+            DependencyProperty.Register(nameof(Status), typeof(string), typeof(ControlGroup), new PropertyMetadata(string.Empty));
 
-        public object Status {
-            get => GetValue(StatusProperty);
+        public string Status {
+            get => (string)GetValue(StatusProperty);
             set => SetValue(StatusProperty, value);
+        }
+
+        /// <summary>
+        /// Which way the status box reaches inside the frame. Every cluster stretches it full
+        /// width, but the LUNAR CONSOLE only ever puts the cursor's coordinates in it - a short,
+        /// fixed-shape string - so that one box stops just past the text instead of leaving a
+        /// long run of empty outline. The box's own bottom always sits on the frame's bottom
+        /// edge, so the six boxes share one baseline whatever the clusters above them do.
+        /// </summary>
+        public static readonly DependencyProperty StatusHorizontalAlignmentProperty =
+            DependencyProperty.Register(nameof(StatusHorizontalAlignment), typeof(HorizontalAlignment), typeof(ControlGroup),
+                new PropertyMetadata(HorizontalAlignment.Stretch));
+
+        public HorizontalAlignment StatusHorizontalAlignment {
+            get => (HorizontalAlignment)GetValue(StatusHorizontalAlignmentProperty);
+            set => SetValue(StatusHorizontalAlignmentProperty, value);
         }
     }
 }
