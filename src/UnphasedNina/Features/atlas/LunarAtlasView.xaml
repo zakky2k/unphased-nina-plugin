@@ -20,14 +20,14 @@
             </ComboBox>
             <!-- Optional, click-only downloads from NASA; the plugin never fetches these by itself. -->
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
-                <Button x:Name="DownloadElevation" Height="26" MinWidth="44" Margin="0,0,4,0" Padding="4,0"
-                        Opacity=".85" Click="OnDownloadElevation" Tag="&#x2193; elev"
+                <Button x:Name="DownloadElevation" Height="32" MinWidth="76" Margin="0,0,6,0" Padding="8,0"
+                        Click="OnDownloadElevation" Tag="&#x2193; elev"
                         AutomationProperties.Name="Download higher resolution NASA elevation map"
-                        ToolTip="Optional one-time 33 MB download of NASA's 5760x2880 elevation map for sharper terrain shadows in both views. Press again to cancel."/>
-                <Button x:Name="DownloadColor" Height="26" MinWidth="44" Padding="4,0"
-                        Opacity=".85" Click="OnDownloadColor" Tag="&#x2193; 16K"
+                        ToolTip="Opens information about the optional one-time 33 MB download of NASA's 5760x2880 elevation map for sharper terrain shadows in both views, or removes it when already installed."/>
+                <Button x:Name="DownloadColor" Height="32" MinWidth="76" Padding="8,0"
+                        Click="OnDownloadColor" Tag="&#x2193; 16K"
                         AutomationProperties.Name="Download 16K NASA photo map"
-                        ToolTip="Optional one-time 178 MB download of NASA's 16K photo map for sharper zoomed Photo view detail. Press again to cancel."/>
+                        ToolTip="Opens information about the optional one-time 178 MB download of NASA's 16K photo map for sharper zoomed Photo view detail, or removes it when already installed."/>
             </StackPanel>
             <ComboBox x:Name="Orientation" SelectedIndex="0" Height="32" MinWidth="134" Margin="0,0,4,0"
                       AutomationProperties.Name="Lunar orientation" SelectionChanged="OnOrientationChanged">

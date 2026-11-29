@@ -32,10 +32,31 @@ namespace Zakfo.Unphased.Features.atlas {
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Unphased", "lunar-atlas");
 
         internal static string ElevationCachePath => System.IO.Path.Combine(FolderPath, "elevation-16.zlib");
-        internal static string ColorCachePath => System.IO.Path.Combine(FolderPath, "color-16k.bgr24");
+        internal static string ColorCachePath => System.IO.Path.Combine(FolderPath, "color-16k.jpg");
+
+        internal static string ElevationUrl => SvsBase + ElevationFile;
+        internal static string ColorUrl => SvsBase + ColorFile;
 
         internal static bool ElevationInstalled => File.Exists(ElevationCachePath);
         internal static bool ColorInstalled => File.Exists(ColorCachePath);
+
+        internal static long ElevationCacheBytes => CacheBytes(ElevationCachePath);
+        internal static long ColorCacheBytes => CacheBytes(ColorCachePath);
+
+        private static long CacheBytes(string path) {
+            var info = new FileInfo(path);
+            return info.Exists ? info.Length : 0;
+        }
+
+        internal static void RemoveElevationCache() {
+            if (File.Exists(ElevationCachePath)) File.Delete(ElevationCachePath);
+            Logger.Info("Unphased removed the optional lunar elevation cache.");
+        }
+
+        internal static void RemoveColorCache() {
+            if (File.Exists(ColorCachePath)) File.Delete(ColorCachePath);
+            Logger.Info("Unphased removed the optional lunar 16K photo cache.");
+        }
 
         internal static Task DownloadElevationAsync(IProgress<double> progress, CancellationToken token) =>
             FetchAndConvertAsync(ElevationFile, ElevationSha256, progress, token, ConvertElevation);
@@ -64,21 +85,18 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         /// <summary>
-        /// Decodes a NASA RGB TIFF into a raw 24-bit BGR frame the photo renderer can stream.
+        /// Re-encodes a NASA RGB TIFF as an optimized JPEG (quality 90) for the photo cache,
+        /// which keeps the installed upgrade smaller than the original download.
         /// </summary>
         internal static void ConvertColor(Stream tif, string cachePath) {
             var decoder = new TiffBitmapDecoder(tif, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
             var frame = decoder.Frames[0];
             if (frame.PixelWidth != ColorWidth || frame.PixelHeight != ColorHeight)
                 throw new InvalidDataException("Colour TIFF has an unexpected size.");
-            var bgr = new FormatConvertedBitmap(frame, PixelFormats.Bgr24, null, 0);
+            var encoder = new JpegBitmapEncoder { QualityLevel = 90 };
+            encoder.Frames.Add(BitmapFrame.Create(frame));
             using var file = File.Create(cachePath);
-            int stride = bgr.PixelWidth * 3;
-            var row = new byte[stride];
-            for (int y = 0; y < bgr.PixelHeight; y++) {
-                bgr.CopyPixels(new Int32Rect(0, y, bgr.PixelWidth, 1), row, stride, 0);
-                file.Write(row);
-            }
+            encoder.Save(file);
         }
 
         /// <summary>The high-resolution photo texture, or null when it has not been installed.</summary>
@@ -89,10 +107,18 @@ namespace Zakfo.Unphased.Features.atlas {
             if (loaded != null || !ColorInstalled) return loaded;
             lock (typeof(LunarAtlasAssets)) {
                 if (highColor == null) {
-                    using var file = File.OpenRead(ColorCachePath);
-                    var pixels = new byte[ColorWidth * ColorHeight * 3];
-                    file.ReadExactly(pixels);
-                    highColor = new LunarAtlasRenderer.PhotoTexture(pixels, ColorWidth, ColorHeight);
+                    try {
+                        using var stream = File.OpenRead(ColorCachePath);
+                        var decoder = new JpegBitmapDecoder(stream,
+                            BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                        var bgr = new FormatConvertedBitmap(decoder.Frames[0], PixelFormats.Bgr24, null, 0);
+                        var pixels = new byte[ColorWidth * ColorHeight * 3];
+                        bgr.CopyPixels(pixels, ColorWidth * 3, 0);
+                        highColor = new LunarAtlasRenderer.PhotoTexture(pixels, ColorWidth, ColorHeight);
+                    } catch (Exception ex) {
+                        Logger.Error("Unphased could not load the installed 16K photo cache.", ex);
+                        return null;
+                    }
                 }
             }
             return highColor;
