@@ -19,6 +19,24 @@ using Zakfo.Unphased.Features.atlas;
 namespace Zakfo.Unphased.Tests.Features.planner {
     [NonParallelizable, Apartment(ApartmentState.STA)]
     public class LunarAtlasRenderSmoke {
+        [Test]
+        public void Bright16BitToneMatchesMeasuredReference() {
+            // Calibrated from PhotoCacheToneStats on the installed caches: the 2025 preview
+            // percentile anchors (122, 190, 233) must land on the 2019 reference values.
+            Assert.That(LunarAtlasRenderer.Bright16BitTone[122], Is.EqualTo(70));
+            Assert.That(LunarAtlasRenderer.Bright16BitTone[190], Is.EqualTo(153));
+            Assert.That(LunarAtlasRenderer.Bright16BitTone[233], Is.EqualTo(205));
+            Assert.That(LunarAtlasRenderer.Bright16BitTone[0], Is.EqualTo(0));
+            Assert.That(LunarAtlasRenderer.Bright16BitTone[233], Is.LessThan(LunarAtlasRenderer.Bright16BitTone[255]));
+        }
+
+        [Test]
+        public void AtlasOverlayNightInvertComplementsEveryChannel() {
+            Assert.That(LunarVectorMap.Invert(Colors.Black), Is.EqualTo(Colors.White));
+            Assert.That(LunarVectorMap.Invert(Colors.White), Is.EqualTo(Colors.Black));
+            Assert.That(LunarVectorMap.Invert(Color.FromRgb(0x20, 0x40, 0x60)), Is.EqualTo(Color.FromRgb(0xdf, 0xbf, 0x9f)));
+        }
+
         [Test, Explicit("Converts the pinned USGS archive and exercises the optional crater overlay.")]
         public void RenderRobbinsCraterOverlay() {
             var archivePath = Environment.GetEnvironmentVariable("UNPHASED_ROBBINS_ARCHIVE");
@@ -351,7 +369,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 foreach (var (levels, nightFeatures) in new[] { (0.0, false), (1.0, true) }) {
                     var map = new LunarVectorMap();
                     map.SetFrame(frame, true, false);
-                    map.SetOverlays(false, 1, nightFeatures);
+                    // Left panel: the black defaults with night-side inversion plus the grid;
+                    // right panel: picked overlay and grid colours with inversion switched off.
+                    map.SetOverlays(true, 1, nightFeatures,
+                        column == 0 ? Colors.Black : Color.FromRgb(0xff, 0x80, 0),
+                        column == 0 ? Colors.Black : Colors.DeepSkyBlue, column == 0);
                     map.SetLevels(levels);
                     map.SetShadowMask(relief);
                     map.Measure(new Size(420, 420));
@@ -561,6 +583,60 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var memory = Process.GetCurrentProcess();
             TestContext.WriteLine($"Process at the end: working set {memory.WorkingSet64 / 1048576.0:F0} MiB, " +
                 $"private memory {memory.PrivateMemorySize64 / 1048576.0:F0} MiB");
+        }
+
+        [Test, Explicit("Measures luminance and channel statistics for every installed photo cache, to calibrate tone matching.")]
+        public void PhotoCacheToneStats() {
+            foreach (var asset in LunarAtlasAssets.PhotoOptions) {
+                if (LunarAtlasAssets.CacheBytes(asset.Path) == 0) {
+                    TestContext.WriteLine($"{asset.Cache}: not installed");
+                    continue;
+                }
+                BitmapSource preview = asset.Tiled
+                    ? LunarRasterCache.ReadPreview(asset.Path, stream => {
+                        using var jpeg = new MemoryStream();
+                        stream.CopyTo(jpeg);
+                        jpeg.Position = 0;
+                        return (BitmapSource)BitmapFrame.Create(jpeg, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                    })
+                    : BitmapFrame.Create(new Uri(asset.Path), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                var bgr = new FormatConvertedBitmap(preview, PixelFormats.Bgr24, null, 0);
+                int stride = bgr.PixelWidth * 3;
+                var pixels = new byte[stride * bgr.PixelHeight];
+                bgr.CopyPixels(pixels, stride, 0);
+                var lum = new List<int>(pixels.Length / 6);
+                var channels = new int[3];
+                var channelHistograms = new int[3][];
+                for (int channel = 0; channel < 3; channel++) channelHistograms[channel] = new int[256];
+                var lumHistogram = new int[256];
+                for (int i = 0; i < pixels.Length; i += 12) {
+                    int b = pixels[i], g = pixels[i + 1], r = pixels[i + 2];
+                    int l = (int)(.2126f * r + .7152f * g + .0722f * b);
+                    lum.Add(l);
+                    lumHistogram[Math.Min(255, l)]++;
+                    channelHistograms[0][b]++;
+                    channelHistograms[1][g]++;
+                    channelHistograms[2][r]++;
+                    channels[0] += b;
+                    channels[1] += g;
+                    channels[2] += r;
+                }
+                lum.Sort();
+                int n = lum.Count;
+                int Median(int[] histogram) {
+                    int half = n / 2;
+                    for (int value = 0; value < 256; value++) {
+                        half -= histogram[value];
+                        if (half <= 0) return value;
+                    }
+                    return 255;
+                }
+                TestContext.WriteLine($"{asset.Cache}: {bgr.PixelWidth}x{bgr.PixelHeight} luminance mean " +
+                    $"{lum.Sum(value => (long)value) / (double)n:F1}, p1 {lum[n / 100]}, p10 {lum[n / 10]}, median {lum[n / 2]}, p90 {lum[(int)((long)n * 9 / 10)]}, " +
+                    $"p99 {lum[(int)((long)n * 99 / 100)]}, max {lum[n - 1]}; channel medians B {Median(channelHistograms[0])} " +
+                    $"G {Median(channelHistograms[1])} R {Median(channelHistograms[2])}; fraction of pixels >= 250 " +
+                    $"{lumHistogram.Skip(250).Sum() / (double)n:P2}");
+            }
         }
 
         private static void Stage(string name, Action action) {

@@ -32,6 +32,9 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal sealed record NasaAsset(string Name, string File, string Checksum, string Cache, int Width,
             int Height, string Size, long Bytes, long MinimumFreeBytes, bool Elevation, bool Tiled) {
+            // Set for mosaics whose samples are 16-bit and whose raw high byte is noticeably
+            // brighter than the 2019 reference; the renderer balances them with a tone curve.
+            internal bool Source16Bit { get; init; }
             internal string Url => SvsBase + File;
             internal string Path => System.IO.Path.Combine(FolderPath, Cache);
             internal string MenuText => $"{Name} · {Width:N0} × {Height:N0} · {Size}";
@@ -50,7 +53,7 @@ namespace Zakfo.Unphased.Features.atlas {
             new("NASA 2019 full TIFF", "lroc_color_poles.tif", "15A6B44B26DC963123EA6E14C4E1E193DAA00162D8B40AC36BF3CC0E0740D287", "color-2019-full.tiles",
                 27360, 13680, "494.1 MiB", 518_090_428, 2L << 30, false, true),
             new("NASA 2025 full 16-bit TIFF", Full2025Photo, "4BE1ED002F72C2A96AB245AF64CF8A84C560D5498A2A7E7E3B568D38E2833752", "color-2025-full.tiles",
-                27360, 13680, "2.4 GiB", 2_618_490_100, 4L << 30, false, true)
+                27360, 13680, "2.4 GiB", 2_618_490_100, 4L << 30, false, true) { Source16Bit = true }
         ];
 
         internal static string FolderPath { get; } = System.IO.Path.Combine(
@@ -164,16 +167,17 @@ namespace Zakfo.Unphased.Features.atlas {
 
         /// <summary>The high-resolution photo texture, or null when it has not been installed.</summary>
         internal static LunarAtlasRenderer.PhotoTexture? HighColor() {
+            var tone = Selected(false) is { Source16Bit: true } ? LunarAtlasRenderer.Bright16BitTone : null;
             try {
                 if (Selected(false) is not { } asset) return null;
                 if (asset.Tiled) return LunarRasterCache.ReadPreview(asset.Path, stream => {
                     using var jpeg = new MemoryStream();
                     stream.CopyTo(jpeg);
                     jpeg.Position = 0;
-                    return LunarAtlasRenderer.LoadColor(jpeg, asset.Width / 4) with { DetailAsset = asset };
+                    return LunarAtlasRenderer.LoadColor(jpeg, asset.Width / 4) with { DetailAsset = asset, Tone = tone };
                 });
                 using var stream = File.Open(asset.Path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-                return LunarAtlasRenderer.LoadColor(stream, asset.Width);
+                return LunarAtlasRenderer.LoadColor(stream, asset.Width) with { Tone = tone };
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or NotSupportedException) {
                 Logger.Error("Unphased could not load the selected lunar photo cache.", ex);
                 return null;

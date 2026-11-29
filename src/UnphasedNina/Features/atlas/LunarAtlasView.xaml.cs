@@ -32,6 +32,8 @@ namespace Zakfo.Unphased.Features.atlas {
         private ViewportRaster? refinedShadow;
         private readonly DispatcherTimer detailTimer;
         private readonly DispatcherTimer reliefTimer;
+        private readonly DispatcherTimer contrastTimer;
+        private CancellationTokenSource imagePending;
         private (DateTimeOffset Instant, Site Site, bool Horizon, bool NightVision, bool Photo)? displayed;
         private LunarProjection? projection;
         private Vector pan;
@@ -60,6 +62,12 @@ namespace Zakfo.Unphased.Features.atlas {
                 reliefTimer.Stop();
                 RefreshShadowMask();
             };
+            // Contrast only recolors the photo layers, so redraw those without redoing the shadows.
+            contrastTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+            contrastTimer.Tick += (_, _) => {
+                contrastTimer.Stop();
+                RefreshImage();
+            };
             Loaded += (_, _) => Connect();
             Unloaded += (_, _) => Disconnect();
             DataContextChanged += (_, _) => Connect();
@@ -76,6 +84,8 @@ namespace Zakfo.Unphased.Features.atlas {
             dock.PropertyChanged += OnDockChanged;
             dock.AtlasFitRequested += OnFit;
             dock.AtlasSettings.PropertyChanged += OnSiteChanged;
+            SyncColourControls();
+            UpdateOverlays();
             ObserveAstrometry();
             UpdateZoomCap();
             UpdateViewport();
@@ -96,6 +106,8 @@ namespace Zakfo.Unphased.Features.atlas {
             detailPending?.Cancel();
             reliefTimer?.Stop();
             shadowPending?.Cancel();
+            contrastTimer?.Stop();
+            imagePending?.Cancel();
             if (Viewport.IsMouseCaptured) Viewport.ReleaseMouseCapture();
         }
 
@@ -110,6 +122,13 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnSiteChanged(object sender, PropertyChangedEventArgs e) {
             if (e.PropertyName == nameof(PluginSettings.Scheme)) {
                 Dispatcher.InvokeAsync(RequestFrame);
+                return;
+            }
+            if (e.PropertyName is nameof(PluginSettings.AtlasOverlayColor) or nameof(PluginSettings.AtlasGridColor)) {
+                Dispatcher.InvokeAsync(() => {
+                    SyncColourControls();
+                    UpdateOverlays();
+                });
                 return;
             }
             if (e.PropertyName is nameof(PluginSettings.ActiveAstrometry) or nameof(PluginSettings.SiteLatOverride)
@@ -151,6 +170,8 @@ namespace Zakfo.Unphased.Features.atlas {
             pending = null;
             reliefTimer.Stop();
             shadowPending?.Cancel();
+            contrastTimer.Stop();
+            imagePending?.Cancel();
             displayed = null;
             projection = null;
             refinedShadow = null;
@@ -234,8 +255,35 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnOverlaysChanged(object sender, RoutedEventArgs e) => UpdateOverlays();
 
-        private void UpdateOverlays() =>
-            Map.SetOverlays(ShowGrid.IsChecked == true, ShadowLevel.Value, NightLabels.IsChecked == true);
+        private void UpdateOverlays() {
+            var settings = dock?.AtlasSettings;
+            Map.SetOverlays(ShowGrid.IsChecked == true, ShadowLevel.Value, NightLabels.IsChecked == true,
+                AtlasColour(settings?.AtlasOverlayColor), AtlasColour(settings?.AtlasGridColor),
+                NightInvert.IsChecked == true);
+        }
+
+        private static Color AtlasColour(string hex) => PlannerPalette.ParseHex(hex)?.Color ?? Colors.Black;
+
+        /// <summary>Show the saved atlas colours on the swatches and the inversion checkbox.</summary>
+        private void SyncColourControls() {
+            var settings = dock?.AtlasSettings;
+            if (settings == null) return;
+            OverlaySwatch.Background = settings.AtlasOverlayColorBrush;
+            GridSwatch.Background = settings.AtlasGridColorBrush;
+            NightInvert.IsChecked = settings.AtlasNightInvert;
+        }
+
+        private void OnPickOverlayColour(object sender, RoutedEventArgs e) =>
+            dock?.AtlasSettings.PickAtlasOverlayColorCommand.Execute(null);
+
+        private void OnPickGridColour(object sender, RoutedEventArgs e) =>
+            dock?.AtlasSettings.PickAtlasGridColorCommand.Execute(null);
+
+        private void OnNightInvertChanged(object sender, RoutedEventArgs e) {
+            var settings = dock?.AtlasSettings;
+            if (settings != null) settings.AtlasNightInvert = NightInvert.IsChecked == true;
+            UpdateOverlays();
+        }
 
         private void OnShadowStrengthChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
             // The initial XAML value fires this handler before the rest of the view exists.
@@ -515,6 +563,39 @@ namespace Zakfo.Unphased.Features.atlas {
                         shadowPending = null;
                         pendingShadow = null;
                     }
+                });
+            }
+        }
+
+        private void OnContrastChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
+            LunarAtlasRenderer.SetContrast(ImageContrast.Value);
+            if (dock == null || displayed is not { Photo: true } || projection == null) return;
+            contrastTimer.Stop();
+            contrastTimer.Start();
+        }
+
+        // Recolor the photo layers with the current tone curve without touching the shadow mask.
+        private async void RefreshImage() {
+            if (displayed is not { Photo: true } key || projection is not { } frame) return;
+            imagePending?.Cancel();
+            using var job = new CancellationTokenSource();
+            imagePending = job;
+            try {
+                var photo = await Task.Run(() => LunarAtlasRenderer.RenderWithSlopeLighting(frame, new Rect(-1, -1, 2, 2),
+                    LunarAtlasRenderer.FrameSize, LunarAtlasRenderer.FrameSize, job.Token, key.NightVision),
+                    job.Token).ConfigureAwait(false);
+                await PublishOnUi(() => {
+                    if (imagePending != job || job.IsCancellationRequested || displayed != key) return;
+                    Surface.Source = photo.Unlit;
+                    SlopeSurface.Source = photo.Lit;
+                    RequestDetail();
+                });
+            } catch (OperationCanceledException) when (job.IsCancellationRequested) {
+            } catch (Exception ex) {
+                Logger.Error("Unphased could not recolor the lunar photo.", ex);
+            } finally {
+                await PublishOnUi(() => {
+                    if (imagePending == job) imagePending = null;
                 });
             }
         }

@@ -14,6 +14,32 @@ namespace Zakfo.Unphased.Features.atlas {
         private const float Tau = 2 * MathF.PI;
         private static readonly object ColorGate = new();
         private static PhotoTexture? color;
+        private static readonly byte[] IdentityLut = BuildLut(1, 0);
+        private static byte[] contrastLut = IdentityLut;
+
+        // Measured on the installed caches, the raw high byte of the 2025 16-bit samples sits far
+        // above the 2019 mosaic: luminance median 190 against 158, darkest 1% 122 against 70 and
+        // brightest 1% 233 against 205. This affine maps the 2025 percentiles back onto the 2019
+        // reference so both installed photos match in brightness without re-downloading anything.
+        internal static readonly byte[] Bright16BitTone = BuildLut(1.216f, -78.4f);
+
+        internal static void SetContrast(double amount) =>
+            contrastLut = BuildLut((float)Math.Clamp(amount, .5, 1.5),
+                127.5f * (1 - (float)Math.Clamp(amount, .5, 1.5)));
+
+        private static byte[] BuildLut(float scale, float offset) {
+            var lut = new byte[256];
+            for (int value = 0; value < 256; value++)
+                lut[value] = (byte)Math.Clamp(MathF.Round(value * scale + offset), 0, 255);
+            return lut;
+        }
+
+        private static byte[] Combine(byte[] outer, byte[]? inner) {
+            if (inner == null) return outer;
+            var combined = new byte[256];
+            for (int value = 0; value < 256; value++) combined[value] = outer[inner[value]];
+            return combined;
+        }
 
         internal static void InvalidateColor() {
             lock (ColorGate) color = null;
@@ -52,6 +78,7 @@ namespace Zakfo.Unphased.Features.atlas {
             bool detail = false) {
             token.ThrowIfCancellationRequested();
             var texture = source ?? Color();
+            var tone = Combine(contrastLut, texture.Tone);
             // The overview already contains enough samples until the projection can show
             // more detail than its equatorial texel spacing.
             var asset = detail && Math.Min(bounds.Width / width, bounds.Height / height) < Tau / texture.Width
@@ -81,8 +108,8 @@ namespace Zakfo.Unphased.Features.atlas {
                     float u = .5f + longitude / Tau;
                     float v = .5f - latitude / MathF.PI;
                     float alphaFactor = pixels[index + 3] / 255f;
-                    if (tiles == null) SampleColor(texture, u, v, alphaFactor, pixels, index);
-                    else SampleColor(tiles, u, v, alphaFactor, pixels, index);
+                    if (tiles == null) SampleColor(texture, u, v, alphaFactor, pixels, index, tone);
+                    else SampleColor(tiles, u, v, alphaFactor, pixels, index, tone);
                     if (nightVision) {
                         float luma = .0722f * pixels[index] + .7152f * pixels[index + 1] + .2126f * pixels[index + 2];
                         pixels[index] = pixels[index + 1] = 0;
@@ -126,13 +153,14 @@ namespace Zakfo.Unphased.Features.atlas {
             return 1 + (Math.Clamp(gain, .45f, 1.40f) - 1) * Math.Clamp((emission - .06f) * 5, 0, 1);
         }
 
-        private static void SampleColor(PhotoTexture texture, float u, float v, float light, byte[] pixels, int index) {
+        private static void SampleColor(PhotoTexture texture, float u, float v, float light, byte[] pixels, int index,
+            byte[] tone) {
             GetSample(u, v, texture.Width, texture.Height, out int a, out int b, out int c, out int d, out float x, out float y);
             for (int channel = 0; channel < 3; channel++) {
                 var values = texture.Color;
                 float top = values[3 * a + channel] * (1 - x) + values[3 * b + channel] * x;
                 float bottom = values[3 * c + channel] * (1 - x) + values[3 * d + channel] * x;
-                pixels[index + channel] = (byte)((top * (1 - y) + bottom * y) * light);
+                pixels[index + channel] = tone[(byte)((top * (1 - y) + bottom * y) * light)];
             }
         }
 
@@ -153,7 +181,8 @@ namespace Zakfo.Unphased.Features.atlas {
             d = next + right;
         }
 
-        private static void SampleColor(LunarRasterCache.Reader tiles, float u, float v, float light, byte[] pixels, int index) {
+        private static void SampleColor(LunarRasterCache.Reader tiles, float u, float v, float light, byte[] pixels,
+            int index, byte[] tone) {
             int width = tiles.Width;
             GetSample(u, v, width, tiles.Height, out int a, out int b, out int c, out int d, out float x, out float y);
             a = tiles.ColorAt(a % width, a / width);
@@ -164,7 +193,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 int shift = channel * 8;
                 float top = (a >> shift & 255) * (1 - x) + (b >> shift & 255) * x;
                 float bottom = (c >> shift & 255) * (1 - x) + (d >> shift & 255) * x;
-                pixels[index + channel] = (byte)((top * (1 - y) + bottom * y) * light);
+                pixels[index + channel] = tone[(byte)((top * (1 - y) + bottom * y) * light)];
             }
         }
 
@@ -184,6 +213,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal sealed record PhotoTexture(byte[] Color, int Width, int Height) {
             internal LunarAtlasAssets.NasaAsset? DetailAsset { get; init; }
+            internal byte[]? Tone { get; init; }
         }
         internal readonly record struct PhotoFrame(BitmapSource Unlit, BitmapSource Lit);
     }
