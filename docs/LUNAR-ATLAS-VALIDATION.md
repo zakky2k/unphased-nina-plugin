@@ -53,16 +53,18 @@ are outside the renderer's scope.
 | Measurement | Bytes |
 | --- | ---: |
 | Verified v0.9.0.0 Beta baseline ZIP | 2,112,634 |
-| Previous atlas Release ZIP with shared header | 3,549,579 |
 | Release ZIP with Atlas and Photo views | 3,703,932 |
-| Compressed increase for this update | 154,353 |
-| Compressed increase since before Lunar Atlas | 1,591,298 |
+| Release ZIP with the bundled 8K color texture | 11,033,518 |
+| Compressed increase for the 8K color texture | 7,329,586 |
+| Compressed increase since before Lunar Atlas | 8,920,884 |
 | Embedded vector map as installed | 136,698 |
-| Embedded color + elevation + vector assets as installed | 1,565,341 |
+| Embedded color + elevation + vector assets as installed | 8,897,942 |
 
 The Release archive passed schema, checksum, version, licence and file-list checks.
 Packaging rejected a deliberately oversized test archive before it could be written
-to the release output. The compressed growth is below the 2 MB target and 3 MB cap.
+to the release output. The size gate now allows the atlas to add at most 10.5 MB,
+which the 8K build meets with 1.58 MB of headroom. A JPEG cannot compress further
+inside the ZIP, so the archive grows by roughly the texture size.
 
 The Windows WPF harness exercised the shared calendar and header, mode handoff,
 a 260-DIP dock, viewport resize, zoom and fit, rapid time changes, the night
@@ -88,9 +90,16 @@ and 463 generalized mare polygons from the LROC WAC boundary product. Run
 shapefile ZIP, and the destination `assets/lunar-map.tsv.gz` to regenerate it.
 The Atlas view uses approximate crater rings and preserves phase and libration.
 
-The optional 4K color TIFF is 13,095,388 bytes. A quality-95 JPEG encoded from
-the same texture measured 3,190,188 bytes. The optional smoke test
-`VerifyAndRenderOptional4KMap` checks the original TIFF's checksum and dimensions
-and exports a matching standard and 4K crop. The 4K crop shows finer markings on
-the lit terrain. Both crops use the same bundled elevation map, so the relief
-resolution at the terminator is unchanged.
+Photo ships one pre-rendered texture and never talks to the network. The source is
+the NASA SVS 4720 `lroc_color_poles_8k.tif`, 50,641,970 bytes with SHA-256
+4AF8B0CD4D50C30851359D98E7E72040240DD8D03256B58B345B5B76E9EDB4EF. It is encoded
+without resampling at JPEG quality 90 with 4:4:4 chroma to `assets/lroc_color_8k.jpg`,
+7,790,543 bytes with SHA-256
+2DEC6A93B89F55FD3C6CB457BAB80CC8A4D1012B1015359B0D00C3DB99FA2C05, and embedded in
+the plugin. `tools/prepare-lunar-photo.py` pins the source hash and regenerates the
+derivative. The explicit smoke test `VerifyAndRenderBundledPhotoTexture` checks the
+embedded copy's hash and 8,192 × 4,096 size and exports a Copernicus crop to
+`photo-crop-8k.png`; the crop shows finer markings on the lit terrain than the former
+2K texture. Decoded, the texture is one 100.7 MB RGB buffer held by the renderer's
+lazy cache for the process lifetime. Photo keeps using the bundled elevation map, so
+relief resolution at the terminator is unchanged.

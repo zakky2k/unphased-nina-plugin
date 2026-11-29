@@ -6,7 +6,6 @@ using NINA.Core.Utility;
 using NINA.Profile.Interfaces;
 using System.ComponentModel;
 using System.Globalization;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -24,11 +23,9 @@ namespace Zakfo.Unphased.Features.atlas {
         private IAstrometrySettings astrometry;
         private CancellationTokenSource pending;
         private CancellationTokenSource detailPending;
-        private CancellationTokenSource download;
         private readonly DispatcherTimer detailTimer;
-        private (DateTimeOffset Instant, Site Site, bool Horizon, bool NightVision, bool Photo, bool HighRes)? displayed;
+        private (DateTimeOffset Instant, Site Site, bool Horizon, bool NightVision, bool Photo)? displayed;
         private LunarProjection? projection;
-        private LunarAtlasRenderer.PhotoTexture activeTexture;
         private Vector pan;
         private Point dragPosition;
         private Point dragStart;
@@ -59,7 +56,6 @@ namespace Zakfo.Unphased.Features.atlas {
             dock.AtlasFitRequested += OnFit;
             dock.AtlasSettings.PropertyChanged += OnSiteChanged;
             ObserveAstrometry();
-            RefreshPackButton();
             UpdateViewport();
             RequestFrame();
         }
@@ -116,14 +112,12 @@ namespace Zakfo.Unphased.Features.atlas {
             if (dock == null) return;
             var site = dock.AtlasSettings.EffectiveAtlasSite();
             var request = (Instant: dock.AtlasInstant, Site: site.GetValueOrDefault(), Horizon: Orientation.SelectedIndex == 1,
-                NightVision: dock.AtlasSettings.Scheme == ChartScheme.Night, Photo: IsPhoto,
-                HighRes: IsPhoto && LunarPhotoPack.IsInstalled);
+                NightVision: dock.AtlasSettings.Scheme == ChartScheme.Night, Photo: IsPhoto);
             if (site.HasValue && displayed == request) return;
             pending?.Cancel();
             pending = null;
             displayed = null;
             projection = null;
-            activeTexture = null;
             Map.SetFrame(null, !request.Photo, request.NightVision);
             Surface.Source = null;
             DiskLayer.Visibility = System.Windows.Visibility.Collapsed;
@@ -138,20 +132,10 @@ namespace Zakfo.Unphased.Features.atlas {
                 await Task.Delay(90, job.Token).ConfigureAwait(false);
                 var frame = await Task.Run(() => {
                     var geometry = LunarAtlasGeometry.Calculate(request.Instant, request.Site);
-                    LunarAtlasRenderer.PhotoTexture texture = null;
-                    string packError = null;
-                    if (request.HighRes) {
-                        try {
-                            texture = LunarPhotoPack.Load();
-                        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or NotSupportedException) {
-                            packError = "4K texture unavailable. Photo is using the bundled texture.";
-                            Logger.Error("Unphased could not load the 4K lunar texture.", ex);
-                        }
-                    }
                     var bitmap = request.Photo ? LunarAtlasRenderer.Render(geometry, request.Horizon, job.Token,
-                        nightVision: request.NightVision, source: texture) : null;
-                    return (Projection: new LunarProjection(geometry, request.Horizon), Texture: texture,
-                        Bitmap: bitmap, Readout: SkyPosition(request.Instant, request.Site, geometry.IlluminatedFraction), PackError: packError);
+                        nightVision: request.NightVision) : null;
+                    return (Projection: new LunarProjection(geometry, request.Horizon),
+                        Bitmap: bitmap, Readout: SkyPosition(request.Instant, request.Site, geometry.IlluminatedFraction));
                 }, job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (pending != job || job.IsCancellationRequested) return;
@@ -163,11 +147,9 @@ namespace Zakfo.Unphased.Features.atlas {
                     }
                     Surface.Source = frame.Bitmap;
                     projection = frame.Projection;
-                    activeTexture = frame.Texture;
                     Map.SetFrame(projection, !request.Photo, request.NightVision);
                     ShowFeature(Map.Selected);
                     SkyReadout.Text = frame.Readout;
-                    if (frame.PackError != null) PackStatus.Text = frame.PackError;
                     displayed = request;
                     DiskLayer.Visibility = request.Photo ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
                     Status.Text = string.Empty;
@@ -196,67 +178,10 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnOrientationChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => RequestFrame();
 
-        private void OnPresentationChanged(object sender, SelectionChangedEventArgs e) {
-            if (PackButton == null) return;
-            PackStatus.Text = string.Empty;
-            RefreshPackButton();
-            RequestFrame();
-        }
+        private void OnPresentationChanged(object sender, SelectionChangedEventArgs e) => RequestFrame();
 
         private void OnOverlaysChanged(object sender, RoutedEventArgs e) =>
             Map.SetOverlays(Labels.IsChecked == true, Outlines.IsChecked == true, ShowGrid.IsChecked == true);
-
-        private void RefreshPackButton() {
-            PackButton.Visibility = IsPhoto ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
-            PackButton.Content = download != null ? "Cancel download" : LunarPhotoPack.IsInstalled ? "Remove 4K" : "Download 4K…";
-            PackButton.ToolTip = LunarPhotoPack.IsInstalled ? "Remove the optional 4K NASA color map" : "Install the optional 4K NASA color map";
-        }
-
-        private async void OnPackClicked(object sender, RoutedEventArgs e) {
-            if (download != null) {
-                download.Cancel();
-                return;
-            }
-            if (LunarPhotoPack.IsInstalled) {
-                try {
-                    LunarPhotoPack.Remove();
-                    PackStatus.Text = "4K removed.";
-                    RefreshPackButton();
-                    RequestFrame();
-                } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-                    PackStatus.Text = "Unable to remove the 4K map.";
-                    Logger.Error("Unphased could not remove the 4K lunar texture.", ex);
-                }
-                return;
-            }
-            const string notice = "Download the optional 4,096 × 2,048 NASA lunar color map?\n\n" +
-                "This contacts NASA and uses 13.1 MB of bandwidth and 13.1 MB of disk space. " +
-                "The map works offline after download. Photo uses the bundled elevation map at either resolution. " +
-                "You can remove the 4K map from Photo at any time.";
-            if (MessageBox.Show(notice, "Download 4K Moon map", MessageBoxButton.YesNo,
-                MessageBoxImage.Information, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-
-            using var job = new CancellationTokenSource();
-            download = job;
-            RefreshPackButton();
-            PackStatus.Text = "Downloading 4K map…";
-            string status;
-            try {
-                await Task.Run(() => LunarPhotoPack.Download(job.Token)).ConfigureAwait(false);
-                status = "4K photo installed.";
-            } catch (OperationCanceledException) when (job.IsCancellationRequested) {
-                status = "Download canceled.";
-            } catch (Exception ex) {
-                status = "4K download failed. The bundled Photo view is available.";
-                Logger.Error("Unphased could not download the 4K lunar texture.", ex);
-            }
-            await PublishOnUi(() => {
-                download = null;
-                PackStatus.Text = status;
-                RefreshPackButton();
-                RequestFrame();
-            });
-        }
 
         private void OnFit(object sender, EventArgs e) {
             pan = default;
@@ -302,12 +227,11 @@ namespace Zakfo.Unphased.Features.atlas {
             var dpi = VisualTreeHelper.GetDpi(Viewport);
             int width = Math.Clamp((int)Math.Ceiling(crop.Width * dpi.DpiScaleX), 1, 4096);
             int height = Math.Clamp((int)Math.Ceiling(crop.Height * dpi.DpiScaleY), 1, 4096);
-            var texture = activeTexture;
             using var job = new CancellationTokenSource();
             detailPending = job;
             try {
                 var bitmap = await Task.Run(() => LunarAtlasRenderer.Render(frame, rect, width, height, job.Token,
-                    nightVision: key.NightVision, source: texture), job.Token).ConfigureAwait(false);
+                    nightVision: key.NightVision), job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (detailPending != job || job.IsCancellationRequested || displayed != key) return;
                     Canvas.SetLeft(Detail, crop.X);

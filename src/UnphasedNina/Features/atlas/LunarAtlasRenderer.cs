@@ -117,7 +117,7 @@ namespace Zakfo.Unphased.Features.atlas {
             d = next + right;
         }
 
-        internal static PhotoTexture LoadColor(Stream stream, int expectedWidth = 2048) {
+        internal static PhotoTexture LoadColor(Stream stream, int expectedWidth = 8192) {
             var source = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             if (source.PixelWidth != expectedWidth || source.PixelHeight != expectedWidth / 2)
                 throw new InvalidDataException("Unexpected lunar texture size.");

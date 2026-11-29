@@ -49,18 +49,24 @@ Lunar Atlas imagery — embedded in UnphasedNina.dll
 ------------------------------------------------
 Credit: NASA's Scientific Visualization Studio, CGI Moon Kit (Ernie Wright and Noah Petro).
 Source: https://svs.gsfc.nasa.gov/4720/
+Original files: lroc_color_poles_8k.tif, 8,192 × 4,096 color map, at
+https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_8k.tif
+and ldem_4_uint.tif, 1,440 × 720 elevation map, at
+https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_4_uint.tif
 Media usage: https://www.nasa.gov/nasa-brand-center/images-and-media/
 
-The atlas bundles NASA's original 2048 × 1024 lroc_color_2k.jpg, a LRO LROC WAC color mosaic
-based on Arizona State University's Hapke-normalized data. Its elevation map is derived from
+The bundled Photo texture is a derivative of the 8K lroc_color_poles_8k.tif (source SHA-256
+4AF8B0CD4D50C30851359D98E7E72040240DD8D03256B58B345B5B76E9EDB4EF): a LRO LROC WAC color
+mosaic based on Arizona State University's Hapke-normalized data, re-encoded as a baseline
+JPEG at quality 90 with 4:4:4 chroma and no resampling (assets/lroc_color_8k.jpg in the
+source repository, SHA-256 2DEC6A93B89F55FD3C6CB457BAB80CC8A4D1012B1015359B0D00C3DB99FA2C05,
+regenerable with tools/prepare-lunar-photo.py). The original TIFF is not redistributed.
+Its elevation map is derived from
 NASA's 1440 × 720 ldem_4_uint.tif, based on LRO LOLA data. The TIFF was bilinearly resampled
 to 1024 × 512 at pixel centers and stored as zlib-compressed little-endian 16-bit samples
 in the original half-metre units and datum. Both maps are equirectangular, north at the top,
 with 0° longitude at the center and east longitude increasing to the right.
 NASA imagery is used for an informational visualization without implying endorsement.
-
-The optional 4K Photo download is NASA Scientific Visualization Studio's
-lroc_color_poles_4k.tif from the same kit. It is installed only on request.
 
 Lunar Atlas vector map — embedded in UnphasedNina.dll
 ----------------------------------------------------

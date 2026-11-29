@@ -31,8 +31,9 @@ try {
     # The staging ownership marker must not enter the distributable archive.
     $files = @(Get-ChildItem -LiteralPath $Stage -Force | Where-Object Name -ne '.nina-template-stage')
     Compress-Archive -LiteralPath $files.FullName -DestinationPath $zip
-    # The verified pre-atlas v0.9.0.0 ZIP was 2,112,634 bytes. The atlas may add at most 3 MB.
-    if ((Get-Item -LiteralPath $zip).Length -gt (2112634 + 3000000)) {
+    # The verified pre-atlas v0.9.0.0 ZIP was 2,112,634 bytes. The atlas assets may add at most 10.5 MB,
+    # which covers the bundled 8K NASA color JPEG (7,790,543 bytes) that does not compress further.
+    if ((Get-Item -LiteralPath $zip).Length -gt (2112634 + 10500000)) {
         throw 'The installer archive exceeds the Lunar Atlas package size budget.'
     }
     & "$PSScriptRoot/vendor/CreateManifest.ps1" -file $assembly -installerUrl $InstallerUrl -beta:($Channel -eq 'Beta') | Out-Null
