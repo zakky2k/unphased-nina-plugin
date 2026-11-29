@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.1.2 Beta (in development, unreleased)
+## 0.9.1.3 Beta (in development, unreleased)
 
 - **The header now reads as five groups.** Each cluster — DATE, ZOOM, TIME SCRUB, DISPLAY
   PALETTE and ATLAS COLOURS — is surrounded by a thick blue line, and each group's status box
@@ -21,6 +21,8 @@
   the other four. In the night-vision atlas, the label chips flip to the grammar the shaded
   half always used: a dark red/near-black chip behind pale, reddish-white letters — the exact
   tone the old light chips already showed over the red disc.
+
+## 0.9.1.2 Beta (in development, unreleased)
 
 - The new Lunar Atlas panel draws the Moon as it appears from your observing site at the
   selected time, entirely offline: an Atlas view of named craters, mountains and maria from
