@@ -17,13 +17,15 @@ namespace Zakfo.Unphased.Features.atlas {
 
     public sealed class LunarVectorMap : FrameworkElement {
         private const string RobbinsKind = "Catalogued crater";
+        private static readonly string[] HumanSiteKinds = ["Landing site", "Impact site", "Crash site"];
+        private static bool IsHumanSite(string kind) => Array.IndexOf(HumanSiteKinds, kind) >= 0;
         private static readonly Lazy<(LunarFeature[] Features, Vector3[][] Maria)> Data = new(Load);
         private static readonly Typeface LabelTypeface = new("Segoe UI");
         private readonly List<(LunarFeature Feature, Point Point, Rect Label)> hitTargets = new();
         private LunarProjection? projection;
         private Point center;
         private double radius;
-        private bool atlas, night, labels = true, outlines = true, grid;
+        private bool atlas, night, labels = true, outlines = true, grid, landings = true;
         private double shadowStrength = 1;
         private bool nightFeatures;
         private Color overlayColour = Colors.Black, gridColour = Colors.Black;
@@ -68,18 +70,21 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         internal void SetOverlays(bool grid, double shadowStrength, bool nightFeatures) =>
-            SetOverlays(grid, shadowStrength, nightFeatures, Colors.Black, Colors.Black, true);
+            SetOverlays(grid, shadowStrength, nightFeatures, Colors.Black, Colors.Black, true, true);
 
         /// <summary>
         /// The picked annotation colours. The overlay colour covers names, feature
         /// outlines and markers; the grid colour covers the latitude and longitude
         /// lines. Both draw as picked on the lit side and, while inversion is on,
         /// as its complement on the lunar night side. The map fills stay with the
-        /// app scheme.
+        /// app scheme. Landings covers the human footprint layer: crewed and robotic
+        /// landing sites plus recorded crash and impact points.
         /// </summary>
         internal void SetOverlays(bool grid, double shadowStrength, bool nightFeatures,
-            Color overlayColour, Color gridColour, bool invertNight) {
+            Color overlayColour, Color gridColour, bool invertNight, bool landings) {
             this.grid = grid;
+            this.landings = landings;
+            if (!landings && selected is { } choice && IsHumanSite(choice.Kind)) selected = null;
             this.shadowStrength = Math.Clamp(shadowStrength, 0, 1);
             this.nightFeatures = nightFeatures;
             this.overlayColour = overlayColour;
@@ -177,8 +182,10 @@ namespace Zakfo.Unphased.Features.atlas {
             foreach (var feature in Data.Value.Features) {
                 if (!labels && !outlines && feature != selected) continue;
                 double diameter = radius * feature.Diameter / LunarAtlasGeometry.RadiusKm;
-                bool isLandingSite = feature.Kind == "Landing site";
-                bool showLandingSite = isLandingSite && radius >= fitRadiusPixels * 1.45;
+                bool isLandingSite = IsHumanSite(feature.Kind);
+                // The landing layer follows its own toggle instead of a zoom floor,
+                // so the human footprint stays visible on the whole-disc view.
+                bool showLandingSite = isLandingSite && landings;
                 if (!feature.Major && !showLandingSite && feature != selected && diameter < gate) continue;
                 if (!nightFeatures && feature != selected && Vector3.Dot(feature.Direction, frame.Geometry.Sun) < 0) continue;
                 if (!frame.TryProject(feature.Direction, out var projected)) continue;

@@ -98,8 +98,15 @@
                             VerticalAlignment="Bottom" CornerRadius="2" BorderThickness="1"
                             HorizontalAlignment="{TemplateBinding StatusHorizontalAlignment}"
                             BorderBrush="{DynamicResource BorderBrush}">
-                            <TextBlock Text="{TemplateBinding Status}" FontSize="12"
-                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                            <!-- A read-only, borderless text box rather than a label: it looks and
+                                 sits the same, but its words can be dragged into a selection when
+                                 the group opts in with StatusSelectable. Non-selectable groups set
+                                 Focusable=False so the box never joins the tab order. -->
+                            <TextBox Text="{TemplateBinding Status}" FontSize="12" IsReadOnly="True"
+                                BorderThickness="0" Background="Transparent" Padding="0"
+                                IsTabStop="{TemplateBinding StatusSelectable}"
+                                Focusable="{TemplateBinding StatusSelectable}"
+                                VerticalAlignment="Center"
                                 Foreground="{DynamicResource SecondaryBrush}"/>
                         </Border>
                     </Grid>
@@ -454,15 +461,16 @@
                      seat, drawn in the same brush as the other five groups' frames. Three
                      outlined sub-boxes - COORDS, TARGET, PHASE - repeat the thin BorderBrush
                      outline the status boxes use; every figure in them is a read-only text box, so
-                     the cursor's selenographic position on the left and the two night-side overlay toggles
+                     the cursor's selenographic position on the left and the four overlay toggles
                      on the right, which moved here out of the atlas toolbar; every line of the
-                      console is selectable text, COORDS laid out as a spreadsheet grid. Like the seat it
+                      console is selectable text, COORDS laid out as a spreadsheet grid, and the Copy
+                      button puts the whole console on the clipboard at once. Like the seat it
                      retires below 404 DIP of header: measured at 260 DIP, the three boxes stack
                      into ~130 DIP of extra header and leave the disc only 26 DIP tall - the
                      atlas is unusable before the readouts are worth keeping. -->
                 <planner:ControlGroup Header="LUNAR CONSOLE" Margin="12,0,0,6"
                                       Status="{Binding AtlasConsoleCursor, Mode=OneWay}"
-                                      StatusHorizontalAlignment="Left">
+                                      StatusHorizontalAlignment="Left" StatusSelectable="True">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -530,10 +538,11 @@
                                 <TextBox Style="{StaticResource ConsoleValue}" Text="{Binding AtlasConsolePhase, Mode=OneWay}"/>
                             </StackPanel>
                         </Border>
-                        <!-- The three overlay toggles the atlas toolbar used to carry now live here,
+                        <!-- The four overlay toggles the atlas toolbar used to carry now live here,
                              unboxed, beside the readouts they drive. N.I.N.A.'s toggle template hides
                              CheckBox content, so each control carries its own label. They wrap with the
-                             boxes above when the header narrows. -->
+                             boxes above when the header narrows. The small button copies the whole
+                             console as one block of text, since each box only selects its own words. -->
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,0,0">
                             <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,4,0"
                                        Foreground="{DynamicResource PrimaryBrush}"/>
@@ -547,9 +556,17 @@
                                       ToolTip="Keep showing names and outlines past the terminator; off hides them on the night side"/>
                             <TextBlock Text="Invert night" VerticalAlignment="Center" Margin="0,0,4,0"
                                        Foreground="{DynamicResource PrimaryBrush}"/>
-                            <CheckBox IsChecked="{Binding AtlasSettings.AtlasNightInvert, Mode=TwoWay}"
+                            <CheckBox IsChecked="{Binding AtlasSettings.AtlasNightInvert, Mode=TwoWay}" Margin="0,0,10,0"
                                       AutomationProperties.Name="Invert colour on the night side"
                                       ToolTip="Draw overlays and grid in the opposite colour past the terminator: black names stay readable on the shaded half as white. Label backings always oppose the text."/>
+                            <TextBlock Text="Landings" VerticalAlignment="Center" Margin="0,0,4,0"
+                                       Foreground="{DynamicResource PrimaryBrush}"/>
+                            <CheckBox IsChecked="{Binding AtlasSettings.AtlasLandings, Mode=TwoWay}" Margin="0,0,10,0"
+                                      AutomationProperties.Name="Landing and impact sites"
+                                      ToolTip="Show every crewed and robotic landing site plus recorded crash and impact points, named, in the overlay colour. Click one to put it in TARGET."/>
+                            <Button Content="Copy" Command="{Binding CopyAtlasConsoleCommand}" VerticalAlignment="Center"
+                                    AutomationProperties.Name="Copy console text"
+                                    ToolTip="Copy the whole console - centre coordinates, target, phase and cursor position - as one block of text"/>
                         </StackPanel>
                     </WrapPanel>
                 </planner:ControlGroup>

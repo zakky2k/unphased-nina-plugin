@@ -127,7 +127,7 @@ namespace Zakfo.Unphased.Features.atlas {
             // these settings, so a change here just needs the map redrawn with the new values.
             if (e.PropertyName is nameof(PluginSettings.AtlasOverlayColor) or nameof(PluginSettings.AtlasGridColor)
                 or nameof(PluginSettings.AtlasNightInvert) or nameof(PluginSettings.AtlasNightLabels)
-                or nameof(PluginSettings.AtlasGrid)) {
+                or nameof(PluginSettings.AtlasGrid) or nameof(PluginSettings.AtlasLandings)) {
                 Dispatcher.InvokeAsync(UpdateOverlays);
                 return;
             }
@@ -263,7 +263,7 @@ namespace Zakfo.Unphased.Features.atlas {
             Map.SetOverlays(settings?.AtlasGrid == true, ShadowLevel.Value,
                 settings?.AtlasNightLabels == true,
                 AtlasColour(settings?.AtlasOverlayColor), AtlasColour(settings?.AtlasGridColor),
-                settings?.AtlasNightInvert != false);
+                settings?.AtlasNightInvert != false, settings?.AtlasLandings != false);
         }
 
         private static Color AtlasColour(string hex) => PlannerPalette.ParseHex(hex)?.Color ?? Colors.Black;

@@ -67,6 +67,57 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             });
         }
 
+        [Test]
+        public void LandingSitesShowOnTheWholeDiscAndFollowTheLandingsToggle() {
+            // The human footprint rides the existing feature pipeline but without a zoom floor:
+            // every site in the embedded NSSDCA layer must be clickable at the whole-disc zoom,
+            // and switching the Landings toggle off must clear the selection it owns.
+            var frame = new LunarProjection(LunarAtlasGeometry.Calculate(Utc(31, 18), new Site(50.0755, 14.4378, 250)), false);
+            var area = new Size(500, 400);
+            const double radius = 160; // a disc a bit under 320 DIP across: the default whole-disc view
+            var origin = new Point(area.Width / 2, area.Height / 2);
+            Point ToPixels(Point projected, Point from) => new(from.X + projected.X * radius, from.Y + projected.Y * radius);
+            Assert.Multiple(() => {
+                Assert.That(frame.TryProject(LunarProjection.Direction(0.6742, 23.4731), out var apollo11), Is.True, "Apollo 11's site is on the visible hemisphere");
+                Assert.That(frame.TryProject(LunarProjection.Direction(-70.8810, 22.7840), out var vikram), Is.True, "Chandrayaan-2's crash site is on the visible hemisphere");
+                Assert.That(frame.TryProject(LunarProjection.Direction(-13.3160, 25.2510), out var slim), Is.True, "SLIM is on the visible hemisphere");
+                var map = new LunarVectorMap();
+                map.Measure(area);
+                map.Arrange(new Rect(area));
+                map.SetFrame(frame, true, false);
+                map.SetOverlays(false, 0, true);
+                map.SetLevels(1);
+                map.SetViewport(origin, radius);
+                var bitmap = new RenderTargetBitmap((int)area.Width, (int)area.Height, 96, 96, PixelFormats.Pbgra32);
+                void Render() {
+                    map.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+                    bitmap.Clear();
+                    bitmap.Render(map);
+                }
+                Render();
+                Assert.That(map.Select(ToPixels(apollo11, origin))?.Name, Is.EqualTo("Apollo 11"),
+                    "a named landing site is clickable at the whole-disc zoom, no zoom floor");
+                Assert.That(map.Select(ToPixels(apollo11, origin))?.Kind, Is.EqualTo("Landing site"));
+                Assert.That(map.Select(ToPixels(vikram, origin))?.Name, Is.EqualTo("Chandrayaan-2 (Vikram)"),
+                    "the 2019 crash is a first-class target too");
+                Assert.That(map.Select(ToPixels(slim, origin))?.Name, Is.EqualTo("SLIM"),
+                    "and so is the 2024 landing at Shioli crater, 13.3 S 25.3 E");
+
+                // Toggle the layer off: the selection it owned is cleared and the site no longer
+                // answers a click at the very same pixel.
+                map.SetOverlays(false, 0, true, Colors.Black, Colors.Gray, true, false);
+                Render();
+                Assert.That(map.Selected?.Name, Is.Not.EqualTo("Apollo 11"), "the selection follows the toggle off");
+                Assert.That(map.Select(ToPixels(apollo11, origin))?.Name, Is.Not.EqualTo("Apollo 11"),
+                    "the site is not clickable while its layer is off");
+
+                // And back on, it answers again - the toggle is a view filter, not a deletion.
+                map.SetOverlays(false, 0, true, Colors.Black, Colors.Gray, true, true);
+                Render();
+                Assert.That(map.Select(ToPixels(apollo11, origin))?.Name, Is.EqualTo("Apollo 11"));
+            });
+        }
+
         [Test, Explicit("Converts the pinned USGS archive and exercises the optional crater overlay.")]
         public void RenderRobbinsCraterOverlay() {
             var archivePath = Environment.GetEnvironmentVariable("UNPHASED_ROBBINS_ARCHIVE");
@@ -403,7 +454,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     // right panel: picked overlay and grid colours with inversion switched off.
                     map.SetOverlays(true, 1, nightFeatures,
                         column == 0 ? Colors.Black : Color.FromRgb(0xff, 0x80, 0),
-                        column == 0 ? Colors.Black : Colors.DeepSkyBlue, column == 0);
+                        column == 0 ? Colors.Black : Colors.DeepSkyBlue, column == 0, true);
                     map.SetLevels(levels);
                     map.SetShadowMask(relief);
                     map.Measure(new Size(420, 420));

@@ -2,6 +2,25 @@
 
 ## 0.9.1.3 Beta (in development, unreleased)
 
+- **The Moon's human footprint: every landing, crash and impact site.** A new embedded layer —
+  66 sites from NASA's NSSDCA anthropogenic-impacts table (cross-checked against LROC's
+  featured-site pages) — rides the existing overlay pipeline, in the overlay colour, with the
+  same night-side rules as every other label. It covers all six Apollo landings, the Surveyors
+  and Rangers, the Soviet Luna programme through Luna 25, SMART-1, LCROSS, GRAIL, Kaguya/Okina,
+  Lunar Prospector, LADEE, the Chang'e and Chandrayaan sites (both Vikrams), Beresheet,
+  SLIM, Odysseus, Hakuto-R, Blue Ghost and Athena, plus the Apollo S-IVB and LM-ascent impact
+  craters. Unlike crater names, sites carry **no zoom floor**: they are named dots on the
+  whole-disc view, first in line for the label budget, and clicking one puts it in TARGET with
+  its coordinates. One console toggle, **Landings**, switches the layer; turning it off also
+  clears a site selection it owned. The six IAU-named "landing station" features that used to
+  hide in the crater list at high zoom are folded into the new layer with correct positions.
+
+- **The whole console in one copy.** The cursor readout in the console's status box is
+  selectable again (it is a read-only text box like the figures now), and a small **Copy**
+  button in the console's control row puts the entire console on the clipboard as one block —
+  date and time, the Moon's RA/Dec/Alt/Az, the target, the phase line and the cursor position —
+  since dragging a selection across separate boxes is not how text boxes work.
+
 - **A LUNAR CONSOLE sits in the header beside the atlas colour seat.** The readouts that used
   to run along the bottom of the disc moved up: one more group in the same style — red all-caps
   caption, theme-brush frame, status box — with three outlined sub-boxes. **COORDS** shows the
