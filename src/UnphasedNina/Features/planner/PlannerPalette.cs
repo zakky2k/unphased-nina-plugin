@@ -299,10 +299,13 @@ namespace Zakfo.Unphased.Features.planner {
         /// Two things worth knowing about the source scheme, both left as they are:
         /// PrimaryColor/BorderColor are a dark red (#550C18) rather than a bright one,
         /// and SecondaryColor is navy - the desktop night palette is not purely red.
-        /// Only what the plugin draws follows these: N.I.N.A.'s own control styles bound
-        /// their colours to the application's palette when the application loaded, so a
-        /// plugin cannot recolour the button style itself without editing that palette,
-        /// which would change every other tab too.
+        /// The button-background entries are the reason the header frames follow the
+        /// buttons: N.I.N.A.'s styles resolve their colours through DynamicResource
+        /// (which is how the title-bar eye can recolour the whole app without restarting),
+        /// and a style's DynamicResource resolves from the element outwards - a probe test
+        /// confirmed a closer dictionary beats the one the style was defined in. So the
+        /// buttons inside this panel follow this dictionary to red, and every button in
+        /// every other tab keeps the palette the user picked in N.I.N.A.
         /// </summary>
         public static readonly IReadOnlyDictionary<string, Brush> NightChrome =
             new Dictionary<string, Brush> {
@@ -312,6 +315,8 @@ namespace Zakfo.Unphased.Features.planner {
                 ["PrimaryBrush"] = Freeze(Color.FromArgb(0xFF, 0x55, 0x0C, 0x18)),
                 ["SecondaryBrush"] = Freeze(Color.FromArgb(0xFF, 0x1B, 0x2A, 0x41)),
                 ["BorderBrush"] = Freeze(Color.FromArgb(0xFF, 0x55, 0x0C, 0x18)),
+                ["ButtonBackgroundBrush"] = Freeze(Color.FromArgb(0xFF, 0x55, 0x0C, 0x18)),
+                ["ButtonBackgroundSelectedBrush"] = Freeze(Color.FromArgb(0xFF, 0x7A, 0x1B, 0x29)),
                 ["ButtonForegroundBrush"] = Freeze(Color.FromArgb(0xFF, 0x02, 0x01, 0x0A)),
                 ["ButtonForegroundDisabledBrush"] = Freeze(Color.FromArgb(0xFF, 0x44, 0x37, 0x30)),
             };

@@ -45,6 +45,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 // key resolves to a light colour on the navy chrome. The picture shows the layout,
                 // not the live colours.
                 app.Resources["ButtonForegroundBrush"] = new SolidColorBrush(Color.FromRgb(0x16, 0x1B, 0x24));
+                // The cluster frames take the theme's "Button background" element, so the
+                // stand-in theme seeds it too; the old hardcoded frame blue keeps the
+                // pictures comparable.
+                app.Resources["ButtonBackgroundBrush"] = new SolidColorBrush(Color.FromRgb(0x4F, 0xA3, 0xE0));
 
                 var profiles = new Mock<IProfileService>();
                 var profile = new Mock<IProfile>();
