@@ -65,7 +65,9 @@ namespace Zakfo.Unphased.Features.planner {
         }
 
         private const string AtlasTimeFormat = "HH:mm:ss.FFFFFFF";
-        private const double MinAtlasZoom = .5, MaxAtlasZoom = 12;
+        private const double MinAtlasZoom = .5;
+        private const double DefaultAtlasZoomCap = 12;
+        private double maxAtlasZoom = DefaultAtlasZoomCap;
         internal const double AtlasZoomStep = 1.2;
         private bool isAtlasActive;
         private DateTimeOffset atlasInstant;
@@ -107,11 +109,20 @@ namespace Zakfo.Unphased.Features.planner {
         public string ZoomResetLabel => IsAtlasActive ? "Fit to Disk" : "reset zoom";
         public string AtlasZoomLabel => AtlasZoom.ToString("P0", CultureInfo.InvariantCulture);
         public bool CanZoomLess => IsAtlasActive ? AtlasZoom > MinAtlasZoom : Planner.CanZoomIn;
-        public bool CanZoomMore => IsAtlasActive ? AtlasZoom < MaxAtlasZoom : Planner.CanZoomOut;
+        public bool CanZoomMore => IsAtlasActive ? AtlasZoom < maxAtlasZoom : Planner.CanZoomOut;
         public bool CanResetZoom => IsAtlasActive || CanZoomLess;
 
         internal double AtlasZoom => atlasZoom;
-        internal double BoundAtlasZoom(double zoom) => Math.Clamp(zoom, MinAtlasZoom, MaxAtlasZoom);
+        internal double BoundAtlasZoom(double zoom) => Math.Clamp(zoom, MinAtlasZoom, maxAtlasZoom);
+        // The atlas raises this when a higher-resolution NASA map is selected, so deep
+        // zoom is only offered where the installed imagery and elevation can back it up.
+        internal void SetAtlasZoomCap(double cap) {
+            cap = Math.Clamp(cap, DefaultAtlasZoomCap, 48);
+            if (maxAtlasZoom == cap) return;
+            maxAtlasZoom = cap;
+            if (atlasZoom > cap) SetAtlasZoom(cap);
+            else NotifyZoomButtons();
+        }
         internal void SetAtlasZoom(double zoom) {
             zoom = BoundAtlasZoom(zoom);
             if (atlasZoom == zoom) return;

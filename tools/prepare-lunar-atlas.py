@@ -39,10 +39,8 @@ def features(source):
                     continue
                 longitude, latitude = map(float, coordinates.split(",")[:2])
                 diameter = float(fields.get("diameter") or 0)
-                satellite = fields.get("code") == "SF"
                 major = name in LANDMARKS or (kind in {"Mare", "Oceanus"} and diameter >= 150)
-                if (not satellite or diameter >= 16) and (kind != "Crater" or diameter >= 12):
-                    yield (name, kind, latitude, longitude, diameter, major)
+                yield (name, kind, latitude, longitude, diameter, major)
                 point.clear()
 
 

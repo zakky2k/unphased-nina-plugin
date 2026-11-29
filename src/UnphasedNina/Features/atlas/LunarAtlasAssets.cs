@@ -3,7 +3,9 @@
 
 using System.IO;
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Media;
@@ -12,13 +14,13 @@ using NINA.Core.Utility;
 
 namespace Zakfo.Unphased.Features.atlas {
     /// <summary>
-    /// Optional, user-initiated upgrades for the lunar atlas, fetched from NASA's Scientific
-    /// Visualization Studio only when the person presses the download button. Downloads are
-    /// verified against pinned SHA-256 hashes and converted once into compact local caches;
+    /// Optional, user-initiated upgrades for the lunar atlas. Downloads are
+    /// verified against the expected source and converted once into local caches;
     /// nothing here ever runs unattended and the plugin works fully without these files.
     /// </summary>
     internal static class LunarAtlasAssets {
         private const string SvsBase = "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/";
+        private const string Full2025Photo = "lroc_color_16bit_srgb.tif";
 
         internal const string ElevationFile = "ldem_16_uint.tif";
         internal const string ElevationSha256 = "45A2B32D56E81ED30DB07FEAD8ABC842B249B6511219D9CA2C53F81BC2DC5D62";
@@ -28,57 +30,122 @@ namespace Zakfo.Unphased.Features.atlas {
         internal const string ColorSha256 = "DBFF4356479764D89F9FD7722140043EDDBC2CAFBAD4DEC5950858E2DF77AC54";
         internal const int ColorWidth = 16384, ColorHeight = 8192;
 
+        internal sealed record NasaAsset(string Name, string File, string Checksum, string Cache, int Width,
+            int Height, string Size, long Bytes, long MinimumFreeBytes, bool Elevation, bool Tiled) {
+            internal string Url => SvsBase + File;
+            internal string Path => System.IO.Path.Combine(FolderPath, Cache);
+            internal string MenuText => $"{Name} · {Width:N0} × {Height:N0} · {Size}";
+        }
+
+        internal static readonly NasaAsset[] ElevationOptions = [
+            new("NASA LOLA 16 ppd", ElevationFile, ElevationSha256, "elevation-16.zlib",
+                ElevationWidth, ElevationHeight, "31.7 MiB", 33_201_026, 80L << 20, true, false),
+            new("NASA LOLA 64 ppd", "ldem_64_uint.tif", "0F40BCE8B42864DEDDB6943A38474879E691D5B20647AA5E54C2612B23106499", "elevation-64.tiles",
+                23040, 11520, "506.3 MiB", 530_934_146, 1100L << 20, true, true)
+        ];
+
+        internal static readonly NasaAsset[] PhotoOptions = [
+            new("NASA 2019 16K", ColorFile, ColorSha256, "color-16k.jpg",
+                ColorWidth, ColorHeight, "178.3 MiB", 187_004_094, 512L << 20, false, false),
+            new("NASA 2019 full TIFF", "lroc_color_poles.tif", "15A6B44B26DC963123EA6E14C4E1E193DAA00162D8B40AC36BF3CC0E0740D287", "color-2019-full.tiles",
+                27360, 13680, "494.1 MiB", 518_090_428, 2L << 30, false, true),
+            new("NASA 2025 full 16-bit TIFF", Full2025Photo, "4BE1ED002F72C2A96AB245AF64CF8A84C560D5498A2A7E7E3B568D38E2833752", "color-2025-full.tiles",
+                27360, 13680, "2.4 GiB", 2_618_490_100, 4L << 30, false, true)
+        ];
+
         internal static string FolderPath { get; } = System.IO.Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Unphased", "lunar-atlas");
 
-        internal static string ElevationCachePath => System.IO.Path.Combine(FolderPath, "elevation-16.zlib");
-        internal static string ColorCachePath => System.IO.Path.Combine(FolderPath, "color-16k.jpg");
+        internal static string ColorCachePath => PhotoOptions[0].Path;
+        internal static string RobbinsCachePath => System.IO.Path.Combine(FolderPath, "robbins-v1.gz");
 
-        internal static string ElevationUrl => SvsBase + ElevationFile;
-        internal static string ColorUrl => SvsBase + ColorFile;
+        internal const string RobbinsUrl = "https://astrogeology.usgs.gov/ckan/dataset/f89f5478-b69a-486c-b9b5-30d7b0c5ad2b/resource/c4f25cc2-4f8a-4207-a845-5e176da3ac5a/download/lunar_crater_database_robbins_2018";
+        internal const string RobbinsSha256 = "694137E141138892555D0F976446875331D3317EA506DDF055D91B917CA307AB";
 
-        internal static bool ElevationInstalled => File.Exists(ElevationCachePath);
         internal static bool ColorInstalled => File.Exists(ColorCachePath);
 
-        internal static long ElevationCacheBytes => CacheBytes(ElevationCachePath);
-        internal static long ColorCacheBytes => CacheBytes(ColorCachePath);
-
-        private static long CacheBytes(string path) {
+        internal static long CacheBytes(string path) {
             var info = new FileInfo(path);
             return info.Exists ? info.Length : 0;
         }
 
-        internal static void RemoveElevationCache() {
-            if (File.Exists(ElevationCachePath)) File.Delete(ElevationCachePath);
-            Logger.Info("Unphased removed the optional lunar elevation cache.");
+        private static string SelectionPath(bool elevation) =>
+            System.IO.Path.Combine(FolderPath, elevation ? "elevation-selected.txt" : "photo-selected.txt");
+
+        internal static NasaAsset? Selected(bool elevation) {
+            var options = elevation ? ElevationOptions : PhotoOptions;
+            var selection = SelectionPath(elevation);
+            try {
+                using var file = File.Open(selection, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                using var reader = new StreamReader(file);
+                var name = reader.ReadLine();
+                if (name == "bundled") return null;
+                var selected = options.FirstOrDefault(option => option.Cache == name && File.Exists(option.Path));
+                if (selected != null) return selected;
+            } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) {
+                // Earlier revisions did not persist a selection.
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                Logger.Error("Unphased could not read the lunar atlas map selection.", ex);
+            }
+            return options.LastOrDefault(option => File.Exists(option.Path));
         }
 
-        internal static void RemoveColorCache() {
-            if (File.Exists(ColorCachePath)) File.Delete(ColorCachePath);
-            Logger.Info("Unphased removed the optional lunar 16K photo cache.");
+        internal static void Select(bool elevation, NasaAsset? option) {
+            Directory.CreateDirectory(FolderPath);
+            var path = SelectionPath(elevation);
+            var pending = path + "." + Guid.NewGuid().ToString("N") + ".part";
+            try {
+                File.WriteAllText(pending, option?.Cache ?? "bundled");
+                File.Move(pending, path, true);
+            } finally {
+                File.Delete(pending);
+            }
         }
 
-        internal static Task DownloadElevationAsync(IProgress<double> progress, CancellationToken token) =>
-            FetchAndConvertAsync(ElevationFile, ElevationSha256, progress, token, ConvertElevation);
+        internal static Task DownloadAsync(NasaAsset asset, IProgress<double> progress, CancellationToken token) {
+            Directory.CreateDirectory(FolderPath);
+            var drive = new DriveInfo(System.IO.Path.GetPathRoot(FolderPath));
+            if (drive.AvailableFreeSpace < asset.MinimumFreeBytes)
+                throw new IOException("The lunar atlas cache drive does not have enough free space.");
+            return FetchAndConvertAsync(asset.Url, asset.Path, asset.Bytes, asset.Checksum, progress, token,
+                (stream, path, cancel) => ConvertNasa(stream, path, asset, cancel));
+        }
 
-        internal static Task DownloadColorAsync(IProgress<double> progress, CancellationToken token) =>
-            FetchAndConvertAsync(ColorFile, ColorSha256, progress, token, ConvertColor);
+        internal static Task DownloadRobbinsAsync(IProgress<double> progress, CancellationToken token) =>
+            FetchAndConvertAsync(RobbinsUrl, RobbinsCachePath, 96_227_201, RobbinsSha256,
+                progress, token, LunarCraterCatalog.ConvertArchive);
 
-        /// <summary>
-        /// Decodes a NASA grayscale uint16 TIFF (heights in half-metres, datum +20000) into the
-        /// zlib-compressed little-endian grid layout the elevation loader expects.
-        /// </summary>
-        internal static void ConvertElevation(Stream tif, string cachePath) {
-            var decoder = new TiffBitmapDecoder(tif, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+        internal static void ConvertNasa(Stream tif, string path, NasaAsset asset, CancellationToken token) {
+            if (asset.File == Full2025Photo) {
+                var rgb = new LunarRgb48Tiff(tif, asset.Width, asset.Height);
+                LunarRasterCache.Convert(asset.Width, asset.Height, path, false, token,
+                    (y, rows, band) => rgb.ReadBand(y, rows, band, token));
+                return;
+            }
+            var decoder = new TiffBitmapDecoder(tif, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnDemand);
             var frame = decoder.Frames[0];
-            if (frame.PixelWidth != ElevationWidth || frame.PixelHeight != ElevationHeight)
-                throw new InvalidDataException("Elevation TIFF has an unexpected size.");
+            if (frame.PixelWidth != asset.Width || frame.PixelHeight != asset.Height)
+                throw new InvalidDataException("NASA TIFF has an unexpected size.");
+            if (asset.Tiled) {
+                var format = asset.Elevation ? PixelFormats.Gray16 : PixelFormats.Bgr24;
+                var source = new FormatConvertedBitmap(frame, format, null, 0);
+                LunarRasterCache.Convert(source, path, asset.Elevation, token);
+            } else if (asset.Elevation) {
+                SaveElevation(frame, path, token);
+            } else {
+                SaveColor(frame, path);
+            }
+        }
+
+        // NASA uint16 heights use half-metres relative to a radius of 1727.4 km.
+        private static void SaveElevation(BitmapSource frame, string cachePath, CancellationToken token) {
             var gray = new FormatConvertedBitmap(frame, PixelFormats.Gray16, null, 0);
             using var file = File.Create(cachePath);
             using var zlib = new ZLibStream(file, CompressionMode.Compress, true);
             int stride = gray.PixelWidth * 2;
             var row = new byte[stride];
             for (int y = 0; y < gray.PixelHeight; y++) {
+                token.ThrowIfCancellationRequested();
                 gray.CopyPixels(new Int32Rect(0, y, gray.PixelWidth, 1), row, stride, 0);
                 zlib.Write(row);
             }
@@ -88,11 +155,7 @@ namespace Zakfo.Unphased.Features.atlas {
         /// Re-encodes a NASA RGB TIFF as an optimized JPEG (quality 90) for the photo cache,
         /// which keeps the installed upgrade smaller than the original download.
         /// </summary>
-        internal static void ConvertColor(Stream tif, string cachePath) {
-            var decoder = new TiffBitmapDecoder(tif, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-            var frame = decoder.Frames[0];
-            if (frame.PixelWidth != ColorWidth || frame.PixelHeight != ColorHeight)
-                throw new InvalidDataException("Colour TIFF has an unexpected size.");
+        private static void SaveColor(BitmapSource frame, string cachePath) {
             var encoder = new JpegBitmapEncoder { QualityLevel = 90 };
             encoder.Frames.Add(BitmapFrame.Create(frame));
             using var file = File.Create(cachePath);
@@ -100,75 +163,100 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         /// <summary>The high-resolution photo texture, or null when it has not been installed.</summary>
-        private static LunarAtlasRenderer.PhotoTexture? highColor;
-
         internal static LunarAtlasRenderer.PhotoTexture? HighColor() {
-            var loaded = highColor;
-            if (loaded != null || !ColorInstalled) return loaded;
-            lock (typeof(LunarAtlasAssets)) {
-                if (highColor == null) {
-                    try {
-                        using var stream = File.OpenRead(ColorCachePath);
-                        var decoder = new JpegBitmapDecoder(stream,
-                            BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                        var bgr = new FormatConvertedBitmap(decoder.Frames[0], PixelFormats.Bgr24, null, 0);
-                        var pixels = new byte[ColorWidth * ColorHeight * 3];
-                        bgr.CopyPixels(pixels, ColorWidth * 3, 0);
-                        highColor = new LunarAtlasRenderer.PhotoTexture(pixels, ColorWidth, ColorHeight);
-                    } catch (Exception ex) {
-                        Logger.Error("Unphased could not load the installed 16K photo cache.", ex);
-                        return null;
-                    }
-                }
-            }
-            return highColor;
-        }
-
-        private static async Task FetchAndConvertAsync(string file, string sha256, IProgress<double> progress,
-            CancellationToken token, Action<Stream, string> convert) {
-            Directory.CreateDirectory(FolderPath);
-            var target = System.IO.Path.Combine(FolderPath, file);
-            var part = target + ".part";
-            var cache = CacheFor(file);
-            var cachePart = cache + ".part";
-            using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) })
-            using (var response = await http.GetAsync(SvsBase + file, HttpCompletionOption.ResponseHeadersRead, token)) {
-                response.EnsureSuccessStatusCode();
-                long total = response.Content.Headers.ContentLength ?? -1;
-                await using var source = await response.Content.ReadAsStreamAsync(token);
-                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                await using var output = File.Create(part);
-                var buffer = new byte[1 << 16];
-                long done = 0, nextReport = 0;
-                int read;
-                while ((read = await source.ReadAsync(buffer, token)) > 0) {
-                    output.Write(buffer, 0, read);
-                    hash.AppendData(buffer, 0, read);
-                    done += read;
-                    if (total > 0 && done >= nextReport) {
-                        progress.Report((double)done / total);
-                        nextReport = done + (1 << 20);
-                    }
-                }
-                if (Convert.ToHexString(hash.GetHashAndReset()) != sha256)
-                    throw new InvalidDataException($"Downloaded {file} did not match its pinned hash.");
-            }
-            File.Move(part, target, true);
-            progress.Report(1);
-            // Convert the verified download into the compact cache, then drop the bulky original.
             try {
-                using var tif = File.OpenRead(target);
-                convert(tif, cachePart);
-            } catch {
-                File.Delete(target);
-                File.Delete(cachePart);
-                throw;
+                if (Selected(false) is not { } asset) return null;
+                if (asset.Tiled) return LunarRasterCache.ReadPreview(asset.Path, stream => {
+                    using var jpeg = new MemoryStream();
+                    stream.CopyTo(jpeg);
+                    jpeg.Position = 0;
+                    return LunarAtlasRenderer.LoadColor(jpeg, asset.Width / 4) with { DetailAsset = asset };
+                });
+                using var stream = File.Open(asset.Path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                return LunarAtlasRenderer.LoadColor(stream, asset.Width);
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or NotSupportedException) {
+                Logger.Error("Unphased could not load the selected lunar photo cache.", ex);
+                return null;
             }
-            File.Delete(target);
-            File.Move(cachePart, cache, true);
-            Logger.Info($"Unphased installed the optional lunar detail file {file}.");
         }
 
-        private static string CacheFor(string file) => file == ElevationFile ? ElevationCachePath : ColorCachePath;
+        private static async Task FetchAndConvertAsync(string url, string cache, long bytes, string checksum,
+            IProgress<double> progress,
+            CancellationToken token, Action<Stream, string, CancellationToken> convert) {
+            Directory.CreateDirectory(FolderPath);
+            var cachePart = cache + "." + Guid.NewGuid().ToString("N") + ".part";
+            var download = cachePart + ".download";
+            try {
+                await FetchAsync(url, download, bytes, checksum, progress, token);
+                progress.Report(1);
+                using (var source = File.OpenRead(download))
+                    convert(source, cachePart, token);
+                token.ThrowIfCancellationRequested();
+                File.Move(cachePart, cache, true);
+                Logger.Info($"Unphased installed the optional lunar detail file {System.IO.Path.GetFileName(cache)}.");
+            } finally {
+                File.Delete(download);
+                File.Delete(cachePart);
+            }
+        }
+
+        private static async Task FetchAsync(string url, string part, long total, string checksum,
+            IProgress<double> progress, CancellationToken token) {
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(1) };
+            await using var output = File.Create(part);
+            var buffer = new byte[1 << 16];
+            string revision = null;
+            for (int attempt = 0; output.Position < total; attempt++) {
+                try {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                    if (output.Position > 0) {
+                        request.Headers.Range = new RangeHeaderValue(output.Position, null);
+                        if (revision != null) request.Headers.IfRange = new RangeConditionHeaderValue(EntityTagHeaderValue.Parse(revision));
+                    }
+                    using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+                    response.EnsureSuccessStatusCode();
+                    if (response.StatusCode == HttpStatusCode.PartialContent) {
+                        var range = response.Content.Headers.ContentRange;
+                        if (range?.From != output.Position || range?.Length != total ||
+                            (revision != null && response.Headers.ETag?.ToString() != revision))
+                            throw new InvalidDataException("The resumed lunar atlas download does not match the expected file.");
+                    } else {
+                        if (response.Content.Headers.ContentLength is long length && length != total)
+                            throw new InvalidDataException("The lunar atlas download has an unexpected size.");
+                        output.SetLength(0);
+                        output.Position = 0;
+                        revision = response.Headers.ETag is { IsWeak: false } tag ? tag.ToString() : null;
+                    }
+                    await CopyDownloadAsync(response, output, total, buffer, progress, token);
+                } catch (Exception ex) when (attempt < 3 && !token.IsCancellationRequested &&
+                    ex is IOException or HttpRequestException or OperationCanceledException) {
+                    await Task.Delay(750, token);
+                }
+            }
+            output.Position = 0;
+            var hash = await SHA256.HashDataAsync(output, token);
+            if (Convert.ToHexString(hash) != checksum)
+                throw new InvalidDataException($"The download from {url} did not match its pinned hash.");
+        }
+
+        private static async Task CopyDownloadAsync(HttpResponseMessage response, Stream output, long total, byte[] buffer,
+            IProgress<double> progress, CancellationToken token) {
+            await using var source = await response.Content.ReadAsStreamAsync(token);
+            using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            long nextReport = output.Position;
+            while (true) {
+                readTimeout.CancelAfter(TimeSpan.FromSeconds(45));
+                int read = await source.ReadAsync(buffer, readTimeout.Token);
+                if (read == 0) break;
+                if (output.Position + read > total)
+                    throw new InvalidDataException("The lunar atlas download exceeded its expected size.");
+                await output.WriteAsync(buffer.AsMemory(0, read), token);
+                if (output.Position < total && output.Position >= nextReport) {
+                    progress.Report((double)output.Position / total);
+                    nextReport = output.Position + (1 << 20);
+                }
+            }
+            if (output.Position != total) throw new EndOfStreamException("The lunar atlas download was incomplete.");
+        }
     }
 }

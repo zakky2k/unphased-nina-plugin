@@ -4,33 +4,50 @@
 using System.IO;
 using System.IO.Compression;
 using System.Numerics;
+using NINA.Core.Utility;
 using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Features.atlas {
     /// <summary>
-    /// The single elevation grid behind every shading effect in the atlas: the photo renderer's
-    /// slope shading and the ray-marched shadow relief both read the same grid, so the two
-    /// presentations stay consistent. The embedded 1024x512 NASA grid is used until the user
-    /// downloads the 5760x2880 replacement via LunarAtlasAssets; Invalidate() rebinds the grid
-    /// after an install so a restart is not needed.
+    /// The shared shadow pass reads this elevation grid for slopes and cast shadows.
+    /// The bundled grid or the selected NASA map provides the overview. The 64 ppd
+    /// cache also supplies native elevation tiles for close-up renders.
     /// </summary>
     internal static class LunarElevation {
-        private static volatile HeightGrid? current;
+        private static readonly object Gate = new();
+        private static HeightGrid? current;
 
-        internal static HeightGrid Current => current ??= Load();
+        internal static HeightGrid Current {
+            get {
+                lock (Gate) return current ??= Load();
+            }
+        }
 
-        internal static void Invalidate() => current = null;
+        internal static void Invalidate() {
+            lock (Gate) current = null;
+        }
 
         internal sealed class HeightGrid {
             private readonly float[] heights;
+            private readonly LunarRasterCache.Reader? tiles;
             internal int Width { get; }
             internal int Height { get; }
+            internal float HighestKm { get; }
             internal float CellKm => (float)LunarAtlasGeometry.RadiusKm * MathF.Tau / Width;
 
             internal HeightGrid(float[] heights, int width, int height) {
                 this.heights = heights;
                 Width = width;
                 Height = height;
+                HighestKm = heights.Max();
+            }
+
+            internal HeightGrid(LunarRasterCache.Reader tiles) {
+                this.tiles = tiles;
+                heights = Array.Empty<float>();
+                Width = tiles.Width;
+                Height = tiles.Height;
+                HighestKm = tiles.HighestKm;
             }
 
             /// <summary>Bilinear sample in kilometres; longitude wraps, latitude clamps.</summary>
@@ -43,6 +60,11 @@ namespace Zakfo.Unphased.Features.atlas {
                 int right = (left + 1) % Width;
                 left = (left + Width) % Width;
                 int bottom = Math.Min(top + 1, Height - 1);
+                if (tiles != null) {
+                    float a = tiles.HeightAt(left, top) * (1 - x) + tiles.HeightAt(right, top) * x;
+                    float b = tiles.HeightAt(left, bottom) * (1 - x) + tiles.HeightAt(right, bottom) * x;
+                    return a * (1 - y) + b * y;
+                }
                 float above = heights[top * Width + left] * (1 - x) + heights[top * Width + right] * x;
                 float below = heights[bottom * Width + left] * (1 - x) + heights[bottom * Width + right] * x;
                 return above * (1 - y) + below * y;
@@ -52,21 +74,38 @@ namespace Zakfo.Unphased.Features.atlas {
             internal Vector2 Slopes(float u, float v, float latitude) {
                 float half = .5f / Width;
                 float parallel = MathF.Max(.05f, MathF.Cos(latitude));
-                float east = (SampleKm(u + half, v) - SampleKm(u - half, v)) / (2 * CellKm * parallel);
+                float east = (SampleKm(u + half, v) - SampleKm(u - half, v)) / (CellKm * parallel);
                 float northHalf = .5f / Height;
-                float north = (SampleKm(u, v - northHalf) - SampleKm(u, v + northHalf)) / (2 * CellKm);
+                float north = (SampleKm(u, v - northHalf) - SampleKm(u, v + northHalf)) / CellKm;
                 return new(Math.Clamp(east, -.75f, .75f), Math.Clamp(north, -.75f, .75f));
             }
         }
 
         private static HeightGrid Load() {
-            var cache = LunarAtlasAssets.ElevationCachePath;
-            if (File.Exists(cache))
-                return ReadZlibGrid(cache);
+            try {
+                if (LunarAtlasAssets.Selected(true) is { } asset)
+                    return asset.Tiled
+                        ? LunarRasterCache.ReadPreview(asset.Path, stream => ReadZlib(stream, asset.Cache))
+                        : ReadZlibGrid(asset.Path);
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) {
+                Logger.Error("Unphased could not load the selected lunar elevation cache.", ex);
+            }
             using var embedded = typeof(LunarElevation).Assembly
                 .GetManifestResourceStream("LunarAtlas.Elevation.zlib")
                 ?? throw new InvalidDataException("Missing embedded lunar atlas asset LunarAtlas.Elevation.zlib.");
             return ReadZlib(embedded, "embedded elevation grid");
+        }
+
+        internal static LunarRasterCache.Reader? OpenDetail(double projectedPixelSize) {
+            if (projectedPixelSize >= Math.Tau / LunarAtlasAssets.ElevationWidth) return null;
+            try {
+                return LunarAtlasAssets.Selected(true) is { Tiled: true } asset
+                    ? new LunarRasterCache.Reader(asset.Path, asset.Width, asset.Height, true)
+                    : null;
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) {
+                Logger.Error("Unphased could not open the selected lunar elevation tiles.", ex);
+                return null;
+            }
         }
 
         internal static HeightGrid ReadZlibGrid(string path) {

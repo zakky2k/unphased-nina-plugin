@@ -319,6 +319,30 @@
             <TextBox Style="{StaticResource SelectableTextStyle}" Text="Development status" FontWeight="Bold" Margin="0,10,0,0" />
             <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.85" Margin="10,4,0,0"
                 Text="Unphased Night Planner is under active development, with ongoing improvements to functionality, visualisation and the user experience." />
+
+            <TextBox Style="{StaticResource SelectableTextStyle}" Text="Lunar Atlas data sources" FontWeight="Bold" FontSize="15" Margin="0,16,0,0" />
+            <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource PrimaryBrush}">
+                Lunar names and positions come from the
+                <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://planetarynames.wr.usgs.gov/Page/MOON/target">Gazetteer of Planetary Nomenclature</Hyperlink>,
+                maintained by the USGS Astrogeology Science Center for the International Astronomical Union Working Group for Planetary System Nomenclature, with NASA support.
+                <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://planetarynames.wr.usgs.gov/GIS_Downloads">Moon GIS export</Hyperlink> accessed November 29, 2026.
+            </TextBlock>
+            <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PrimaryBrush}">
+                The optional crater overlay uses <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://astrogeology.usgs.gov/search/map/moon_crater_database_v1_robbins">Moon Crater Database v1</Hyperlink>
+                by Stuart J. Robbins (Southwest Research Institute), published in 2018 by the USGS Astrogeology Science Center for NASA’s Planetary Data System Annex.
+                <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://doi.org/10.1029/2018JE005592">Robbins (2019), Journal of Geophysical Research: Planets</Hyperlink>.
+            </TextBlock>
+            <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PrimaryBrush}">
+                Photo and elevation come from NASA’s Scientific Visualization Studio
+                <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://svs.gsfc.nasa.gov/4720/">CGI Moon Kit</Hyperlink>
+                (Ernie Wright and Noah Petro), using LRO LROC WAC imagery and LRO LOLA elevation.
+            </TextBlock>
+            <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PrimaryBrush}">
+                Mare outlines use NASA/LROC’s <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_LROC_GLOBAL_MARE">LROC_GLOBAL_MARE_180</Hyperlink>
+                dataset, credited to the Lunar Reconnaissance Orbiter Camera team and
+                <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://www.hou.usra.edu/meetings/lpsc2014/pdf/2861.pdf">Nelson et al. (2014)</Hyperlink>.
+                Lunar geometry uses <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/cosinekitty/astronomy">Astronomy Engine by Don Cross</Hyperlink>.
+            </TextBlock>
         </StackPanel>
     </DataTemplate>
 </ResourceDictionary>

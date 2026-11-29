@@ -7,18 +7,28 @@
   IAU/USGS map data, and a Photo view textured with NASA's pre-rendered Lunar Reconnaissance
   Orbiter mosaic. Scroll to zoom, drag to pan, choose Lunar North Up or Horizon Up, and click
   a feature for its name and coordinates.
-- One shading model drives both views: a smooth phase gradient from the sunlit side into the
-  dark side, plus terrain shadows ray-marched from NASA's elevation map, with long shadow
-  crescents near the terminator. A Shadow slider sets the shading from 0% (the whole disc
-  shown evenly lit) to 100% in 10% steps.
-- One Detail slider controls how many feature names and outlines the Atlas view draws, in
-  10% steps; its far-left stop hides them completely. A Night labels switch keeps names and
+- One shadow mask drives both views. The geometric terminator has a narrow antialiased
+  edge. Terrain shadows use the NASA elevation map, lunar curvature and the apparent
+  size of the Sun. The Shadow slider adjusts both effects together from 0% (an evenly
+  lit disc) to 100% in 10% steps. When zoomed, both views refine terrain shadows
+  at the visible viewport's resolution and supersample sharp edges.
+- Photo uses local slope orientation to brighten sun-facing crater walls and
+  darken walls facing away. The Shadow slider fades that lighting together with
+  phase and cast shadows. Fully occluded areas render black at 100%.
+- One Overlay Details slider controls feature names and outlines in both views, in
+  10% steps. A Night labels switch keeps names and
   outlines readable past the terminator.
-- Two optional, click-only downloads sharpen the views: NASA's 16K photo map for crisp zoomed
-  Photo detail (kept as a compressed JPEG cache) and NASA's high-resolution elevation map for
-  sharper terrain shadows. Each opens an information dialog first with the original NASA
-  source links and pinned checksums, and installed maps can be removed again with the space
-  they used shown.
+- Photo view has downloadable NASA map menus with resolutions, sizes, and source links.
+  Choose the 16K photo, either full-size 2019 or 2025 TIFF, or the 16 or 64 ppd elevation map.
+  Full-size photos and 64 ppd terrain are cached locally as tiles. Installed maps can be
+  selected or removed from the same menus.
+- Terrain shadow marching is decoupled from the elevation sample density: the 64 ppd map still
+  reads heights at full detail while the sun rays advance on a coarser grid, so refined shadows
+  with the largest maps render about four times faster. The zoom limit now rises with the
+  installed map resolution, up to 48×.
+- The bundled IAU/USGS Gazetteer includes 8,971 named features, including small and lettered
+  craters. An optional Robbins overlay adds zoom-dependent outlines and click-to-inspect catalog
+  IDs for smaller craters in both views. The options page lists the Lunar Atlas data sources.
 
 ## 0.9.0.0 Beta
 

@@ -1,0 +1,199 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.IO;
+using System.IO.Compression;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Zakfo.Unphased.Features.atlas {
+    // A ZIP index gives random access to locally compressed tiles. Decode a bounded set per
+    // render so that large assets never need a full native-resolution bitmap in memory.
+    internal static class LunarRasterCache {
+        private const int Side = 512;
+        private const int PreviewFactor = 4;
+        private const int TileLimit = 64;
+
+        internal static void Convert(BitmapSource source, string path, bool elevation, CancellationToken token) {
+            int channels = elevation ? 2 : 3;
+            Convert(source.PixelWidth, source.PixelHeight, path, elevation, token, (y, rows, band) =>
+                source.CopyPixels(new Int32Rect(0, y, source.PixelWidth, rows), band, source.PixelWidth * channels, 0));
+        }
+
+        internal static void Convert(int width, int height, string path, bool elevation, CancellationToken token,
+            Action<int, int, byte[]> readBand) {
+            int channels = elevation ? 2 : 3;
+            int stride = width * channels;
+            int previewWidth = width / PreviewFactor, previewHeight = height / PreviewFactor;
+            var preview = new byte[previewWidth * previewHeight * channels];
+            var band = new byte[stride * Side];
+            var tile = new byte[Side * Side * channels];
+            int highest = 0;
+            using var file = File.Create(path);
+            using var archive = new ZipArchive(file, ZipArchiveMode.Create);
+            for (int y = 0; y < height; y += Side) {
+                token.ThrowIfCancellationRequested();
+                int rows = Math.Min(Side, height - y);
+                readBand(y, rows, band);
+                ReduceBand(band, preview, y, rows, width, elevation, ref highest);
+                for (int x = 0; x < width; x += Side) {
+                    token.ThrowIfCancellationRequested();
+                    int columns = Math.Min(Side, width - x);
+                    int tileStride = columns * channels;
+                    for (int r = 0; r < rows; r++)
+                        Buffer.BlockCopy(band, r * stride + x * channels, tile, r * tileStride, tileStride);
+                    using var entry = archive.CreateEntry(TileName(x / Side, y / Side),
+                        elevation ? CompressionLevel.Fastest : CompressionLevel.NoCompression).Open();
+                    if (elevation) entry.Write(tile, 0, tileStride * rows);
+                    else SaveJpeg(entry, tile, columns, rows);
+                }
+            }
+            if (elevation) {
+                using var metadata = new BinaryWriter(archive.CreateEntry("maximum").Open());
+                metadata.Write(highest);
+            }
+            using var overview = archive.CreateEntry("preview", CompressionLevel.NoCompression).Open();
+            if (elevation) {
+                using var zlib = new ZLibStream(overview, CompressionLevel.Fastest);
+                zlib.Write(preview);
+            } else {
+                SaveJpeg(overview, preview, previewWidth, previewHeight);
+            }
+        }
+
+        private static void ReduceBand(byte[] band, byte[] preview, int y, int rows, int width, bool elevation, ref int highest) {
+            int channels = elevation ? 2 : 3;
+            int previewWidth = width / PreviewFactor;
+            for (int r = 0; r < rows; r += PreviewFactor) {
+                for (int x = 0; x < width; x += PreviewFactor) {
+                    int target = ((y + r) / PreviewFactor * previewWidth + x / PreviewFactor) * channels;
+                    if (elevation) {
+                        int sum = 0;
+                        for (int dy = 0; dy < PreviewFactor; dy++)
+                            for (int dx = 0; dx < PreviewFactor; dx++) {
+                                int p = ((r + dy) * width + x + dx) * 2;
+                                int sampleHeight = band[p] | band[p + 1] << 8;
+                                sum += sampleHeight;
+                                highest = Math.Max(highest, sampleHeight);
+                            }
+                        int sample = (sum + 8) / 16;
+                        preview[target] = (byte)sample;
+                        preview[target + 1] = (byte)(sample >> 8);
+                    } else {
+                        for (int c = 0; c < 3; c++) {
+                            int sum = 0;
+                            for (int dy = 0; dy < PreviewFactor; dy++)
+                                for (int dx = 0; dx < PreviewFactor; dx++)
+                                    sum += band[((r + dy) * width + x + dx) * 3 + c];
+                            preview[target + c] = (byte)((sum + 8) / 16);
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void SaveJpeg(Stream stream, byte[] data, int width, int height) {
+            var image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr24, null, data, width * 3);
+            var encoder = new JpegBitmapEncoder { QualityLevel = 92 };
+            encoder.Frames.Add(BitmapFrame.Create(image));
+            using var jpeg = new MemoryStream();
+            encoder.Save(jpeg);
+            jpeg.WriteTo(stream);
+        }
+
+        private static string TileName(int x, int y) => FormattableString.Invariant($"{x}-{y}");
+
+        private static ZipArchive Open(string path) {
+            var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            try {
+                return new ZipArchive(file, ZipArchiveMode.Read);
+            } catch {
+                file.Dispose();
+                throw;
+            }
+        }
+
+        internal static T ReadPreview<T>(string path, Func<Stream, T> decode) {
+            using var archive = Open(path);
+            using var stream = OpenEntry(archive, "preview");
+            return decode(stream);
+        }
+
+        private static Stream OpenEntry(ZipArchive archive, string name) =>
+            (archive.GetEntry(name) ?? throw new InvalidDataException($"Lunar cache entry {name} is missing.")).Open();
+
+        internal sealed class Reader : IDisposable {
+            private readonly ZipArchive archive;
+            private readonly int channels;
+            private readonly int columns;
+            private readonly Dictionary<int, byte[]> tiles = new();
+            private readonly Queue<int> order = new();
+            private int lastKey = -1;
+            private byte[] lastTile = Array.Empty<byte>();
+
+            internal int Width { get; }
+            internal int Height { get; }
+            internal float HighestKm { get; }
+
+            internal Reader(string path, int width, int height, bool elevation) {
+                archive = Open(path);
+                Width = width;
+                Height = height;
+                channels = elevation ? 2 : 3;
+                columns = (width + Side - 1) / Side;
+                if (elevation) {
+                    try {
+                        using var metadata = new BinaryReader(OpenEntry(archive, "maximum"));
+                        HighestKm = metadata.ReadInt32() * .0005f;
+                    } catch {
+                        archive.Dispose();
+                        throw;
+                    }
+                }
+            }
+
+            internal float HeightAt(int x, int y) {
+                var data = Pixel(x, y, out int offset);
+                return (data[offset] | data[offset + 1] << 8) * .0005f;
+            }
+
+            internal int ColorAt(int x, int y) {
+                var data = Pixel(x, y, out int offset);
+                return data[offset] | data[offset + 1] << 8 | data[offset + 2] << 16;
+            }
+
+            private byte[] Pixel(int x, int y, out int offset) {
+                int col = x / Side, row = y / Side;
+                int w = Math.Min(Side, Width - col * Side);
+                offset = ((y % Side) * w + x % Side) * channels;
+                int key = row * columns + col;
+                if (key == lastKey) return lastTile;
+                if (!tiles.TryGetValue(key, out var tile)) {
+                    int h = Math.Min(Side, Height - row * Side);
+                    tile = new byte[w * h * channels];
+                    using var entry = OpenEntry(archive, TileName(col, row));
+                    if (channels == 2) {
+                        entry.ReadExactly(tile);
+                    } else {
+                        using var jpeg = new MemoryStream();
+                        entry.CopyTo(jpeg);
+                        jpeg.Position = 0;
+                        var frame = BitmapFrame.Create(jpeg, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                        if (frame.PixelWidth != w || frame.PixelHeight != h)
+                            throw new InvalidDataException("A lunar JPEG tile has an unexpected size.");
+                        var bgr = new FormatConvertedBitmap(frame, PixelFormats.Bgr24, null, 0);
+                        bgr.CopyPixels(tile, w * channels, 0);
+                    }
+                    if (tiles.Count == TileLimit) tiles.Remove(order.Dequeue());
+                    tiles.Add(key, tile);
+                    order.Enqueue(key);
+                }
+                lastKey = key;
+                return lastTile = tile;
+            }
+
+            public void Dispose() => archive.Dispose();
+        }
+    }
+}
