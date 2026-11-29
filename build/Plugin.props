@@ -4,9 +4,9 @@
     <PluginId>09572065-E196-4DBA-B954-48F84B351DD1</PluginId>
     <!-- Early beta: the panel works and the chart is through several review
          rounds, but the plugin is not feature complete, so the version stays 0.x.
-         0.9.1.0 is the working version on main with Lunar Atlas in progress; it is
+         0.9.1.1 is the working version on main with Lunar Atlas in progress; it is
          not a published release. The published installer stays 0.9.0.0. -->
-    <Version Condition="'$(Version)' == ''">0.9.1.0</Version>
+    <Version Condition="'$(Version)' == ''">0.9.1.1</Version>
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
     <Title>Unphased Night Planner</Title>
