@@ -205,6 +205,21 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnDownloadElevation(object sender, RoutedEventArgs e) {
             if (downloadJob != null) { downloadJob.Cancel(); return; }
+            if (LunarAtlasAssets.ElevationInstalled) {
+                var freed = FormatBytes(LunarAtlasAssets.ElevationCacheBytes);
+                if (LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), "NASA elevation detail",
+                        $"The high-resolution elevation map is installed ({freed} on disk) and its sharper terrain shadows are active in both views.\n\nRemove it? This frees {freed} of disk space and the display reverts to the built-in default elevation grid.",
+                        LunarAtlasAssets.ElevationUrl, "Remove")) {
+                    LunarAtlasAssets.RemoveElevationCache();
+                    LunarElevation.Invalidate();
+                    RequestFrame();
+                    RefreshDetailButtons();
+                }
+                return;
+            }
+            if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), "Optional NASA elevation detail",
+                    "Downloads NASA's 5760x2880 elevation map once. The download is verified against a pinned SHA-256, converted into an optimized compressed elevation file, and the original downloaded file is deleted. Terrain shadows become sharper in both Photo and Atlas views.",
+                    LunarAtlasAssets.ElevationUrl, "Download ~33 MB")) return;
             StartDownload(DownloadElevation, DownloadColor,
                 (progress, token) => LunarAtlasAssets.DownloadElevationAsync(progress, token),
                 () => { LunarElevation.Invalidate(); RequestFrame(); });
@@ -212,10 +227,28 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnDownloadColor(object sender, RoutedEventArgs e) {
             if (downloadJob != null) { downloadJob.Cancel(); return; }
+            if (LunarAtlasAssets.ColorInstalled) {
+                var freed = FormatBytes(LunarAtlasAssets.ColorCacheBytes);
+                if (LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), "NASA 16K photo detail",
+                        $"The 16K photo map is installed ({freed} on disk, stored as an optimized JPEG).\n\nRemove it? This frees {freed} of disk space and the Photo view reverts to the built-in default photo map.",
+                        LunarAtlasAssets.ColorUrl, "Remove")) {
+                    LunarAtlasAssets.RemoveColorCache();
+                    LunarAtlasRenderer.InvalidateColor();
+                    RequestFrame();
+                    RefreshDetailButtons();
+                }
+                return;
+            }
+            if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), "Optional NASA 16K photo detail",
+                    "Downloads NASA's 16384x8192 photo map once. The download is verified against a pinned SHA-256, re-encoded into an optimized JPEG-compressed cache, and the original downloaded file is deleted. Zoomed Photo-view detail becomes much sharper.",
+                    LunarAtlasAssets.ColorUrl, "Download ~178 MB")) return;
             StartDownload(DownloadColor, DownloadElevation,
                 (progress, token) => LunarAtlasAssets.DownloadColorAsync(progress, token),
                 () => { LunarAtlasRenderer.InvalidateColor(); RequestFrame(); });
         }
+
+        private static string FormatBytes(long bytes) =>
+            bytes >= 1L << 30 ? $"{bytes / 1073741824.0:F1} GB" : $"{bytes / 1048576.0:F0} MB";
 
         private async void StartDownload(Button active, Button other,
             Func<IProgress<double>, CancellationToken, Task> run, Action apply) {

@@ -116,9 +116,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(PlannerViewGlue.GetKeyboardScope((DependencyObject)root.FindName("PlannerView")), Is.False);
                 Assert.That(Visual<ControlGroup>(root).All(group => group.ActualWidth <= atlas.Viewport.ActualWidth + 12), Is.True);
                 Assert.That(atlas.Status.Text, Does.Contain("observer location"));
-                Assert.That(atlas.Viewport.ActualHeight, Is.GreaterThan(110),
-                    "the shared header, whose overlay controls wrap to their own lines at this width, " +
-                    "still leaves room to use the disk");
+                Assert.That(atlas.Viewport.ActualHeight, Is.GreaterThan(85),
+                    "the shared header, whose standard-sized download and overlay controls wrap to " +
+                    "their own lines at this width, still leaves room to use the disk");
                 Assert.That(atlas.Viewport.ActualWidth, Is.LessThan(260));
             });
 
@@ -220,6 +220,22 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             profiles.SetupGet(s => s.ActiveProfile).Returns(replacement);
             profiles.Raise(s => s.ProfileChanged += null, EventArgs.Empty);
             WaitForAtlas(() => atlas.Surface.Source == null && atlas.Status.Text.Contains("observer location"), atlas);
+        }
+
+        [Test]
+        public void DetailDialogCarriesCopyableLinkAndConfirmButtons() {
+            var window = LunarAtlasDetailDialog.Build("Optional NASA elevation detail",
+                "Downloads NASA's elevation map once.", LunarAtlasAssets.ElevationUrl, "Download ~33 MB");
+            var body = (System.Windows.Controls.StackPanel)window.Content;
+            var link = (System.Windows.Controls.TextBox)body.Children[2];
+            Assert.That(link.IsReadOnly, Is.True, "the source link is selectable text, not a bare label");
+            Assert.That(link.Text, Is.EqualTo(LunarAtlasAssets.ElevationUrl));
+            var buttons = (System.Windows.Controls.StackPanel)body.Children[4];
+            var primary = (System.Windows.Controls.Button)buttons.Children[0];
+            var cancel = (System.Windows.Controls.Button)buttons.Children[1];
+            Assert.That(primary.Content, Is.EqualTo("Download ~33 MB"));
+            Assert.That(primary.IsDefault, Is.True);
+            Assert.That(cancel.IsCancel, Is.True);
         }
 
         private static void WaitForAtlas(Func<bool> condition, LunarAtlasView atlas) {

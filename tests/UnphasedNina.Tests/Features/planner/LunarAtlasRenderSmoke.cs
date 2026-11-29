@@ -40,6 +40,38 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             TestContext.WriteLine($"Bundled texture {bytes.Length} bytes JPEG, decoded {texture.Width}x{texture.Height}");
         }
 
+        [Test, Explicit("One-time local migration of an installed raw BGR24 photo cache to the JPEG cache.")]
+        public void MigrateLegacyRawColorCacheToJpeg() {
+            var legacy = Path.Combine(LunarAtlasAssets.FolderPath, "color-16k.bgr24");
+            if (!File.Exists(legacy)) { TestContext.WriteLine("no legacy raw cache to migrate"); return; }
+            var bytes = File.ReadAllBytes(legacy);
+            Assert.That(bytes.Length, Is.EqualTo(LunarAtlasAssets.ColorWidth * LunarAtlasAssets.ColorHeight * 3));
+            var source = BitmapSource.Create(LunarAtlasAssets.ColorWidth, LunarAtlasAssets.ColorHeight,
+                96, 96, PixelFormats.Bgr24, null, bytes, LunarAtlasAssets.ColorWidth * 3);
+            var encoder = new JpegBitmapEncoder { QualityLevel = 90 };
+            encoder.Frames.Add(BitmapFrame.Create(source));
+            using (var file = File.Create(LunarAtlasAssets.ColorCachePath)) encoder.Save(file);
+            File.Delete(legacy);
+            TestContext.WriteLine($"migrated to JPEG, {new FileInfo(LunarAtlasAssets.ColorCachePath).Length} bytes");
+        }
+
+        [Test, Explicit("Decodes the installed 16K JPEG cache through the production loader and crops it.")]
+        public void InstalledJpegPhotoCacheDecodes() {
+            Assert.That(LunarAtlasAssets.ColorInstalled, Is.True, "this machine has the 16K cache installed");
+            var texture = LunarAtlasAssets.HighColor();
+            Assert.That(texture, Is.Not.Null, "the production loader returns the decoded 16K texture");
+            Assert.That(texture.Width, Is.EqualTo(LunarAtlasAssets.ColorWidth));
+            Assert.That(texture.Height, Is.EqualTo(LunarAtlasAssets.ColorHeight));
+            var geometry = LunarAtlasGeometry.Calculate(Utc(27, 12), new Site(50.0755, 14.4378, 250));
+            var projection = new LunarProjection(geometry, false);
+            var render = LunarAtlasRenderer.Render(projection, new Rect(-.65, -.60, .97, .78), 969, 779,
+                CancellationToken.None, source: texture);
+            var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
+            Directory.CreateDirectory(folder);
+            Save(render, Path.Combine(folder, "photo-crop-16k-jpeg.png"));
+            TestContext.WriteLine($"installed cache {new FileInfo(LunarAtlasAssets.ColorCachePath).Length} bytes JPEG, decoded {texture.Width}x{texture.Height}");
+        }
+
         [Test, Explicit("Writes the lunar appearance and relief checks to PNGs.")]
         public void RenderPhasesAndCopernicusAtSunrise() {
             var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");

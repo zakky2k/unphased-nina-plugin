@@ -78,7 +78,7 @@ the person clicks the button, and the plugin works fully without these files.
   lroc_color_poles_16k.tif — 16,384 × 8,192 color map, 187,004,094 bytes,
   SHA-256 DBFF4356479764D89F9FD7722140043EDDBC2CAFBAD4DEC5950858E2DF77AC54, at
   https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_16k.tif
-  (converted to a raw BGR24 cache used for the Photo view zoom detail)
+  (re-encoded as an optimized JPEG cache used for the Photo view zoom detail)
   ldem_16_uint.tif — 5,760 × 2,880 elevation map, 33,201,026 bytes,
   SHA-256 45A2B32D56E81ED30DB07FEAD8ABC842B249B6511219D9CA2C53F81BC2DC5D62, at
   https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_16_uint.tif
