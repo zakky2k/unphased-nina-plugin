@@ -7,6 +7,7 @@ using System.IO.Compression;
 using System.Numerics;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Zakfo.Unphased.Core;
 using Vector = System.Windows.Vector;
 
@@ -25,6 +26,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private bool atlas, night, labels = true, outlines = true, grid, shadows = true;
         private LunarFeature selected;
         private Geometry shadow;
+        private BitmapSource relief;
 
         internal LunarFeature Selected => selected;
 
@@ -33,6 +35,11 @@ namespace Zakfo.Unphased.Features.atlas {
             this.atlas = atlas;
             this.night = night;
             shadow = atlas && frame.HasValue ? Shadow(frame.Value) : null;
+            InvalidateVisual();
+        }
+
+        internal void SetRelief(BitmapSource? layer) {
+            relief = layer;
             InvalidateVisual();
         }
 
@@ -82,6 +89,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 drawing.DrawGeometry(Brush(night ? 0xb4000000 : 0xb40b111a), null, shadow);
                 drawing.Pop();
             }
+            if (atlas && shadows && relief != null)
+                drawing.DrawImage(relief, new Rect(center.X - radius, center.Y - radius, radius * 2, radius * 2));
             drawing.DrawEllipse(null, line, center, radius, radius);
 
             if (grid) DrawGrid(drawing, frame, line);
@@ -212,12 +221,14 @@ namespace Zakfo.Unphased.Features.atlas {
             }).ToArray();
         }
 
-        // Prototype cast-shadow model: a parametric crater of depth 0.08 * diameter (clamped to
-        // 0.2-4 km) near the terminator paints a floor crescent plus an anti-sunward tail over the
-        // rim. Both fade out between 10 and 4 degrees of sun elevation, and the tail never crosses
-        // into lunar night.
+        // Accent cast-shadow model on top of the ray-marched relief: the elevation grid resolves
+        // roughly 11 km cells, so named craters below that scale get a parametric crater of depth
+        // 0.08 * diameter (clamped to 0.2-4 km) with a floor crescent and an anti-sunward tail.
+        // Limited to major, comfortably visible craters so dense small-crater fields near the
+        // terminator do not smear into blobs. Fades out between 10 and 4 degrees of sun elevation,
+        // and the tail never crosses into lunar night.
         private void DrawCraterShadow(DrawingContext drawing, LunarProjection frame, LunarFeature feature, double ringPixels) {
-            if (ringPixels < 6) return;
+            if (!feature.Major || ringPixels < 16) return;
             var n = feature.Direction;
             var sun = frame.Geometry.Sun;
             float sinElev = Vector3.Dot(n, sun);
@@ -276,7 +287,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     path.PolyLineTo(points.Skip(1).ToArray(), true, false);
                 }
             }
-            byte alpha = (byte)(255 * Math.Clamp((limit - elevation) / (limit - dusk), 0, 1) * (night ? .8 : .55));
+            byte alpha = (byte)(255 * Math.Clamp((limit - elevation) / (limit - dusk), 0, 1) * (night ? .7 : .42));
             drawing.DrawGeometry(Brush((uint)(alpha << 24 | (night ? 0 : 0x0b111a))), null, geometry);
         }
 

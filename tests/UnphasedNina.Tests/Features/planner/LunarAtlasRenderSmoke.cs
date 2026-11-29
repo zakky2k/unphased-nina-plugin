@@ -139,6 +139,99 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             TestContext.WriteLine("Columns: Jan 27 15:00, Jan 27 21:00, Jan 28 03:00, Jan 31 18:00; top row shadows off, bottom row on.");
         }
 
+        [Test, Explicit("Ray-marched relief underlay check: full vector atlas disks with the shadow layer off and on.")]
+        public void RenderVectorReliefShadowLayer() {
+            var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
+            Directory.CreateDirectory(folder);
+            var prague = new Site(50.0755, 14.4378, 250);
+            var preview = new DrawingVisual();
+            using (var drawing = preview.RenderOpen()) {
+                drawing.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 1600, 820));
+                int column = 0;
+                foreach (var (day, hour) in new[] { (26, 6), (27, 15), (27, 21), (31, 18) }) {
+                    var geometry = LunarAtlasGeometry.Calculate(Utc(day, hour), prague);
+                    BitmapSource relief = null;
+                    for (int row = 0; row < 2; row++) {
+                        var frame = new LunarProjection(geometry, true);
+                        if (row == 1) {
+                            var timer = Stopwatch.StartNew();
+                            relief = LunarShadowRelief.Render(frame, 768, CancellationToken.None);
+                            TestContext.WriteLine($"January {day} {hour:D2}:00 relief march: " +
+                                $"{timer.Elapsed.TotalMilliseconds:F0} ms, {CountShadowPixels(relief)} strong shadow pixels");
+                        }
+                        var map = new LunarVectorMap();
+                        map.SetFrame(frame, true, false);
+                        map.SetOverlays(true, true, false, row == 1);
+                        map.SetRelief(row == 1 ? relief : null);
+                        map.Measure(new Size(800, 800));
+                        map.Arrange(new Rect(0, 0, 800, 800));
+                        map.SetViewport(new Point(400, 400), 380);
+                        System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { },
+                            System.Windows.Threading.DispatcherPriority.Render);
+                        var full = new RenderTargetBitmap(800, 800, 96, 96, PixelFormats.Pbgra32);
+                        full.Render(map);
+                        drawing.DrawImage(full, new Rect(column * 400 + 4, row * 410 + 4, 392, 392));
+                    }
+                    if (day <= 27) // Only the low-Sun columns must show strong cast shadows; January 31 is near full.
+                        Assert.That(relief != null && CountShadowPixels(relief) > 2_000,
+                            Is.True, $"the ray-marched layer casts real shadows on January {day}");
+                    column++;
+                }
+            }
+            var montage = new RenderTargetBitmap(1600, 820, 96, 96, PixelFormats.Pbgra32);
+            montage.Render(preview);
+            Save(montage, Path.Combine(folder, "vector-relief-shadows.png"));
+
+            // Zoomed check: Montes Apenninus at its sunrise terminator, where the ray-marched
+            // layer should throw long mountain-front shadows across Mare Imbrium and Mare Serenitatis.
+            const double radians = Math.PI / 180;
+            double alat = 18.9 * radians, alon = 3.6 * radians;
+            var peak = new Vector3((float)(Math.Cos(alat) * Math.Cos(alon)),
+                (float)(Math.Cos(alat) * Math.Sin(alon)), (float)Math.Sin(alat));
+            var zoom = new DrawingVisual();
+            using (var drawing = zoom.RenderOpen()) {
+                drawing.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 744, 372));
+                var geometry = LunarAtlasGeometry.Calculate(Utc(26, 4), prague);
+                var frame = new LunarProjection(geometry, true);
+                var relief = LunarShadowRelief.Render(frame, 768, CancellationToken.None);
+                for (int row = 0; row < 2; row++) {
+                    var map = new LunarVectorMap();
+                    map.SetFrame(frame, true, false);
+                    map.SetOverlays(true, true, false, row == 1);
+                    map.SetRelief(row == 1 ? relief : null);
+                    map.Measure(new Size(2000, 2000));
+                    map.Arrange(new Rect(0, 0, 2000, 2000));
+                    map.SetViewport(new Point(1000, 1000), 950);
+                    System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { },
+                        System.Windows.Threading.DispatcherPriority.Render);
+                    var full = new RenderTargetBitmap(2000, 2000, 96, 96, PixelFormats.Pbgra32);
+                    full.Render(map);
+                    double distance = geometry.ObserverDistanceKm / LunarAtlasGeometry.RadiusKm;
+                    double scale = Math.Sqrt(distance * distance - 1) / (distance - Vector3.Dot(peak, geometry.Observer));
+                    var right = Vector3.Cross(geometry.North, geometry.Observer);
+                    int x = (int)(1000 + 950 * scale * Vector3.Dot(peak, right));
+                    int y = (int)(1000 - 950 * scale * Vector3.Dot(peak, geometry.North));
+                    var crop = new CroppedBitmap(full, new Int32Rect(x - 230, y - 230, 460, 460));
+                    drawing.DrawImage(crop, new Rect(row * 372 + 4, 4, 364, 364));
+                }
+            }
+            var zoomed = new RenderTargetBitmap(744, 372, 96, 96, PixelFormats.Pbgra32);
+            zoomed.Render(zoom);
+            Save(zoomed, Path.Combine(folder, "vector-relief-zoom.png"));
+            TestContext.WriteLine("Full disks: Jan 26 06:00, Jan 27 15:00, Jan 27 21:00, Jan 31 18:00; top row relief off, bottom row on.");
+            TestContext.WriteLine("Zoom: Jan 26 04:00 at Montes Apenninus (about 5 degrees sun), relief off then on.");
+        }
+
+        private static int CountShadowPixels(BitmapSource bitmap) {
+            var source = new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
+            int stride = source.PixelWidth * 4;
+            var pixels = new byte[stride * source.PixelHeight];
+            source.CopyPixels(pixels, stride, 0);
+            int strong = 0;
+            for (int i = 3; i < pixels.Length; i += 4) if (pixels[i] > 100) strong++;
+            return strong;
+        }
+
         private static DateTimeOffset Utc(int day, int hour) => new(2026, 1, day, hour, 0, 0, TimeSpan.Zero);
 
         private static void Save(BitmapSource bitmap, string path) {
