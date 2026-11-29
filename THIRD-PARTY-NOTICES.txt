@@ -45,6 +45,39 @@ NINA.Plugin and the other N.I.N.A. assemblies are referenced, never redistribute
 in the plugin folder, the release archive, or the plugin's dependency list. N.I.N.A. itself is
 MPL-2.0.
 
+Lunar Atlas imagery — embedded in UnphasedNina.dll
+------------------------------------------------
+Credit: NASA's Scientific Visualization Studio, CGI Moon Kit (Ernie Wright and Noah Petro).
+Source: https://svs.gsfc.nasa.gov/4720/
+Media usage: https://www.nasa.gov/nasa-brand-center/images-and-media/
+
+The atlas bundles NASA's original 2048 × 1024 lroc_color_2k.jpg, a LRO LROC WAC color mosaic
+based on Arizona State University's Hapke-normalized data. Its elevation map is derived from
+NASA's 1440 × 720 ldem_4_uint.tif, based on LRO LOLA data. The TIFF was bilinearly resampled
+to 1024 × 512 at pixel centers and stored as zlib-compressed little-endian 16-bit samples
+in the original half-metre units and datum. Both maps are equirectangular, north at the top,
+with 0° longitude at the center and east longitude increasing to the right.
+NASA imagery is used for an informational visualization without implying endorsement.
+
+The optional 4K Photo download is NASA Scientific Visualization Studio's
+lroc_color_poles_4k.tif from the same kit. It is installed only on request.
+
+Lunar Atlas vector map — embedded in UnphasedNina.dll
+----------------------------------------------------
+Feature names and coordinates: International Astronomical Union Working Group for Planetary
+System Nomenclature and USGS Astrogeology Science Center, Gazetteer of Planetary Nomenclature,
+Moon center-point GIS download, accessed November 29, 2026. Public domain.
+https://planetarynames.wr.usgs.gov/Page/MOON/target
+https://planetarynames.wr.usgs.gov/Page/FAQ
+
+Mare outlines: Lunar Reconnaissance Orbiter Camera team, LROC_GLOBAL_MARE_180,
+NASA Planetary Data System. Credit: NASA/LROC and Nelson et al. (2014).
+https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_LROC_GLOBAL_MARE
+https://www.hou.usra.edu/meetings/lpsc2014/pdf/2861.pdf
+
+Unphased reduces both products to a compact overview. Crater rings are drawn from
+catalogued centers and diameters. Mare polygons are generalized outlines.
+
 Build tooling in this repository (not shipped to users)
 ------------------------------------------------------
 build/vendor/ holds manifest.schema.json, CreateManifest.ps1 and LICENSE copied

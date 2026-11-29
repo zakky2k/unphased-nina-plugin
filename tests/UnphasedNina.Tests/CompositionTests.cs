@@ -56,14 +56,14 @@ namespace Zakfo.Unphased.Tests {
                     if (dictionary[key] is not DataTemplate template) continue;
                     var content = template.LoadContent();
                     Assert.That(content, Is.Not.Null, type.FullName);
-                    // The panel root itself has to carry the keyboard scope: the arrow keys
-                    // are handled there, so a template that forgets it puts Up/Down back in
-                    // the hands of WPF's directional navigation (round 7, item 4).
-                    if (key.ToString().EndsWith("_Dockable", StringComparison.Ordinal))
-                        Assert.That(
-                            Zakfo.Unphased.Features.planner.PlannerViewGlue.GetKeyboardScope((DependencyObject)content),
-                            "the panel root must carry the keyboard scope, or Up/Down go back to " +
-                            "directional navigation instead of the scrub: " + key);
+                    if (key.ToString().EndsWith("_Dockable", StringComparison.Ordinal)) {
+                        var root = (FrameworkElement)content;
+                        var plannerView = (FrameworkElement)root.FindName("PlannerView");
+                        Assert.That(plannerView, Is.Not.Null);
+                        Assert.That(Zakfo.Unphased.Features.planner.PlannerViewGlue.GetKeyboardScope(plannerView), Is.True);
+                        Assert.That(Zakfo.Unphased.Features.planner.PlannerViewGlue.GetKeyboardScope(root), Is.False,
+                            "planner shortcuts must stay out of the atlas and mode switch");
+                    }
                     // The options dictionary re-keys OptionsTemplate to "<plugin name>_Options"
                     // in its constructor, so that is the name to look for here.
                     if (key.ToString().EndsWith("_Options", StringComparison.Ordinal))

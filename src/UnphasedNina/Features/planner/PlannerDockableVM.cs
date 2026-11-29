@@ -7,6 +7,7 @@ using NINA.Profile.Interfaces;
 using NINA.WPF.Base.Interfaces.ViewModel;
 using NINA.WPF.Base.ViewModel;
 using System.ComponentModel.Composition;
+using System.Globalization;
 using System.Windows.Input;
 using Zakfo.Unphased.Features.settings;
 
@@ -46,15 +47,140 @@ namespace Zakfo.Unphased.Features.planner {
         /// Lazily built because the effective site depends on the active
         /// profile, which is not ready at MEF construction time.
         /// </summary>
-        public NightPlannerVM Planner => planner ??= new NightPlannerVM(settings, TargetCatalog.FindMatch);
+        public NightPlannerVM Planner {
+            get {
+                if (planner != null) return planner;
+                planner = new NightPlannerVM(settings, TargetCatalog.FindMatch);
+                planner.PropertyChanged += (_, e) => {
+                    if (!IsPlannerActive) return;
+                    if (e.PropertyName == nameof(NightPlannerVM.CanZoomIn)) {
+                        RaisePropertyChanged(nameof(CanZoomLess));
+                        RaisePropertyChanged(nameof(CanResetZoom));
+                    }
+                    if (e.PropertyName == nameof(NightPlannerVM.CanZoomOut)) RaisePropertyChanged(nameof(CanZoomMore));
+                    if (e.PropertyName == nameof(NightPlannerVM.SelectedDateForPicker)) RaisePropertyChanged(nameof(HeaderDate));
+                };
+                return planner;
+            }
+        }
+
+        private const string AtlasTimeFormat = "HH:mm:ss.FFFFFFF";
+        private const double MinAtlasZoom = .5, MaxAtlasZoom = 12;
+        internal const double AtlasZoomStep = 1.2;
+        private bool isAtlasActive;
+        private DateTimeOffset atlasInstant;
+        private double atlasZoom = 1;
+        private IRelayCommand showPlanner, showAtlas;
+
+        public bool IsAtlasActive => isAtlasActive;
+        public bool IsPlannerActive => !isAtlasActive;
+        public IRelayCommand ShowPlannerCommand => showPlanner ??= new RelayCommand(() => SetAtlasActive(false));
+        public IRelayCommand ShowAtlasCommand => showAtlas ??= new RelayCommand(() => SetAtlasActive(true));
+        internal PluginSettings AtlasSettings => settings;
+        internal event EventHandler AtlasFitRequested;
+
+        public DateTime? HeaderDate {
+            get => IsAtlasActive ? AtlasInstant.UtcDateTime.Date : Planner.SelectedDateForPicker;
+            set {
+                if (!IsAtlasActive) Planner.SelectedDateForPicker = value;
+                else if (value is { } date)
+                    AtlasInstant = new DateTimeOffset(date.Date + AtlasInstant.TimeOfDay, TimeSpan.Zero);
+            }
+        }
+
+        public string DatePickerToolTip => IsAtlasActive
+            ? "Pick the date in UTC. The current UTC time of day is kept."
+            : "Pick the calendar day the night ends on.";
+        public string AtlasDateLabel => AtlasInstant.ToString("ddd d MMM yyyy", CultureInfo.CurrentCulture);
+        public string AtlasTimeLabel => AtlasInstant.ToString("HH:mm:ss 'UTC'", CultureInfo.InvariantCulture);
+        public string AtlasTimeForEditing {
+            get => AtlasInstant.ToString(AtlasTimeFormat, CultureInfo.InvariantCulture);
+            set {
+                if (!IsAtlasActive) return;
+                if (!TimeOnly.TryParseExact(value?.Trim(), AtlasTimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+                    throw new FormatException("Enter a UTC time as HH:mm:ss.");
+                AtlasInstant = new DateTimeOffset(AtlasInstant.Date + time.ToTimeSpan(), TimeSpan.Zero);
+            }
+        }
+
+        public string DateResetLabel => IsAtlasActive ? "Now" : "Tonight";
+        public string ZoomResetLabel => IsAtlasActive ? "Fit to Disk" : "reset zoom";
+        public string AtlasZoomLabel => AtlasZoom.ToString("P0", CultureInfo.InvariantCulture);
+        public bool CanZoomLess => IsAtlasActive ? AtlasZoom > MinAtlasZoom : Planner.CanZoomIn;
+        public bool CanZoomMore => IsAtlasActive ? AtlasZoom < MaxAtlasZoom : Planner.CanZoomOut;
+        public bool CanResetZoom => IsAtlasActive || CanZoomLess;
+
+        internal double AtlasZoom => atlasZoom;
+        internal double BoundAtlasZoom(double zoom) => Math.Clamp(zoom, MinAtlasZoom, MaxAtlasZoom);
+        internal void SetAtlasZoom(double zoom) {
+            zoom = BoundAtlasZoom(zoom);
+            if (atlasZoom == zoom) return;
+            atlasZoom = zoom;
+            RaisePropertyChanged(nameof(AtlasZoom));
+            RaisePropertyChanged(nameof(AtlasZoomLabel));
+            NotifyZoomButtons();
+        }
+
+        private void NotifyZoomButtons() {
+            RaisePropertyChanged(nameof(CanZoomLess));
+            RaisePropertyChanged(nameof(CanZoomMore));
+            RaisePropertyChanged(nameof(CanResetZoom));
+        }
+
+        internal DateTimeOffset AtlasInstant {
+            get => atlasInstant;
+            set {
+                var utc = value.ToUniversalTime();
+                if (atlasInstant == utc) return;
+                atlasInstant = utc;
+                RaisePropertyChanged(nameof(AtlasInstant));
+                if (IsAtlasActive) RaisePropertyChanged(nameof(HeaderDate));
+                RaisePropertyChanged(nameof(AtlasDateLabel));
+                RaisePropertyChanged(nameof(AtlasTimeLabel));
+                RaisePropertyChanged(nameof(AtlasTimeForEditing));
+            }
+        }
+
+        private void SetAtlasActive(bool active) {
+            if (isAtlasActive == active) return;
+            if (active) {
+                AtlasInstant = Planner.ScrubMinutes is double minutes && Planner.SelectedNight?.Chart is { } chart
+                    ? chart.TimeAtMinutes(minutes) : DateTimeOffset.UtcNow;
+            }
+            isAtlasActive = active;
+            RaisePropertyChanged(nameof(IsAtlasActive));
+            RaisePropertyChanged(nameof(IsPlannerActive));
+            RaisePropertyChanged(nameof(HeaderDate));
+            RaisePropertyChanged(nameof(DatePickerToolTip));
+            RaisePropertyChanged(nameof(DateResetLabel));
+            RaisePropertyChanged(nameof(ZoomResetLabel));
+            NotifyZoomButtons();
+        }
 
         private IRelayCommand addFramingTarget;
         public IRelayCommand AddFramingTargetCommand => addFramingTarget ??= new RelayCommand(
             () => Planner.AddFramingTarget(FramingTarget.FromObject(framingAssistant?.DSO)));
 
-        public IRelayCommand PrevNightCommand => prev ??= new RelayCommand(() => Planner.PrevNight(), () => true);
-        public IRelayCommand NextNightCommand => next ??= new RelayCommand(() => Planner.NextNight(), () => true);
-        public IRelayCommand TonightCommand => tonight ??= new RelayCommand(() => Planner.Tonight(), () => true);
+        public IRelayCommand PrevNightCommand => prev ??= new RelayCommand(() => StepDate(-1), () => true);
+        public IRelayCommand NextNightCommand => next ??= new RelayCommand(() => StepDate(1), () => true);
+        public IRelayCommand TonightCommand => tonight ??= new RelayCommand(() => {
+            if (IsAtlasActive) AtlasInstant = DateTimeOffset.UtcNow;
+            else Planner.Tonight();
+        });
+
+        private void StepDate(int days) {
+            if (IsAtlasActive) StepAtlasTime(TimeSpan.FromDays(days));
+            else Planner.SelectedDate = Planner.SelectedDate.AddDays(days);
+        }
+
+        private void StepTime(int hours) {
+            if (IsAtlasActive) StepAtlasTime(TimeSpan.FromHours(hours));
+            else Planner.StepScrub(hours);
+        }
+
+        private void StepAtlasTime(TimeSpan step) =>
+            AtlasInstant = new DateTimeOffset(Math.Clamp(AtlasInstant.Ticks + step.Ticks,
+                DateTimeOffset.MinValue.Ticks, DateTimeOffset.MaxValue.Ticks), TimeSpan.Zero);
 
         // There used to be a RefreshCommand beside these. It went away with the button: the
         // panel works out a window when it is first shown and widens it on its own when the
@@ -67,8 +193,8 @@ namespace Zakfo.Unphased.Features.planner {
         /// would rather click, and the only way in when the panel is too small to
         /// pointer at.
         /// </summary>
-        public IRelayCommand ScrubBackCommand => scrubBack ??= new RelayCommand(() => Planner.StepScrub(-1), () => true);
-        public IRelayCommand ScrubForwardCommand => scrubForward ??= new RelayCommand(() => Planner.StepScrub(1), () => true);
+        public IRelayCommand ScrubBackCommand => scrubBack ??= new RelayCommand(() => StepTime(-1), () => true);
+        public IRelayCommand ScrubForwardCommand => scrubForward ??= new RelayCommand(() => StepTime(1), () => true);
         public IRelayCommand ScrubClearCommand => scrubClear ??= new RelayCommand(() => Planner.ClearScrub(), () => true);
 
         /// <summary>
@@ -84,10 +210,18 @@ namespace Zakfo.Unphased.Features.planner {
         /// binding said. Zooming past an end is a no-op in the planner instead.
         /// </summary>
         public IRelayCommand ZoomOutCommand => zoomOut ??= new RelayCommand(
-            () => { Planner.ZoomOut(); CommandManager.InvalidateRequerySuggested(); }, () => true);
+            () => ChangeZoom(1), () => true);
 
         public IRelayCommand ZoomInCommand => zoomIn ??= new RelayCommand(
-            () => { Planner.ZoomIn(); CommandManager.InvalidateRequerySuggested(); }, () => true);
+            () => ChangeZoom(-1), () => true);
+
+        private void ChangeZoom(int direction) {
+            if (IsAtlasActive) SetAtlasZoom(AtlasZoom * Math.Pow(AtlasZoomStep, direction));
+            else {
+                Planner.SetZoom(Planner.ZoomNights + direction);
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
 
         /// <summary>
         /// Straight back to one night, from however wide the frame currently is. Seven
@@ -98,7 +232,15 @@ namespace Zakfo.Unphased.Features.planner {
         /// to shrink", and SetZoom clamps whatever arrives.
         /// </summary>
         public IRelayCommand ResetZoomCommand => resetZoom ??= new RelayCommand(
-            () => { Planner.SetZoom(1); CommandManager.InvalidateRequerySuggested(); }, () => true);
+            () => {
+                if (IsAtlasActive) {
+                    SetAtlasZoom(1);
+                    AtlasFitRequested?.Invoke(this, EventArgs.Empty);
+                } else {
+                    Planner.SetZoom(1);
+                    CommandManager.InvalidateRequerySuggested();
+                }
+            }, () => true);
 
         /// <summary>
         /// The panel's three palette buttons. They are exclusive because there is one

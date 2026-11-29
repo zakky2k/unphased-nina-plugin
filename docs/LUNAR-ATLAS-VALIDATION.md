@@ -1,0 +1,96 @@
+# Lunar Atlas validation
+
+The atlas uses Astronomy Engine 2.1.19 and the NASA CGI Moon Kit maps. The renderer
+projects a perspective sphere, with east longitude increasing to the right in Lunar
+North Up. It lights the color map with the Sun direction in the Moon's body-fixed
+frame at the light-time-adjusted instant. Horizon Up projects the observer's
+geometric zenith onto the disk and eases toward lunar north within half a degree
+of the zenith or nadir. It uses the profile elevation with the profile coordinates.
+A plugin location override uses sea level because the override has no elevation field.
+
+## JPL Horizons comparison
+
+The reference is the Horizons observer table for target `301`, center `coord@399`,
+DE441, lunar frame MOON_ME, airless apparent azimuth and elevation, and quantities
+`4,10,14,15,16,17`. Coordinates are east longitude, latitude and elevation in km.
+
+- Prague at 14.4378°, 50.0755°, 0.250 km.
+- Sydney at 151.2093°, −33.8688°, 0.050 km.
+
+All four instants were checked at both sites. The table gives the absolute maxima
+across the two sites at each instant. Illumination is in percentage points. Each
+position angle is east of true-of-date celestial north, and the zenith reference
+was derived from the Horizons airless azimuth and elevation.
+
+| UTC in January 2026 | View | Illumination | Sub-observer longitude / latitude | Sub-solar longitude / latitude | Bright-limb PA | Lunar pole PA | Zenith PA |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 19, 18:00 | Thin crescent | 0.0010 | 0.0012° / 0.0002° | 0.0044° / 0.0002° | 0.0056° | 0.0019° | 0.0036° |
+| 26, 06:00 | First quarter | 0.0045 | 0.0012° / 0.0004° | 0.0062° / 0.0016° | 0.0027° | 0.0014° | 0.0010° |
+| 27, 12:00 | Copernicus sunrise | 0.0044 | 0.0014° / 0.0009° | 0.0064° / 0.0020° | 0.0059° | 0.0021° | 0.0006° |
+| 31, 18:00 | Near full | 0.0015 | 0.0011° / 0.0018° | 0.0068° / 0.0022° | 0.0124° | 0.0041° | 0.0023° |
+
+The largest difference is the near-full bright-limb position angle at Sydney.
+The Sun projection is shorter near full Moon, so the angle is more sensitive to
+small vector differences. The low-resolution height map can move the apparent
+local terminator relative to the smooth-sphere illumination fraction.
+
+Run `dotnet test UnphasedNina.slnx -c Release --filter FullyQualifiedName~LunarAtlasGeometryTests`
+for the stored comparisons. The explicit WPF test
+`RenderPhasesAndCopernicusAtSunrise` writes both hemispheres and a relief-off/relief-on
+comparison at Copernicus. The maps use matching north-up, east-right grids. The
+near-full renders show Mare Crisium and Tycho on the expected sides after applying
+the different horizon rotations. At Copernicus, the reduced elevation map shows
+an illuminated rim where the smooth sphere gives a uniform terminator. Relief
+uses local surface normals. Terrain cast shadows and fine crater-floor detail
+are outside the renderer's scope.
+
+- [JPL Horizons manual](https://ssd.jpl.nasa.gov/horizons/manual.html)
+- [NASA CGI Moon Kit](https://svs.gsfc.nasa.gov/4720/)
+- [USGS Gazetteer of Planetary Nomenclature, Copernicus](https://planetarynames.wr.usgs.gov/Feature/1296)
+
+## Package and Windows rendering
+
+| Measurement | Bytes |
+| --- | ---: |
+| Verified v0.9.0.0 Beta baseline ZIP | 2,112,634 |
+| Previous atlas Release ZIP with shared header | 3,549,579 |
+| Release ZIP with Atlas and Photo views | 3,703,932 |
+| Compressed increase for this update | 154,353 |
+| Compressed increase since before Lunar Atlas | 1,591,298 |
+| Embedded vector map as installed | 136,698 |
+| Embedded color + elevation + vector assets as installed | 1,565,341 |
+
+The Release archive passed schema, checksum, version, licence and file-list checks.
+Packaging rejected a deliberately oversized test archive before it could be written
+to the release output. The compressed growth is below the 2 MB target and 3 MB cap.
+
+The Windows WPF harness exercised the shared calendar and header, mode handoff,
+a 260-DIP dock, viewport resize, zoom and fit, rapid time changes, the night
+palette, and live profile and override updates. It checked Copernicus selection
+and surface coordinates in both projections and verified the Photo viewport redraw.
+At a 992 × 740 pixel viewport
+on an AMD Ryzen 9 9950X3D, the explicit
+`ProfileAtlasPanAndZoom` test made 120 software raster captures of pan and zoom
+transforms using the cached bitmap with overlays displayed. Median time was
+20.85 ms and p95 was 22.88 ms,
+within the 33.3 ms frame budget in this harness. Warm 1,536-pixel phase renders
+took 13–142 ms on the same CPU, with the first crescent taking 66 ms including
+asset decode. The machine reports WPF tier 2, NVIDIA RTX 4090 and AMD Radeon
+Graphics. End-to-end frame pacing inside N.I.N.A. on an integrated-GPU system
+remains to be measured.
+
+Run the atlas smoke tests in a separate `dotnet test` invocation from
+`RenderThePanelAtTwoWidths`, which creates its WPF application on a dedicated thread.
+
+The bundled vector data contains 4,599 named features from the IAU/USGS gazetteer
+and 463 generalized mare polygons from the LROC WAC boundary product. Run
+`tools/prepare-lunar-atlas.py` with the Moon center-point KMZ, the 180° mare
+shapefile ZIP, and the destination `assets/lunar-map.tsv.gz` to regenerate it.
+The Atlas view uses approximate crater rings and preserves phase and libration.
+
+The optional 4K color TIFF is 13,095,388 bytes. A quality-95 JPEG encoded from
+the same texture measured 3,190,188 bytes. The optional smoke test
+`VerifyAndRenderOptional4KMap` checks the original TIFF's checksum and dimensions
+and exports a matching standard and 4K crop. The 4K crop shows finer markings on
+the lit terrain. Both crops use the same bundled elevation map, so the relief
+resolution at the terminator is unchanged.

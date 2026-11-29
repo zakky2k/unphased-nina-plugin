@@ -1,0 +1,71 @@
+<!--
+  This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+  If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+-->
+<UserControl x:Class="Zakfo.Unphased.Features.atlas.LunarAtlasView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:atlas="clr-namespace:Zakfo.Unphased.Features.atlas">
+    <Grid Margin="4">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <WrapPanel Margin="0,0,0,4">
+            <ComboBox x:Name="Presentation" SelectedIndex="0" Height="32" MinWidth="76" Margin="0,0,6,0"
+                      AutomationProperties.Name="Lunar rendering style" SelectionChanged="OnPresentationChanged">
+                <ComboBoxItem Content="Atlas"/>
+                <ComboBoxItem Content="Photo"/>
+            </ComboBox>
+            <ComboBox x:Name="Orientation" SelectedIndex="0" Height="32" MinWidth="134" Margin="0,0,4,0"
+                      AutomationProperties.Name="Lunar orientation" SelectionChanged="OnOrientationChanged">
+                <ComboBoxItem Content="Lunar North Up"/>
+                <ComboBoxItem Content="Horizon Up"/>
+            </ComboBox>
+            <WrapPanel VerticalAlignment="Center">
+                <CheckBox x:Name="Labels" Content="Names" IsChecked="True" Margin="0,0,8,0" Click="OnOverlaysChanged"
+                          Foreground="{DynamicResource PrimaryBrush}"/>
+                <CheckBox x:Name="Outlines" Content="Outlines" IsChecked="True" Margin="0,0,8,0" Click="OnOverlaysChanged"
+                          Foreground="{DynamicResource PrimaryBrush}"/>
+                <CheckBox x:Name="ShowGrid" Content="Grid" Margin="0,0,8,0" Click="OnOverlaysChanged"
+                          Foreground="{DynamicResource PrimaryBrush}"/>
+            </WrapPanel>
+            <Button x:Name="PackButton" Content="Download 4K…" Visibility="Collapsed" Height="32" Padding="8,2"
+                    Click="OnPackClicked"/>
+        </WrapPanel>
+        <Grid x:Name="Viewport" Grid.Row="1" ClipToBounds="True" Background="{DynamicResource BackgroundBrush}"
+              SizeChanged="OnViewportResized" MouseWheel="OnZoom" MouseLeftButtonDown="OnPanStart"
+              MouseLeftButtonUp="OnPanEnd" MouseMove="OnPan" MouseLeave="OnPointerLeave"
+              LostMouseCapture="OnPanCaptureLost">
+            <Canvas x:Name="DiskLayer" IsHitTestVisible="False" Visibility="Collapsed">
+                <Grid x:Name="Disk" RenderTransformOrigin="0,0">
+                    <Grid.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform x:Name="DiskScale"/>
+                            <TranslateTransform x:Name="DiskPosition"/>
+                        </TransformGroup>
+                    </Grid.RenderTransform>
+                    <Image x:Name="Surface" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"
+                           AutomationProperties.Name="Lunar disk"/>
+                </Grid>
+            </Canvas>
+            <Canvas IsHitTestVisible="False">
+                <Image x:Name="Detail" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"/>
+            </Canvas>
+            <atlas:LunarVectorMap x:Name="Map" IsHitTestVisible="False"/>
+            <TextBlock x:Name="Status" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Margin="12" TextAlignment="Center" TextWrapping="Wrap"
+                       Foreground="{DynamicResource PrimaryBrush}" IsHitTestVisible="False"/>
+        </Grid>
+        <WrapPanel x:Name="Readouts" Grid.Row="2" Margin="0,4,0,0" TextElement.Foreground="{DynamicResource SecondaryBrush}">
+            <TextBlock x:Name="SkyReadout" Margin="0,0,8,0" TextWrapping="Wrap"
+                       MaxWidth="{Binding ActualWidth, ElementName=Readouts}"
+                       ToolTip="Moon center, apparent topocentric RA and Dec of date"/>
+            <TextBlock x:Name="PointerReadout" Margin="0,0,8,0"/>
+            <TextBlock x:Name="FeatureReadout" Margin="0,0,8,0" TextWrapping="Wrap"
+                       MaxWidth="{Binding ActualWidth, ElementName=Readouts}"/>
+            <TextBlock x:Name="PackStatus" TextWrapping="Wrap" MaxWidth="{Binding ActualWidth, ElementName=Readouts}"/>
+        </WrapPanel>
+    </Grid>
+</UserControl>
