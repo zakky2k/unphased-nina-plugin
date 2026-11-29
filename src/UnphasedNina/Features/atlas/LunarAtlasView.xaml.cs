@@ -21,8 +21,6 @@ namespace Zakfo.Unphased.Features.atlas {
     public partial class LunarAtlasView : UserControl {
         // Ray-marched relief resolution for the disk underlay; the vector overlays stay sharp.
         private const int ReliefSize = 768;
-        // Photo-shaded base disc for atlas mode, sampled from the bundled 8K texture.
-        private const int BaseSize = 1024;
         private PlannerDockableVM dock;
         private IAstrometrySettings astrometry;
         private CancellationTokenSource pending;
@@ -123,7 +121,6 @@ namespace Zakfo.Unphased.Features.atlas {
             pending = null;
             displayed = null;
             projection = null;
-            Map.SetBackground(null);
             Map.SetRelief(null);
             Map.SetFrame(null, !request.Photo, request.NightVision);
             Surface.Source = null;
@@ -142,10 +139,8 @@ namespace Zakfo.Unphased.Features.atlas {
                     var projection = new LunarProjection(geometry, request.Horizon);
                     var bitmap = request.Photo ? LunarAtlasRenderer.Render(geometry, request.Horizon, job.Token,
                         nightVision: request.NightVision) : null;
-                    var background = request.Relief ? LunarAtlasRenderer.Render(projection,
-                        new Rect(-1, -1, 2, 2), BaseSize, BaseSize, job.Token, nightVision: request.NightVision) : null;
                     var relief = request.Relief ? LunarShadowRelief.Render(projection, ReliefSize, job.Token) : null;
-                    return (Projection: projection, Bitmap: bitmap, Background: background, Relief: relief,
+                    return (Projection: projection, Bitmap: bitmap, Relief: relief,
                         Readout: SkyPosition(request.Instant, request.Site, geometry.IlluminatedFraction));
                 }, job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
@@ -158,7 +153,6 @@ namespace Zakfo.Unphased.Features.atlas {
                     }
                     Surface.Source = frame.Bitmap;
                     projection = frame.Projection;
-                    Map.SetBackground(frame.Background);
                     Map.SetRelief(frame.Relief);
                     Map.SetFrame(projection, !request.Photo, request.NightVision);
                     ShowFeature(Map.Selected);

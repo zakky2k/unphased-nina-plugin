@@ -26,7 +26,6 @@ namespace Zakfo.Unphased.Features.atlas {
         private bool atlas, night, labels = true, outlines = true, grid, shadows = true;
         private LunarFeature selected;
         private Geometry shadow;
-        private BitmapSource background;
         private BitmapSource relief;
 
         internal LunarFeature Selected => selected;
@@ -36,11 +35,6 @@ namespace Zakfo.Unphased.Features.atlas {
             this.atlas = atlas;
             this.night = night;
             shadow = atlas && frame.HasValue ? Shadow(frame.Value) : null;
-            InvalidateVisual();
-        }
-
-        internal void SetBackground(BitmapSource? layer) {
-            background = layer;
             InvalidateVisual();
         }
 
@@ -85,15 +79,10 @@ namespace Zakfo.Unphased.Features.atlas {
             var ink = Brush(night ? 0xffec6565 : 0xffedf6fb);
             var line = new Pen(Brush(night ? 0xff9a4242 : 0xff687d8d), .8);
             var rim = new Pen(Brush(night ? 0xffa25454 : atlas ? 0xff687176 : 0xffa9c9d5), .75);
-            // With a shaded photo base the albedo (land, mare, night side) already comes from the
-            // texture; the vector layer adds annotations on top instead of flat fills.
-            var baseLayer = atlas && background != null;
-            drawing.DrawEllipse(baseLayer ? null : land, null, center, radius, radius);
-            if (baseLayer)
-                drawing.DrawImage(background, new Rect(center.X - radius, center.Y - radius, radius * 2, radius * 2));
+            drawing.DrawEllipse(atlas ? land : null, null, center, radius, radius);
             if (atlas || outlines) {
                 foreach (var polygon in Data.Value.Maria)
-                    DrawPolygon(drawing, frame, polygon, atlas && !baseLayer ? mare : null, !atlas || outlines ? line : null);
+                    DrawPolygon(drawing, frame, polygon, atlas ? mare : null, !atlas || outlines ? line : null);
             }
             if (atlas && shadow != null) {
                 drawing.PushTransform(new MatrixTransform(radius, 0, 0, radius, center.X, center.Y));
