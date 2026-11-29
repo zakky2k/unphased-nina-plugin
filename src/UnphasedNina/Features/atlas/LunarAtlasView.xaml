@@ -41,6 +41,22 @@
                 <ComboBoxItem Content="Lunar North Up"/>
                 <ComboBoxItem Content="Horizon Up"/>
             </ComboBox>
+            <!-- Annotation colours, in the same swatch style as the options page: a solid
+                 rectangle that opens the colour dialog and always shows the current choice. -->
+            <Button x:Name="OverlayColourButton" Padding="4,3" Margin="0,0,6,0" VerticalAlignment="Center"
+                    Click="OnPickOverlayColour"
+                    AutomationProperties.Name="Overlay colour"
+                    ToolTip="Colour of feature names, outlines and markers on the sunlit side, in both Photo and Atlas views. Click to open the colour dialog; the rectangle shows the current choice.">
+                <Border x:Name="OverlaySwatch" Width="44" Height="12" BorderThickness="1"
+                        BorderBrush="{DynamicResource BorderBrush}" Background="Black"/>
+            </Button>
+            <Button x:Name="GridColourButton" Padding="4,3" Margin="0,0,6,0" VerticalAlignment="Center"
+                    Click="OnPickGridColour"
+                    AutomationProperties.Name="Grid colour"
+                    ToolTip="Colour of the lunar latitude and longitude grid on the sunlit side. Click to open the colour dialog.">
+                <Border x:Name="GridSwatch" Width="44" Height="12" BorderThickness="1"
+                        BorderBrush="{DynamicResource BorderBrush}" Background="Black"/>
+            </Button>
             <WrapPanel VerticalAlignment="Center">
                 <!-- N.I.N.A.'s toggle template hides CheckBox content, so the labels are explicit. -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -97,30 +113,12 @@
                 <CheckBox x:Name="NightLabels" Margin="0,0,4,0" Click="OnOverlaysChanged"
                           AutomationProperties.Name="Names and outlines on the shaded side"
                           ToolTip="Keep showing names and outlines past the terminator; off hides them on the night side"/>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Overlay" VerticalAlignment="Center" Margin="6,0,3,0"
-                               Foreground="{DynamicResource PrimaryBrush}"/>
-                    <Button x:Name="OverlayColourButton" Height="24" Width="24" Margin="0,0,6,0" Padding="2"
-                            Click="OnPickOverlayColour"
-                            AutomationProperties.Name="Overlay colour"
-                            ToolTip="Colour of feature names, outlines and markers on the sunlit side, in both Photo and Atlas views. Opens the standard colour dialog; the swatch shows the current choice.">
-                        <Border x:Name="OverlaySwatch" Background="Black" BorderBrush="#80808080" BorderThickness="1"/>
-                    </Button>
-                    <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,3,0"
-                               Foreground="{DynamicResource PrimaryBrush}"/>
-                    <Button x:Name="GridColourButton" Height="24" Width="24" Margin="0,0,6,0" Padding="2"
-                            Click="OnPickGridColour"
-                            AutomationProperties.Name="Grid colour"
-                            ToolTip="Colour of the lunar latitude and longitude grid on the sunlit side. Opens the standard colour dialog.">
-                        <Border x:Name="GridSwatch" Background="Black" BorderBrush="#80808080" BorderThickness="1"/>
-                    </Button>
-                    <TextBlock Text="Invert night" VerticalAlignment="Center" Margin="0,0,3,0"
-                               Foreground="{DynamicResource PrimaryBrush}"/>
-                    <CheckBox x:Name="NightInvert" IsChecked="True" VerticalAlignment="Center"
-                              Click="OnNightInvertChanged"
-                              AutomationProperties.Name="Invert colour on the night side"
-                              ToolTip="Draw overlays and grid in the opposite colour past the terminator: black names stay readable on the shaded half as white. Label backings always oppose the text."/>
-                </StackPanel>
+                <TextBlock Text="Invert night" VerticalAlignment="Center" Margin="6,0,3,0"
+                           Foreground="{DynamicResource PrimaryBrush}"/>
+                <CheckBox x:Name="NightInvert" IsChecked="True" VerticalAlignment="Center"
+                          Click="OnNightInvertChanged"
+                          AutomationProperties.Name="Invert colour on the night side"
+                          ToolTip="Draw overlays and grid in the opposite colour past the terminator: black names stay readable on the shaded half as white. Label backings always oppose the text."/>
             </WrapPanel>
         </WrapPanel>
         <Grid x:Name="Viewport" Grid.Row="1" ClipToBounds="True" Background="{DynamicResource BackgroundBrush}"
