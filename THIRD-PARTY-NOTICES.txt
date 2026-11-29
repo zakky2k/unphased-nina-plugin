@@ -68,6 +68,26 @@ in the original half-metre units and datum. Both maps are equirectangular, north
 with 0° longitude at the center and east longitude increasing to the right.
 NASA imagery is used for an informational visualization without implying endorsement.
 
+Optional Lunar Atlas detail upgrades — downloaded on request, never redistributed
+-------------------------------------------------------------------------------
+The plugin offers two buttons that, only when pressed, download larger NASA products from
+the same CGI Moon Kit release (SVS 4720, https://svs.gsfc.nasa.gov/4720/), verify them
+against the pinned SHA-256 below, convert them into compact caches under
+%LOCALAPPDATA%\Unphased\lunar-atlas, and delete the originals. Nothing is fetched unless
+the person clicks the button, and the plugin works fully without these files.
+  lroc_color_poles_16k.tif — 16,384 × 8,192 color map, 187,004,094 bytes,
+  SHA-256 DBFF4356479764D89F9FD7722140043EDDBC2CAFBAD4DEC5950858E2DF77AC54, at
+  https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_16k.tif
+  (converted to a raw BGR24 cache used for the Photo view zoom detail)
+  ldem_16_uint.tif — 5,760 × 2,880 elevation map, 33,201,026 bytes,
+  SHA-256 45A2B32D56E81ED30DB07FEAD8ABC842B249B6511219D9CA2C53F81BC2DC5D62, at
+  https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_16_uint.tif
+  (converted to a zlib-compressed little-endian grid in the original half-metre units and
+  datum, softly pre-filtered to several kilometres of detail, used for slope shading and
+  for the ray-marched shadow relief in both Photo and Atlas views)
+Credit and media usage as above: NASA's Scientific Visualization Studio, CGI Moon Kit
+(Ernie Wright and Noah Petro); elevation from LRO LOLA data, color from LRO LROC WAC.
+
 Lunar Atlas vector map — embedded in UnphasedNina.dll
 ----------------------------------------------------
 Feature names and coordinates: International Astronomical Union Working Group for Planetary

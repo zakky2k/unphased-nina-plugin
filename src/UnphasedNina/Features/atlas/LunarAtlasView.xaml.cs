@@ -37,6 +37,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         public LunarAtlasView() {
             InitializeComponent();
+            Loaded += (_, _) => RefreshDetailButtons();
             detailTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
             detailTimer.Tick += (_, _) => {
                 detailTimer.Stop();
@@ -115,7 +116,7 @@ namespace Zakfo.Unphased.Features.atlas {
             var site = dock.AtlasSettings.EffectiveAtlasSite();
             var request = (Instant: dock.AtlasInstant, Site: site.GetValueOrDefault(), Horizon: Orientation.SelectedIndex == 1,
                 NightVision: dock.AtlasSettings.Scheme == ChartScheme.Night, Photo: IsPhoto,
-                Relief: !IsPhoto && Shadows?.IsChecked == true);
+                Relief: Shadows?.IsChecked == true);
             if (site.HasValue && displayed == request) return;
             pending?.Cancel();
             pending = null;
@@ -191,6 +192,48 @@ namespace Zakfo.Unphased.Features.atlas {
             var reliefWanted = Shadows.IsChecked == true;
             Map.SetOverlays(Labels.IsChecked == true, Outlines.IsChecked == true, ShowGrid.IsChecked == true, reliefWanted);
             if (displayed is not { } shown || shown.Relief != reliefWanted) RequestFrame();
+        }
+
+        private CancellationTokenSource downloadJob;
+
+        private void OnDownloadElevation(object sender, RoutedEventArgs e) {
+            if (downloadJob != null) { downloadJob.Cancel(); return; }
+            StartDownload(DownloadElevation, DownloadColor,
+                (progress, token) => LunarAtlasAssets.DownloadElevationAsync(progress, token),
+                () => { LunarElevation.Invalidate(); RequestFrame(); });
+        }
+
+        private void OnDownloadColor(object sender, RoutedEventArgs e) {
+            if (downloadJob != null) { downloadJob.Cancel(); return; }
+            StartDownload(DownloadColor, DownloadElevation,
+                (progress, token) => LunarAtlasAssets.DownloadColorAsync(progress, token),
+                () => { LunarAtlasRenderer.InvalidateColor(); RequestFrame(); });
+        }
+
+        private async void StartDownload(Button active, Button other,
+            Func<IProgress<double>, CancellationToken, Task> run, Action apply) {
+            var job = downloadJob = new CancellationTokenSource();
+            active.Content = "Cancel";
+            other.IsEnabled = false;
+            var progress = new Progress<double>(p => active.Content = $"{p * 100:F0}%");
+            try {
+                await Task.Run(() => run(progress, job.Token));
+                apply();
+                RefreshDetailButtons();
+            } catch (OperationCanceledException) {
+                active.Content = (string)active.Tag;
+            } catch (Exception ex) {
+                active.Content = "Download failed";
+                Logger.Error("Unphased could not download the optional lunar detail file.", ex);
+            } finally {
+                downloadJob = null;
+                other.IsEnabled = true;
+            }
+        }
+
+        private void RefreshDetailButtons() {
+            DownloadElevation.Content = LunarAtlasAssets.ElevationInstalled ? "\u2713 elev" : (string)DownloadElevation.Tag;
+            DownloadColor.Content = LunarAtlasAssets.ColorInstalled ? "\u2713 16K" : (string)DownloadColor.Tag;
         }
 
         private void OnFit(object sender, EventArgs e) {

@@ -41,13 +41,24 @@
                            Foreground="{DynamicResource PrimaryBrush}"/>
                 <CheckBox x:Name="Shadows" IsChecked="True" Margin="0,0,4,0" Click="OnOverlaysChanged"
                           AutomationProperties.Name="Terrain and crater shadows"
-                          ToolTip="Simulated shadows cast across the surface by the Sun angle, ray-marched from the bundled NASA elevation model"/>
+                          ToolTip="Simulated shadows cast across the surface by the Sun angle, ray-marched from the NASA elevation model and applied in both Photo and Atlas views"/>
             </WrapPanel>
         </WrapPanel>
         <Grid x:Name="Viewport" Grid.Row="1" ClipToBounds="True" Background="{DynamicResource BackgroundBrush}"
               SizeChanged="OnViewportResized" MouseWheel="OnZoom" MouseLeftButtonDown="OnPanStart"
               MouseLeftButtonUp="OnPanEnd" MouseMove="OnPan" MouseLeave="OnPointerLeave"
               LostMouseCapture="OnPanCaptureLost">
+            <!-- Optional, click-only downloads from NASA; the plugin never fetches these by itself. -->
+            <StackPanel HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,8,8">
+                <Button x:Name="DownloadElevation" Height="26" MinWidth="44" Margin="0,0,0,4" Padding="4,0"
+                        HorizontalAlignment="Right" Opacity=".85" Click="OnDownloadElevation" Tag="&#x2193; elev"
+                        AutomationProperties.Name="Download higher resolution NASA elevation map"
+                        ToolTip="Optional one-time 33 MB download of NASA's 5760x2880 elevation map for sharper terrain shadows in both views. Press again to cancel."/>
+                <Button x:Name="DownloadColor" Height="26" MinWidth="44" Padding="4,0"
+                        HorizontalAlignment="Right" Opacity=".85" Click="OnDownloadColor" Tag="&#x2193; 16K"
+                        AutomationProperties.Name="Download 16K NASA photo map"
+                        ToolTip="Optional one-time 178 MB download of NASA's 16K photo map for sharper zoomed Photo view detail. Press again to cancel."/>
+            </StackPanel>
             <Canvas x:Name="DiskLayer" IsHitTestVisible="False" Visibility="Collapsed">
                 <Grid x:Name="Disk" RenderTransformOrigin="0,0">
                     <Grid.RenderTransform>

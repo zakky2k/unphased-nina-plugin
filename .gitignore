@@ -11,3 +11,6 @@ local.props
 
 # Scratch dumps
 tools/reflect/out.txt
+
+# Bulk NASA source files fetched for hash pinning; the plugin ships converters, not these
+assets/nasa/
