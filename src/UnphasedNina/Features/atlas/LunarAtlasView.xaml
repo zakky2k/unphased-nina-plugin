@@ -41,22 +41,6 @@
                 <ComboBoxItem Content="Lunar North Up"/>
                 <ComboBoxItem Content="Horizon Up"/>
             </ComboBox>
-            <!-- Annotation colours, in the same swatch style as the options page: a solid
-                 rectangle that opens the colour dialog and always shows the current choice. -->
-            <Button x:Name="OverlayColourButton" Padding="4,3" Margin="0,0,6,0" VerticalAlignment="Center"
-                    Click="OnPickOverlayColour"
-                    AutomationProperties.Name="Overlay colour"
-                    ToolTip="Colour of feature names, outlines and markers on the sunlit side, in both Photo and Atlas views. Click to open the colour dialog; the rectangle shows the current choice.">
-                <Border x:Name="OverlaySwatch" Width="44" Height="12" BorderThickness="1"
-                        BorderBrush="{DynamicResource BorderBrush}" Background="Black"/>
-            </Button>
-            <Button x:Name="GridColourButton" Padding="4,3" Margin="0,0,6,0" VerticalAlignment="Center"
-                    Click="OnPickGridColour"
-                    AutomationProperties.Name="Grid colour"
-                    ToolTip="Colour of the lunar latitude and longitude grid on the sunlit side. Click to open the colour dialog.">
-                <Border x:Name="GridSwatch" Width="44" Height="12" BorderThickness="1"
-                        BorderBrush="{DynamicResource BorderBrush}" Background="Black"/>
-            </Button>
             <WrapPanel VerticalAlignment="Center">
                 <!-- N.I.N.A.'s toggle template hides CheckBox content, so the labels are explicit. -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

@@ -116,9 +116,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(PlannerViewGlue.GetKeyboardScope((DependencyObject)root.FindName("PlannerView")), Is.False);
                 Assert.That(Visual<ControlGroup>(root).All(group => group.ActualWidth <= atlas.Viewport.ActualWidth + 12), Is.True);
                 Assert.That(atlas.Status.Text, Does.Contain("observer location"));
-                Assert.That(atlas.Viewport.ActualHeight, Is.GreaterThan(60),
-                    "the shared header, whose standard-sized download, overlay and colour swatch " +
-                    "controls wrap to their own lines at this width, still leaves room to use the disk");
+                Assert.That(atlas.Viewport.ActualHeight, Is.GreaterThan(85),
+                    "the shared header, whose standard-sized download and overlay controls wrap " +
+                    "to their own lines at this width, still leaves room to use the disk; the " +
+                    "colour seat has left the toolbar and is hidden here, which is what lifted " +
+                    "this floor from 73.6 back above 85 (measured 93.6)");
                 Assert.That(atlas.Viewport.ActualWidth, Is.LessThan(260));
             });
 
@@ -719,8 +721,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             panel.Planner.SetScrub(20 * 60);
 
             var root = Panel(panel);
-            var clusters = Visual<ControlGroup>(root).ToList();
-            Assert.That(clusters, Has.Count.EqualTo(4), "one cluster per thing the header can change");
+            // The atlas colour seat lives in the same strip but is collapsed while this tab is
+            // showing, so the planner grammar below counts the clusters this tab actually draws.
+            var clusters = Visual<ControlGroup>(root).Where(g => g.IsVisible).ToList();
+            Assert.That(clusters, Has.Count.EqualTo(4), "one visible cluster per thing the planner header can change");
             var existingRed = Visual<TextBlock>(root)
                 .Single(t => TextSource(t) == "Planner.StatusText").Foreground;
 
@@ -773,7 +777,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 .Distinct()
                 .ToList();
             Assert.Multiple(() => {
-                Assert.That(strip.Children, Has.Count.EqualTo(4), "the clusters wrap as whole clusters");
+                Assert.That(strip.Children, Has.Count.EqualTo(5),
+                    "the clusters wrap as whole clusters - the four planner ones plus the atlas "
+                    + "colour seat, which only opens on the Lunar Atlas tab");
                 Assert.That(clusters.Sum(g => g.Width + g.Margin.Left + g.Margin.Right), Is.EqualTo(1140.0),
                     "the four clusters ask for 1140 DIP side by side, which is what the agreed numbers add up to");
                 Assert.That(rows, Has.Count.GreaterThanOrEqualTo(2),
@@ -801,6 +807,49 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(status.TextWrapping, Is.EqualTo(System.Windows.TextWrapping.Wrap),
                     "a status message stays readable in a narrow dock");
             });
+        }
+
+        /// <summary>
+        /// The atlas colour pickers keep their seat beside the display palette in the shared
+        /// header: open while the Lunar Atlas tab is active and the header is wide enough to
+        /// seat them there, closed otherwise - so a narrow dock never lets them take a whole
+        /// header row away from the disc.
+        /// </summary>
+        [Test]
+        public void TheAtlasColourSeatOpensBesideThePaletteOnlyWhenThereIsRoom() {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            host.Width = 470;
+            var root = Panel(panel);
+            var seat = Group(root, "ATLAS COLOURS");
+            Assert.That(seat.IsVisible, Is.False, "the seat belongs to the atlas tab, not the planner tab");
+
+            Visual<RadioButton>(root).Single(b => Equals(b.Content, "Lunar Atlas")).Command.Execute(null);
+            host.UpdateLayout();
+            var palette = Group(root, "DISPLAY PALETTE");
+            var pickers = Visual<Button>(seat).ToList();
+            var seatTop = seat.TranslatePoint(new System.Windows.Point(0, 0), root).Y;
+            var paletteTop = palette.TranslatePoint(new System.Windows.Point(0, 0), root).Y;
+            Assert.Multiple(() => {
+                Assert.That(seat.IsVisible, Is.True, "a 470 DIP panel has room for the palette and the seat on one line");
+                Assert.That(seatTop, Is.EqualTo(paletteTop).Within(1.0), "the seat shares the palette row instead of starting its own");
+                Assert.That(pickers, Has.Count.EqualTo(2), "one solid rectangle per colour, each labelled in the cluster");
+                Assert.That(pickers.Select(b => b.Command),
+                    Is.EquivalentTo(new[] { settings.PickAtlasOverlayColorCommand, settings.PickAtlasGridColorCommand }),
+                    "each rectangle opens its own colour dialog");
+                Assert.That(pickers.Select(b => ((FrameworkElement)b.Content).ActualHeight).Distinct(),
+                    Is.EquivalentTo(new[] { 12.0 }), "the same 44x12 rectangle the options page pickers use");
+                Assert.That(seat.Status, Is.EqualTo(settings.AtlasColoursReadout),
+                    "and the readout box under the rectangles repeats both current colours, like every other header cluster");
+            });
+
+            host.Width = 260;
+            host.UpdateLayout();
+            Assert.That(seat.IsVisible, Is.False,
+                "at this width there is no seat left beside the clamped palette, and the pickers "
+                + "hide rather than costing the disc a whole header row");
         }
 
         /// <summary>The cluster with this caption, as the template built it.</summary>

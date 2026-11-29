@@ -78,7 +78,7 @@ namespace Zakfo.Unphased.Features.planner {
         public bool IsPlannerActive => !isAtlasActive;
         public IRelayCommand ShowPlannerCommand => showPlanner ??= new RelayCommand(() => SetAtlasActive(false));
         public IRelayCommand ShowAtlasCommand => showAtlas ??= new RelayCommand(() => SetAtlasActive(true));
-        internal PluginSettings AtlasSettings => settings;
+        public PluginSettings AtlasSettings => settings;
         internal event EventHandler AtlasFitRequested;
 
         public DateTime? HeaderDate {

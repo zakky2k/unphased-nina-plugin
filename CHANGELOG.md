@@ -30,7 +30,13 @@
   its washed-out, over-bright look without re-downloading anything. A new Contrast slider in the
   Photo toolbar (50–150% in 5% steps) stretches the photo tones live while you drag; names,
   outlines and terrain shading are unaffected.
-- Two colour pickers, styled like the options-page swatches, sit beside the orientation control
+- Two labelled colour pickers, **Overlay** and **Grid**, sit in the shared header in the spare
+  space beside the DISPLAY PALETTE cluster - styled like the options-page swatches (a solid
+  rectangle that opens the colour dialog and always shows the current choice), with a readout
+  box repeating both hex values. They appear only on the Lunar Atlas tab, and hide when the
+  panel is too narrow to seat them beside the palette rather than costing the disc a header row.
+  Default black on the sunlit side; with **Invert night** on (the default) the lunar night side
+  draws the complement.
   in the Lunar Atlas toolbar and set the overlay colour (names, outlines, markers) and the grid
   colour, in both views. Both default to black on the sunlit side, and an "Invert night" switch
   (on by default) draws them in the opposite colour past the terminator, so labels and grid stay

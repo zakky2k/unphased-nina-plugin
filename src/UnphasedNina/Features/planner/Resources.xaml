@@ -14,6 +14,7 @@
     </ResourceDictionary.MergedDictionaries>
 
     <BooleanToVisibilityConverter x:Key="CurveSwatchVisibility"/>
+    <planner:IsBelowWidthConverter x:Key="IsBelowWidth"/>
 
     <Style x:Key="NightSummaryChipStyle" TargetType="Border">
         <Setter Property="Padding" Value="6,2"/>
@@ -325,6 +326,62 @@
                                 ToolTip="High contrast - navy chart: sun amber, moon pale blue, horizon teal. The three curves stay apart by hue rather than brightness, which is what a red-green viewer needs. Chart only - the panel keeps your N.I.N.A. colours. The button says enhanced because this row is narrow; elsewhere it is High contrast."/>
                         </Border>
                     </UniformGrid>
+                </planner:ControlGroup>
+
+                <!-- The lunar annotation colours, in the spare space beside the palette when the
+                     panel is wide enough to seat them there, and only while the Lunar Atlas tab is
+                     active. Same grammar as the options page pickers: a solid bordered rectangle
+                     that opens the colour dialog and paints the current choice. Below ~404 DIP of
+                     header width the seat beside the palette is gone, so the group hides rather
+                     than taking a whole header row away from the disc; the toolbar's controls
+                     stay reachable. -->
+                <planner:ControlGroup Header="ATLAS COLOURS" Width="120" Margin="0,0,0,6"
+                                      Status="{Binding AtlasSettings.AtlasColoursReadout}">
+                    <planner:ControlGroup.Style>
+                        <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsAtlasActive}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel},
+                                               Converter={StaticResource IsBelowWidth}, ConverterParameter=404}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </planner:ControlGroup.Style>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="4"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Overlay" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource PrimaryBrush}"
+                                   ToolTip="Colour of the feature names, outlines and markers on the sunlit side of the Moon, in both Photo and Atlas views; Invert night in the atlas toolbar flips it past the terminator."/>
+                        <Button Grid.Column="1" Padding="4,3"
+                            Command="{Binding AtlasSettings.PickAtlasOverlayColorCommand}"
+                            AutomationProperties.Name="Overlay colour"
+                            ToolTip="Colour of the feature names, outlines and markers on the sunlit side of the Moon. Click to open the colour dialog; the rectangle shows the current choice.">
+                            <Border Width="44" Height="12" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
+                                Background="{Binding AtlasSettings.AtlasOverlayColorBrush}"/>
+                        </Button>
+                        <TextBlock Grid.Row="2" Text="Grid" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource PrimaryBrush}"
+                                   ToolTip="Colour of the lunar latitude and longitude grid on the sunlit side, matching the Grid switch in the atlas toolbar."/>
+                        <Button Grid.Row="2" Grid.Column="1" Padding="4,3"
+                            Command="{Binding AtlasSettings.PickAtlasGridColorCommand}"
+                            AutomationProperties.Name="Grid colour"
+                            ToolTip="Colour of the lunar latitude and longitude grid on the sunlit side. Click to open the colour dialog.">
+                            <Border Width="44" Height="12" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
+                                Background="{Binding AtlasSettings.AtlasGridColorBrush}"/>
+                        </Button>
+                    </Grid>
                 </planner:ControlGroup>
             </WrapPanel>
 

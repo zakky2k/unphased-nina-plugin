@@ -300,6 +300,7 @@ namespace Zakfo.Unphased.Features.settings {
                 SaveGlobal();
                 RaisePropertyChanged(nameof(AtlasOverlayColor));
                 RaisePropertyChanged(nameof(AtlasOverlayColorBrush));
+                RaisePropertyChanged(nameof(AtlasColoursReadout));
             }
         }
 
@@ -313,6 +314,7 @@ namespace Zakfo.Unphased.Features.settings {
                 SaveGlobal();
                 RaisePropertyChanged(nameof(AtlasGridColor));
                 RaisePropertyChanged(nameof(AtlasGridColorBrush));
+                RaisePropertyChanged(nameof(AtlasColoursReadout));
             }
         }
 
@@ -330,6 +332,12 @@ namespace Zakfo.Unphased.Features.settings {
         public Brush AtlasOverlayColorBrush => PlannerPalette.ParseHex(atlasOverlayColor) ?? Brushes.Black;
 
         public Brush AtlasGridColorBrush => PlannerPalette.ParseHex(atlasGridColor) ?? Brushes.Black;
+
+        /// <summary>The readout box under the header's atlas colour swatches: the two colours
+        /// actually being drawn, as hex, the same way every other header readout answers its buttons.</summary>
+        public string AtlasColoursReadout => $"{HexOrBlack(atlasOverlayColor)} · {HexOrBlack(atlasGridColor)}";
+
+        private static string HexOrBlack(string stored) => stored.Length == 0 ? "#000000" : stored;
 
         /// <summary>Pick the atlas overlay colour.</summary>
         public IRelayCommand PickAtlasOverlayColorCommand =>
