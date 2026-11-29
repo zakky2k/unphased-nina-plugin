@@ -67,14 +67,14 @@ both to the current instant. Use the zoom buttons or scroll over the disk to zoo
 **Fit to Disk** restores the centered view. Switch between **Lunar North Up** and **Horizon Up** above
 the disk. The night palette gives the Moon a red tint. The surface, lighting and relief work offline.
 
-**Atlas** draws an offline vector map with mare outlines and named features. **Photo** uses the
-bundled NASA imagery and redraws the visible area after a zoom or pan. Both show the Moon's
+**Atlas** draws an offline vector map with mare outlines and named features. **Photo** renders the
+bundled 8,192 × 4,096 NASA color map and redraws the visible area after a zoom or pan, so craters
+stay sharp when zoomed in. Both show the Moon's
 apparent topocentric RA/Dec and let you toggle names, outlines and the lunar grid. Hover for lunar
 coordinates or click a named feature for its location and size.
 
-In **Photo**, **Download 4K…** offers the optional NASA color map and shows its 13.1 MB download and
-storage cost before confirmation. **Remove 4K** returns Photo to the bundled map. Both resolutions
-use the bundled elevation map.
+Photo imagery is NASA's CGI Moon Kit (SVS 4720) shipped in pre-rendered form — no downloads, no
+network use. See THIRD-PARTY-NOTICES.txt for the credit and links to the original files.
 
 ## Options
 

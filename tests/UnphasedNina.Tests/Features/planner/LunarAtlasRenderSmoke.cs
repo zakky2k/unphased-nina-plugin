@@ -6,6 +6,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Numerics;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Windows;
 using System.Windows.Media;
@@ -16,36 +17,27 @@ using Zakfo.Unphased.Features.atlas;
 namespace Zakfo.Unphased.Tests.Features.planner {
     [NonParallelizable, Apartment(ApartmentState.STA)]
     public class LunarAtlasRenderSmoke {
-        [Test, Explicit("Requires the original NASA 4K TIFF in UNPHASED_ATLAS_4K_TEST_TIFF.")]
-        public void VerifyAndRenderOptional4KMap() {
-            var path = Environment.GetEnvironmentVariable("UNPHASED_ATLAS_4K_TEST_TIFF");
-            Assert.That(File.Exists(path), Is.True, "set UNPHASED_ATLAS_4K_TEST_TIFF to the NASA source TIFF");
-            using var stream = File.OpenRead(path);
-            var texture = LunarPhotoPack.VerifyAndDecode(stream);
-            Assert.That(texture.Width, Is.EqualTo(4096));
-            Assert.That(texture.Height, Is.EqualTo(2048));
+        [Test, Explicit("Checks the bundled 8K NASA texture and exports a photo crop from it.")]
+        public void VerifyAndRenderBundledPhotoTexture() {
+            using var stream = typeof(LunarAtlasRenderer).Assembly.GetManifestResourceStream("LunarAtlas.Color.jpg");
+            Assert.That(stream, Is.Not.Null, "the bundled 8K color texture is embedded in the plugin");
+            var bytes = new MemoryStream();
+            stream.CopyTo(bytes);
+            Assert.That(Convert.ToHexString(SHA256.HashData(bytes.ToArray())),
+                Is.EqualTo("2DEC6A93B89F55FD3C6CB457BAB80CC8A4D1012B1015359B0D00C3DB99FA2C05"),
+                "the bundled texture matches the regenerated NASA derivative");
+            bytes.Position = 0;
+            var texture = LunarAtlasRenderer.LoadColor(bytes, 8192);
+            Assert.That(texture.Width, Is.EqualTo(8192));
+            Assert.That(texture.Height, Is.EqualTo(4096));
             var geometry = LunarAtlasGeometry.Calculate(Utc(27, 12), new Site(50.0755, 14.4378, 250));
             var projection = new LunarProjection(geometry, false);
             var crop = new Rect(-.65, -.60, .97, .78);
-            var standard = LunarAtlasRenderer.Render(projection, crop, 969, 779, CancellationToken.None);
             var high = LunarAtlasRenderer.Render(projection, crop, 969, 779, CancellationToken.None, source: texture);
-            var lowPixels = new byte[969 * 779 * 4];
-            var highPixels = new byte[lowPixels.Length];
-            standard.CopyPixels(lowPixels, 969 * 4, 0);
-            high.CopyPixels(highPixels, 969 * 4, 0);
-            Assert.That(highPixels.SequenceEqual(lowPixels), Is.False);
             var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
             Directory.CreateDirectory(folder);
-            Save(standard, Path.Combine(folder, "photo-crop-2k.png"));
-            Save(high, Path.Combine(folder, "photo-crop-4k.png"));
-
-            var color = BitmapSource.Create(texture.Width, texture.Height, 96, 96, PixelFormats.Bgr24,
-                null, texture.Color, texture.Width * 3);
-            using var estimate = new MemoryStream();
-            var jpeg = new JpegBitmapEncoder { QualityLevel = 95 };
-            jpeg.Frames.Add(BitmapFrame.Create(color));
-            jpeg.Save(estimate);
-            TestContext.WriteLine($"NASA TIFF {stream.Length} bytes, JPEG quality 95 {estimate.Length} bytes");
+            Save(high, Path.Combine(folder, "photo-crop-8k.png"));
+            TestContext.WriteLine($"Bundled texture {bytes.Length} bytes JPEG, decoded {texture.Width}x{texture.Height}");
         }
 
         [Test, Explicit("Writes the lunar appearance and relief checks to PNGs.")]

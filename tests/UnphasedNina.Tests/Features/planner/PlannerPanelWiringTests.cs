@@ -243,7 +243,6 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             panel.AtlasInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
             WaitForAtlas(() => atlas.SkyReadout.Text.Contains("RA"), atlas);
             Assert.That(atlas.Surface.Source, Is.Null);
-            Assert.That(atlas.PackButton.IsVisible, Is.False);
             Assert.That(atlas.SkyReadout.Text, Does.Contain("Dec"));
 
             var geometry = Core.LunarAtlasGeometry.Calculate(panel.AtlasInstant, settings.EffectiveAtlasSite().Value);
@@ -264,7 +263,6 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             WaitForAtlas(() => atlas.Surface.Source != null, atlas);
             target.Render(atlas.Viewport);
             Assert.That(atlas.Map.Select(location)?.Name, Is.EqualTo("Copernicus"));
-            Assert.That(atlas.PackButton.IsVisible, Is.True);
         }
 
         [Test, Explicit("Profiles WPF viewport redraws at around 1,000 pixels.")]

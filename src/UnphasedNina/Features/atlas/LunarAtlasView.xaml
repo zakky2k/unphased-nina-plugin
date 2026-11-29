@@ -31,8 +31,6 @@
                 <CheckBox x:Name="ShowGrid" Content="Grid" Margin="0,0,8,0" Click="OnOverlaysChanged"
                           Foreground="{DynamicResource PrimaryBrush}"/>
             </WrapPanel>
-            <Button x:Name="PackButton" Content="Download 4K…" Visibility="Collapsed" Height="32" Padding="8,2"
-                    Click="OnPackClicked"/>
         </WrapPanel>
         <Grid x:Name="Viewport" Grid.Row="1" ClipToBounds="True" Background="{DynamicResource BackgroundBrush}"
               SizeChanged="OnViewportResized" MouseWheel="OnZoom" MouseLeftButtonDown="OnPanStart"
@@ -65,7 +63,6 @@
             <TextBlock x:Name="PointerReadout" Margin="0,0,8,0"/>
             <TextBlock x:Name="FeatureReadout" Margin="0,0,8,0" TextWrapping="Wrap"
                        MaxWidth="{Binding ActualWidth, ElementName=Readouts}"/>
-            <TextBlock x:Name="PackStatus" TextWrapping="Wrap" MaxWidth="{Binding ActualWidth, ElementName=Readouts}"/>
         </WrapPanel>
     </Grid>
 </UserControl>
