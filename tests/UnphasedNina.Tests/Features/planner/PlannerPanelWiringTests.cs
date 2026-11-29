@@ -334,10 +334,15 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 "three captioned sub-boxes: the Moon's place, the click-selected target, and the cycle");
             var toggles = Visual<CheckBox>(console).ToList();
             Assert.That(toggles.Select(AutomationProperties.GetName), Is.SupersetOf(new[] {
-                "Lunar grid", "Names and outlines on the shaded side", "Invert colour on the night side" }),
-                "the grid and two night-side overlay toggles all live unboxed in the console's control row, wrapped away from the readout boxes");
+                "Lunar grid", "Names and outlines on the shaded side", "Invert colour on the night side",
+                "Landing and impact sites" }),
+                "the grid, two night-side toggles and the landings layer all live unboxed in the console's control row, wrapped away from the readout boxes");
             Assert.That(toggles.Single(c => AutomationProperties.GetName(c) == "Invert colour on the night side").IsChecked,
                 Is.True, "invert night starts on, straight from the settings");
+            Assert.That(toggles.Single(c => AutomationProperties.GetName(c) == "Landing and impact sites").IsChecked,
+                Is.True, "the human footprint layer starts on too");
+            Assert.That(Visual<Button>(console).Single(b => AutomationProperties.GetName(b) == "Copy console text"),
+                Is.Not.Null, "one button copies the whole console, since each box only selects its own words");
             Assert.That(Visual<CheckBox>(atlas), Is.Empty,
                 "the atlas toolbar keeps no checkboxes: the grid toggle joined its two siblings in the console");
 
@@ -362,9 +367,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     "all six readout boxes rest on the bottom border of their own frames");
                 Assert.That(consoleStatus.ActualWidth, Is.LessThan(console.ActualWidth / 3),
                     "the console's box stops just past the cursor readout instead of stretching the whole group");
-                Assert.That(Visual<TextBlock>(consoleStatus).Single().Foreground,
-                    Is.EqualTo(Visual<TextBlock>(StatusBox(Group(root, "DATE"))).Single().Foreground),
+                Assert.That(Visual<TextBox>(consoleStatus).Single().Foreground,
+                    Is.EqualTo(Visual<TextBox>(StatusBox(Group(root, "DATE"))).Single().Foreground),
                     "and the cursor text wears the same status red as every other group");
+                Assert.That(Visual<TextBox>(consoleStatus).Single().Focusable, Is.True,
+                    "the cursor readout can be clicked into and copied like the console figures");
             });
             Assert.That(atlas.DownloadElevation.Visibility, Is.EqualTo(Visibility.Collapsed));
             Assert.That(atlas.DownloadColor.Visibility, Is.EqualTo(Visibility.Collapsed));
@@ -576,7 +583,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     "the frame is painted from the theme's button-background element, so it turns to the "
                     + "night scheme's red along with the buttons - the blue was never the point, the "
                     + "matching the buttons was");
-                Assert.That(Visual<TextBlock>(root).Select(t => t.Text), Does.Contain("palette: Night vision"),
+                Assert.That(PanelTexts(root), Does.Contain("palette: Night vision"),
                     "and the readout beside the buttons says so");
                 Assert.That(Outlined(OutlineOf(paletteButtons.Single(b => (b.Content as string) == "Night"))), Is.True,
                     "the outline follows the scheme: it moved off `Default` and onto `Night`");
@@ -790,7 +797,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Press(buttons, "Fix");
             Assert.Multiple(() => {
                 Assert.That(panel.Planner.ZoomNights, Is.EqualTo(1), "one press, one night, from five");
-                Assert.That(Visual<TextBlock>(root).Select(t => t.Text), Does.Contain("1 night"),
+                Assert.That(PanelTexts(root), Does.Contain("1 night"),
                     "the readout beside the group follows, as it does for `-` and `+`");
                 Assert.That(reset.IsEnabled, Is.False, "at one night it greys itself instead of doing nothing");
             });
@@ -830,11 +837,15 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     Is.EquivalentTo(new[] { 26.0 }), "every readout box is the same 26 DIP tall");
                 Assert.That(clusters.Select(StatusBox).Select(b => b.BorderThickness.Left).Distinct(),
                     Is.EquivalentTo(new[] { 1.0 }), "with the same thin outline, on all four");
-                Assert.That(clusters.Select(StatusBox).SelectMany(b => Visual<TextBlock>(b))
+                Assert.That(clusters.Select(StatusBox).SelectMany(b => Visual<TextBox>(b))
                         .Select(t => t.Foreground).Distinct(),
                     Is.EquivalentTo(new[] { existingRed }),
                     "and their text is the colour of the panel's existing status line, which is the red "
                     + "the brief asks for - not a colour this plugin invented");
+                Assert.That(clusters.Select(StatusBox).SelectMany(b => Visual<TextBox>(b))
+                        .Select(t => t.Focusable).Distinct(),
+                    Is.EquivalentTo(new[] { false }),
+                    "but the planner readouts stay plain: only the console's cursor box asks for the tab stop");
             });
 
             // Each group of related controls is surrounded by a thick line, so the header
@@ -978,6 +989,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         /// </summary>
         private static Border StatusBox(ControlGroup cluster) =>
             Visual<Border>(cluster).Single(b => b.ActualHeight == 26.0);
+
+        /// <summary>
+        /// Every piece of text the panel shows, labels and text boxes alike: the cluster
+        /// readouts are read-only boxes now so they can be selected, and an assertion about a
+        /// readout should not care which of the two carries it.
+        /// </summary>
+        private static List<string> PanelTexts(DependencyObject root) =>
+            Visual<TextBlock>(root).Select(t => t.Text).Concat(Visual<TextBox>(root).Select(t => t.Text)).ToList();
 
         /// <summary>The Border a palette button is wrapped in: the active-scheme outline.</summary>
         private static Border OutlineOf(Button button) => button.Parent as Border;

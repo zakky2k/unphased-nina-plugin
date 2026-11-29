@@ -1,0 +1,75 @@
+# Curated human-footprint layer merged into lunar-map.tsv.gz (kept at the head of the file so
+# landing labels get the label budget before craters). Format: Name, Kind, Latitude N+,
+# Longitude E+, Diameter km (unused for sites), Major. Coordinates from the NASA NSSDCA
+# "Table of Anthropogenic Impacts and Spacecraft on the Moon" (updated 2025-08-13, LROC-imaged
+# where relocatable; Wagner et al., Icarus 283, 92-103, 2017), the NSSDCA Apollo landing-site
+# and LM/S-IVB impact tables, and LROC featured-site posts; cross-checked against Wikipedia's
+# "List of artificial objects on the Moon", November 2026. Sites with only coarse or disputed
+# coordinates (Zond re-entries, Apollo subsatellites, Chandrayaan-1 impactor, Luna 15/18,
+# Chang'e 5 ascent stage) are deliberately left out.
+Apollo 11	Landing site	0.6742	23.4731	0	0
+Apollo 12	Landing site	-3.0128	-23.4219	0	0
+Apollo 14	Landing site	-3.6459	-17.4719	0	0
+Apollo 15	Landing site	26.1324	3.6333	0	0
+Apollo 16	Landing site	-8.9734	15.5011	0	0
+Apollo 17	Landing site	20.1911	30.7723	0	0
+Surveyor 1	Landing site	-2.4745	-43.3398	0	0
+Surveyor 3	Landing site	-3.0162	-23.4180	0	0
+Surveyor 5	Landing site	1.4551	23.1943	0	0
+Surveyor 6	Landing site	0.4742	-1.4275	0	0
+Surveyor 7	Landing site	-40.9812	-11.5127	0	0
+Luna 9	Landing site	7.13	-64.37	0	0
+Luna 13	Landing site	18.87	-62.05	0	0
+Luna 16	Landing site	-0.5137	56.3638	0	0
+Luna 17 (Lunokhod 1)	Landing site	38.2376	-35.0016	0	0
+Luna 20	Landing site	3.7863	56.6242	0	0
+Luna 21 (Lunokhod 2)	Landing site	25.9994	30.4076	0	0
+Luna 23	Landing site	12.6667	62.1511	0	0
+Luna 24	Landing site	12.7142	62.2129	0	0
+SLIM	Landing site	-13.3160	25.2510	0	0
+Odysseus	Landing site	-84.905	12.903	0	0
+Chandrayaan-3 (Vikram)	Landing site	-69.3741	32.32	0	0
+Chang'e 3	Landing site	44.1214	-19.5117	0	0
+Chang'e 4	Landing site	-45.4561	177.5885	0	0
+Chang'e 5	Landing site	43.0576	-51.9161	0	0
+Chang'e 6	Landing site	-41.6385	-153.9852	0	0
+Blue Ghost 1	Landing site	18.562	61.810	0	0
+Athena	Landing site	-84.7906	29.1957	0	0
+Luna 2	Impact site	30.0	0.0	0	0
+Ranger 6	Impact site	9.3864	21.4806	0	0
+Ranger 7	Impact site	-10.634	-20.677	0	0
+Ranger 8	Impact site	2.6376	24.7881	0	0
+Ranger 9	Impact site	-12.8281	-2.3884	0	0
+Lunar Orbiter 1	Impact site	6.35	160.71	0	0
+Apollo 12 LM ascent	Impact site	-3.94	-21.20	0	0
+Apollo 14 LM ascent	Impact site	-3.42	-19.67	0	0
+Apollo 15 LM ascent	Impact site	26.36	0.25	0	0
+Apollo 17 LM ascent	Impact site	19.97	30.49	0	0
+Apollo 13 S-IVB	Impact site	-2.5550	-27.8875	0	0
+Apollo 14 S-IVB	Impact site	-8.1810	-26.0305	0	0
+Apollo 15 S-IVB	Impact site	-1.2897	-11.8245	0	0
+Apollo 16 S-IVB	Impact site	1.9210	-24.6230	0	0
+Apollo 17 S-IVB	Impact site	-4.1681	-12.3307	0	0
+SMART-1	Impact site	-34.4	-46.2	0	0
+LCROSS Centaur	Impact site	-84.680	-48.709	0	0
+LCROSS probe	Impact site	-84.719	-49.61	0	0
+GRAIL A	Impact site	75.6088	-26.5940	0	0
+GRAIL B	Impact site	75.6508	-26.8341	0	0
+LADEE	Impact site	11.8494	-93.2494	0	0
+Lunar Prospector	Impact site	-87.7	42.0	0	0
+Chang'e 1	Impact site	-1.50	52.36	0	0
+Kaguya	Impact site	-65.5	80.4	0	0
+Okina (SELENE SD-1)	Impact site	28.213	-159.033	0	0
+Chang'e 5-T1 booster	Impact site	5.226	-125.514	0	0
+Longjiang-2	Impact site	16.6956	159.517	0	0
+Luna 5	Crash site	-1.35	-25.48	0	0
+Luna 7	Crash site	9.0	-49.0	0	0
+Luna 8	Crash site	9.1	-63.3	0	0
+Luna 25	Crash site	-57.865	61.360	0	0
+Chandrayaan-2 (Vikram)	Crash site	-70.8810	22.7840	0	0
+Beresheet	Crash site	32.5956	19.3496	0	0
+Hakuto-R Mission 1	Crash site	47.581	44.094	0	0
+Hakuto-R Mission 2	Crash site	60.4445	-4.588	0	0
+Surveyor 2	Crash site	5.50	-12.00	0	0
+Surveyor 4	Crash site	0.47	-1.44	0	0
+Ranger 4	Crash site	-15.5	-130.7	0	0

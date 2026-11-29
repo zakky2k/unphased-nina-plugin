@@ -76,7 +76,7 @@ namespace Zakfo.Unphased.Features.settings {
         // the latitude/longitude grid uses the second. Empty means the default black;
         // the lunar night side draws the complement while atlasNightInvert is on.
         private string atlasOverlayColor = string.Empty, atlasGridColor = string.Empty;
-        private bool atlasNightInvert = true, atlasNightLabels, atlasGrid;
+        private bool atlasNightInvert = true, atlasNightLabels, atlasGrid, atlasLandings = true;
         private int deepSkyClearanceArcminutes = 10;
         public ChartElementPreset ChartDefaults { get; } = new();
 
@@ -145,6 +145,8 @@ namespace Zakfo.Unphased.Features.settings {
                     atlasNightLabels = nightLabels.ValueKind == JsonValueKind.True;
                 if (root.TryGetProperty("atlasGrid", out var atlasGridToken))
                     atlasGrid = atlasGridToken.ValueKind == JsonValueKind.True;
+                if (root.TryGetProperty("atlasLandings", out var atlasLandingsToken))
+                    atlasLandings = atlasLandingsToken.ValueKind == JsonValueKind.True;
                 if (root.TryGetProperty("deepSkyClearanceArcminutes", out var clearance) && clearance.ValueKind == JsonValueKind.Number
                     && clearance.TryGetInt32(out int arcminutes))
                     deepSkyClearanceArcminutes = Math.Clamp(arcminutes, 1, LunarOccultationSearch.MaximumClearanceArcminutes);
@@ -352,6 +354,20 @@ namespace Zakfo.Unphased.Features.settings {
                 atlasGrid = value;
                 SaveGlobal();
                 RaisePropertyChanged(nameof(AtlasGrid));
+            }
+        }
+
+        /// <summary>
+        /// Draw the human footprint: every crewed and robotic landing site plus the recorded
+        /// crash and deliberate-impact points, as named dots in the overlay colour.
+        /// </summary>
+        public bool AtlasLandings {
+            get => atlasLandings;
+            set {
+                if (atlasLandings == value) return;
+                atlasLandings = value;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasLandings));
             }
         }
 
@@ -677,7 +693,7 @@ namespace Zakfo.Unphased.Features.settings {
                 Directory.CreateDirectory(Path.GetDirectoryName(globalPath));
                 var payload = JsonSerializer.Serialize(new {
                     sunColor, moonColor, horizonColor, deepSkyClearanceArcminutes,
-                    atlasOverlayColor, atlasGridColor, atlasNightInvert, atlasNightLabels, atlasGrid,
+                    atlasOverlayColor, atlasGridColor, atlasNightInvert, atlasNightLabels, atlasGrid, atlasLandings,
                     chartDefaults = (int)(ChartDefaults.Value & ~ChartElements.LunarOccultations)
                 });
                 File.WriteAllText(temporaryPath, payload);

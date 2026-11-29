@@ -59,5 +59,20 @@ namespace Zakfo.Unphased.Features.planner {
             get => (HorizontalAlignment)GetValue(StatusHorizontalAlignmentProperty);
             set => SetValue(StatusHorizontalAlignmentProperty, value);
         }
+
+        /// <summary>
+        /// Whether the status text can be selected and copied like the console's text boxes.
+        /// Only the LUNAR CONSOLE turns this on: its status line carries the cursor's
+        /// selenographic position, which is data worth copying; the other groups' statuses
+        /// are running notes that stay plain labels.
+        /// </summary>
+        public static readonly DependencyProperty StatusSelectableProperty =
+            DependencyProperty.Register(nameof(StatusSelectable), typeof(bool), typeof(ControlGroup),
+                new PropertyMetadata(false));
+
+        public bool StatusSelectable {
+            get => (bool)GetValue(StatusSelectableProperty);
+            set => SetValue(StatusSelectableProperty, value);
+        }
     }
 }

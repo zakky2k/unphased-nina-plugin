@@ -6,6 +6,7 @@ using NINA.Equipment.Interfaces.Mediator;
 using NINA.Profile.Interfaces;
 using NINA.WPF.Base.Interfaces.ViewModel;
 using NINA.WPF.Base.ViewModel;
+using System;
 using System.ComponentModel.Composition;
 using System.Globalization;
 using System.Windows.Input;
@@ -193,6 +194,24 @@ namespace Zakfo.Unphased.Features.planner {
             atlasConsoleCursor = cursor;
             RaisePropertyChanged(nameof(AtlasConsoleCursor));
         }
+
+        // Each console box only selects its own words, so one button copies the whole readout
+        // at once, stamped with the scrub date and time so a pasted block stands on its own.
+        private IRelayCommand copyAtlasConsole;
+        public IRelayCommand CopyAtlasConsoleCommand => copyAtlasConsole ??= new RelayCommand(() => {
+            var text = string.Join(Environment.NewLine,
+                $"{AtlasDateLabel} {AtlasTimeLabel}",
+                $"Moon  RA {atlasConsoleRa}  Dec {atlasConsoleDec}  Alt {atlasConsoleAlt}  Az {atlasConsoleAz}",
+                $"Target  {atlasConsoleTarget}",
+                $"Phase  {atlasConsolePhase}",
+                $"Cursor  {atlasConsoleCursor}");
+            try {
+                System.Windows.Clipboard.SetText(text);
+            } catch (Exception) {
+                // Windows clipboard occasionally stays locked by another process for a moment;
+                // the click then simply does nothing rather than faulting the panel.
+            }
+        });
 
         private void SetAtlasActive(bool active) {
             if (isAtlasActive == active) return;
