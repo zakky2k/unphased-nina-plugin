@@ -35,8 +35,13 @@
                           AutomationProperties.Name="Mare outlines" ToolTip="Show mare outline shapes"/>
                 <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,4,0"
                            Foreground="{DynamicResource PrimaryBrush}"/>
-                <CheckBox x:Name="ShowGrid" Margin="0,0,4,0" Click="OnOverlaysChanged"
+                <CheckBox x:Name="ShowGrid" Margin="0,0,10,0" Click="OnOverlaysChanged"
                           AutomationProperties.Name="Lunar grid" ToolTip="Show the lunar latitude and longitude grid"/>
+                <TextBlock Text="Shadows" VerticalAlignment="Center" Margin="0,0,4,0"
+                           Foreground="{DynamicResource PrimaryBrush}"/>
+                <CheckBox x:Name="Shadows" IsChecked="True" Margin="0,0,4,0" Click="OnOverlaysChanged"
+                          AutomationProperties.Name="Crater shadows"
+                          ToolTip="Simulated crater shadows near the terminator from the crater height and the Sun angle"/>
             </WrapPanel>
         </WrapPanel>
         <Grid x:Name="Viewport" Grid.Row="1" ClipToBounds="True" Background="{DynamicResource BackgroundBrush}"

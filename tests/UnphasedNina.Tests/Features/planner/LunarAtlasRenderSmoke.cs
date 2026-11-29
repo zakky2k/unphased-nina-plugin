@@ -93,6 +93,52 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             TestContext.WriteLine(folder);
         }
 
+        [Test, Explicit("Prototype check: crops Copernicus from the vector atlas with shadows off and on.")]
+        public void RenderVectorCraterShadowPrototype() {
+            var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
+            Directory.CreateDirectory(folder);
+            var prague = new Site(50.0755, 14.4378, 250);
+            const double radians = Math.PI / 180;
+            double lat = 9.62 * radians, lon = -20.08 * radians;
+            var crater = new Vector3((float)(Math.Cos(lat) * Math.Cos(lon)),
+                (float)(Math.Cos(lat) * Math.Sin(lon)), (float)Math.Sin(lat));
+            var preview = new DrawingVisual();
+            using (var drawing = preview.RenderOpen()) {
+                drawing.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 1488, 744));
+                int column = 0;
+                foreach (var (day, hour) in new[] { (27, 15), (27, 21), (28, 3), (31, 18) }) {
+                    var geometry = LunarAtlasGeometry.Calculate(Utc(day, hour), prague);
+                    for (int row = 0; row < 2; row++) {
+                        var map = new LunarVectorMap();
+                        map.SetFrame(new LunarProjection(geometry, false), true, false);
+                        map.SetOverlays(true, true, false, row == 1);
+                        map.Measure(new Size(2000, 2000));
+                        map.Arrange(new Rect(0, 0, 2000, 2000));
+                        map.SetViewport(new Point(1000, 1000), 950);
+                        var timer = Stopwatch.StartNew();
+                        System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { },
+                            System.Windows.Threading.DispatcherPriority.Render);
+                        var full = new RenderTargetBitmap(2000, 2000, 96, 96, PixelFormats.Pbgra32);
+                        full.Render(map);
+                        TestContext.WriteLine($"January {day} {hour:D2}:00 shadows {(row == 1 ? "on " : "off")}: " +
+                            $"{timer.Elapsed.TotalMilliseconds:F1} ms for the 2000px atlas frame");
+                        double distance = geometry.ObserverDistanceKm / LunarAtlasGeometry.RadiusKm;
+                        double scale = Math.Sqrt(distance * distance - 1) / (distance - Vector3.Dot(crater, geometry.Observer));
+                        var right = Vector3.Cross(geometry.North, geometry.Observer);
+                        int x = (int)(1000 + 950 * scale * Vector3.Dot(crater, right));
+                        int y = (int)(1000 - 950 * scale * Vector3.Dot(crater, geometry.North));
+                        var crop = new CroppedBitmap(full, new Int32Rect(x - 230, y - 230, 460, 460));
+                        drawing.DrawImage(crop, new Rect(column * 372 + 4, row * 372 + 4, 364, 364));
+                    }
+                    column++;
+                }
+            }
+            var montage = new RenderTargetBitmap(1488, 744, 96, 96, PixelFormats.Pbgra32);
+            montage.Render(preview);
+            Save(montage, Path.Combine(folder, "vector-crater-shadows.png"));
+            TestContext.WriteLine("Columns: Jan 27 15:00, Jan 27 21:00, Jan 28 03:00, Jan 31 18:00; top row shadows off, bottom row on.");
+        }
+
         private static DateTimeOffset Utc(int day, int hour) => new(2026, 1, day, hour, 0, 0, TimeSpan.Zero);
 
         private static void Save(BitmapSource bitmap, string path) {
