@@ -150,20 +150,18 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 int column = 0;
                 foreach (var (day, hour) in new[] { (26, 6), (27, 15), (27, 21), (31, 18) }) {
                     var geometry = LunarAtlasGeometry.Calculate(Utc(day, hour), prague);
-                    BitmapSource relief = null, background = null;
+                    BitmapSource relief = null;
                     for (int row = 0; row < 2; row++) {
                         var frame = new LunarProjection(geometry, true);
                         if (row == 1) {
                             var timer = Stopwatch.StartNew();
-                            background = LunarAtlasRenderer.Render(frame, new Rect(-1, -1, 2, 2), 768, 768, CancellationToken.None);
                             relief = LunarShadowRelief.Render(frame, 768, CancellationToken.None);
-                            TestContext.WriteLine($"January {day} {hour:D2}:00 shaded base + relief march: " +
+                            TestContext.WriteLine($"January {day} {hour:D2}:00 relief march: " +
                                 $"{timer.Elapsed.TotalMilliseconds:F0} ms, {CountShadowPixels(relief)} strong shadow pixels");
                         }
                         var map = new LunarVectorMap();
                         map.SetFrame(frame, true, false);
                         map.SetOverlays(true, true, false, row == 1);
-                        map.SetBackground(row == 1 ? background : null);
                         map.SetRelief(row == 1 ? relief : null);
                         map.Measure(new Size(800, 800));
                         map.Arrange(new Rect(0, 0, 800, 800));
@@ -195,13 +193,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 drawing.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 744, 372));
                 var geometry = LunarAtlasGeometry.Calculate(Utc(26, 4), prague);
                 var frame = new LunarProjection(geometry, true);
-                var background = LunarAtlasRenderer.Render(frame, new Rect(-1, -1, 2, 2), 768, 768, CancellationToken.None);
                 var relief = LunarShadowRelief.Render(frame, 768, CancellationToken.None);
                 for (int row = 0; row < 2; row++) {
                     var map = new LunarVectorMap();
                     map.SetFrame(frame, true, false);
                     map.SetOverlays(true, true, false, row == 1);
-                    map.SetBackground(row == 1 ? background : null);
                     map.SetRelief(row == 1 ? relief : null);
                     map.Measure(new Size(2000, 2000));
                     map.Arrange(new Rect(0, 0, 2000, 2000));
