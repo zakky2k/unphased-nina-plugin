@@ -49,9 +49,11 @@
                           AutomationProperties.Name="Lunar grid" ToolTip="Show the lunar latitude and longitude grid"/>
                 <TextBlock Text="Shadows" VerticalAlignment="Center" Margin="0,0,4,0"
                            Foreground="{DynamicResource PrimaryBrush}"/>
-                <CheckBox x:Name="Shadows" IsChecked="True" Margin="0,0,10,0" Click="OnOverlaysChanged"
-                          AutomationProperties.Name="Terrain and crater shadows"
-                          ToolTip="Simulated shadows cast across the surface by the Sun angle, ray-marched from the NASA elevation model and applied in both Photo and Atlas views"/>
+                <Slider x:Name="ShadowLevel" Width="76" Minimum="0" Maximum="1" Value="1" Margin="0,0,10,0"
+                        VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.1"
+                        SmallChange="0.1" LargeChange="0.1" ValueChanged="OnShadowStrengthChanged"
+                        AutomationProperties.Name="Shadow darkness"
+                        ToolTip="How dark the shading is, in 10% steps: far left shows the whole disc evenly lit with no phase or terrain shading, far right is full darkness. One model covers the Sun-angle phase shading and the ray-marched cast shadows from the NASA elevation map, applied identically in Photo and Atlas views."/>
                 <TextBlock Text="Night labels" VerticalAlignment="Center" Margin="0,0,4,0"
                            Foreground="{DynamicResource PrimaryBrush}"/>
                 <CheckBox x:Name="NightLabels" Margin="0,0,4,0" Click="OnOverlaysChanged"

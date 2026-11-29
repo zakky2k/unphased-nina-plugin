@@ -23,7 +23,8 @@ namespace Zakfo.Unphased.Features.atlas {
         private LunarProjection? projection;
         private Point center;
         private double radius;
-        private bool atlas, night, labels = true, outlines = true, grid, shadows = true;
+        private bool atlas, night, labels = true, outlines = true, grid;
+        private double shadowStrength = 1;
         private bool nightFeatures;
         private double nameLevel = .5, outlineLevel = .5;
         private LunarFeature selected;
@@ -51,9 +52,9 @@ namespace Zakfo.Unphased.Features.atlas {
             InvalidateVisual();
         }
 
-        internal void SetOverlays(bool grid, bool shadows, bool nightFeatures) {
+        internal void SetOverlays(bool grid, double shadowStrength, bool nightFeatures) {
             this.grid = grid;
-            this.shadows = shadows;
+            this.shadowStrength = Math.Clamp(shadowStrength, 0, 1);
             this.nightFeatures = nightFeatures;
             InvalidateVisual();
         }
@@ -93,12 +94,17 @@ namespace Zakfo.Unphased.Features.atlas {
                 foreach (var polygon in Data.Value.Maria)
                     DrawPolygon(drawing, frame, polygon, atlas ? mare : null, !atlas || outlines ? line : null);
             }
-            if (atlas && shadow != null) {
+            // The night polygon only paints the dark side when the shared shadow overlay is
+            // absent (a frame is re-rendering); the overlay's own phase ramp already reaches
+            // full night coverage at the terminator, and drawing both would stack their
+            // opacities into a step exactly where the gradient should be smoothest.
+            if (atlas && shadow != null && shadowStrength > 0 && relief == null) {
+                byte nightAlpha = (byte)Math.Round(232 * shadowStrength);
                 drawing.PushTransform(new MatrixTransform(radius, 0, 0, radius, center.X, center.Y));
-                drawing.DrawGeometry(Brush(night ? 0xb4000000 : 0xb40b111a), null, shadow);
+                drawing.DrawGeometry(Brush(((uint)nightAlpha << 24) | (night ? 0x00000000u : 0x0b111au)), null, shadow);
                 drawing.Pop();
             }
-            if (shadows && relief != null)
+            if (shadowStrength > 0 && relief != null)
                 drawing.DrawImage(relief, new Rect(center.X - radius, center.Y - radius, radius * 2, radius * 2));
             drawing.DrawEllipse(null, line, center, radius, radius);
 
@@ -129,7 +135,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     continue;
                 bool hasRing = outlines && feature.Kind == "Crater" && diameter >= ringMin;
                 if (hasRing) {
-                    if (atlas && shadows) DrawCraterShadow(drawing, frame, feature, diameter);
+                    if (atlas && shadowStrength > 0) DrawCraterShadow(drawing, frame, feature, diameter);
                     DrawPolygon(drawing, frame, CraterRing(feature), null, rim);
                 }
                 if (showLandingSite && labels) drawing.DrawEllipse(ink, null, point, 2, 2);

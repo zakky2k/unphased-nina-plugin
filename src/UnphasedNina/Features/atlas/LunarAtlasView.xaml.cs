@@ -28,7 +28,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private CancellationTokenSource detailPending;
         private readonly DispatcherTimer detailTimer;
         private readonly DispatcherTimer reliefTimer;
-        private (DateTimeOffset Instant, Site Site, bool Horizon, bool NightVision, bool Photo, bool Relief, int ReliefPixels)? displayed;
+        private (DateTimeOffset Instant, Site Site, bool Horizon, bool NightVision, bool Photo, int Strength, int ReliefPixels)? displayed;
         private LunarProjection? projection;
         private Vector pan;
         private Point dragPosition;
@@ -120,9 +120,13 @@ namespace Zakfo.Unphased.Features.atlas {
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasZoom)) UpdateViewport();
         }
 
+        // The shadow slider's 10% stop as an integer bucket; zero means the whole shading
+        // model is off and no relief pass runs at all.
+        private int ShadowBucket => ShadowLevel == null || ShadowLevel.Value <= 0 ? 0 : (int)Math.Round(ShadowLevel.Value * 10);
+
         // March the relief at the on-screen disk size, quantized to 256 px buckets so
         // small zoom gestures do not each trigger a re-march; zero when shadows are off.
-        private int ReliefPixels => Shadows?.IsChecked != true ? 0
+        private int ReliefPixels => ShadowBucket == 0 ? 0
             : (int)Math.Clamp(Math.Round(FitDiameter * (dock?.AtlasZoom ?? 1) / 256) * 256, ReliefSize, MaxReliefSize);
 
         private async void RequestFrame() {
@@ -130,7 +134,7 @@ namespace Zakfo.Unphased.Features.atlas {
             var site = dock.AtlasSettings.EffectiveAtlasSite();
             var request = (Instant: dock.AtlasInstant, Site: site.GetValueOrDefault(), Horizon: Orientation.SelectedIndex == 1,
                 NightVision: dock.AtlasSettings.Scheme == ChartScheme.Night, Photo: IsPhoto,
-                Relief: Shadows?.IsChecked == true, ReliefPixels: ReliefPixels);
+                Strength: ShadowBucket, ReliefPixels: ReliefPixels);
             if (site.HasValue && displayed == request) return;
             pending?.Cancel();
             pending = null;
@@ -153,8 +157,11 @@ namespace Zakfo.Unphased.Features.atlas {
                     var geometry = LunarAtlasGeometry.Calculate(request.Instant, request.Site);
                     var projection = new LunarProjection(geometry, request.Horizon);
                     var bitmap = request.Photo ? LunarAtlasRenderer.Render(geometry, request.Horizon, job.Token,
-                        nightVision: request.NightVision) : null;
-                    var relief = request.Relief ? LunarShadowRelief.Render(projection, request.ReliefPixels, job.Token) : null;
+                        relief: request.Strength > 0, nightVision: request.NightVision,
+                        shadowStrength: request.Strength / 10f) : null;
+                    var relief = request.Strength > 0
+                        ? LunarShadowRelief.Render(projection, request.ReliefPixels, job.Token, request.Strength / 10f)
+                        : null;
                     return (Projection: projection, Bitmap: bitmap, Relief: relief,
                         Readout: SkyPosition(request.Instant, request.Site, geometry.IlluminatedFraction));
                 }, job.Token).ConfigureAwait(false);
@@ -203,9 +210,15 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnPresentationChanged(object sender, SelectionChangedEventArgs e) => RequestFrame();
 
         private void OnOverlaysChanged(object sender, RoutedEventArgs e) {
-            var reliefWanted = Shadows.IsChecked == true;
-            Map.SetOverlays(ShowGrid.IsChecked == true, reliefWanted, NightLabels.IsChecked == true);
-            if (displayed is not { } shown || shown.Relief != reliefWanted) RequestFrame();
+            Map.SetOverlays(ShowGrid.IsChecked == true, ShadowLevel?.Value ?? 1, NightLabels.IsChecked == true);
+            if (displayed is not { } shown || shown.Strength != ShadowBucket) RequestFrame();
+        }
+
+        private void OnShadowStrengthChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
+            // The initial XAML value fires this handler before the rest of the view exists.
+            if (Map == null || ShadowLevel == null) return;
+            Map.SetOverlays(ShowGrid.IsChecked == true, ShadowLevel.Value, NightLabels.IsChecked == true);
+            if (displayed is not { } shown || shown.Strength != ShadowBucket) RequestFrame();
         }
 
         private void OnDetailLevelChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
@@ -337,7 +350,8 @@ namespace Zakfo.Unphased.Features.atlas {
             detailPending = job;
             try {
                 var bitmap = await Task.Run(() => LunarAtlasRenderer.Render(frame, rect, width, height, job.Token,
-                    nightVision: key.NightVision), job.Token).ConfigureAwait(false);
+                    relief: key.Strength > 0, nightVision: key.NightVision, shadowStrength: key.Strength / 10f),
+                    job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (detailPending != job || job.IsCancellationRequested || displayed != key) return;
                     Canvas.SetLeft(Detail, crop.X);
