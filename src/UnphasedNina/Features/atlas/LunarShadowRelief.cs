@@ -8,12 +8,13 @@ using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Features.atlas {
     /// <summary>
-    /// Ray-marched shadow relief. For every disk pixel the shared elevation grid (the embedded
-    /// 1024x512 NASA grid, or the optional downloaded 5760x2880 grid) is marched sunward along
-    /// the surface; a pixel is shadowed when terrain between it and the Sun rises above the
-    /// sight line. The result is one translucent darkening bitmap (premultipled Pbgra32 over
-    /// the unit disk) drawn identically in photo and atlas modes, so both presentations carry
-    /// the same cast shadows on top of their own underlying detail. The grid datum offset
+    /// Ray-marched shadow relief carrying the whole shading model: one continuous phase ramp
+    /// from the sub-solar point to the night polygon, terrain cast shadows marched sunward
+    /// through the shared elevation grid (the embedded 1024x512 NASA grid, or the optional
+    /// downloaded 5760x2880 grid) fading in smoothly toward the terminator, and slope detail.
+    /// A strength scalar from the shadow slider scales the whole overlay; zero leaves the disk
+    /// untouched. The result is one translucent darkening bitmap (premultiplied Pbgra32 over
+    /// the unit disk) drawn identically in photo and atlas modes. The grid datum offset
     /// cancels because heights compare to the local pixel, so no vertical bias correction is
     /// needed.
     /// </summary>
@@ -25,8 +26,16 @@ namespace Zakfo.Unphased.Features.atlas {
         // aliasing into speckle at low Sun angles.
         private const float MaxStep = MathF.PI / 720, MaxReach = .12f, TallestReliefKm = 9.5f;
         private const float PenumbraKm = 1.5f;
+        // Cast shadows matter only at low Sun angles and fade to nothing linearly at this
+        // elevation, so there is no hard boundary where the terrain detail switches on.
+        private const float CastSunCutoffDegrees = 25f;
+        // Full night coverage at the terminator, dark enough to read as the unlit side on its
+        // own, and the exponent of the phase ramp: gentle near the sub-solar point,
+        // steepening smoothly toward the terminator.
+        private const float NightCoverage = 232f, PhaseExponent = 1.25f;
 
-        internal static BitmapSource Render(LunarProjection frame, int size, CancellationToken token) {
+        internal static BitmapSource Render(LunarProjection frame, int size, CancellationToken token,
+            float strength = 1f) {
             var sun = frame.Geometry.Sun;
             var grid = LunarElevation.Current;
             float step = Math.Min(MaxStep, .5f * grid.CellKm / (float)LunarAtlasGeometry.RadiusKm);
@@ -44,11 +53,12 @@ namespace Zakfo.Unphased.Features.atlas {
                     float sinElev = Vector3.Dot(normal, sun);
                     int index = (y * size + x) * 4;
                     if (sinElev <= 0) {
-                        // Night-side texels carry the ramp's maximum coverage rather than
-                        // staying transparent: the polygon beneath the terminator edge has
-                        // the same colour anyway, but a transparent overlay lets the
-                        // stretched bilinear raster cut a bright hairline exactly there.
-                        byte night = (byte)(178 * Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) * size / 2 * 255 + 128, 0, 255) / 255);
+                        // Night-side texels carry the full scaled night coverage rather than
+                        // staying transparent: the phase ramp reaches its maximum exactly at
+                        // the terminator, and a transparent overlay would let the stretched
+                        // bilinear raster cut a bright hairline right at its edge.
+                        byte night = (byte)(NightCoverage * strength
+                            * Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) * size / 2 * 255 + 128, 0, 255) / 255);
                         pixels[index] = (byte)(0x1a * night / 255);
                         pixels[index + 1] = (byte)(0x11 * night / 255);
                         pixels[index + 2] = (byte)(0x0b * night / 255);
@@ -69,7 +79,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     float shade = (sinElev - Vector3.Dot(terrain, sun)) * 110;
                     float alpha = Math.Clamp(shade, 0, 80);
 
-                    if (sinElev < MathF.Sin(20 * MathF.PI / 180) && sinElev > .004f) {
+                    if (sinElev < MathF.Sin(CastSunCutoffDegrees * MathF.PI / 180) && sinElev > .004f) {
                         var towards = sun - normal * sinElev;
                         if (towards.LengthSquared() > 1e-8f) {
                             towards = Vector3.Normalize(towards);
@@ -90,7 +100,10 @@ namespace Zakfo.Unphased.Features.atlas {
                             if (worst > -PenumbraKm) {
                                 float degrees = MathF.Asin(sinElev) * 180 / MathF.PI;
                                 float soft = (worst + PenumbraKm) / (2 * PenumbraKm);
-                                alpha = MathF.Max(alpha, soft * Math.Clamp(165 - 3.2f * degrees, 55f, 165f));
+                                // Linear fade to nothing at the cutoff elevation: the terrain
+                                // detail joins the phase ramp without a visible onset line.
+                                alpha = MathF.Max(alpha, soft * (CastSunCutoffDegrees - degrees)
+                                    / CastSunCutoffDegrees * 165f);
                             }
                         }
                     }
@@ -98,14 +111,17 @@ namespace Zakfo.Unphased.Features.atlas {
                     // Slope and occlusion detail is unreliable in the extreme limb foreshortening,
                     // and the terminator polygon already handles lunar night.
                     alpha *= Math.Clamp((emission - .06f) * 5, 0f, 1f) * Math.Clamp(sinElev * 80, 0f, 1f);
-                    // A dusk gradient hugging the day side of the terminator, keyed to the Sun
-                    // angle (emission is limb foreshortening, not sunlight). One tight, near
-                    // linear ramp from full daylight down to the night polygon's darkness,
-                    // whose alpha it matches at sinElev 0 so there is no seam. Baked into the
-                    // same overlay so both views keep sharing one shadow pass.
-                    alpha = MathF.Max(alpha, Math.Clamp((.11f - sinElev) / .11f, 0f, 1f) * 178f);
+                    // One continuous phase ramp across the lit side replaces the old narrow
+                    // dusk band: coverage grows smoothly from nothing at the sub-solar point
+                    // to the full night coverage at the terminator (keyed to the Sun angle,
+                    // never to emission, which is limb foreshortening, not sunlight). This is
+                    // the phase lighting of the old photo-mode renderer, now shared by both
+                    // views in the single overlay, so brightness fades from the normal lit
+                    // disc to darkness without plateaus or onset lines. The strength scalar
+                    // scales the whole model; zero leaves the disc fully lit.
+                    alpha = MathF.Max(alpha, NightCoverage * MathF.Pow(Math.Max(0f, 1 - sinElev), PhaseExponent));
                     float edge = Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) * size / 2 * 255 + 128, 0, 255);
-                    float coverage = alpha * edge / 255;
+                    float coverage = alpha * strength * edge / 255;
                     if (coverage < .5f) continue;
                     byte a = (byte)coverage;
                     pixels[index] = (byte)(0x1a * a / 255);

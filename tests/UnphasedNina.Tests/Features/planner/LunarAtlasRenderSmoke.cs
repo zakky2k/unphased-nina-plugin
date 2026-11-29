@@ -143,7 +143,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     for (int row = 0; row < 2; row++) {
                         var map = new LunarVectorMap();
                         map.SetFrame(new LunarProjection(geometry, false), true, false);
-                        map.SetOverlays(false, row == 1, true);
+                        map.SetOverlays(false, row == 1 ? 1d : 0d, true);
                         map.Measure(new Size(2000, 2000));
                         map.Arrange(new Rect(0, 0, 2000, 2000));
                         map.SetViewport(new Point(1000, 1000), 950);
@@ -193,7 +193,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                         }
                         var map = new LunarVectorMap();
                         map.SetFrame(frame, true, false);
-                        map.SetOverlays(false, row == 1, true);
+                        map.SetOverlays(false, row == 1 ? 1d : 0d, true);
                         map.SetRelief(row == 1 ? relief : null);
                         map.Measure(new Size(800, 800));
                         map.Arrange(new Rect(0, 0, 800, 800));
@@ -229,7 +229,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 for (int row = 0; row < 2; row++) {
                     var map = new LunarVectorMap();
                     map.SetFrame(frame, true, false);
-                    map.SetOverlays(false, row == 1, true);
+                    map.SetOverlays(false, row == 1 ? 1d : 0d, true);
                     map.SetRelief(row == 1 ? relief : null);
                     map.Measure(new Size(2000, 2000));
                     map.Arrange(new Rect(0, 0, 2000, 2000));
@@ -269,7 +269,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 foreach (var (levels, nightFeatures) in new[] { (0.0, false), (1.0, true) }) {
                     var map = new LunarVectorMap();
                     map.SetFrame(frame, true, false);
-                    map.SetOverlays(false, true, nightFeatures);
+                    map.SetOverlays(false, 1, nightFeatures);
                     map.SetLevels(levels);
                     map.SetRelief(relief);
                     map.Measure(new Size(420, 420));
@@ -289,7 +289,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(frame.TryProject(tycho, out var tychoPoint), Is.True, "Tycho is a lunar-near disk");
                 var mapZoom = new LunarVectorMap();
                 mapZoom.SetFrame(frame, true, false);
-                mapZoom.SetOverlays(false, true, false);
+                mapZoom.SetOverlays(false, 1, false);
                 mapZoom.SetRelief(relief);
                 mapZoom.Measure(new Size(2400, 2400));
                 mapZoom.Arrange(new Rect(0, 0, 2400, 2400));
@@ -310,6 +310,45 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 "the shared overlay carries dusk and terrain shadow at the December terminator");
             TestContext.WriteLine("Left: default density, night-side labels off. Middle: dense, night-side on. " +
                 "Right: Tycho close-up at December 2 14:52 UTC, shadows on.");
+        }
+
+        [Test, Explicit("The shadow slider at 0, 25, 50 and 100 percent on one terminator geometry.")]
+        public void RenderShadowStrengthLevels() {
+            var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
+            Directory.CreateDirectory(folder);
+            var prague = new Site(50.0755, 14.4378, 250);
+            var geometry = LunarAtlasGeometry.Calculate(new DateTimeOffset(2026, 12, 2, 14, 52, 36, TimeSpan.Zero), prague);
+            var frame = new LunarProjection(geometry, true);
+            var preview = new DrawingVisual();
+            using (var drawing = preview.RenderOpen()) {
+                drawing.DrawRectangle(Brushes.Black, null, new Rect(0, 0, 1680, 420));
+                int column = 0;
+                foreach (double strength in new[] { 0d, .25, .5, 1 }) {
+                    var relief = strength > 0 ? LunarShadowRelief.Render(frame, 768, CancellationToken.None, (float)strength) : null;
+                    var map = new LunarVectorMap();
+                    map.SetFrame(frame, true, false);
+                    map.SetOverlays(false, strength, false);
+                    map.SetRelief(relief);
+                    map.Measure(new Size(420, 420));
+                    map.Arrange(new Rect(0, 0, 420, 420));
+                    map.SetViewport(new Point(210, 210), 200);
+                    System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { },
+                        System.Windows.Threading.DispatcherPriority.Render);
+                    var full = new RenderTargetBitmap(420, 420, 96, 96, PixelFormats.Pbgra32);
+                    full.Render(map);
+                    drawing.DrawImage(full, new Rect(column * 420 + 4, 4, 412, 412));
+                    if (strength == 0)
+                        Assert.That(relief, Is.Null, "the far-left stop runs no shadow pass at all");
+                    if (strength == 1)
+                        Assert.That(relief != null ? CountShadowPixels(relief) : 0, Is.GreaterThan(8_000),
+                            "the far-right stop covers the night side and dusk ramp");
+                    column++;
+                }
+            }
+            var montage = new RenderTargetBitmap(1680, 420, 96, 96, PixelFormats.Pbgra32);
+            montage.Render(preview);
+            Save(montage, Path.Combine(folder, "shadow-strength.png"));
+            TestContext.WriteLine("Atlas disks at December 2 14:52 UTC, shadow strength 0, 25, 50 and 100 percent left to right.");
         }
 
         private static int CountShadowPixels(BitmapSource bitmap) {

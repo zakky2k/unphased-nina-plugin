@@ -20,12 +20,13 @@ namespace Zakfo.Unphased.Features.atlas {
             LunarAtlasAssets.HighColor() ?? LoadColor(Open("LunarAtlas.Color.jpg"));
 
         internal static BitmapSource Render(LunarAtlasGeometry geometry, bool horizonUp, CancellationToken token,
-            bool relief = true, bool nightVision = false, PhotoTexture source = null) =>
+            bool relief = true, bool nightVision = false, float shadowStrength = 1f, PhotoTexture source = null) =>
             Render(new LunarProjection(geometry, horizonUp), new Rect(-1, -1, 2, 2), FrameSize, FrameSize,
-                token, relief, nightVision, source);
+                token, relief, nightVision, shadowStrength, source);
 
         internal static BitmapSource Render(LunarProjection projection, Rect bounds, int width, int height,
-            CancellationToken token, bool relief = true, bool nightVision = false, PhotoTexture source = null) {
+            CancellationToken token, bool relief = true, bool nightVision = false, float shadowStrength = 1f,
+            PhotoTexture source = null) {
             token.ThrowIfCancellationRequested();
             var texture = source ?? Color();
             var grid = relief ? LunarElevation.Current : null;
@@ -48,7 +49,6 @@ namespace Zakfo.Unphased.Features.atlas {
                     pixels[index + 3] = (byte)Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) * pixelRadius * 255 + 128, 0, 255);
 
                     float incidence = Vector3.Dot(normal, sun);
-                    if (incidence < -.1f) continue;
                     float longitude = MathF.Atan2(normal.Y, normal.X);
                     float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
                     float u = .5f + longitude / Tau;
@@ -63,11 +63,13 @@ namespace Zakfo.Unphased.Features.atlas {
                         // silhouette cannot represent terrain occlusion.
                         incidence += (localIncidence - incidence) * Math.Clamp((emission - .06f) * 5, 0, 1);
                     }
-                    if (incidence <= 0) continue;
                     // A lunar surface is more backscattering than a Lambert sphere.
                     // Mix Lommel-Seeliger and cosine terms, then apply to sRGB color.
-                    float light = MathF.Sqrt(Math.Clamp(
+                    // Phase shading is now part of the shadow control rather than always on:
+                    // at zero strength the whole disc, night side included, shows evenly lit.
+                    float light = incidence <= 0 ? 0 : MathF.Sqrt(Math.Clamp(
                         1.55f * incidence / (incidence + Math.Max(.025f, emission)) + .225f * incidence, 0, 1));
+                    if (shadowStrength < 1f) light = 1f - shadowStrength * (1f - light);
                     SampleColor(texture, u, v, light * pixels[index + 3] / 255, pixels, index);
                     if (nightVision) {
                         float luma = .0722f * pixels[index] + .7152f * pixels[index + 1] + .2126f * pixels[index + 2];
