@@ -16,10 +16,11 @@
     <BooleanToVisibilityConverter x:Key="CurveSwatchVisibility"/>
     <planner:IsBelowWidthConverter x:Key="IsBelowWidth"/>
 
-    <!-- The thick blue line that frames each header cluster, so the five groups read as
-         groups. Deliberately not a theme brush: the user asked for blue by name, and this
-         is the one line the panel may own. -->
-    <SolidColorBrush x:Key="ClusterFrameBrush" Color="#FF4FA3E0"/>
+    <!-- The thick line that frames each header cluster, so the five groups read as
+         groups. The colour is N.I.N.A.'s own "Button background" theme element, asked for
+         by name: the frames and the buttons then share one colour in every theme, and when
+         the panel's Night palette installs its red values the frames follow the buttons to
+         red without being told. -->
 
     <Style x:Key="NightSummaryChipStyle" TargetType="Border">
         <Setter Property="Padding" Value="6,2"/>
@@ -48,7 +49,7 @@
           carries its own grammar wherever it is built. -->
     <Style x:Key="ControlGroupStyle" TargetType="{x:Type planner:ControlGroup}">
         <Setter Property="BorderThickness" Value="2"/>
-        <Setter Property="BorderBrush" Value="{StaticResource ClusterFrameBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource ButtonBackgroundBrush}"/>
         <Setter Property="Padding" Value="4,2"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -102,9 +103,10 @@
          to night, PlannerViewGlue.NightPalette installs the values of N.I.N.A.'s red
          "Dark" scheme in this panel's own resource dictionary and the lookup
          stops there, leaving every other tab alone. That reach is exactly as
-         far as the plugin's own markup: N.I.N.A.'s control styles bound their
-         palette when the application started, so a plugin cannot recolour them
-         without changing the palette for everyone. The chart repaints itself
+         far as the element tree: a DynamicResource - including the ones inside
+         N.I.N.A.'s own control styles - walk outwards from the element, so the
+         buttons inside this panel follow the red values while every other tab
+         keeps the user's colours. The chart repaints itself
          through NightChartControl in any of the three schemes, and Enhanced
           leaves the panel's chrome exactly as N.I.N.A. left it. -->
     <Style x:Key="OverlayGlyphPreviewStyle" TargetType="planner:OverlayGlyphPreview">
@@ -289,7 +291,7 @@
                      UniformGrid makes the other two match. The outline Border pads nothing and
                      owns 1 DIP, so the content row is 34 DIP - the reference band every other
                      cluster's buttons and status box are level with. -->
-                <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="DISPLAY PALETTE" Margin="0,0,0,6"
+                <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="DISPLAY PALETTE" Margin="0,0,12,6"
                     Status="{Binding Planner.SchemeLabel}">
                     <UniformGrid Columns="3">
                         <!-- The scheme in effect is outlined rather than highlighted, and the outline
@@ -363,8 +365,9 @@
                      panel is wide enough to seat them there, and only while the Lunar Atlas tab is
                      active. Same grammar as the options page pickers: a solid bordered rectangle
                      that opens the colour dialog and paints the current choice. The two clusters
-                     now size themselves - 231 DIP for the palette, 127 DIP for the seat - so
-                     together they need ~358 DIP; the gate stays at 404 so a fresh header line can
+                     now size themselves - 231 DIP for the palette, 127 DIP for the seat, plus the
+                     12 DIP gap every cluster keeps - so
+                     together they need ~370 DIP; the gate stays at 404 so a fresh header line can
                      still hold both. Below that the group hides rather than taking a whole header
                      row away from the disc; the toolbar's controls stay reachable. -->
                 <planner:ControlGroup Header="ATLAS COLOURS" Margin="0,0,0,6"

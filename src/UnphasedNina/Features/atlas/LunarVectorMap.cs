@@ -119,7 +119,7 @@ namespace Zakfo.Unphased.Features.atlas {
             // Names, outlines, markers and grid follow the picked colours: the base
             // colour on the lit side, its complement on the lunar night side while
             // inversion is on. Only the map fills still follow the app scheme.
-            var ink = PensFor(overlayColour);
+            var ink = night ? NightPensFor(overlayColour) : PensFor(overlayColour);
             var nightInk = invertNight ? PensFor(Invert(overlayColour)) : ink;
             var gridDay = new Pen(Brush(gridColour), .8);
             var gridNight = invertNight ? new Pen(Brush(Invert(gridColour)), .8) : null;
@@ -393,10 +393,29 @@ namespace Zakfo.Unphased.Features.atlas {
         // One pen/brush set per lit side: the picked colour, its complement for the
         // label backing, and a rim pen. The backing stays the opposite of the text
         // even when night-side inversion is switched off, so labels never vanish.
-        private sealed record OverlayPens(Pen Rim, Brush Ink, Brush Pill);
+        // Internal like Invert: the two factories are the whole label-chip grammar,
+        // and the night atlas test asserts the swap rather than trusting a picture.
+        internal sealed record OverlayPens(Pen Rim, Brush Ink, Brush Pill);
 
-        private static OverlayPens PensFor(Color colour) =>
+        internal static OverlayPens PensFor(Color colour) =>
             new(new Pen(Brush(colour), .75), Brush(colour), Brush(0xe0000000u | ToArgb(Invert(colour))));
+
+        /// <summary>
+        /// The night-vision atlas swaps the chip grammar: the picked colour becomes the
+        /// dark chip itself, and the letters take the pale red-white that a light chip
+        /// used to composite to over the red disk - the same tone the labels already had,
+        /// just moved from the backing onto the text. The blend is that composite exactly:
+        /// the complement over the land red (0xff4c1818) at the 0xe0 alpha the pill carries.
+        /// </summary>
+        internal static OverlayPens NightPensFor(Color colour) {
+            var pale = Blend(Invert(colour), Color.FromRgb(0x4c, 0x18, 0x18), .875);
+            return new(new Pen(Brush(colour), .75), Brush(pale), Brush(0xe0000000u | ToArgb(colour)));
+        }
+
+        private static Color Blend(Color over, Color under, double alpha) => Color.FromRgb(
+            (byte)(over.R * alpha + under.R * (1 - alpha)),
+            (byte)(over.G * alpha + under.G * (1 - alpha)),
+            (byte)(over.B * alpha + under.B * (1 - alpha)));
 
         internal static Color Invert(Color colour) =>
             Color.FromRgb((byte)(255 - colour.R), (byte)(255 - colour.G), (byte)(255 - colour.B));

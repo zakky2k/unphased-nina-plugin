@@ -37,6 +37,36 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(LunarVectorMap.Invert(Color.FromRgb(0x20, 0x40, 0x60)), Is.EqualTo(Color.FromRgb(0xdf, 0xbf, 0x9f)));
         }
 
+        [Test]
+        public void NightVisionAtlasChipsGoDarkRedUnderPaleLetters() {
+            // The night-vision atlas asked for the chip grammar the shaded half already
+            // used: a dark chip and pale letters, the letters wearing the reddish white
+            // a light chip used to composite to on the red disk.
+            var day = LunarVectorMap.PensFor(Colors.Black);
+            var night = LunarVectorMap.NightPensFor(Colors.Black);
+            var dayInk = ((SolidColorBrush)day.Ink).Color;
+            var dayPill = ((SolidColorBrush)day.Pill).Color;
+            var nightInk = ((SolidColorBrush)night.Ink).Color;
+            var nightPill = ((SolidColorBrush)night.Pill).Color;
+            Assert.Multiple(() => {
+                Assert.That(dayInk, Is.EqualTo(Colors.Black), "the day scheme is untouched: dark letters...");
+                Assert.That(dayPill.R, Is.EqualTo(0xFF), "...on a white chip");
+                Assert.That(nightPill.R + (int)nightPill.G + nightPill.B, Is.LessThan(0x60),
+                    "night chips are the picked colour itself - near-black at the default, "
+                    + "reading as dark red where it composites over the red disk");
+                Assert.That(nightPill.A, Is.GreaterThanOrEqualTo((byte)0xC0), "still opaque enough to block the map");
+                Assert.That(new[] { nightInk.R, nightInk.G, nightInk.B }.Min(),
+                    Is.GreaterThanOrEqualTo((byte)0xC0),
+                    "and the letters take the light tone - measured #E8E2E2 at the default");
+                Assert.That(nightInk.R, Is.GreaterThan(nightInk.B),
+                    "a reddish white: the complement blended over the land red at the chip's own alpha, "
+                    + "which is the tone the old white chips already showed");
+                Assert.That(nightInk.R + (int)nightInk.G + nightInk.B,
+                    Is.GreaterThan(nightPill.R + (int)nightPill.G + nightPill.B),
+                    "and the backing stays the opposite of the text, so a label cannot vanish");
+            });
+        }
+
         [Test, Explicit("Converts the pinned USGS archive and exercises the optional crater overlay.")]
         public void RenderRobbinsCraterOverlay() {
             var archivePath = Environment.GetEnvironmentVariable("UNPHASED_ROBBINS_ARCHIVE");

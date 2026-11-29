@@ -9,8 +9,18 @@
   one width, the palette trio is sized off `Enhanced` (labels now `Default` / `Night` /
   `Enhanced`), and every content row is the same 34 DIP so all five status boxes sit at the
   same height. The time scrub shows `HH:mm` — no seconds or milliseconds on screen — while the
-  scrub keeps its full precision internally. Below ~300 DIP of header the blue frames drop
+  scrub keeps its full precision internally. Below ~300 DIP of header the frames drop
   out, the same courtesy the colour seat already extends to a very narrow dock.
+
+- **The frames and the night mode now speak N.I.N.A.'s language.** The group frames are no
+  longer a fixed blue: they are painted from your N.I.N.A. theme's *Button background* element,
+  the same colour the buttons themselves wear. Choosing the Night palette swaps in that
+  palette's own alternate — a deep red — and the panel's buttons follow it, so in the night
+  scheme the header turns red to match its chart while the status readouts keep their red and
+  the lunar disc keeps its colours. The ATLAS COLOURS group now carries the same 12 DIP gap as
+  the other four. In the night-vision atlas, the label chips flip to the grammar the shaded
+  half always used: a dark red/near-black chip behind pale, reddish-white letters — the exact
+  tone the old light chips already showed over the red disc.
 
 - The new Lunar Atlas panel draws the Moon as it appears from your observing site at the
   selected time, entirely offline: an Atlas view of named craters, mountains and maria from

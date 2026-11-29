@@ -51,6 +51,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             host.Resources["SecondaryBrush"] = new SolidColorBrush(Color.FromRgb(0x9C, 0xAC, 0xC2));
             host.Resources["BorderBrush"] = new SolidColorBrush(Color.FromArgb(0x80, 0x5A, 0x6E, 0x8C));
             host.Resources["ButtonForegroundBrush"] = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF6));
+            // The cluster frames are painted with N.I.N.A.'s "Button background" element,
+            // so the stand-in theme has to define that key too - the same blue the frames
+            // used to hardcode, which keeps the point of the frame test measurable.
+            host.Resources["ButtonBackgroundBrush"] = new SolidColorBrush(Color.FromRgb(0x4F, 0xA3, 0xE0));
         }
 
         [TearDown]
@@ -504,6 +508,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(plannerView.GetValue(PlannerViewGlue.NightPaletteProperty), Is.EqualTo(ChartScheme.Night));
                 Assert.That(plannerView.Resources.Contains("BackgroundBrush"), Is.True,
                     "night puts the red palette in the planner view's resources");
+                Assert.That(plannerView.Resources.Contains("ButtonBackgroundBrush"), Is.True,
+                    "including the button background element, so night mode has its own alternate value "
+                    + "for the buttons and the cluster frames to follow");
+                Assert.That(((SolidColorBrush)Group(root, "DATE").GetValue(ControlGroup.BorderBrushProperty)).Color,
+                    Is.EqualTo(Color.FromRgb(0x55, 0x0C, 0x18)),
+                    "the frame is painted from the theme's button-background element, so it turns to the "
+                    + "night scheme's red along with the buttons - the blue was never the point, the "
+                    + "matching the buttons was");
                 Assert.That(Visual<TextBlock>(root).Select(t => t.Text), Does.Contain("palette: Night vision"),
                     "and the readout beside the buttons says so");
                 Assert.That(Outlined(OutlineOf(paletteButtons.Single(b => (b.Content as string) == "Night"))), Is.True,
@@ -520,7 +532,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             });
 
             Press(paletteButtons, "Default");
-            Assert.That(panel.Planner.Scheme, Is.EqualTo(ChartScheme.Default), "and the theme palette comes back");
+            Assert.Multiple(() => {
+                Assert.That(panel.Planner.Scheme, Is.EqualTo(ChartScheme.Default), "and the theme palette comes back");
+                Assert.That(((SolidColorBrush)Group(root, "DATE").GetValue(ControlGroup.BorderBrushProperty)).Color,
+                    Is.EqualTo(Color.FromRgb(0x4F, 0xA3, 0xE0)),
+                    "and the frames revert to the theme's own button background, proving the swap is live");
+            });
         }
 
         [Test]
@@ -760,15 +777,17 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     + "the brief asks for - not a colour this plugin invented");
             });
 
-            // Each group of related controls is surrounded by a thick blue line, so the header
-            // reads as five groups rather than a strip of loose widgets.
+            // Each group of related controls is surrounded by a thick line, so the header
+            // reads as five groups rather than a strip of loose widgets - and the line is
+            // the theme's "Button background" brush, the same colour the buttons themselves
+            // wear, not a colour this plugin invented.
             Assert.Multiple(() => {
                 Assert.That(clusters.Select(g => g.BorderThickness.Left).Distinct(),
                     Is.EquivalentTo(new[] { 2.0 }), "every cluster wears a 2 DIP frame");
                 Assert.That(clusters.Select(g => ((System.Windows.Media.SolidColorBrush)
                         g.GetValue(ControlGroup.BorderBrushProperty)).Color).Distinct(),
                     Is.EquivalentTo(new[] { System.Windows.Media.Color.FromRgb(0x4F, 0xA3, 0xE0) }),
-                    "and it is blue by name, not the theme's accent colour");
+                    "and it resolves to the theme's ButtonBackgroundBrush, exactly as seeded");
                 Assert.That(clusters.Select(c => Math.Round(StatusBox(c).TranslatePoint(
                             new System.Windows.Point(0, 0), c).Y)).Distinct().ToList(),
                     Has.Count.EqualTo(1),
