@@ -336,7 +336,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(toggles.Select(AutomationProperties.GetName), Is.SupersetOf(new[] {
                 "Lunar grid", "Names and outlines on the shaded side", "Invert colour on the night side",
                 "Landing and impact sites" }),
-                "the grid, two night-side toggles and the landings layer all live unboxed in the console's control row, wrapped away from the readout boxes");
+                "the grid, two night-side toggles and the landings layer all ride the console's status row, beside the cursor box");
             Assert.That(toggles.Single(c => AutomationProperties.GetName(c) == "Invert colour on the night side").IsChecked,
                 Is.True, "invert night starts on, straight from the settings");
             Assert.That(toggles.Single(c => AutomationProperties.GetName(c) == "Landing and impact sites").IsChecked,
@@ -365,8 +365,37 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 }).Distinct().ToList(),
                     Is.EquivalentTo(new[] { 4.0 }),
                     "all six readout boxes rest on the bottom border of their own frames");
-                Assert.That(consoleStatus.ActualWidth, Is.LessThan(console.ActualWidth / 3),
-                    "the console's box stops just past the cursor readout instead of stretching the whole group");
+                // The cursor box is static: measured once, the widest string the coordinate
+                // format can ever print - "90.00°N 180.00°W", 96 DIP at the box's 12-point font -
+                // plus the box's own padding and outline and a 5 DIP buffer. The box neither
+                // stretches across the group nor jitters as the pointer crosses the disc.
+                Assert.That(consoleStatus.ActualWidth, Is.EqualTo(115.0),
+                    "static cursor box: 96 DIP widest string + 14 of padding and outline + 5 buffer");
+                // The accessory panel is the one panel the group's template hosts, not the
+                // plumbing inside the N.I.N.A. toggle templates.
+                var toggleRow = Visual<StackPanel>(console).Single(p => p.Orientation == Orientation.Horizontal
+                    && System.Windows.Media.VisualTreeHelper.GetParent(p) is ContentPresenter);
+                var boxOrigin = consoleStatus.TranslatePoint(new Point(0, 0), root);
+                Assert.That(Math.Abs(toggleRow.TranslatePoint(new Point(0, toggleRow.ActualHeight), root).Y
+                                  - (boxOrigin.Y + consoleStatus.ActualHeight)),
+                    Is.LessThanOrEqualTo(0.5),
+                    "the toggles share the status row: they sit as low as the cursor box");
+                Assert.That(toggleRow.TranslatePoint(new Point(0, 0), root).X
+                            - (boxOrigin.X + consoleStatus.ActualWidth),
+                    Is.GreaterThanOrEqualTo(5.0),
+                    "at least a 5 DIP gap between the cursor box border and the first toggle label");
+                var copy = Visual<Button>(console).Single(b => AutomationProperties.GetName(b) == "Copy console text");
+                // The box itself, not the group's frame Border: only the sub-box has its caption
+                // as a direct child stack.
+                var phaseBox = Visual<Border>(console).Single(b => b.Child is StackPanel stack
+                    && Visual<TextBox>(stack).Any(t => t.Text == "PHASE"));
+                Assert.That(Math.Abs(copy.TranslatePoint(new Point(0, copy.ActualHeight), root).Y
+                                  - phaseBox.TranslatePoint(new Point(0, phaseBox.ActualHeight), root).Y),
+                    Is.LessThanOrEqualTo(0.5),
+                    "Copy stands on the readouts' row, bottom-aligned with the box row it follows");
+                Assert.That(copy.TranslatePoint(new Point(0, 0), root).X,
+                    Is.GreaterThan(phaseBox.TranslatePoint(new Point(phaseBox.ActualWidth, 0), root).X),
+                    "and it is parked right after the PHASE box, not down by the toggles");
                 Assert.That(Visual<TextBox>(consoleStatus).Single().Foreground,
                     Is.EqualTo(Visual<TextBox>(StatusBox(Group(root, "DATE"))).Single().Foreground),
                     "and the cursor text wears the same status red as every other group");

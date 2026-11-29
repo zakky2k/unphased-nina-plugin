@@ -74,5 +74,49 @@ namespace Zakfo.Unphased.Features.planner {
             get => (bool)GetValue(StatusSelectableProperty);
             set => SetValue(StatusSelectableProperty, value);
         }
+
+        /// <summary>
+        /// A fixed width for the status box, for groups whose readout is a closed set of
+        /// strings that can be measured once. The LUNAR CONSOLE sets this to the widest
+        /// cursor readout the coordinate format can ever print ("90.00°N 180.00°W", 96 DIP
+        /// at the box's 12-point font) plus the box's own padding and a 5 DIP buffer, so
+        /// the box never jitters as the pointer crosses the disc. NaN, the default, keeps
+        /// the usual content-sized or stretched box.
+        /// </summary>
+        public static readonly DependencyProperty StatusWidthProperty =
+            DependencyProperty.Register(nameof(StatusWidth), typeof(double), typeof(ControlGroup),
+                new PropertyMetadata(double.NaN));
+
+        public double StatusWidth {
+            get => (double)GetValue(StatusWidthProperty);
+            set => SetValue(StatusWidthProperty, value);
+        }
+
+        /// <summary>
+        /// Content that shares the status row, sitting just right of the status box with a
+        /// 5 DIP gap - the console's row of overlay toggles. The offset is the box's own
+        /// StatusWidth plus the gap, computed straight from the property: an accessory only
+        /// combines with a fixed-width status box, deliberately. The first version instead
+        /// read the box's ActualWidth and re-set the margin from a SizeChanged handler, and
+        /// mutating layout from inside the layout pass quietly corrupted binding application
+        /// in the OTHER groups' controls - calendars went blank three groups away.
+        /// </summary>
+        public static readonly DependencyProperty StatusAccessoryProperty =
+            DependencyProperty.Register(nameof(StatusAccessory), typeof(object), typeof(ControlGroup),
+                new PropertyMetadata(null));
+
+        public object StatusAccessory {
+            get => GetValue(StatusAccessoryProperty);
+            set => SetValue(StatusAccessoryProperty, value);
+        }
+
+        public override void OnApplyTemplate() {
+            base.OnApplyTemplate();
+            if (StatusAccessory is null) return;
+            if (GetTemplateChild("PART_StatusAccessory") is FrameworkElement accessory) {
+                double boxWidth = double.IsNaN(StatusWidth) ? 0 : StatusWidth;
+                accessory.Margin = new Thickness(boxWidth + 5, 0, 0, 0);
+            }
+        }
     }
 }
