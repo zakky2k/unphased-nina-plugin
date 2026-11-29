@@ -89,7 +89,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 drawing.DrawGeometry(Brush(night ? 0xb4000000 : 0xb40b111a), null, shadow);
                 drawing.Pop();
             }
-            if (atlas && shadows && relief != null)
+            if (shadows && relief != null)
                 drawing.DrawImage(relief, new Rect(center.X - radius, center.Y - radius, radius * 2, radius * 2));
             drawing.DrawEllipse(null, line, center, radius, radius);
 
