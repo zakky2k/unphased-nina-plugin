@@ -3,7 +3,8 @@
 ## 0.9.2.0 Beta (in development, unreleased)
 
 - **A spacing rule for buttons, and the toolbar sliders get a shared home.** Every header button
-  now gives its word 10 px of room a side. The room rides on the label as a margin rather than on
+  now gives its word 5 px of room a side — measured on screen as the comfortable figure; the
+  first cut at 10 px read a touch too airy. The room rides on the label as a margin rather than on
   the button as `Padding` — pixel-measuring the live dock proved N.I.N.A.'s theme button template
   ignores `Padding` entirely (3, 8 and 10 px all rendered identical widths), while no template can
   ignore its own content. Concretely: the six modifier buttons (‹ ›, − +, < hr, hr >)

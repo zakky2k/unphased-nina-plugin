@@ -320,7 +320,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             settings.SiteLatOverride = "50.0755";
             settings.SiteLonOverride = "14.4378";
             panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
-            // With the header buttons on their 10 DIP side padding, the six clusters need about
+            // With the header buttons on their 5 DIP label margins, the six clusters need about
             // 950 DIP of header width. The default 900 DIP dock stacks the header into a third
             // row, which shortens the viewport and crowds the disc's labels into each other -
             // fine to test in the wrap test, but this test is about the disc, so it asks for a
@@ -754,10 +754,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     Has.Count.EqualTo(1), "the modifier class renders one shared width in every cluster it appears in");
                 var hourLabel = Visual<TextBlock>(modifierButtons.Single(b => ContentOf(b) == "< hr"))
                     .Single(t => t.Text == "< hr");
-                Assert.That(LabelWidth(hourLabel) + 20.0, Is.LessThanOrEqualTo(modifierWidth + 0.5),
-                    "the width reference, `< hr`, carries the 10 DIP minimum of side room");
-                Assert.That(LabelWidth(hourLabel) + 24.0, Is.GreaterThanOrEqualTo(modifierWidth + 0.5),
-                    "and the reference is nothing wider than that 10 DIP a side plus chrome: the dead "
+                Assert.That(LabelWidth(hourLabel) + 10.0, Is.LessThanOrEqualTo(modifierWidth + 0.5),
+                    "the width reference, `< hr`, carries the 5 DIP minimum of side room");
+                Assert.That(LabelWidth(hourLabel) + 14.0, Is.GreaterThanOrEqualTo(modifierWidth + 0.5),
+                    "and the reference is nothing wider than that 5 DIP a side plus chrome: the dead "
                     + "space of the old fixed 48 DIP boxes is gone, the one-character buttons wear this width too");
 
                 // The two action buttons are one shared shape, not a 126 DIP grid cell: Fit is
@@ -767,11 +767,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(fit.ActualWidth, Is.EqualTo(tonight.ActualWidth).Within(0.5),
                     "Fit is the same width as Tonight - the shared action size across the date and zoom clusters");
                 var tonightLabel = Visual<TextBlock>(tonight).Single(t => t.Text == "Tonight");
-                Assert.That(LabelWidth(tonightLabel) + 20.0, Is.LessThanOrEqualTo(tonight.ActualWidth + 0.5),
-                    "and the action button gives its word 10 DIP either side plus chrome - the single "
+                Assert.That(LabelWidth(tonightLabel) + 10.0, Is.LessThanOrEqualTo(tonight.ActualWidth + 0.5),
+                    "and the action button gives its word 5 DIP either side plus chrome - the single "
                     + "figure the whole header runs on");
 
-                // The palette trio sizes itself off `Enhanced` with 10 DIP of label margin each,
+                // The palette trio sizes itself off `Enhanced` with 5 DIP of label margin each,
                 // and the other two stretch to match; capitalised so the words read as labels.
                 var trioButtons = buttons.Where(b => trio.Contains(ContentOf(b))).ToList();
                 Assert.That(trioButtons.Select(b => b.ActualWidth).Distinct().ToList(), Has.Count.EqualTo(1),
@@ -779,8 +779,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 var enhancedLabel = Visual<TextBlock>(trioButtons.Single(b => ContentOf(b) == "Enhanced"))
                     .Single(t => t.Text == "Enhanced");
                 Assert.That(trioButtons.Max(b => b.ActualWidth),
-                    Is.EqualTo(LabelWidth(enhancedLabel) + 22.0).Within(1.0),
-                    "the reference button is `Enhanced` with 10 DIP each side - plus the 1 DIP chrome "
+                    Is.EqualTo(LabelWidth(enhancedLabel) + 12.0).Within(1.0),
+                    "the reference button is `Enhanced` with 5 DIP each side - plus the 1 DIP chrome "
                     + "border a side N.I.N.A.'s button template adds - and nothing wider");
 
                 Assert.That(Only<DatePicker>(root).ActualWidth, Is.InRange(88.0, 129.0),
@@ -791,7 +791,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             });
 
             // A fixed width that the label overflows is invisible in XAML and obvious on screen, so
-            // the text is measured inside the button that carries it. 20 DIP (10 DIP a side) is the
+            // the text is measured inside the button that carries it. 10 DIP (5 DIP a side) is the
             // room the design runs on: text must never sit near the button's boundary. The room
             // lives on the label as a margin rather than on the button as Padding - pixel
             // measurements of the live dock proved the theme's button template ignores Padding,
@@ -802,7 +802,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             foreach (var button in buttons) {
                 var label = Visual<TextBlock>(button).SingleOrDefault(t => t.Text == ContentOf(button));
                 Assert.That(label, Is.Not.Null, $"the {ContentOf(button)} button has no label of its own to measure");
-                Assert.That(LabelWidth(label) + 20.0, Is.LessThanOrEqualTo(button.ActualWidth + 0.5),
+                Assert.That(LabelWidth(label) + 10.0, Is.LessThanOrEqualTo(button.ActualWidth + 0.5),
                     $"`{ContentOf(button)}` does not fit the box the design gives it");
             }
 
@@ -831,7 +831,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
         /// <summary>
         /// The word a header button carries. Since the padding fix the header buttons hold their
-        /// word in a TextBlock with a 10 DIP margin - room the theme's button template cannot
+        /// word in a TextBlock with a 5 DIP margin - room the theme's button template cannot
         /// ignore, unlike the Padding property it measured as ignored - rather than as a bare
         /// string, so the tests read the label from whichever form the button uses.
         /// </summary>
