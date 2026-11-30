@@ -193,13 +193,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             double detailBefore = atlas.FeatureDetail.Value;
             atlas.FeatureDetail.Value = 0;
             Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(.6));
-            // The two tone sliders share one framed box wearing the same 2 DIP frame as the
-            // header control groups, and the shadow slider reads out its strength: the percent,
-            // with Off at one end and Full at the other.
-            Assert.That(Visual<Slider>(atlas.ToneBox).Select(s => s.Name),
-                Is.EquivalentTo(new[] { "ShadowLevel", "ImageContrast" }),
-                "the shadow and contrast sliders live inside the tone box, not loose in the toolbar");
-            Assert.That(atlas.ToneBox.BorderThickness, Is.EqualTo(new System.Windows.Thickness(2)),
+            // Every toolbar slider shares one framed box, and the shadow slider reads out its
+            // strength: the percent, with Off at one end and Full at the other.
+            Assert.That(Visual<Slider>(atlas.SliderBox).Select(s => s.Name),
+                Is.EquivalentTo(new[] { "FeatureDetail", "ShadowLevel", "ImageContrast" }),
+                "the detail, shadow and contrast sliders all live inside the slider box, not loose in the toolbar");
+            Assert.That(atlas.SliderBox.BorderThickness, Is.EqualTo(new System.Windows.Thickness(2)),
                 "the box wears the same 2 DIP frame as the header control groups");
             Assert.That(atlas.ShadowLevelValue.Text, Is.EqualTo("60%"));
             Assert.That(atlas.SlopeSurface.Opacity, Is.EqualTo(.6));
@@ -750,10 +749,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 var hourLabel = Visual<TextBlock>(modifierButtons.Single(b => (string)b.Content == "< hr"))
                     .Single(t => t.Text == "< hr");
                 Assert.That(hourLabel.DesiredSize.Width + 6.0, Is.LessThanOrEqualTo(modifierWidth + 0.5),
-                    "the width reference, `< hr`, carries its floor of 3 DIP of side padding");
+                    "the width reference, `< hr`, stays at or above its 3 DIP floor of side padding");
                 Assert.That(hourLabel.DesiredSize.Width + 14.0, Is.GreaterThanOrEqualTo(modifierWidth + 0.5),
-                    "and the reference is nothing wider than that: the dead space of the old fixed "
-                    + "48 DIP boxes is gone, the one-character buttons wear this width too");
+                    "and the reference is nothing wider than 5 DIP a side plus chrome: the dead space "
+                    + "of the old fixed 48 DIP boxes is gone, the one-character buttons wear this width too");
 
                 // The two action buttons are one shared shape, not a 126 DIP grid cell: Fix is
                 // exactly as wide as Tonight/Now, whatever that text needs.
@@ -762,10 +761,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(fix.ActualWidth, Is.EqualTo(tonight.ActualWidth).Within(0.5),
                     "Fix is the same width as Tonight - the shared action size across the date and zoom clusters");
                 var tonightLabel = Visual<TextBlock>(tonight).Single(t => t.Text == "Tonight");
-                Assert.That(tonightLabel.DesiredSize.Width + 16.0, Is.LessThanOrEqualTo(tonight.ActualWidth + 0.5),
-                    "and the action button gives its word 8 DIP either side, 3 DIP more than it used to");
+                Assert.That(tonightLabel.DesiredSize.Width + 12.0, Is.LessThanOrEqualTo(tonight.ActualWidth + 0.5),
+                    "and the action button gives its word 5 DIP either side plus chrome - the single "
+                    + "padding figure the whole header runs on");
 
-                // The palette trio sizes itself off `Enhanced` with 8 DIP of side padding each,
+                // The palette trio sizes itself off `Enhanced` with 5 DIP of side padding each,
                 // and the other two stretch to match; capitalised so the words read as labels.
                 var trioButtons = buttons.Where(b => trio.Contains(b.Content as string)).ToList();
                 Assert.That(trioButtons.Select(b => b.ActualWidth).Distinct().ToList(), Has.Count.EqualTo(1),
@@ -773,8 +773,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 var enhancedLabel = Visual<TextBlock>(trioButtons.Single(b => (string)b.Content == "Enhanced"))
                     .Single(t => t.Text == "Enhanced");
                 Assert.That(trioButtons.Max(b => b.ActualWidth),
-                    Is.EqualTo(enhancedLabel.DesiredSize.Width + 18.0).Within(1.0),
-                    "the reference button is `Enhanced` with 8 DIP each side - plus the 1 DIP chrome "
+                    Is.EqualTo(enhancedLabel.DesiredSize.Width + 12.0).Within(1.0),
+                    "the reference button is `Enhanced` with 5 DIP each side - plus the 1 DIP chrome "
                     + "border a side N.I.N.A.'s button template adds - and nothing wider");
 
                 Assert.That(Only<DatePicker>(root).ActualWidth, Is.InRange(88.0, 129.0),
