@@ -187,9 +187,13 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         // The whole-disc preview never resolves one elevation cell per pixel, so only the
-        // zoomed crop and the zoomed photo layer need the smooth relief pass.
+        // zoomed crop and the zoomed photo layer need the smooth relief pass. The pass is a
+        // mild neighbourhood average rather than a smarter interpolation: measurements on the
+        // installed grid showed that the ribbing inside long shadows comes from reading the
+        // cell lattice coherently, which a better interpolation of the same nodes keeps, while
+        // a finer march step only resolves more of it.
         private ReliefKernel ShadowRelief => dock?.AtlasSmoothShadowRelief == true
-            ? ReliefKernel.Cubic : ReliefKernel.Legacy;
+            ? ReliefKernel.Filtered : ReliefKernel.Legacy;
 
         // March the relief at the on-screen disk size, quantized to 256 px buckets so
         // small zoom gestures do not each trigger a re-march.
