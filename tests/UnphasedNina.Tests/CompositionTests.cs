@@ -107,13 +107,17 @@ namespace Zakfo.Unphased.Tests {
                 Assert.That(
                     commands.OrderBy(p => p, StringComparer.Ordinal),
                     Is.EquivalentTo(new[] {
+                        string.Empty,
                         "Settings.ApplySiteCommand", "Settings.DefaultSchemeCommand",
                         "Settings.EnhancedSchemeCommand", "Settings.NightSchemeCommand",
                         "Settings.PickHorizonColorCommand", "Settings.PickMoonColorCommand",
                         "Settings.PickSunColorCommand", "Settings.ResetColorsCommand",
                         "Settings.ResetSiteCommand", "Settings.ResetAtlasColoursCommand",
                     }),
-                    "three swatches, Apply, Reset, reset-colours, and one button per palette");
+                    "settings commands and the benchmark file picker");
+                Assert.That(buttons.Where((_, index) => commands[index].Length == 0).Select(button => button.Content),
+                    Is.EqualTo(new[] { "Import benchmark result…" }),
+                    "the benchmark importer uses a file-picker click handler");
                 Assert.That(
                     buttons
                         .Where(b => (b.GetBindingExpression(System.Windows.Controls.Primitives.ButtonBase.CommandProperty)
