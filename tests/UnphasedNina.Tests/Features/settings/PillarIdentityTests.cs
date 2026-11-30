@@ -47,7 +47,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
         /// plugin can place above N.I.N.A.'s Options caption now says what the plugin does.</summary>
         private const string RetiredTagline = "Visualise the night. Plan your imaging.";
 
-        /// <summary>The title the plugin carried until 0.10.2.0. The rename moved the store page title, the
+        /// <summary>The title the plugin carried until 0.10.2.1. The rename moved the store page title, the
         /// entry in N.I.N.A.'s plugin list and the folder it loads from, while the GUID, the assembly name and
         /// the Night Planner view all stayed - which is exactly the line these guards keep visible.</summary>
         private const string RetiredTitle = "Unphased Night Planner";

@@ -1,17 +1,17 @@
 # Changelog
 
-## 0.10.2.0 Beta
+## 0.10.2.1 Beta
 
 - Rename the plugin to **Unphased Nights**. The panel in N.I.N.A.'s Imaging tab, the
   caption above its Options, the plugin list and the store title all read one string, so
   the name changes in every place at once. Saved settings and a saved dock layout carry
   over; the panel keeps the layout key it was first saved under.
-- The panel takes its own mark onto the show/hide button N.I.N.A. puts in the Imaging tab
-  header, replacing the stock puzzle piece with the shapes the artwork is made of: the
-  round badge, a full moon drawn as a thin ring lit on its right side, and a sweep rising
-  from the lower corners through the moon's centre. It is a flat vector, so N.I.N.A.'s theme
-  colours it - brighter while the panel is
-  open, dimmed while it is hidden. It is not the listing image, which stays a bitmap.
+- The panel takes its own mark onto the show/hide button N.I.N.A. puts in the Imaging tab header,
+  replacing the stock puzzle piece with the shapes the artwork is made of: the round badge outline,
+  a full moon drawn as a thin ring with its lit right side, the altitude sweep rising from the lower
+  corners through the moon's centre, a jagged horizon with its mirrored reflection, and a star. It is
+  a flat vector, so N.I.N.A.'s theme colours it - brighter while the panel is open, dimmed while it is
+  hidden. It is not the listing image, which stays a bitmap.
 - Rewrite the plugin description: Display, Observatory, and Calculations and Ephemeris,
   as bullets. This text is plain text and markdown only, always shown last on the Options
   page, and is the same text the store page uses. The Options page itself is unchanged.

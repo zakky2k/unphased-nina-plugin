@@ -2,14 +2,15 @@
 
 **Visualise darkness, twilight and moonlight with altitude overlays for the Moon, planets and deep-sky targets across consecutive nights in a single interactive astronomical chart.**
 
-**[Download the Windows plugin ZIP · v0.10.1.2 Beta](https://github.com/zakky2k/unphased-nina-plugin/releases/download/v0.10.1.2/UnphasedNina.0.10.1.2.zip)**
+**[Download the Windows plugin ZIP · v0.10.2.1 Beta](https://github.com/zakky2k/unphased-nina-plugin/releases/download/v0.10.2.1/UnphasedNina.0.10.2.1.zip)**
 
 Requires N.I.N.A. **3.2.0.9001 or newer**. This beta is available as a manual install.
 
 1. Close N.I.N.A. and extract the ZIP directly into
    `%LOCALAPPDATA%\NINA\Plugins\3.0.0\Unphased Nights\`.
 2. Check that `UnphasedNina.dll` sits directly inside that folder, then reopen N.I.N.A.
-3. In **Imaging**, use the puzzle-piece button in the Info bar to open the planner.
+3. In **Imaging**, use the Unphased Nights button in the Info bar - the badge with the moon,
+   horizon and star - to open the planner.
 
 [All releases](https://github.com/zakky2k/unphased-nina-plugin/releases) · [Changelog](CHANGELOG.md) · [Build and test](#build-from-source)
 

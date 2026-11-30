@@ -532,13 +532,13 @@ Ordered; ✔ = already satisfied and verified, ✖ = missing (blocker), ⚠ = re
 
 ---
 
-## Addendum, 2026-11-30 — the title rename at 0.10.2.0
+## Addendum, 2026-11-30 — the title rename at 0.10.2.1
 
 The report above was written against 0.6.1.0 and the name *Unphased Night Planner*, and is left as it
 was written. Identity moved once since then, so item 7's "keep the GUID and the Name frozen forever"
 should now be read as holding for the GUID only:
 
-* The display **`Name` became "Unphased Nights"** at 0.10.2.0. The `Identifier` is still
+* The display **`Name` became "Unphased Nights"** at 0.10.2.1. The `Identifier` is still
   `09572065-E196-4DBA-B954-48F84B351DD1`, and that is the identity that may never change. §2 line 147
   (`Name` is also the folder the plugin installs into) and §6 line 366 (`gather.js validateIds()` fails the
   whole catalogue build when one GUID appears under two different names) are the two consequences of

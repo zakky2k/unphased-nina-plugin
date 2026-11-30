@@ -4,13 +4,13 @@
     <PluginId>09572065-E196-4DBA-B954-48F84B351DD1</PluginId>
     <!-- Early beta: the panel works and the chart is through several review
          rounds, but the plugin is not feature complete, so the version stays 0.x.
-         0.10.1.2 is the published GitHub Beta; 0.10.2.0 carries the renamed title.
+         0.10.1.2 is the previous published GitHub Beta; 0.10.2.1 carries the renamed title.
          Bump policy (the owner's, so it happens without being asked): once a
          decent batch of features is confirmed and approved in the app, bump the
          third digit and zero the last one - 0.9.2.0 becomes 0.9.3.0. When a whole
          major feature lands, bump the 0.x part and zero the rest - 0.9.x.y
          becomes 0.10.0.0. -->
-    <Version Condition="'$(Version)' == ''">0.10.2.0</Version>
+    <Version Condition="'$(Version)' == ''">0.10.2.1</Version>
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
     <!-- The plugin's display name, and the only place it is written. N.I.N.A. reads it as the
@@ -19,7 +19,7 @@
          string from the built assembly's FileDescription when no destination is given. So renaming
          it moves the plugin folder, and a folder left behind under the old name loads a second copy
          of the plugin - delete the old folder on every machine after a rename. Renamed from
-         "Unphased Night Planner" at 0.10.2.0; the Identifier GUID below is unchanged, which is what
+         "Unphased Night Planner" at 0.10.2.1; the Identifier GUID below is unchanged, which is what
          the catalogue and any saved settings key on. -->
     <Title>Unphased Nights</Title>
     <AssemblyTitle>$(Title)</AssemblyTitle>
