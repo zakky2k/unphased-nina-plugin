@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.1.1 Beta
+
+- Package the original 13 Unphased performance workloads as a separate Windows
+  benchmark download. The runner records the installed plugin build and hashes.
+- Import MeLE and Desktop results into the Performance comparison table in N.I.N.A.
+  Options to compare timing, CPU time and sampled process memory.
+
 ## 0.10.1.0 Beta
 
 - The Night Planner and Lunar Atlas controls share a wrapping toolbar with a mode

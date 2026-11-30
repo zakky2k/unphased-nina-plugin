@@ -2,7 +2,9 @@
 
 ## Baseline
 
-The GitHub [Beta installer](../README.md) and assembly version are **0.10.1.0**.
+The [Beta installer](../README.md) and assembly version for the benchmark and
+Performance comparison update are **0.10.1.1**. Keep the published **0.10.1.0**
+plugin binaries on the desktop for comparison with the original MeLE run.
 The plugin targets **.NET 8 for Windows** and requires
 **N.I.N.A. 3.2.0.9001** or later. Use the **.NET 10 SDK** pinned in
 [`global.json`](../global.json) and use N.I.N.A. 3.2 as the host compatibility reference.
