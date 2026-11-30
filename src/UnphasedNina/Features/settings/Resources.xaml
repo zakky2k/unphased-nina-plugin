@@ -65,8 +65,13 @@
                           SelectedValuePath="Key" SelectedValue="{Binding Settings.ObservatoryTimeZoneId, Mode=TwoWay}"
                           AutomationProperties.Name="Observatory time zone">
                     <ComboBox.ItemTemplate>
+                        <!--
+                            The style below is explicit, so it replaces the theme's text style and its
+                            colour with it: the ink is set here as well or the entries go black on navy.
+                        -->
                         <DataTemplate>
-                            <TextBlock Text="{Binding Value}" Background="Transparent">
+                            <TextBlock Text="{Binding Value}" Background="Transparent"
+                                       Foreground="{DynamicResource PrimaryBrush}">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="ToolTip" Value="{Binding Key, Converter={StaticResource FormatToolTip}, ConverterParameter='Use the Windows time-zone rules for {0}, including daylight-saving changes where applicable.'}"/>

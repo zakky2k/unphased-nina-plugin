@@ -511,8 +511,13 @@
                                       ItemsSource="{Binding Planner.GlyphStyles}"
                                       SelectedItem="{Binding Planner.GlyphStyle, Mode=TwoWay}">
                                 <ComboBox.ItemTemplate>
+                                    <!--
+                                        An explicit style replaces the theme's text style, colour included,
+                                        so the ink is set on the TextBlock or the entries go black on navy.
+                                    -->
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding}" Background="Transparent">
+                                        <TextBlock Text="{Binding}" Background="Transparent"
+                                                   Foreground="{DynamicResource PrimaryBrush}">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Style.Triggers>
