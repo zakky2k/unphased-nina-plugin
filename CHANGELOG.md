@@ -1,6 +1,23 @@
 # Changelog
 
-## 0.9.2.0 Beta (in development, unreleased)
+## 0.9.3.0 Beta (in development, unreleased)
+
+- **Every block on the panel folds away.** All six header clusters — DATE, ZOOM, TIME SCRUB,
+  DISPLAY PALETTE, ATLAS COLOURS and LUNAR CONSOLE — and both night-planner blocks, **Overlays**
+  and **Chart elements**, now carry a small chevron beside their caption. One click closes the
+  block to its caption row: the frame, the name, the status readout and the chevron stay — a
+  closed DATE still says how many nights, a closed LUNAR CONSOLE still gives its selenographic
+  position to click-copy — and the controls step out. The chevron points down open, right
+  closed, and lights up in the theme colour under the mouse. Each block remembers its own
+  state in settings.json; a group you have never toggled falls back to a screen-size default,
+  expanded at 1080 DIP of height and above, collapsed below — so a laptop opens to the compact
+  header by itself. (1080 counts DIP, not pixels: a physically-1080 panel under 125 % scaling
+  has 864 DIP of room and counts as low resolution — the cramped case this exists for.)
+
+- **Overlay Details opens at 30 %, not 50 %** — three slider steps up from Off, where the
+  labels start doing their job without crowding the disc at full detail.
+
+## 0.9.2.0 Beta
 
 - **A spacing rule for buttons, and the toolbar sliders get a shared home.** Every header button
   now gives its word 5 px of room a side — measured on screen as the comfortable figure; the

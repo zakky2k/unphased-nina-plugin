@@ -7,6 +7,7 @@ using Zakfo.Unphased.Features.settings;
 using Moq;
 using NINA.Profile.Interfaces;
 using System.IO;
+using System.Windows;
 
 namespace Zakfo.Unphased.Tests.Features.settings {
     [NonParallelizable, Apartment(ApartmentState.STA)]
@@ -323,6 +324,48 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 Assert.That(settings.ChartDefaults.LunarOccultations.Enabled, Is.False);
                 Assert.That(planner.ChartVisibility.LunarOccultations.Enabled, Is.False);
             });
+        }
+
+        /// <summary>
+        /// Collapsible groups (turn 55): a group the owner closed comes back closed, a group
+        /// nobody ever touched falls back to the screen-height rule, and the file records only
+        /// the choices - never the defaults, so moving to another display keeps working.
+        /// </summary>
+        [Test]
+        public void CollapsedGroupsArriveFromTheFileAndOnlyChoicesAreStored() {
+            WithSettingsFile("""{"groupsExpanded":{"DATE":false,"ZOOM":false}}""", path => {
+                using var settings = new PluginSettings(ProfilesWithAstrometry(50, 14).Object);
+                settings.Initialize();
+                Assert.Multiple(() => {
+                    Assert.That(settings.Groups["DATE"], Is.False, "a group closed last run opens closed");
+                    Assert.That(settings.Groups["ZOOM"], Is.False);
+                    Assert.That(settings.Groups["CONSOLE"],
+                        Is.EqualTo(GroupExpansionState.DefaultExpandedForScreenHeight(SystemParameters.PrimaryScreenHeight)),
+                        "a group with no recorded choice follows the screen-size default");
+                });
+                settings.Groups["DATE"] = true;
+                var saved = File.ReadAllText(path);
+                Assert.That(saved, Does.Contain("\"DATE\":true"), "a toggle writes through at once");
+                Assert.That(saved, Does.Not.Contain("\"CONSOLE\""), "untouched groups never reach the file");
+            });
+        }
+
+        [Test]
+        public void TheScreenHeightRuleIsTheBoundaryTheOwnerAskedFor() {
+            Assert.Multiple(() => {
+                Assert.That(GroupExpansionState.DefaultExpandedForScreenHeight(1080), Is.True);
+                Assert.That(GroupExpansionState.DefaultExpandedForScreenHeight(1079), Is.False,
+                    "1080 is the floor: below it the groups open collapsed");
+            });
+            int saves = 0;
+            var state = new GroupExpansionState(() => saves++, false);
+            Assert.That(state["DATE"], Is.False, "unset reads the default it was built with");
+            state["DATE"] = true;
+            Assert.That(state["DATE"], Is.True);
+            Assert.That(saves, Is.EqualTo(1), "a change reaches the settings file");
+            state["DATE"] = true;
+            Assert.That(saves, Is.EqualTo(1), "writing the same value again does not rewrite the file");
+            Assert.That(state.Snapshot().Keys, Is.EquivalentTo(new[] { "DATE" }));
         }
 
         [Test]

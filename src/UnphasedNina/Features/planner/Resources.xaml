@@ -69,6 +69,39 @@
         <Setter Property="Foreground" Value="{DynamicResource SecondaryBrush}"/>
     </Style>
 
+    <!-- The wordless toggle every collapsible block carries: a chevron pointing down while the
+         body is showing, lying on its side when it is hidden. It gets a template of its own - a
+         bare glyph over transparent space, not N.I.N.A.'s ToggleButton chrome - because it is a
+         handle, not an action button, and the same style serves the ControlGroup caption rows and
+         the Overlays / Chart elements blocks below the header. -->
+    <Style x:Key="CollapseChevronStyle" TargetType="{x:Type ToggleButton}">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="ToolTip" Value="Show or hide this group"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToggleButton}">
+                    <Border Background="Transparent" Width="14" Height="14">
+                        <TextBlock x:Name="glyph" Text="&#9662;" FontSize="10" FontWeight="SemiBold"
+                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                            RenderTransformOrigin="0.5,0.5" Foreground="{DynamicResource SecondaryBrush}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="False">
+                            <Setter TargetName="glyph" Property="RenderTransform">
+                                <Setter.Value>
+                                    <RotateTransform Angle="-90"/>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="glyph" Property="Foreground" Value="{DynamicResource PrimaryBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="ControlGroupStyle" TargetType="{x:Type planner:ControlGroup}">
         <Setter Property="BorderThickness" Value="2"/>
         <Setter Property="BorderBrush" Value="{DynamicResource ButtonBackgroundBrush}"/>
@@ -91,9 +124,29 @@
                                  bottom line no matter how tall the controls above them are. -->
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Text="{TemplateBinding Header}" FontSize="11" FontWeight="SemiBold"
-                            Margin="0,0,0,3" Foreground="{DynamicResource SecondaryBrush}"/>
-                        <ContentPresenter Grid.Row="1"/>
+                        <!-- Caption row: the name plus the chevron that opens and closes the group.
+                             Collapsing keeps this row and the status row below, so a closed DATE
+                             still says "Tonight - 1 night" and a closed CONSOLE still tracks the
+                             cursor; only the control rows in between disappear. -->
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                            <TextBlock Text="{TemplateBinding Header}" FontSize="11" FontWeight="SemiBold"
+                                VerticalAlignment="Center" Foreground="{DynamicResource SecondaryBrush}"/>
+                            <ToggleButton x:Name="PART_Collapse" Style="{StaticResource CollapseChevronStyle}"
+                                VerticalAlignment="Center" Margin="5,0,0,0"
+                                IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"/>
+                        </StackPanel>
+                        <!-- Collapsed: the control row steps out; caption, status and frame stay. -->
+                        <ContentPresenter Grid.Row="1">
+                            <ContentPresenter.Style>
+                                <Style TargetType="ContentPresenter">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ContentPresenter.Style>
+                        </ContentPresenter>
                         <Grid Grid.Row="2" Margin="0,4,0,0">
                             <Border x:Name="PART_StatusBox" Height="26" Padding="6,0"
                                 Width="{TemplateBinding StatusWidth}"
@@ -195,7 +248,10 @@
                  shrink at narrow dock widths while retaining N.I.N.A. control styles. -->
             <StackPanel Grid.Row="0">
             <WrapPanel Margin="2,2,2,4">
-                <planner:ControlGroup Header="DATE" Margin="0,0,12,6" ToolTip="{Binding Planner.SiteDetails}">
+                <!-- Each group's expansion rides on the persisted per-group state; a group nobody
+                     has toggled yet opens expanded on a >=1080 display and collapsed below it. -->
+                <planner:ControlGroup Header="DATE" Margin="0,0,12,6" ToolTip="{Binding Planner.SiteDetails}"
+                                      IsExpanded="{Binding AtlasSettings.Groups.DATE, Mode=TwoWay}">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
                             <Setter Property="Status" Value="{Binding Planner.SelectedDateLabel}"/>
@@ -243,7 +299,8 @@
                     </Grid>
                 </planner:ControlGroup>
 
-                <planner:ControlGroup Header="ZOOM" Margin="0,0,12,6">
+                <planner:ControlGroup Header="ZOOM" Margin="0,0,12,6"
+                                      IsExpanded="{Binding AtlasSettings.Groups.ZOOM, Mode=TwoWay}">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
                             <Setter Property="Status" Value="{Binding Planner.ZoomLabel}"/>
@@ -288,7 +345,8 @@
                     </Grid>
                 </planner:ControlGroup>
 
-                <planner:ControlGroup Header="TIME SCRUB" Margin="0,0,12,6">
+                <planner:ControlGroup Header="TIME SCRUB" Margin="0,0,12,6"
+                                      IsExpanded="{Binding AtlasSettings.Groups.TIME, Mode=TwoWay}">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
                             <Setter Property="Status" Value="{Binding Planner.ScrubLabel}"/>
@@ -351,6 +409,7 @@
                      owns 1 DIP, so the content row is 34 DIP - the reference band every other
                      cluster's buttons and status box are level with. -->
                 <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="DISPLAY PALETTE" Margin="0,0,12,6"
+                                      IsExpanded="{Binding AtlasSettings.Groups.PALETTE, Mode=TwoWay}"
                     Status="{Binding Planner.SchemeLabel}">
                     <UniformGrid Columns="3">
                         <!-- The scheme in effect is outlined rather than highlighted, and the outline
@@ -430,6 +489,7 @@
                      still hold both. Below that the group hides rather than taking a whole header
                      row away from the disc; the toolbar's controls stay reachable. -->
                 <planner:ControlGroup Header="ATLAS COLOURS" Margin="0,0,0,6"
+                                      IsExpanded="{Binding AtlasSettings.Groups.COLOURS, Mode=TwoWay}"
                                       Status="{Binding AtlasSettings.AtlasColoursReadout}">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
@@ -495,6 +555,7 @@
                      into ~130 DIP of extra header and leave the disc only 26 DIP tall - the
                      atlas is unusable before the readouts are worth keeping. -->
                 <planner:ControlGroup Header="LUNAR CONSOLE" Margin="12,0,0,6"
+                                      IsExpanded="{Binding AtlasSettings.Groups.CONSOLE, Mode=TwoWay}"
                                       Status="{Binding AtlasConsoleCursor, Mode=OneWay}"
                                       StatusHorizontalAlignment="Left" StatusSelectable="True"
                                       StatusWidth="115">
@@ -621,6 +682,12 @@
                     <WrapPanel>
                         <TextBlock Text="Overlays" FontWeight="SemiBold" VerticalAlignment="Center"
                                    Margin="0,0,14,0" Foreground="{DynamicResource PrimaryBrush}"/>
+                        <!-- Collapsing Overlays hides the glyph style picker and both expander lists;
+                             the bordered block with its name stays, same contract as the header
+                             groups, and the choice is persisted under OVERLAYS. -->
+                        <ToggleButton x:Name="OverlaysCollapse" Style="{StaticResource CollapseChevronStyle}"
+                                      VerticalAlignment="Center" Margin="0,0,8,2"
+                                      IsChecked="{Binding AtlasSettings.Groups.OVERLAYS, Mode=TwoWay}"/>
                         <TextBlock Text="Glyph style" VerticalAlignment="Center" Margin="0,0,6,0"
                                    Foreground="{DynamicResource SecondaryBrush}"/>
                         <ComboBox x:Name="GlyphStylePicker" MinWidth="82" Margin="0,0,0,2"
@@ -629,6 +696,16 @@
                                   ItemsSource="{Binding Planner.GlyphStyles}"
                                   SelectedItem="{Binding Planner.GlyphStyle, Mode=TwoWay}"/>
                     </WrapPanel>
+                    <StackPanel x:Name="OverlaysBody">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsChecked, ElementName=OverlaysCollapse}" Value="False">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
                     <Expander x:Name="PlanetOverlays" Foreground="{DynamicResource PrimaryBrush}">
                         <Expander.Header>
                             <StackPanel Orientation="Horizontal">
@@ -742,6 +819,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    </StackPanel>
                 </StackPanel>
             </Border>
                 <Border Grid.Column="1" Margin="2,0,2,4" Padding="6,3" CornerRadius="3" BorderThickness="1"
@@ -750,6 +828,11 @@
                         <WrapPanel Margin="0,0,0,2">
                             <TextBlock Text="Chart elements" FontWeight="SemiBold" VerticalAlignment="Center"
                                        Margin="0,0,12,0" Foreground="{DynamicResource PrimaryBrush}"/>
+                            <!-- Same collapse contract as Overlays and the header groups; the
+                                 All/None/Default shortcuts stay visible while closed. -->
+                            <ToggleButton x:Name="ChartElementsCollapse" Style="{StaticResource CollapseChevronStyle}"
+                                          VerticalAlignment="Center" Margin="0,0,8,0"
+                                          IsChecked="{Binding AtlasSettings.Groups.CHART, Mode=TwoWay}"/>
                             <Button Content="All" Padding="6,2" Margin="0,0,4,0" Command="{Binding Planner.ShowAllChartElementsCommand}"
                                     Foreground="{DynamicResource ButtonForegroundBrush}"
                                     ToolTip="Show all chart elements"/>
@@ -760,6 +843,16 @@
                                     Foreground="{DynamicResource ButtonForegroundBrush}"
                                     ToolTip="Apply the saved chart defaults from the plugin’s Options page"/>
                         </WrapPanel>
+                        <StackPanel x:Name="ChartElementsBody">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsChecked, ElementName=ChartElementsCollapse}" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
                         <ContentControl Content="{Binding Planner.ChartVisibility}"
                                         ContentTemplate="{StaticResource ChartElementPresetTemplate}"/>
                         <WrapPanel Margin="0,3,0,0">
@@ -860,6 +953,7 @@
                                 </Style>
                             </TextBox.Style>
                         </TextBox>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </Grid>

@@ -58,7 +58,7 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="Overlay Details" VerticalAlignment="Center" Margin="0,0,4,0"
                                        Foreground="{DynamicResource PrimaryBrush}"/>
-                            <Slider x:Name="FeatureDetail" Width="76" Minimum="0" Maximum="1" Value="0.5" Margin="0,0,4,0"
+                            <Slider x:Name="FeatureDetail" Width="76" Minimum="0" Maximum="1" Value="0.3" Margin="0,0,4,0"
                                     VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.1"
                                     SmallChange="0.1" LargeChange="0.1" ValueChanged="OnDetailLevelChanged"
                                     AutomationProperties.Name="Overlay Details"
