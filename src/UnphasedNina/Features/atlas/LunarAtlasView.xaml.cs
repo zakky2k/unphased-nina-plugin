@@ -180,6 +180,15 @@ namespace Zakfo.Unphased.Features.atlas {
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasInstant)) RequestFrame();
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasZoom)) UpdateViewport();
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasFullShadowResolution)) RefreshShadowQuality();
+            if (e.PropertyName == nameof(PlannerDockableVM.AtlasShadowSmoothing)) RefreshShadowQuality();
+        }
+
+        private void OnShadowSmoothingChanged(object sender, SelectionChangedEventArgs e) {
+            // The combo is populated while the view is still being built, before the dock is
+            // attached, so only a change the user can see is worth acting on.
+            var box = AtlasShadowSmoothing;
+            if (!IsInitialized || dock == null || box == null || box.SelectedIndex < 0) return;
+            dock.AtlasShadowSmoothing = box.SelectedIndex;
         }
 
         // An opt-in "Smooth shadow relief" pass averaged the relief the shadow march samples,
@@ -331,6 +340,8 @@ namespace Zakfo.Unphased.Features.atlas {
             if (dock == null) return;
             dock.AtlasSettings.ResetAtlasDefaults(resetBehaviour: true);
             dock.AtlasFullShadowResolution = false;
+            dock.AtlasShadowSmoothing = 0;
+            if (AtlasShadowSmoothing != null) AtlasShadowSmoothing.SelectedIndex = 0;
             // dock.AtlasSmoothShadowRelief = false;
             horizonUp = true;
             SetPhotoMode(false);
@@ -767,7 +778,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 var renderCrop = request.Detail is { } visible ? AtlasRenderCoordinator.ShadowCrop(visible.Bounds, visible.Width, visible.Height, fullResolution) : default;
                 var mask = await renders.RunAsync(() => request.Detail.HasValue
                     ? LunarShadowRelief.Render(frame, renderCrop.Bounds, renderCrop.Width, renderCrop.Height, job.Token,
-                        refineEdges: true, includeSlope: includeSlope, grazingSunlight: true)
+                        refineEdges: true, includeSlope: includeSlope, grazingSunlight: true,
+                        smoothShadows: dock?.AtlasShadowSmoothing ?? 0)
                     : LunarShadowRelief.Render(frame, request.PreviewSize, job.Token,
                         includeSlope: includeSlope, grazingSunlight: true),
                     job.Token).ConfigureAwait(false);

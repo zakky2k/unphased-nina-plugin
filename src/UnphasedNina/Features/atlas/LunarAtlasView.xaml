@@ -88,6 +88,19 @@
                             improvement. Left out of the interface on purpose; the measurement is recorded beside
                             the commented ShadowRelief selector in LunarAtlasView.
                         -->
+                        <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                            <TextBlock Text="Shadow smoothing" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            <ComboBox x:Name="AtlasShadowSmoothing" SelectedIndex="0" MinWidth="58"
+                                      AutomationProperties.Name="Shadow smoothing"
+                                      SelectionChanged="OnShadowSmoothingChanged"
+                                      ToolTip="Average the shadow mask across the fine parallel streaks inside long cast shadows, in mask pixels. Off keeps the mask exactly as the shadows were cast. Higher values remove the streaks and begin to soften small crater shadows too. Only the zoomed shadow mask is smoothed, and it costs a fraction of a second.">
+                                <ComboBoxItem Content="Off"/>
+                                <ComboBoxItem Content="1"/>
+                                <ComboBoxItem Content="2"/>
+                                <ComboBoxItem Content="3"/>
+                                <ComboBoxItem Content="4"/>
+                            </ComboBox>
+                        </StackPanel>
                         <Button x:Name="ResetAtlasOptions" Click="OnResetOptions" Padding="0,2"
                                 ToolTip="Restore Atlas colours, display behaviour, toggles and sliders. Keep the selected photo and elevation maps.">
                             <TextBlock Text="Reset All" Margin="5,0"/>
