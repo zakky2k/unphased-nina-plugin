@@ -92,6 +92,31 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             });
         }
 
+        [TestCase(257)]
+        [TestCase(513)]
+        public void StandardFeatherWalksDownToDaylightWithoutBrighteningAgain(int size) {
+            // The pixel readings above pin where the ramp lands; this one pins its shape. A
+            // feather that oversamples could still step back up between pixels, which reads as a
+            // bright hairline along the terminator, and a ramp that wanders over a dozen pixels is
+            // indistinguishable from a missing edge. Both are checked at two resolutions, because
+            // the blend is meant to cost a fixed number of pixels however large the disc is drawn.
+            var black = Mask(size, Vector3.UnitY, new float[8], 4);
+            int center = size / 2, lastSolid = -1, firstClear = -1, partial = 0, previous = 255;
+            for (int x = center - 6; x <= center + 10; x++) {
+                int alpha = Alpha(black, x, center);
+                Assert.That(alpha, Is.AtMost(previous), $"sample {x - center} brightens again past the edge");
+                if (alpha == 255) lastSolid = x;
+                if (alpha == 0 && firstClear < 0) firstClear = x;
+                if (alpha > 0 && alpha < 255) partial++;
+                previous = alpha;
+            }
+            Assert.Multiple(() => {
+                Assert.That(partial, Is.InRange(1, 4), "only a couple of samples sit between fully lit and fully dark");
+                Assert.That(firstClear - lastSolid, Is.InRange(2, 5), "the ramp finishes within a few pixels of the solid edge");
+                Assert.That(previous, Is.Zero, "daylight is reached inside the sampled span");
+            });
+        }
+
         [Test]
         public void OnlySunwardTerrainCastsAShadowOntoAnOtherwiseLitPixel() {
             const int size = 257, width = 1024;
