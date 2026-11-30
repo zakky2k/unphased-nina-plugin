@@ -320,6 +320,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             settings.SiteLatOverride = "50.0755";
             settings.SiteLonOverride = "14.4378";
             panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            // With the header buttons on their 10 DIP side padding, the six clusters need about
+            // 950 DIP of header width. The default 900 DIP dock stacks the header into a third
+            // row, which shortens the viewport and crowds the disc's labels into each other -
+            // fine to test in the wrap test, but this test is about the disc, so it asks for a
+            // dock the header fits without stacking.
+            host.Width = 1024;
             var root = Panel(panel);
             var atlas = Only<LunarAtlasView>(root);
             panel.ShowAtlasCommand.Execute(null);
@@ -748,11 +754,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     Has.Count.EqualTo(1), "the modifier class renders one shared width in every cluster it appears in");
                 var hourLabel = Visual<TextBlock>(modifierButtons.Single(b => (string)b.Content == "< hr"))
                     .Single(t => t.Text == "< hr");
-                Assert.That(hourLabel.DesiredSize.Width + 6.0, Is.LessThanOrEqualTo(modifierWidth + 0.5),
-                    "the width reference, `< hr`, stays at or above its 3 DIP floor of side padding");
-                Assert.That(hourLabel.DesiredSize.Width + 14.0, Is.GreaterThanOrEqualTo(modifierWidth + 0.5),
-                    "and the reference is nothing wider than 5 DIP a side plus chrome: the dead space "
-                    + "of the old fixed 48 DIP boxes is gone, the one-character buttons wear this width too");
+                Assert.That(hourLabel.DesiredSize.Width + 20.0, Is.LessThanOrEqualTo(modifierWidth + 0.5),
+                    "the width reference, `< hr`, carries the 10 DIP minimum of side padding");
+                Assert.That(hourLabel.DesiredSize.Width + 24.0, Is.GreaterThanOrEqualTo(modifierWidth + 0.5),
+                    "and the reference is nothing wider than that 10 DIP a side plus chrome: the dead "
+                    + "space of the old fixed 48 DIP boxes is gone, the one-character buttons wear this width too");
 
                 // The two action buttons are one shared shape, not a 126 DIP grid cell: Fix is
                 // exactly as wide as Tonight/Now, whatever that text needs.
@@ -761,11 +767,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(fix.ActualWidth, Is.EqualTo(tonight.ActualWidth).Within(0.5),
                     "Fix is the same width as Tonight - the shared action size across the date and zoom clusters");
                 var tonightLabel = Visual<TextBlock>(tonight).Single(t => t.Text == "Tonight");
-                Assert.That(tonightLabel.DesiredSize.Width + 12.0, Is.LessThanOrEqualTo(tonight.ActualWidth + 0.5),
-                    "and the action button gives its word 5 DIP either side plus chrome - the single "
+                Assert.That(tonightLabel.DesiredSize.Width + 20.0, Is.LessThanOrEqualTo(tonight.ActualWidth + 0.5),
+                    "and the action button gives its word 10 DIP either side plus chrome - the single "
                     + "padding figure the whole header runs on");
 
-                // The palette trio sizes itself off `Enhanced` with 5 DIP of side padding each,
+                // The palette trio sizes itself off `Enhanced` with 10 DIP of side padding each,
                 // and the other two stretch to match; capitalised so the words read as labels.
                 var trioButtons = buttons.Where(b => trio.Contains(b.Content as string)).ToList();
                 Assert.That(trioButtons.Select(b => b.ActualWidth).Distinct().ToList(), Has.Count.EqualTo(1),
@@ -773,8 +779,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 var enhancedLabel = Visual<TextBlock>(trioButtons.Single(b => (string)b.Content == "Enhanced"))
                     .Single(t => t.Text == "Enhanced");
                 Assert.That(trioButtons.Max(b => b.ActualWidth),
-                    Is.EqualTo(enhancedLabel.DesiredSize.Width + 12.0).Within(1.0),
-                    "the reference button is `Enhanced` with 5 DIP each side - plus the 1 DIP chrome "
+                    Is.EqualTo(enhancedLabel.DesiredSize.Width + 22.0).Within(1.0),
+                    "the reference button is `Enhanced` with 10 DIP each side - plus the 1 DIP chrome "
                     + "border a side N.I.N.A.'s button template adds - and nothing wider");
 
                 Assert.That(Only<DatePicker>(root).ActualWidth, Is.InRange(88.0, 129.0),
@@ -785,15 +791,15 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             });
 
             // A fixed width that the label overflows is invisible in XAML and obvious on screen, so
-            // the text is measured inside the button that carries it. 6 DIP (3 DIP a side) is the
-            // tightest padding the design allows: text must never sit on the button's boundary.
+            // the text is measured inside the button that carries it. 20 DIP (10 DIP a side) is the
+            // padding the design runs on: text must never sit near the button's boundary.
             // Nothing wider than its own words plus padding appears here either: the modifier
             // class is pinned to the `< hr` reference above, the trio to `Enhanced`, and Tonight/
             // Fix and off grow only from their fixed padding - no dead space anywhere.
             foreach (var button in buttons) {
                 var label = Visual<TextBlock>(button).SingleOrDefault(t => (string)t.Text == (string)button.Content);
                 Assert.That(label, Is.Not.Null, $"the {button.Content} button has no label of its own to measure");
-                Assert.That(label.DesiredSize.Width + 6.0, Is.LessThanOrEqualTo(button.ActualWidth + 0.5),
+                Assert.That(label.DesiredSize.Width + 20.0, Is.LessThanOrEqualTo(button.ActualWidth + 0.5),
                     $"`{button.Content}` does not fit the box the design gives it");
             }
 
