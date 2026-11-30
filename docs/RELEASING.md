@@ -23,11 +23,6 @@ The script runs the Release build and tests, then writes the ZIP and manifest to
 - `UnphasedNina.<version>.zip`
 - `UnphasedNina.<version>.manifest.json`
 
-For releases that include the benchmark suite, build
-`UnphasedBenchmark.<version>.zip` with
-[`benchmarks/Build-Benchmark.ps1`](../benchmarks/Build-Benchmark.ps1) and attach
-it as a separate release asset. See the [benchmark README](../benchmarks/README.md).
-
 It validates the manifest against the vendored N.I.N.A. schema and verifies the
 ZIP's SHA-256 checksum, the installer URL, the DLL version and source revision,
 and the bundled MPL-2.0 licence. Tagging and uploading are manual steps.
