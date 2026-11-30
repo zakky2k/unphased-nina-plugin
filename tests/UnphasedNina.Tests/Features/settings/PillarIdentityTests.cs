@@ -70,8 +70,8 @@ namespace Zakfo.Unphased.Tests.Features.settings {
         private static readonly string[] WhatThePluginIs = {
             "# Unphased Nights",
             "A dockable Imaging panel for N.I.N.A.",
-            "- Night Planner helps astrophotographers visualise observing conditions across consecutive nights while,",
-            "- Lunar Atlas shows the Moon’s appearance from the selected observatory at a chosen time with accurately rendered shadows.",
+            "- Night Planner helps astrophotographers visualise observing conditions across consecutive nights.",
+            "- Lunar Atlas shows the Moon's appearance from the selected observatory at a chosen time with accurately rendered shadows.",
         };
         private const string WhatItPutsInOneChart =
             "By combining solar altitude, lunar altitude, Moon phase and twilight periods in a single interactive chart, the planner provides a clear and intuitive overview of the astronomical conditions that influence nighttime imaging.";
@@ -360,6 +360,12 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 Assert.That(listing, Does.Contain(WhatItPutsInOneChart), "and what it draws in one chart");
                 Assert.That(listing, Does.Contain("Switch between Night Planner to compare observing nights"),
                     "and how the two views are switched between");
+                // Of all the plugin's strings this is the one kept to 7-bit ASCII, because it is the one
+                // that leaves the assembly: MSBuild copies it into the manifest, the release build publishes
+                // it as a GitHub asset, and somebody else's repository reviews it as a diff before N.I.N.A.
+                // downloads it back. A curly apostrophe survives that only while every hop agrees on UTF-8.
+                Assert.That(listing.All(c => c < 128), Is.True,
+                    "and no character in it relies on the encoding being guessed correctly");
 
                 // Headings rather than bold lines, because this is markdown: they are what makes the same
                 // text readable as six sections on the store page and on the tab.

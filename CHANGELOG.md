@@ -1,12 +1,23 @@
 # Changelog
 
-## 0.10.2.2 Beta (unreleased)
+## 0.10.2.2 Beta
 
 - Lunar Atlas shows sunlit crater rims and ridges up to about 2° beyond the
   smooth-sphere terminator when **Full-resolution shadows** is enabled. The detailed
   pass uses the elevation map to check which slopes face the Sun and whether intervening
   terrain blocks the light. The detailed shadow mask blends across the geometric
   terminator, and zoomed Photo mode fades in slope lighting across the same boundary.
+- Without **Full-resolution shadows**, the terminator edge is now a smooth feather about
+  three pixels wide rather than a single half-lit pixel, and that extra sampling is only
+  paid for by the pixels close to the edge.
+- Repair the plugin description: the opening Night Planner bullet no longer breaks off
+  mid-sentence, two lists gain the blank line every other list has, "four styles of
+  artwork" replaces "4 types of artwork", and the dock-size paragraph names the plugin in
+  full. The write-up is now 7-bit ASCII - plain apostrophes, a plain x - because it is
+  the one string that leaves the assembly: out of MSBuild into the manifest, published as
+  a release asset and reviewed as a diff in somebody else's repository before N.I.N.A.
+  reads it back, and any hop that guesses the encoding wrong turns a curly apostrophe
+  into mojibake. PillarIdentityTests now refuses a non-ASCII character in it.
 
 ## 0.10.2.1 Beta
 
