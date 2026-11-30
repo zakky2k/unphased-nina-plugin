@@ -2,13 +2,12 @@
 
 ## Baseline
 
-The published [installer](../README.md) stays **0.9.0 Beta**, with assembly version **0.9.0.0**.
-main carries the working version **0.10.0.0** — not a release — with the Lunar Atlas feature in
-progress. The plugin targets **.NET 8 for Windows** and requires
+The GitHub [Beta installer](../README.md) and assembly version are **0.10.0.0**.
+The plugin targets **.NET 8 for Windows** and requires
 **N.I.N.A. 3.2.0.9001** or later. Use the **.NET 10 SDK** pinned in
 [`global.json`](../global.json) and use N.I.N.A. 3.2 as the host compatibility reference.
 
-## Lunar Atlas (in progress, 0.10.0.0)
+## Lunar Atlas in 0.10.0.0
 
 - The atlas views live in [`Features/atlas/`](../src/UnphasedNina/Features/atlas/); the shared
   maths is [`LunarAtlasGeometry`](../src/UnphasedCore/LunarAtlasGeometry.cs) in UnphasedCore.
@@ -33,8 +32,8 @@ progress. The plugin targets **.NET 8 for Windows** and requires
   `UNPHASED_ATLAS_CACHE_FIXTURES` for optional benchmarks.
 - Run the atlas WPF smoke tests in a separate `dotnet test` invocation from
   `RenderThePanelAtTwoWidths`; both create WPF applications and clash in one run.
-- CHANGELOG.md carries an in-development entry for 0.10.0.0; there is no download link or
-  catalogue manifest for it until it is released; follow [RELEASING.md](RELEASING.md) when it is.
+- The GitHub prerelease carries the installer and Beta manifest. Follow
+  [RELEASING.md](RELEASING.md) for release verification and catalogue submission.
 
 ## Where to start
 
