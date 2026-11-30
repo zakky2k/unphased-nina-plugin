@@ -206,6 +206,63 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             });
         }
 
+        [Test]
+        public void SmoothReliefFollowsACurvedSurfaceWhereBilinearCutsChords() {
+            // A smooth, seam-safe swell stored on a coarse grid, with each value at the centre
+            // of its cell. Bilinear joins neighbouring centres with straight lines, so halfway
+            // between two of them it reads off the true curve; the Catmull-Rom kernel is exact
+            // to fourth order there. Deep shadow marching samples between centres at every
+            // step, and that chord error is what prints the grid's own pitch into a long shadow.
+            const int width = 16;
+            static float True(float x) => 1.2f + .9f * (float)Math.Cos(Math.PI * 2 * x);
+            var heights = new float[width * (width / 2)];
+            for (int row = 0; row < width / 2; row++)
+                for (int col = 0; col < width; col++)
+                    heights[row * width + col] = True((col + .5f) / width);
+            var grid = new LunarElevation.HeightGrid(heights, width, width / 2);
+
+            float WorstMidpointError(ReliefKernel kernel) {
+                float worst = 0;
+                for (int col = 0; col < width; col++) {
+                    float u = (col + 1f) / width;
+                    worst = Math.Max(worst, Math.Abs(grid.SampleKm(u, .5f, kernel) - True(u)));
+                }
+                return worst;
+            }
+
+            float linear = WorstMidpointError(ReliefKernel.Legacy);
+            Assert.That(linear, Is.GreaterThan(.005f), "the probe lands where straight-line sampling is wrong");
+            Assert.That(WorstMidpointError(ReliefKernel.Cubic), Is.LessThan(linear / 10),
+                "the smooth kernel tracks curvature instead of the chord between cell centres");
+        }
+
+        [Test]
+        public void SmoothReliefAndDephasedMarchBothReachTheCastShadow() {
+            const int size = 121, width = 1024;
+            var sun = Vector3.Normalize(new Vector3(.035f, 1, 0));
+            var ridge = Ridge(width, 517);
+
+            int DifferingPixels(ReliefKernel kernel, bool dephase) {
+                var plain = AlphaMap(Mask(size, sun, ridge, width));
+                var smooth = AlphaMap(LunarShadowRelief.Render(new LunarProjection(
+                    new LunarAtlasGeometry(Vector3.UnitX, sun, Vector3.UnitZ, Vector3.UnitZ, Vector3.UnitZ, 380_000),
+                    false), new Rect(-1, -1, 2, 2), size, size, CancellationToken.None,
+                    grid: new LunarElevation.HeightGrid(ridge, width, width / 2), includeSlope: false,
+                    relief: kernel, dephaseRelief: dephase));
+                int differing = 0;
+                for (int i = 0; i < plain.Length; i++)
+                    if (plain[i] != smooth[i]) differing++;
+                return differing;
+            }
+
+            Assert.Multiple(() => {
+                Assert.That(DifferingPixels(ReliefKernel.Cubic, false), Is.GreaterThan(0),
+                    "the kernel has to change which heights the march sees");
+                Assert.That(DifferingPixels(ReliefKernel.Legacy, true), Is.GreaterThan(0),
+                    "the de-phased step has to land on different grid nodes");
+            });
+        }
+
         private static float[] Ridge(int width, int column) {
             var elevations = new float[width * (width / 2)];
             for (int row = 0; row < width / 2; row++)
@@ -225,6 +282,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var pixel = new byte[4];
             bitmap.CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0);
             return pixel[3];
+        }
+
+        private static byte[] AlphaMap(BitmapSource bitmap) {
+            var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+            bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
+            var alpha = new byte[bitmap.PixelWidth * bitmap.PixelHeight];
+            for (int i = 0; i < alpha.Length; i++) alpha[i] = pixels[i * 4 + 3];
+            return alpha;
         }
     }
 }

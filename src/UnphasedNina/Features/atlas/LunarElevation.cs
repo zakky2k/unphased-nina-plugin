@@ -13,6 +13,13 @@ namespace Zakfo.Unphased.Features.atlas {
     /// The bundled grid or the selected NASA map provides the overview. The 64 ppd
     /// cache also supplies native elevation tiles for close-up renders.
     /// </summary>
+    /// <summary>
+    /// How the shading pass reads the height field. Legacy bilinear has a kink at every cell
+    /// boundary, so a ray march whose step is a whole number of cells samples one fixed subset
+    /// of nodes and prints the cell pitch into long shadows as a comb of parallel ribs.
+    /// </summary>
+    internal enum ReliefKernel { Legacy, Cubic, Filtered }
+
     internal static class LunarElevation {
         private static readonly object Gate = new();
         private static HeightGrid? current;
@@ -51,32 +58,83 @@ namespace Zakfo.Unphased.Features.atlas {
             }
 
             /// <summary>Bilinear sample in kilometres; longitude wraps, latitude clamps.</summary>
-            internal float SampleKm(float u, float v) {
+            internal float SampleKm(float u, float v) => Sample(u, v, ReliefKernel.Legacy);
+
+            internal float SampleKm(float u, float v, ReliefKernel kernel) => Sample(u, v, kernel);
+
+            private float Sample(float u, float v, ReliefKernel kernel) {
                 float col = u * Width - .5f;
                 float row = Math.Clamp(v * Height - .5f, 0, Height - 1);
                 int left = (int)MathF.Floor(col);
                 int top = (int)row;
                 float x = col - left, y = row - top;
+                if (kernel == ReliefKernel.Legacy) return Blend(left, top, x, y);
+                if (kernel == ReliefKernel.Cubic) return Cubic(left, top, x, y);
+                // One separable [1 2 1] / 4 pass about the sample point, standing in for a
+                // pre-filtered grid without rewriting the installed cache.
+                float sum = 0;
+                for (int j = -1; j <= 1; j++) {
+                    int near = Math.Clamp(top + j, 0, Height - 1);
+                    for (int i = -1; i <= 1; i++) {
+                        int column = left + i;
+                        if (column < 0) column += Width;
+                        sum += Weights1D(i) * Weights1D(j) * Blend(column, near, x, y);
+                    }
+                }
+                return sum / 16f;
+            }
+
+            private static float Weights1D(int offset) => offset == 0 ? 2 : 1;
+
+            private float Blend(int left, int top, float x, float y) {
                 int right = (left + 1) % Width;
-                left = (left + Width) % Width;
+                int wrapped = (left + Width) % Width;
                 int bottom = Math.Min(top + 1, Height - 1);
                 if (tiles != null) {
-                    float a = tiles.HeightAt(left, top) * (1 - x) + tiles.HeightAt(right, top) * x;
-                    float b = tiles.HeightAt(left, bottom) * (1 - x) + tiles.HeightAt(right, bottom) * x;
+                    float a = tiles.HeightAt(wrapped, top) * (1 - x) + tiles.HeightAt(right, top) * x;
+                    float b = tiles.HeightAt(wrapped, bottom) * (1 - x) + tiles.HeightAt(right, bottom) * x;
                     return a * (1 - y) + b * y;
                 }
-                float above = heights[top * Width + left] * (1 - x) + heights[top * Width + right] * x;
-                float below = heights[bottom * Width + left] * (1 - x) + heights[bottom * Width + right] * x;
+                float above = heights[top * Width + wrapped] * (1 - x) + heights[top * Width + right] * x;
+                float below = heights[bottom * Width + wrapped] * (1 - x) + heights[bottom * Width + right] * x;
                 return above * (1 - y) + below * y;
             }
 
+            /// <summary>Catmull-Rom sample: continuous first derivative across every cell edge.</summary>
+            private float Cubic(int left, int top, float x, float y) {
+                Span<float> wx = stackalloc float[4], wy = stackalloc float[4];
+                CubicWeights(x, wx);
+                CubicWeights(y, wy);
+                float sum = 0;
+                for (int j = 0; j < 4; j++)
+                    for (int i = 0; i < 4; i++)
+                        sum += wx[i] * wy[j] * Node(left - 1 + i, top - 1 + j);
+                return sum;
+            }
+
+            private static void CubicWeights(float t, Span<float> weights) {
+                float t2 = t * t, t3 = t2 * t;
+                weights[0] = .5f * (-t + 2 * t2 - t3);
+                weights[1] = .5f * (2 - 5 * t2 + 3 * t3);
+                weights[2] = .5f * (t + 4 * t2 - 3 * t3);
+                weights[3] = .5f * (-t2 + t3);
+            }
+
+            private float Node(int column, int row) {
+                int wrapped = ((column % Width) + Width) % Width;
+                int clamped = Math.Clamp(row, 0, Height - 1);
+                return tiles != null ? tiles.HeightAt(wrapped, clamped) : heights[clamped * Width + wrapped];
+            }
+
             /// <summary>Central-difference east and north slopes, clamped for the shading model.</summary>
-            internal Vector2 Slopes(float u, float v, float latitude) {
+            internal Vector2 Slopes(float u, float v, float latitude) => Slopes(u, v, latitude, ReliefKernel.Legacy);
+
+            internal Vector2 Slopes(float u, float v, float latitude, ReliefKernel kernel) {
                 float half = .5f / Width;
                 float parallel = MathF.Max(.05f, MathF.Cos(latitude));
-                float east = (SampleKm(u + half, v) - SampleKm(u - half, v)) / (CellKm * parallel);
+                float east = (SampleKm(u + half, v, kernel) - SampleKm(u - half, v, kernel)) / (CellKm * parallel);
                 float northHalf = .5f / Height;
-                float north = (SampleKm(u, v - northHalf) - SampleKm(u, v + northHalf)) / CellKm;
+                float north = (SampleKm(u, v - northHalf, kernel) - SampleKm(u, v + northHalf, kernel)) / CellKm;
                 return new(Math.Clamp(east, -.75f, .75f), Math.Clamp(north, -.75f, .75f));
             }
         }

@@ -80,6 +80,12 @@
                                       AutomationProperties.Name="Full-resolution shadows"
                                       ToolTip="Refine shadows at viewport resolution and show sunlit terrain just beyond the terminator. This can take several seconds and increase CPU and memory use."/>
                         </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                            <TextBlock Text="Smooth shadow relief" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            <CheckBox x:Name="AtlasSmoothRelief" IsChecked="{Binding AtlasSmoothShadowRelief, Mode=TwoWay}"
+                                      AutomationProperties.Name="Smooth shadow relief"
+                                      ToolTip="Interpolate the elevation map smoothly and keep shadow rays off its sample grid. Off, deep zooming shows fine parallel ribs across long cast shadows, one rib per elevation-map cell. Uses about four times the sampling per shadow ray."/>
+                        </StackPanel>
                         <Button x:Name="ResetAtlasOptions" Click="OnResetOptions" Padding="0,2"
                                 ToolTip="Restore Atlas colours, display behaviour, toggles and sliders. Keep the selected photo and elevation maps.">
                             <TextBlock Text="Reset All" Margin="5,0"/>
