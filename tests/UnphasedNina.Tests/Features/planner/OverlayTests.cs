@@ -121,6 +121,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var choices = (ItemsControl)view.FindName("PlanetSwitches");
             var item = (ContentPresenter)choices.ItemContainerGenerator.ContainerFromItem(jupiter);
             var toggle = (CheckBox)choices.ItemTemplate.FindName("PlanetSwitch", item);
+            Assert.That(toggle.ToolTip, Is.EqualTo("Include or exclude Jupiter from the chart overlays."));
             var preview = (OverlayGlyphPreview)choices.ItemTemplate.FindName("PlanetPreview", item);
             Assert.That(preview.Planner, Is.SameAs(planner));
             Assert.That(preview.Visibility, Is.EqualTo(Visibility.Collapsed));
@@ -129,6 +130,13 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(preview.Visibility, Is.EqualTo(Visibility.Visible));
 
             var styles = (ComboBox)view.FindName("GlyphStylePicker");
+            var descriptions = planner.GlyphStyles.Select(style => {
+                var entry = new ContentPresenter { ContentTemplate = styles.ItemTemplate, Content = style };
+                entry.Measure(new Size(120, 30));
+                return ((TextBlock)VisualTreeHelper.GetChild(entry, 0)).ToolTip as string;
+            }).ToList();
+            Assert.That(descriptions, Is.All.Not.Null.And.Not.Empty);
+            Assert.That(descriptions.Distinct().Count(), Is.EqualTo(planner.GlyphStyles.Count));
             var images = new HashSet<string>();
             foreach (var style in planner.GlyphStyles) {
                 styles.SetCurrentValue(ComboBox.SelectedItemProperty, style);

@@ -137,21 +137,17 @@ namespace Zakfo.Unphased.Features.planner {
         private static Brush InkDefault(ChartScheme scheme) => scheme switch {
             ChartScheme.Night => RedCurve,
             ChartScheme.Enhanced => EnhancedInk,
-            _ => Theme("PrimaryBrush", "ButtonForegroundBrush"),
+            _ => WarmCream,
         };
 
-        // Enhanced breaks the habit of taking the sun curve from the ink: on navy the ink is
-        // near-white, and a near-white curve next to the pale blue moon track is the same
-        // collision the N.I.N.A. palette can produce. Amber keeps the sun on its own. The
-        // other two palettes still draw the sun in the ink colour, which is how the chart
-        // looked before this palette existed.
+        // Enhanced gives the Sun its own amber track. The other palettes use chart ink.
         private static Brush SunDefault(ChartScheme scheme) =>
             scheme == ChartScheme.Enhanced ? EnhancedSun : InkDefault(scheme);
 
         private static Brush MoonDefault(ChartScheme scheme) => scheme switch {
             ChartScheme.Night => RedMoon,
             ChartScheme.Enhanced => EnhancedMoon,
-            _ => Theme("SecondaryBrush", "ButtonForegroundBrush"),
+            _ => WarmRose,
         };
 
         // The three pickable colours, from the plugin options, parsed once per change.
@@ -211,6 +207,19 @@ namespace Zakfo.Unphased.Features.planner {
         public static Brush EffectiveSun(string hex, ChartScheme scheme) => Effective(hex, scheme, SunDefault);
         public static Brush EffectiveMoon(string hex, ChartScheme scheme) => Effective(hex, scheme, MoonDefault);
         public static Brush EffectiveHorizon(string hex, ChartScheme scheme) => Effective(hex, scheme, HorizonDefault);
+
+        private static readonly SolidColorBrush WarmCream = Freeze(Color.FromRgb(0xF2, 0xE5, 0xDA));
+        private static readonly SolidColorBrush WarmRose = Freeze(Color.FromRgb(0xE5, 0xB8, 0xAB));
+        internal static SolidColorBrush AtlasOverlayDefault => WarmCream;
+        internal static SolidColorBrush AtlasGridDefault { get; } = Freeze(Color.FromRgb(0xD9, 0xC9, 0xBE));
+        // NASA LRO natural-colour imagery guides the lighter highlands and darker basaltic maria.
+        private static readonly SolidColorBrush AtlasDaySurface = Freeze(Color.FromRgb(0xBE, 0xB8, 0xAF));
+        private static readonly SolidColorBrush AtlasNightSurface = Freeze(Color.FromRgb(0x4C, 0x18, 0x18));
+        private static readonly SolidColorBrush AtlasDayMare = Freeze(Color.FromRgb(0x77, 0x74, 0x76));
+        private static readonly SolidColorBrush AtlasNightMare = Freeze(Color.FromRgb(0x29, 0x10, 0x10));
+
+        internal static SolidColorBrush AtlasSurfaceDefault(bool night) => night ? AtlasNightSurface : AtlasDaySurface;
+        internal static SolidColorBrush AtlasMareDefault(bool night) => night ? AtlasNightMare : AtlasDayMare;
 
         /// <summary>Faint gridlines and band separators.</summary>
         public Brush Gridline(ChartScheme scheme) => scheme switch {

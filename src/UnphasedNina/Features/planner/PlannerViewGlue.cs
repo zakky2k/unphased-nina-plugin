@@ -15,6 +15,44 @@ namespace Zakfo.Unphased.Features.planner {
     /// panel becomes visible. No custom controls, no global styles.
     /// </summary>
     public static class PlannerViewGlue {
+        public static readonly DependencyProperty ResponsiveGroupsProperty =
+            DependencyProperty.RegisterAttached("ResponsiveGroups", typeof(GroupExpansionState), typeof(PlannerViewGlue),
+                new PropertyMetadata(null, OnResponsiveGroupsChanged));
+
+        public static GroupExpansionState GetResponsiveGroups(DependencyObject d) => (GroupExpansionState)d.GetValue(ResponsiveGroupsProperty);
+        public static void SetResponsiveGroups(DependencyObject d, GroupExpansionState state) => d.SetValue(ResponsiveGroupsProperty, state);
+
+        private static readonly DependencyPropertyKey IsCompactDockPropertyKey =
+            DependencyProperty.RegisterAttachedReadOnly("IsCompactDock", typeof(bool), typeof(PlannerViewGlue),
+                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
+
+        public static readonly DependencyProperty IsCompactDockProperty = IsCompactDockPropertyKey.DependencyProperty;
+        public static bool GetIsCompactDock(DependencyObject d) => (bool)d.GetValue(IsCompactDockProperty);
+
+        private static void OnResponsiveGroupsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) {
+            if (d is not FrameworkElement dock) return;
+            dock.SizeChanged -= OnDockSizeChanged;
+            if (e.NewValue is not GroupExpansionState groups) {
+                dock.ClearValue(IsCompactDockPropertyKey);
+                return;
+            }
+            dock.SizeChanged += OnDockSizeChanged;
+            UpdateCompactDock(dock, groups);
+        }
+
+        private static void OnDockSizeChanged(object sender, SizeChangedEventArgs e) {
+            var dock = (FrameworkElement)sender;
+            UpdateCompactDock(dock, GetResponsiveGroups(dock));
+        }
+
+        private static void UpdateCompactDock(FrameworkElement dock, GroupExpansionState groups) {
+            if (dock.ActualWidth <= 0 || dock.ActualHeight <= 0) return;
+            bool compact = dock.ActualWidth < GroupExpansionState.MinimumDockWidth ||
+                dock.ActualHeight < GroupExpansionState.MinimumDockHeight;
+            if (GetIsCompactDock(dock) != compact) dock.SetValue(IsCompactDockPropertyKey, compact);
+            groups.SetCompactDock(compact);
+        }
+
         public static readonly DependencyProperty ChartProperty =
             DependencyProperty.RegisterAttached("Chart", typeof(NightChartControl), typeof(PlannerViewGlue),
                 new PropertyMetadata(null, OnChartChanged));

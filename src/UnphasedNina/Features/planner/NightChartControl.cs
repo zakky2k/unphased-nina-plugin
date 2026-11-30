@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Zakfo.Unphased.Features.settings;
 
 namespace Zakfo.Unphased.Features.planner {
@@ -46,6 +47,8 @@ namespace Zakfo.Unphased.Features.planner {
         private const double ChipPadX = 3, ChipPadY = 2;
 
         private readonly PlannerPalette palette = new();
+        private readonly ResizePreview resizePreview = new();
+        private readonly DispatcherTimer resizeTimer;
         private NightRowVM row;
         private ChartScheme scheme = ChartScheme.Default;
         private ChartElements chartElements = ChartElements.Default;
@@ -65,6 +68,12 @@ namespace Zakfo.Unphased.Features.planner {
         private double? scrubMinutes;
 
         public NightChartControl() {
+            resizeTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = ResizePreview.SettleDelay };
+            resizeTimer.Tick += (_, _) => {
+                resizeTimer.Stop();
+                InvalidateVisual();
+            };
+            Unloaded += (_, _) => resizeTimer.Stop();
             // Focusable so the arrow keys can step the scrub hour by hour.
             Focusable = true;
             // WPF's tab-stop switch is the attached KeyboardNavigation.IsTabStop, and it
@@ -171,16 +180,27 @@ namespace Zakfo.Unphased.Features.planner {
         public void SetScrub(double? minutes) {
             if (Nullable.Equals(scrubMinutes, minutes)) return;
             scrubMinutes = minutes;
+            resizePreview.Clear();
             InvalidateVisual();
         }
 
         protected override Size MeasureOverride(Size availableSize) =>
             new(double.IsInfinity(availableSize.Width) ? 600 : availableSize.Width, ChartHeight);
 
+        protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo) {
+            base.OnRenderSizeChanged(sizeInfo);
+            if (!IsLoaded || !IsVisible) return;
+            resizeTimer.Stop();
+            resizeTimer.Start();
+        }
+
         protected override void OnRender(DrawingContext dc) {
+            var bounds = new Rect(RenderSize);
+            if (!IsMouseCaptured && resizeTimer.IsEnabled && resizePreview.TryDraw(dc, bounds)) return;
             var measurement = dragMetrics;
             long start = measurement != null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-            RenderChart(dc);
+            if (IsMouseCaptured) RenderChart(dc);
+            else resizePreview.SaveAndDraw(dc, bounds, RenderChart);
             if (measurement != null) measurement.RecordRender(System.Diagnostics.Stopwatch.GetElapsedTime(start));
         }
 
@@ -737,6 +757,7 @@ namespace Zakfo.Unphased.Features.planner {
 
         public void RequestRerender() {
             scrubBackground = null;
+            resizePreview.Clear();
             InvalidateVisual();
         }
     }

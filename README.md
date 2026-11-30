@@ -2,7 +2,7 @@
 
 **Visualise darkness, twilight and moonlight with altitude overlays for the Moon, planets and deep-sky targets across consecutive nights in a single interactive astronomical chart.**
 
-**[Download the Windows plugin ZIP · v0.10.0.0 Beta](https://github.com/zakky2k/unphased-nina-plugin/releases/download/v0.10.0.0/UnphasedNina.0.10.0.0.zip)**
+**[Download the Windows plugin ZIP · v0.10.1.0 Beta](https://github.com/zakky2k/unphased-nina-plugin/releases/download/v0.10.1.0/UnphasedNina.0.10.1.0.zip)**
 
 Requires N.I.N.A. **3.2.0.9001 or newer**. This beta is available as a manual install.
 
@@ -21,6 +21,8 @@ Requires N.I.N.A. **3.2.0.9001 or newer**. This beta is available as a manual in
 
 Explore the altitude curves and phases of the Moon, Mercury and Venus on the selected night.
 Identify dark imaging windows when the Moon is below the horizon.
+Use Lunar Atlas to examine the visible lunar surface at its calculated phase, with photorealistic
+surface detail and high-definition dynamic terrain shadows.
 
 *Understand the Moon and inner planets.*
 
@@ -52,6 +54,18 @@ The planner calculates conditions locally for the selected observatory using Ast
 and N.I.N.A.'s astrometry libraries. It visualises astronomical conditions independently of
 weather forecasts, atmospheric transparency and local light pollution.
 
+## Dock size
+
+Unphased is designed for a larger viewport. Allow at least **640 × 400** logical pixels
+(DIP) for the **Unphased dock itself** for basic chart and Atlas use with most groups closed. Use **1,100 × 700**
+or more if you want to keep several control groups open. Windows display scaling and the
+other N.I.N.A. panes affect how much room the dock gets.
+
+Groups you have never toggled collapse automatically if the dock is narrower than 640 DIP
+or shorter than 400 DIP, or if the primary display is below 1,080 DIP in effective height.
+You can reopen any group, and your saved choices take precedence over the automatic defaults.
+The header wraps onto additional rows as needed.
+
 ## Planner controls
 
 - **Overlays** start with the Moon enabled. Use **All** or **Reset** in each group. **Targets → All** preserves enabled targets and fills open slots in list order, up to 10. You can keep additional targets saved.
@@ -60,12 +74,24 @@ weather forecasts, atmospheric transparency and local light pollution.
 
 ## Lunar Atlas
 
-In builds with Lunar Atlas, select **Lunar Atlas** at the top of the Unphased dock. The view opens at the
+Choose **Lunar Atlas** from the leftmost menu in the Unphased dock. The view opens at the
 chart's scrubbed instant, or at the current time when the chart has no marker. Use the same calendar to
 pick a UTC date, then edit the UTC time (to the minute) or step it by an hour with the time scrub arrows. **Now** sets
 both to the current instant. Use the zoom buttons or scroll over the disk to zoom, and drag to pan.
-**Fit** restores the centered view. Switch between **Lunar North Up** and **Horizon Up** above
-the disk. The night palette gives the Moon a red tint. The surface, lighting and relief work offline.
+**Fit** restores the centered view. The **Options** group after **Lunar Console** holds the
+display mode, orientation, map menus, sliders and toggles. The night palette gives the Moon
+a red tint. The surface, lighting and relief work offline.
+
+Atlas defaults to **Horizon Up**, **20%** overlay detail, **70%** shadow intensity,
+and **Invert night** on. In Lunar Atlas, open **Display Palette → Atlas Colours** to
+choose the four map colours or restore them with **Reset**.
+**Reset All** in Atlas **Options** also restores display behaviour, sliders and toggles
+while keeping your selected photo and elevation maps. The N.I.N.A. Options page groups
+the default controls for Night Planner and Lunar Atlas separately.
+
+The vector Atlas uses warmer, lighter highlands and darker maria. These are plugin colour
+choices informed by lunar imaging and the natural contrast between the two terrains.
+[NASA’s Lunar Surface in Color](https://science.nasa.gov/resource/lunar-surface-in-color/)
 
 **Atlas** draws an offline vector map with mare outlines and named features. **Photo** renders the
 bundled 8,192 × 4,096 NASA color map and redraws the visible area after a zoom or pan, so craters
@@ -78,7 +104,7 @@ The optional **Robbins crater overlay** downloads a 92 MiB USGS archive after co
 caches the crater positions and diameters locally (about 16.5 MiB). Zoom in to see additional outlines in Atlas
 or Photo, raise **Overlay Details** for smaller craters, and click an unnamed crater for its
 Robbins catalog ID. The overlay works offline after installation and can be removed from
-the same button. In Photo view, **Base photo** and **Elevation map** compare NASA downloads
+the **Overlays** menu. **Base photo** and **Elevation map** compare NASA downloads
 by resolution and size. Choose a map to see its source and required free space before
 downloading. You can switch between installed maps, return to the bundled maps, or remove
 individual caches from the same menus. The selected elevation map applies to both views.
@@ -86,8 +112,8 @@ individual caches from the same menus. The selected elevation map applies to bot
 | Menu | Map | Resolution | Download |
 | --- | --- | --- | --- |
 | Base photo | NASA 2019 16K | 16,384 × 8,192 | 178.3 MiB |
-| Base photo | NASA 2019 full TIFF | 27,360 × 13,680 | 494.1 MiB |
-| Base photo | NASA 2025 full 16-bit TIFF | 27,360 × 13,680 | 2.4 GiB |
+| Base photo | NASA 2019 RGB 8-bit TIFF | 27,360 × 13,680 | 494.1 MiB |
+| Base photo | NASA 2025 RGB 16-bit TIFF | 27,360 × 13,680 | 2.4 GiB |
 | Elevation map | NASA LOLA 16 ppd | 5,760 × 2,880 | 31.7 MiB |
 | Elevation map | NASA LOLA 64 ppd | 23,040 × 11,520 | 506.3 MiB |
 

@@ -3,6 +3,8 @@
 
 using System.ComponentModel.Composition;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 namespace Zakfo.Unphased.Features.planner {
     [Export(typeof(ResourceDictionary))]
@@ -12,6 +14,14 @@ namespace Zakfo.Unphased.Features.planner {
             // Pane template selector resolves "<VM type full name>_Dockable".
             this[typeof(PlannerDockableVM).FullName + "_Dockable"] = this["PlannerDockableTemplate"];
             Remove("PlannerDockableTemplate");
+        }
+
+        private void OnViewModeClick(object sender, RoutedEventArgs e) {
+            var button = (Button)sender;
+            var menu = button.ContextMenu;
+            menu.PlacementTarget = button;
+            menu.Placement = PlacementMode.Bottom;
+            menu.IsOpen = true;
         }
     }
 }

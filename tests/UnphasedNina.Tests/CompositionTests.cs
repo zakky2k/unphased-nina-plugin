@@ -111,7 +111,7 @@ namespace Zakfo.Unphased.Tests {
                         "Settings.EnhancedSchemeCommand", "Settings.NightSchemeCommand",
                         "Settings.PickHorizonColorCommand", "Settings.PickMoonColorCommand",
                         "Settings.PickSunColorCommand", "Settings.ResetColorsCommand",
-                        "Settings.ResetSiteCommand",
+                        "Settings.ResetSiteCommand", "Settings.ResetAtlasColoursCommand",
                     }),
                     "three swatches, Apply, Reset, reset-colours, and one button per palette");
                 Assert.That(
@@ -124,11 +124,31 @@ namespace Zakfo.Unphased.Tests {
                     control.GetBindingExpression(System.Windows.Controls.ContentControl.ContentProperty)
                         ?.ParentBinding?.Path?.Path == "Settings.ChartDefaults");
                 Assert.That(preset.ContentTemplate, Is.Not.Null, "the default visibility editor uses the chart element controls");
+                var defaultsGroups = all.OfType<Zakfo.Unphased.Features.planner.ControlGroup>().ToList();
+                Assert.That(defaultsGroups.Select(group => group.Header),
+                    Is.EquivalentTo(new[] { "NIGHT PLANNER DEFAULTS", "LUNAR ATLAS DEFAULTS" }));
+                var zonePicker = (System.Windows.Controls.ComboBox)((FrameworkElement)root).FindName("ObservatoryTimeZonePicker");
+                var entry = new System.Windows.Controls.ContentPresenter { ContentTemplate = zonePicker.ItemTemplate };
+                entry.Content = new System.Collections.Generic.KeyValuePair<string, string>("Pacific Standard Time", "Pacific Time");
+                entry.Measure(new Size(260, 30));
+                Assert.That(((System.Windows.Controls.TextBlock)System.Windows.Media.VisualTreeHelper.GetChild(entry, 0)).ToolTip as string,
+                    Does.Contain("Pacific Standard Time"));
+                entry.Content = new System.Collections.Generic.KeyValuePair<string, string>("", "Windows local time");
+                entry.Measure(new Size(260, 30));
+                Assert.That(((System.Windows.Controls.TextBlock)System.Windows.Media.VisualTreeHelper.GetChild(entry, 0)).ToolTip,
+                    Is.EqualTo("Follow the time zone currently configured in Windows."));
+                var atlasColours = (System.Windows.Controls.ContentControl)((FrameworkElement)root).FindName("AtlasDefaultsColours");
+                Assert.That(Descendants(atlasColours.ContentTemplate.LoadContent() as DependencyObject)
+                    .OfType<System.Windows.Controls.Button>()
+                    .Select(button => button.GetBindingExpression(System.Windows.Controls.Primitives.ButtonBase.CommandProperty)
+                        ?.ParentBinding?.Path?.Path),
+                    Is.EquivalentTo(new[] { "PickAtlasOverlayColorCommand", "PickAtlasGridColorCommand",
+                        "PickAtlasSurfaceColorCommand", "PickAtlasMareColorCommand" }));
                 Assert.That(
                     buttons
                         .Where(b => (b.GetBindingExpression(System.Windows.Controls.Primitives.ButtonBase.CommandProperty)
                             ?.ParentBinding?.Path?.Path ?? string.Empty).EndsWith("SchemeCommand", StringComparison.Ordinal))
-                        .Select(b => b.Content as string),
+                        .Select(b => ((System.Windows.Controls.TextBlock)b.Content).Text),
                     Is.EquivalentTo(new[] { "N.I.N.A. theme", "Night vision", "High contrast" }),
                     "each palette is named on the button that selects it, in the words the description "
                     + "and the README use - the panel abbreviates them and says so in its tooltips");

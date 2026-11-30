@@ -34,7 +34,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// <summary>
         /// The text in the outlined box under the controls - what that cluster currently says,
         /// not a description of what the buttons do. Kept separate from Header so a cluster can
-        /// say "1 night" without the caption having to become a sentence.
+        /// say "1 night" without the caption having to become a sentence. Null hides the row.
         /// </summary>
         public static readonly DependencyProperty StatusProperty =
             DependencyProperty.Register(nameof(Status), typeof(string), typeof(ControlGroup), new PropertyMetadata(string.Empty));
@@ -42,6 +42,33 @@ namespace Zakfo.Unphased.Features.planner {
         public string Status {
             get => (string)GetValue(StatusProperty);
             set => SetValue(StatusProperty, value);
+        }
+
+        /// <summary>Optional controls beside the caption that stay visible when collapsed.</summary>
+        public static readonly DependencyProperty HeaderAccessoryProperty =
+            DependencyProperty.Register(nameof(HeaderAccessory), typeof(object), typeof(ControlGroup));
+
+        public object HeaderAccessory {
+            get => GetValue(HeaderAccessoryProperty);
+            set => SetValue(HeaderAccessoryProperty, value);
+        }
+
+        /// <summary>Optional control to the left of the status readout.</summary>
+        public static readonly DependencyProperty StatusActionProperty =
+            DependencyProperty.Register(nameof(StatusAction), typeof(object), typeof(ControlGroup));
+
+        public object StatusAction {
+            get => GetValue(StatusActionProperty);
+            set => SetValue(StatusActionProperty, value);
+        }
+
+        /// <summary>Optional content below the status row, visible when expanded.</summary>
+        public static readonly DependencyProperty FooterContentProperty =
+            DependencyProperty.Register(nameof(FooterContent), typeof(object), typeof(ControlGroup));
+
+        public object FooterContent {
+            get => GetValue(FooterContentProperty);
+            set => SetValue(FooterContentProperty, value);
         }
 
         /// <summary>
@@ -93,30 +120,9 @@ namespace Zakfo.Unphased.Features.planner {
         }
 
         /// <summary>
-        /// Content that shares the status row, sitting just right of the status box with a
-        /// 5 DIP gap - the console's row of overlay toggles. The offset is the box's own
-        /// StatusWidth plus the gap, computed straight from the property: an accessory only
-        /// combines with a fixed-width status box, deliberately. The first version instead
-        /// read the box's ActualWidth and re-set the margin from a SizeChanged handler, and
-        /// mutating layout from inside the layout pass quietly corrupted binding application
-        /// in the OTHER groups' controls - calendars went blank three groups away.
-        /// </summary>
-        public static readonly DependencyProperty StatusAccessoryProperty =
-            DependencyProperty.Register(nameof(StatusAccessory), typeof(object), typeof(ControlGroup),
-                new PropertyMetadata(null));
-
-        public object StatusAccessory {
-            get => GetValue(StatusAccessoryProperty);
-            set => SetValue(StatusAccessoryProperty, value);
-        }
-
-        /// <summary>
-        /// Whether the cluster shows its controls or only its caption, status readout and the
-        /// chevron. Compact displays asked for this: a collapsed frame keeps the name and the
-        /// running status visible - the group still says "1 night" or where the cursor is - and
-        /// gives its control rows back to the chart or the disk. The chevron in the caption row
-        /// toggles it two-way, and the panel binds this property to the persisted per-group
-        /// state, whose default is expanded on a tall screen and collapsed below 1080.
+        /// Whether the cluster shows its body and status row. A collapsed frame
+        /// contains the caption, chevron and any header accessory. The panel binds this property to the
+        /// persisted per-group state, which defaults to expanded at 1080 DIP and above.
         /// </summary>
         public static readonly DependencyProperty IsExpandedProperty =
             DependencyProperty.Register(nameof(IsExpanded), typeof(bool), typeof(ControlGroup), new PropertyMetadata(true));
@@ -124,15 +130,6 @@ namespace Zakfo.Unphased.Features.planner {
         public bool IsExpanded {
             get => (bool)GetValue(IsExpandedProperty);
             set => SetValue(IsExpandedProperty, value);
-        }
-
-        public override void OnApplyTemplate() {
-            base.OnApplyTemplate();
-            if (StatusAccessory is null) return;
-            if (GetTemplateChild("PART_StatusAccessory") is FrameworkElement accessory) {
-                double boxWidth = double.IsNaN(StatusWidth) ? 0 : StatusWidth;
-                accessory.Margin = new Thickness(boxWidth + 5, 0, 0, 0);
-            }
         }
     }
 }

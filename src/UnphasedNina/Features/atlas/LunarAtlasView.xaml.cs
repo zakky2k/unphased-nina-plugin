@@ -20,6 +20,10 @@ using UserControl = System.Windows.Controls.UserControl;
 
 namespace Zakfo.Unphased.Features.atlas {
     public partial class LunarAtlasView : UserControl {
+        public const double DefaultOverlayDetail = .2;
+        public const double DefaultShadowIntensity = .7;
+        public const double DefaultPhotoContrast = 1;
+
         // Ray-marched relief resolution for the disk underlay; the vector overlays stay sharp.
         private const int ReliefSize = 768;
         private const int MaxReliefSize = 1536;
@@ -35,6 +39,8 @@ namespace Zakfo.Unphased.Features.atlas {
         private readonly DispatcherTimer detailTimer;
         private readonly DispatcherTimer reliefTimer;
         private readonly DispatcherTimer contrastTimer;
+        private readonly DispatcherTimer resizeTimer;
+        private DispatcherOperation overlayUpdate;
         private CancellationTokenSource imagePending;
         private (DateTimeOffset Instant, Site Site, bool Horizon, bool NightVision, bool Photo)? displayed;
         private LunarProjection? projection;
@@ -43,17 +49,31 @@ namespace Zakfo.Unphased.Features.atlas {
         private Point dragStart;
         private bool movedDuringDrag;
         private int craterCatalogRevision;
+        private LunarCraterCatalog craterCatalog;
+        private bool showRobbins = true;
+        private bool horizonUp = true;
 
         private readonly record struct ViewportRaster(Rect Display, Rect Bounds, int Width, int Height);
         private readonly record struct ShadowRequest(int PreviewSize, ViewportRaster? Detail);
 
-        private bool IsPhoto => Presentation?.SelectedIndex == 1;
+        private bool IsPhoto { get; set; }
+
+        // The dock hosts these controls in its wrapping header. The Atlas view still
+        // owns their namescope and rendering handlers.
+        public ControlGroup Options => OptionsGroup;
 
         public LunarAtlasView() {
             InitializeComponent();
+            // ElementName bindings inside the Options group follow its new parent.
+            // Keep a local scope for the width and readout bindings when it's hosted there.
+            var optionsScope = new NameScope();
+            NameScope.SetNameScope(OptionsGroup, optionsScope);
+            optionsScope.RegisterName(nameof(Toolbar), Toolbar);
+            optionsScope.RegisterName(nameof(FeatureDetail), FeatureDetail);
+            optionsScope.RegisterName(nameof(ShadowLevel), ShadowLevel);
+            optionsScope.RegisterName(nameof(ImageContrast), ImageContrast);
             Map.SetLevels(FeatureDetail.Value);
             UpdateOverlays();
-            Loaded += (_, _) => RefreshDetailButtons();
             detailTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
             detailTimer.Tick += (_, _) => {
                 detailTimer.Stop();
@@ -70,6 +90,11 @@ namespace Zakfo.Unphased.Features.atlas {
             contrastTimer.Tick += (_, _) => {
                 contrastTimer.Stop();
                 RefreshImage();
+            };
+            resizeTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = ResizePreview.SettleDelay };
+            resizeTimer.Tick += (_, _) => {
+                resizeTimer.Stop();
+                if (IsVisible) UpdateViewport();
             };
             Loaded += (_, _) => Connect();
             Unloaded += (_, _) => Disconnect();
@@ -109,6 +134,7 @@ namespace Zakfo.Unphased.Features.atlas {
             reliefTimer?.Stop();
             shadowPending?.Cancel();
             contrastTimer?.Stop();
+            resizeTimer?.Stop();
             imagePending?.Cancel();
             if (Viewport.IsMouseCaptured) Viewport.ReleaseMouseCapture();
         }
@@ -126,12 +152,13 @@ namespace Zakfo.Unphased.Features.atlas {
                 Dispatcher.InvokeAsync(RequestFrame);
                 return;
             }
-            // The overlay toggles and swatches now live in the header console, bound straight to
-            // these settings, so a change here just needs the map redrawn with the new values.
+            // The Options toggles and Atlas Colours swatches bind directly to these settings.
             if (e.PropertyName is nameof(PluginSettings.AtlasOverlayColor) or nameof(PluginSettings.AtlasGridColor)
+                or nameof(PluginSettings.AtlasSurfaceColor) or nameof(PluginSettings.AtlasMareColor)
                 or nameof(PluginSettings.AtlasNightInvert) or nameof(PluginSettings.AtlasNightLabels)
                 or nameof(PluginSettings.AtlasGrid) or nameof(PluginSettings.AtlasLandings)) {
-                Dispatcher.InvokeAsync(UpdateOverlays);
+                if (overlayUpdate?.Status != DispatcherOperationStatus.Pending)
+                    overlayUpdate = Dispatcher.InvokeAsync(UpdateOverlays);
                 return;
             }
             if (e.PropertyName is nameof(PluginSettings.ActiveAstrometry) or nameof(PluginSettings.SiteLatOverride)
@@ -152,13 +179,14 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnDockChanged(object sender, PropertyChangedEventArgs e) {
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasInstant)) RequestFrame();
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasZoom)) UpdateViewport();
+            if (e.PropertyName == nameof(PlannerDockableVM.AtlasFullShadowResolution)) RefreshShadowQuality();
         }
 
         // March the relief at the on-screen disk size, quantized to 256 px buckets so
         // small zoom gestures do not each trigger a re-march.
         private int ReliefPixels {
             get {
-                if (FullShadowResolution?.IsChecked != true) return ReliefSize;
+                if (dock?.AtlasFullShadowResolution != true) return ReliefSize;
                 double pixels = FitDiameter * (dock?.AtlasZoom ?? 1) * VisualTreeHelper.GetDpi(Viewport).DpiScaleX;
                 return (int)Math.Clamp(Math.Round(pixels / 256) * 256, ReliefSize, MaxReliefSize);
             }
@@ -167,7 +195,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private async void RequestFrame() {
             if (dock == null) return;
             var site = dock.AtlasSettings.EffectiveAtlasSite();
-            var request = (Instant: dock.AtlasInstant, Site: site.GetValueOrDefault(), Horizon: Orientation.SelectedIndex == 1,
+            var request = (Instant: dock.AtlasInstant, Site: site.GetValueOrDefault(), Horizon: horizonUp,
                 NightVision: dock.AtlasSettings.Scheme == ChartScheme.Night, Photo: IsPhoto);
             if (site.HasValue && displayed == request) return;
             pending?.Cancel();
@@ -256,9 +284,53 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
-        private void OnOrientationChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => RequestFrame();
+        private void OnOrientationMenu(object sender, RoutedEventArgs e) {
+            var menu = new ContextMenu();
+            menu.Items.Add(ModeOption("Horizon Up", "Aligns the view with the local sky at the selected site and time.", horizonUp, () => horizonUp = true));
+            menu.Items.Add(ModeOption("Moon North Up", "Keeps the Moon’s north pole at the top for comparing features with lunar maps.", !horizonUp, () => horizonUp = false));
+            OpenMenu(Orientation, menu);
+        }
 
-        private void OnPresentationChanged(object sender, SelectionChangedEventArgs e) => RequestFrame();
+        private void OnDisplayMode(object sender, RoutedEventArgs e) {
+            var menu = new ContextMenu();
+            menu.Items.Add(ModeOption("Atlas", "Draws the Moon as a vector map with separate surface and mare colours, feature outlines and labels.", !IsPhoto, () => SetPhotoMode(false)));
+            menu.Items.Add(ModeOption("Photo", "Shows the selected NASA image beneath the lunar overlays. The Contrast slider adjusts the photograph.", IsPhoto, () => SetPhotoMode(true)));
+            OpenMenu(DisplayMode, menu);
+        }
+
+        private MenuItem ModeOption(string label, string description, bool selected, Action select) {
+            var item = MenuEntry(label, selected ? $"Currently selected. {description}" : description);
+            item.IsCheckable = true;
+            item.IsChecked = selected;
+            item.IsEnabled = !selected;
+            item.Click += (_, _) => {
+                if (selected) return;
+                select();
+                RequestFrame();
+            };
+            return item;
+        }
+
+        private void SetPhotoMode(bool photo) {
+            IsPhoto = photo;
+            PhotoContrast.Visibility = photo ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        }
+
+        private void OnResetOptions(object sender, RoutedEventArgs e) {
+            if (dock == null) return;
+            dock.AtlasSettings.ResetAtlasDefaults(resetBehaviour: true);
+            dock.AtlasFullShadowResolution = false;
+            horizonUp = true;
+            SetPhotoMode(false);
+            FeatureDetail.Value = DefaultOverlayDetail;
+            ShadowLevel.Value = DefaultShadowIntensity;
+            ImageContrast.Value = DefaultPhotoContrast;
+            if (!showRobbins) {
+                showRobbins = true;
+                ApplyCraterCatalog();
+            }
+            RequestFrame();
+        }
 
         private void InvalidateScene() {
             displayed = null;
@@ -266,17 +338,15 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void UpdateOverlays() {
-            // The grid and night-side toggles live in the header console, bound to these settings,
-            // so the map reads its overlay state from the settings rather than from view controls.
             var settings = dock?.AtlasSettings;
             Map.SetOverlays(settings?.AtlasGrid == true, ShadowLevel.Value,
                 settings?.AtlasNightLabels == true,
-                AtlasColour(settings?.AtlasOverlayColor), AtlasColour(settings?.AtlasGridColor),
-                settings?.AtlasNightInvert != false, settings?.AtlasLandings != false);
+                (settings?.AtlasOverlayColorBrush ?? PlannerPalette.AtlasOverlayDefault).Color,
+                (settings?.AtlasGridColorBrush ?? PlannerPalette.AtlasGridDefault).Color,
+                settings?.AtlasNightInvert != false, settings?.AtlasLandings != false,
+                PlannerPalette.ParseHex(settings?.AtlasSurfaceColor), PlannerPalette.ParseHex(settings?.AtlasMareColor));
             ShowFeature(Map.Selected);
         }
-
-        private static Color AtlasColour(string hex) => PlannerPalette.ParseHex(hex)?.Color ?? Colors.Black;
 
         private void OnShadowStrengthChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
             // The initial XAML value fires this handler before the rest of the view exists.
@@ -298,35 +368,105 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnDownloadColor(object sender, RoutedEventArgs e) => OpenNasaMenu(DownloadColor, false);
 
+        private void OnOverlayOptions(object sender, RoutedEventArgs e) {
+            if (downloadJob != null) { downloadJob.Cancel(); return; }
+            var menu = new ContextMenu();
+            var namedFeatures = MenuEntry(FeatureDetail.Value > 0 ? "IAU named features (active)" : "IAU named features (bundled)",
+                "The built-in catalogue of named lunar features. Use Overlay Details to change which names and outlines appear. Off hides this layer.");
+            namedFeatures.IsEnabled = false;
+            menu.Items.Add(namedFeatures);
+            if (dock is { } owner) {
+                var settings = owner.AtlasSettings;
+                menu.Items.Add(MenuAction(settings.AtlasLandings ? "Landing and impact sites (active)" : "Landing and impact sites (bundled)",
+                    $"Shows crewed and robotic landings, crash sites and planned impacts. Select to {(settings.AtlasLandings ? "hide" : "show")} this layer.",
+                    () => settings.AtlasLandings = !settings.AtlasLandings));
+            }
+            menu.Items.Add(new Separator());
+            const string robbinsDescription = "Adds unnamed crater outlines and catalogue IDs when zoomed in. Works in Atlas and Photo.";
+            if (!File.Exists(LunarAtlasAssets.RobbinsCachePath)) {
+                menu.Items.Add(MenuAction("Robbins crater overlay (available)",
+                    $"{robbinsDescription} Requires a one-time 92 MiB USGS download and about 110 MiB of free space to install. Select to review and confirm.",
+                    DownloadRobbins));
+            } else {
+                var active = showRobbins && craterCatalog != null && FeatureDetail.Value > 0;
+                var robbins = MenuEntry(active ? "Robbins crater overlay (active)" : "Robbins crater overlay (installed)",
+                    $"{robbinsDescription} The local cache works offline. Use the submenu to show, hide, or remove this layer.");
+                var toggleDescription = craterCatalog == null ? "Available once the installed cache has loaded."
+                    : showRobbins ? "Hide the Robbins layer and keep its cache for offline use."
+                    : "Show the Robbins layer at close zoom when Overlay Details is above Off.";
+                var toggle = MenuAction(showRobbins ? "Hide overlay" : "Show overlay", toggleDescription, () => {
+                    showRobbins = !showRobbins;
+                    ApplyCraterCatalog();
+                });
+                toggle.IsEnabled = craterCatalog != null;
+                robbins.Items.Add(toggle);
+                robbins.Items.Add(MenuAction("Remove cache",
+                    "Review how much disk space can be recovered and confirm removal of the Robbins cache. Built-in named features remain available.",
+                    RemoveRobbins));
+                menu.Items.Add(robbins);
+            }
+            OpenMenu(OverlayOptions, menu);
+        }
+
         private void OpenNasaMenu(Button button, bool elevation) {
             if (downloadJob != null) { downloadJob.Cancel(); return; }
             var selected = LunarAtlasAssets.Selected(elevation);
-            var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            var menu = new ContextMenu();
             var bundled = elevation ? "Bundled elevation · 1,024 × 512" : "Bundled photo · 8,192 × 4,096";
+            var bundledDescription = elevation
+                ? "Built-in elevation grid for terrain slopes and shadows in Atlas and Photo."
+                : "Built-in 2019 NASA mosaic for Photo mode.";
             var useBundled = MenuAction(selected == null ? "✓ " + bundled : "Use " + bundled,
+                $"{(selected == null ? "Currently selected. " : "Switch to the built-in map. ")}{bundledDescription} Works offline without a download.",
                 () => ApplyNasaSelection(elevation, null));
             useBundled.IsEnabled = selected != null;
             menu.Items.Add(useBundled);
             menu.Items.Add(new Separator());
             foreach (var asset in elevation ? LunarAtlasAssets.ElevationOptions : LunarAtlasAssets.PhotoOptions) {
                 long installed = LunarAtlasAssets.CacheBytes(asset.Path);
+                string description = DescribeNasaAsset(asset);
                 if (installed == 0) {
-                    menu.Items.Add(MenuAction(asset.MenuText, () => ConfirmNasaDownload(button, asset)));
+                    menu.Items.Add(MenuAction(asset.MenuText,
+                        $"{description} Download size is {asset.Size}. Allow {FormatBytes(asset.MinimumFreeBytes)} of free space to install. Select to review and confirm.",
+                        () => ConfirmNasaDownload(button, asset)));
                     continue;
                 }
-                var entry = new MenuItem { Header = asset.MenuText + (asset == selected ? " (active)" : " (installed)") };
-                var use = MenuAction("Use this map", () => ApplyNasaSelection(elevation, asset));
+                var entry = MenuEntry(asset.MenuText + (asset == selected ? " (active)" : " (installed)"),
+                    $"{description} {(asset == selected ? "Currently selected." : "Available to select.")} The offline cache uses {FormatBytes(installed)}.");
+                var use = MenuAction("Use this map", asset == selected ? "This map is already selected."
+                    : elevation ? "Use this elevation grid for terrain lighting and shadows in both display modes."
+                    : "Use this image the next time you view the Moon in Photo mode.", () => ApplyNasaSelection(elevation, asset));
                 use.IsEnabled = asset != selected;
                 entry.Items.Add(use);
-                entry.Items.Add(MenuAction($"Remove cache ({FormatBytes(installed)})", () => ConfirmNasaRemoval(asset)));
+                entry.Items.Add(MenuAction($"Remove cache ({FormatBytes(installed)})",
+                    "Review and confirm deletion of this local cache. If it is selected, Atlas falls back to another installed map or the bundled map.",
+                    () => ConfirmNasaRemoval(asset)));
                 menu.Items.Add(entry);
             }
+            OpenMenu(button, menu);
+        }
+
+        private static void OpenMenu(Button button, ContextMenu menu) {
+            menu.PlacementTarget = button;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
             button.ContextMenu = menu;
             menu.IsOpen = true;
         }
 
-        private MenuItem MenuAction(string header, Action action) {
-            var entry = new MenuItem { Header = header };
+        private static MenuItem MenuEntry(string header, string description) {
+            var entry = new MenuItem {
+                Header = header,
+                ToolTip = new TextBlock {
+                    Text = description, TextWrapping = TextWrapping.Wrap, MaxWidth = 300,
+                },
+            };
+            ToolTipService.SetShowOnDisabled(entry, true);
+            ToolTipService.SetInitialShowDelay(entry, 350);
+            return entry;
+        }
+
+        private MenuItem MenuAction(string header, string description, Action action) {
+            var entry = MenuEntry(header, description);
             entry.Click += (_, _) => {
                 try {
                     action();
@@ -336,6 +476,18 @@ namespace Zakfo.Unphased.Features.atlas {
                 }
             };
             return entry;
+        }
+
+        private static string DescribeNasaAsset(LunarAtlasAssets.NasaAsset asset) {
+            if (asset.Elevation)
+                return asset.Tiled
+                    ? "The 64-samples-per-degree elevation grid resolves finer shadows and slopes in both modes. Close zoom can take longer to render."
+                    : "The 16-samples-per-degree elevation grid adds terrain detail over the bundled map with a smaller download than the 64 ppd grid.";
+            if (asset.Source16Bit)
+                return "The full-resolution 2025 RGB mosaic comes from a 16-bit-per-channel source and is tiled locally for close zoom in Photo mode.";
+            return asset.Tiled
+                ? "The full-resolution 2019 RGB mosaic comes from an 8-bit-per-channel source and is tiled locally for close zoom in Photo mode."
+                : "The 16K 2019 NASA mosaic offers more image detail than the bundled photo and uses a smaller JPEG cache than the full-resolution maps.";
         }
 
         private void ConfirmNasaDownload(Button button, LunarAtlasAssets.NasaAsset asset) {
@@ -372,7 +524,6 @@ namespace Zakfo.Unphased.Features.atlas {
             else LunarAtlasRenderer.InvalidateColor();
             UpdateZoomCap();
             InvalidateScene();
-            RefreshDetailButtons();
         }
 
         // Deep zoom is only useful while a NASA map finer than the bundled ones is active.
@@ -385,49 +536,53 @@ namespace Zakfo.Unphased.Features.atlas {
                 factor = Math.Max(factor, photoAsset.Width / 8192d);
             dock.SetAtlasZoomCap(12 * Math.Min(4, factor));
         }
-        private void OnDownloadRobbins(object sender, RoutedEventArgs e) {
-            if (downloadJob != null) { downloadJob.Cancel(); return; }
-            const string credit = "Stuart J. Robbins (Southwest Research Institute), Moon Crater Database v1 (2018), published by the USGS Astrogeology Science Center for NASA's Planetary Data System Annex. DOI 10.1029/2018JE005592.";
+        private const string RobbinsCredit = "Stuart J. Robbins (Southwest Research Institute), Moon Crater Database v1 (2018), published by the USGS Astrogeology Science Center for NASA's Planetary Data System Annex. DOI 10.1029/2018JE005592.";
+
+        private void RemoveRobbins() {
             var cache = LunarAtlasAssets.RobbinsCachePath;
-            if (File.Exists(cache)) {
-                var freed = $"{LunarAtlasAssets.CacheBytes(cache) / 1048576.0:F1} MiB";
-                if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), "Robbins crater overlay",
-                        $"The Robbins catalog is installed ({freed} on disk). Removing it frees this space. The bundled IAU named features remain available.\n\n{credit}",
-                        LunarAtlasAssets.RobbinsUrl, "Remove")) return;
-                try {
-                    File.Delete(cache);
-                    RefreshCraterCatalog();
-                    RefreshDetailButtons();
-                } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-                    DownloadRobbins.Content = "Removal failed";
-                    Logger.Error("Unphased could not remove the Robbins crater cache.", ex);
-                }
-                return;
-            }
+            var freed = $"{LunarAtlasAssets.CacheBytes(cache) / 1048576.0:F1} MiB";
+            if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), "Robbins crater overlay",
+                    $"The Robbins catalog is installed ({freed} on disk). Removing it frees this space. The bundled IAU named features remain available.\n\n{RobbinsCredit}",
+                    LunarAtlasAssets.RobbinsUrl, "Remove")) return;
+            File.Delete(cache);
+            RefreshCraterCatalog();
+        }
+
+        private void DownloadRobbins() {
             if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), "Optional Robbins crater overlay",
-                    $"Downloads a 92 MiB archive once from USGS and verifies its SHA-256. Allow about 110 MiB of free space during installation. The local cache uses about 16.5 MiB. It adds circular crater outlines when zoomed in, works offline in Atlas and Photo, and shows catalog IDs when you click an unnamed crater.\n\n{credit}",
+                    $"Downloads a 92 MiB archive once from USGS and verifies its SHA-256. Allow about 110 MiB of free space during installation. The local cache uses about 16.5 MiB. It adds circular crater outlines when zoomed in, works offline in Atlas and Photo, and shows catalog IDs when you click an unnamed crater.\n\n{RobbinsCredit}",
                     LunarAtlasAssets.RobbinsUrl, "Download 92 MiB")) return;
-            StartDownload(DownloadRobbins, LunarAtlasAssets.DownloadRobbinsAsync, RefreshCraterCatalog);
+            StartDownload(OverlayOptions, LunarAtlasAssets.DownloadRobbinsAsync, () => {
+                showRobbins = true;
+                RefreshCraterCatalog();
+            });
         }
 
         private async void RefreshCraterCatalog() {
             int revision = ++craterCatalogRevision;
             string path = LunarAtlasAssets.RobbinsCachePath;
             if (!File.Exists(path)) {
-                Map.SetCraterCatalog(null);
-                ShowFeature(Map.Selected);
+                craterCatalog = null;
+                ApplyCraterCatalog();
                 return;
             }
             try {
                 var catalog = await Task.Run(() => LunarCraterCatalog.Load(path));
                 if (revision != craterCatalogRevision) return;
-                Map.SetCraterCatalog(catalog);
-                ShowFeature(Map.Selected);
+                craterCatalog = catalog;
+                ApplyCraterCatalog();
             } catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException) {
                 if (revision != craterCatalogRevision) return;
-                DownloadRobbins.Content = "Crater cache unreadable";
+                craterCatalog = null;
+                ApplyCraterCatalog();
+                Status.Text = "Crater cache unreadable";
                 Logger.Error("Unphased could not load the Robbins crater cache.", ex);
             }
+        }
+
+        private void ApplyCraterCatalog() {
+            Map.SetCraterCatalog(showRobbins ? craterCatalog : null);
+            ShowFeature(Map.Selected);
         }
 
         private static string FormatBytes(long bytes) =>
@@ -435,40 +590,32 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private async void StartDownload(Button active,
             Func<IProgress<double>, CancellationToken, Task> run, Action apply) {
+            var label = (TextBlock)active.Content;
+            var menuLabel = label.Text;
             using var job = new CancellationTokenSource();
             downloadJob = job;
-            active.Content = "Cancel";
-            Button[] others = [DownloadElevation, DownloadColor, DownloadRobbins];
+            label.Text = "Cancel";
+            Button[] others = [DownloadElevation, DownloadColor, OverlayOptions];
             foreach (var button in others)
                 if (button != active) button.IsEnabled = false;
             var progress = new Progress<double>(p => {
                 if (downloadJob == job && !job.IsCancellationRequested)
-                    active.Content = p >= 1 ? "Converting… (click to cancel)" : $"{p * 100:F0}%";
+                    label.Text = p >= 1 ? "Converting… (click to cancel)" : $"{p * 100:F0}%";
             });
             try {
                 await Task.Run(() => run(progress, job.Token));
                 apply();
-                RefreshDetailButtons();
             } catch (OperationCanceledException) when (job.IsCancellationRequested) {
-                RefreshDetailButtons();
             } catch (Exception ex) {
-                active.Content = "Download failed";
+                Status.Text = "Download failed";
                 Logger.Error("Unphased could not download the optional lunar detail file.", ex);
             } finally {
                 downloadJob = null;
+                label.Text = menuLabel;
                 foreach (var button in others)
                     if (button != active) button.IsEnabled = true;
             }
         }
-
-        private void RefreshDetailButtons() {
-            DownloadElevation.Content = DownloadElevation.Tag;
-            DownloadColor.Content = DownloadColor.Tag;
-            DownloadRobbins.Content = DetailButtonLabel(DownloadRobbins, File.Exists(LunarAtlasAssets.RobbinsCachePath));
-        }
-
-        private static string DetailButtonLabel(Button button, bool installed) =>
-            $"{(installed ? "\u2713" : "\u2193")} {button.Tag}";
 
         private void OnFit(object sender, EventArgs e) {
             pan = default;
@@ -478,7 +625,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private double FitDiameter => Math.Max(0, Math.Min(Viewport.ActualWidth, Viewport.ActualHeight) - 16);
         private Point ViewCenter => new(Viewport.ActualWidth / 2, Viewport.ActualHeight / 2);
 
-        private void UpdateViewport() {
+        private void UpdateViewport(bool resizing = false) {
             double zoom = dock?.AtlasZoom ?? 1;
             double diameter = FitDiameter * zoom;
             var center = ViewCenter;
@@ -489,7 +636,8 @@ namespace Zakfo.Unphased.Features.atlas {
             DiskScale.ScaleX = DiskScale.ScaleY = zoom;
             DiskPosition.X = center.X + pan.X - radius;
             DiskPosition.Y = center.Y + pan.Y - radius;
-            Map.SetViewport(center + pan, radius);
+            Map.SetViewport(center + pan, radius, resizing);
+            if (resizing) return;
             ScheduleShadowRefresh();
             ClearDetail();
             if (IsPhoto && projection.HasValue && radius > 0 && dock != null &&
@@ -540,7 +688,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 && Math.Abs(raster.Display.Width / raster.Bounds.Width - next.Display.Width / next.Bounds.Width) < .01;
         }
 
-        private void OnShadowQualityChanged(object sender, RoutedEventArgs e) {
+        private void RefreshShadowQuality() {
             refinedShadow = null;
             shadowHistory.Clear();
             shadowPending?.Cancel();
@@ -557,7 +705,7 @@ namespace Zakfo.Unphased.Features.atlas {
             pendingShadow = request;
             bool includeSlope = !IsPhoto;
             try {
-                bool fullResolution = FullShadowResolution.IsChecked == true;
+                bool fullResolution = dock?.AtlasFullShadowResolution == true;
                 var renderCrop = request.Detail is { } visible ? AtlasRenderCoordinator.ShadowCrop(visible.Bounds, visible.Width, visible.Height, fullResolution) : default;
                 var mask = await renders.RunAsync(() => request.Detail.HasValue
                     ? LunarShadowRelief.Render(frame, renderCrop.Bounds, renderCrop.Width, renderCrop.Height, job.Token,
@@ -596,7 +744,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void OnContrastChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
-            if (dock == null || displayed is not { Photo: true } || projection == null) return;
+            if (dock == null || !IsPhoto || displayed is not { Photo: true } || projection == null) return;
             imagePending?.Cancel();
             detailPending?.Cancel();
             contrastTimer.Stop();
@@ -688,7 +836,18 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnViewportResized(object sender, SizeChangedEventArgs e) {
             Disk.Width = Disk.Height = FitDiameter;
-            UpdateViewport();
+            if (resizeTimer == null || dock == null) {
+                UpdateViewport();
+                return;
+            }
+            if (!resizeTimer.IsEnabled) {
+                ClearDetail();
+                reliefTimer.Stop();
+                shadowPending?.Cancel();
+            }
+            resizeTimer.Stop();
+            resizeTimer.Start();
+            UpdateViewport(resizing: true);
         }
 
         private void OnZoom(object sender, MouseWheelEventArgs e) {

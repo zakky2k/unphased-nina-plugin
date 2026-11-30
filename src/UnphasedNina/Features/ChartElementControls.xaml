@@ -4,7 +4,9 @@
 -->
 
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:features="clr-namespace:Zakfo.Unphased.Features">
+    <features:FormatToolTipConverter x:Key="FormatToolTip"/>
     <Style x:Key="SelectableTextStyle" TargetType="TextBox">
         <Setter Property="IsReadOnly" Value="True"/>
         <Setter Property="IsTabStop" Value="False"/>
@@ -67,13 +69,13 @@
                             <TextBox Style="{StaticResource SelectableTextStyle}" Text="{Binding Name, Mode=OneWay}"
                                      Margin="5,0,0,0" VerticalAlignment="Center"/>
                             <CheckBox Style="{StaticResource OverlaySwitchStyle}" HorizontalAlignment="Center"
-                                      AutomationProperties.Name="{Binding Curve.Name}" ToolTip="{Binding Curve.Name}"
+                                      AutomationProperties.Name="{Binding Curve.Name}" ToolTip="{Binding Curve.Name, Converter={StaticResource FormatToolTip}, ConverterParameter='Show {0} across the chart.'}"
                                       IsChecked="{Binding Curve.Enabled, Mode=TwoWay}"/>
                             <CheckBox Style="{StaticResource OverlaySwitchStyle}" HorizontalAlignment="Center"
-                                      AutomationProperties.Name="{Binding Glyph.Name}" ToolTip="{Binding Glyph.Name}"
+                                      AutomationProperties.Name="{Binding Glyph.Name}" ToolTip="{Binding Glyph.Name, Converter={StaticResource FormatToolTip}, ConverterParameter='Show {0} at the selected chart time.'}"
                                       IsChecked="{Binding Glyph.Enabled, Mode=TwoWay}"/>
                             <CheckBox Style="{StaticResource OverlaySwitchStyle}" HorizontalAlignment="Center"
-                                      AutomationProperties.Name="{Binding Label.Name}" ToolTip="{Binding Label.Name}"
+                                      AutomationProperties.Name="{Binding Label.Name}" ToolTip="{Binding Label.Name, Converter={StaticResource FormatToolTip}, ConverterParameter='Show {0} next to the time marker.'}"
                                       IsChecked="{Binding Label.Enabled, Mode=TwoWay}"/>
                         </UniformGrid>
                     </DataTemplate>
@@ -87,6 +89,7 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <CheckBox Style="{StaticResource OverlaySwitchStyle}" Content="{Binding Name}"
+                                  ToolTip="{Binding Name, Converter={StaticResource FormatToolTip}, ConverterParameter='Show the chart marker for {0}.'}"
                                   AutomationProperties.Name="{Binding Name}" IsChecked="{Binding Enabled, Mode=TwoWay}"/>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

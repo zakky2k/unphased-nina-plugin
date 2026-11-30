@@ -10,6 +10,7 @@ using System;
 using System.ComponentModel.Composition;
 using System.Globalization;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
@@ -77,6 +78,8 @@ namespace Zakfo.Unphased.Features.settings {
         // the latitude/longitude grid uses the second. Empty means the default black;
         // the lunar night side draws the complement while atlasNightInvert is on.
         private string atlasOverlayColor = string.Empty, atlasGridColor = string.Empty;
+        private string atlasSurfaceColor = string.Empty, atlasMareColor = string.Empty;
+        private string atlasColoursReadout = string.Empty;
         private bool atlasNightInvert = true, atlasNightLabels, atlasGrid, atlasLandings = true;
         private int deepSkyClearanceArcminutes = 10;
         public ChartElementPreset ChartDefaults { get; } = new();
@@ -150,6 +153,9 @@ namespace Zakfo.Unphased.Features.settings {
                 horizonColor = ReadHex(doc, "horizonColor");
                 atlasOverlayColor = ReadHex(doc, "atlasOverlayColor");
                 atlasGridColor = ReadHex(doc, "atlasGridColor");
+                atlasSurfaceColor = ReadHex(doc, "atlasSurfaceColor");
+                atlasMareColor = ReadHex(doc, "atlasMareColor");
+                atlasColoursReadout = ReadHex(doc, "atlasColoursReadout");
                 if (root.TryGetProperty("atlasNightInvert", out var nightInvert))
                     atlasNightInvert = nightInvert.ValueKind != JsonValueKind.False;
                 if (root.TryGetProperty("atlasNightLabels", out var nightLabels))
@@ -195,6 +201,8 @@ namespace Zakfo.Unphased.Features.settings {
                 // The scheme changes what an unpicked colour resolves to, so the
                 // options page has to repaint its swatches.
                 RaiseColours();
+                RaisePropertyChanged(nameof(AtlasSurfaceColorBrush));
+                RaisePropertyChanged(nameof(AtlasMareColorBrush));
             }
         }
 
@@ -308,33 +316,46 @@ namespace Zakfo.Unphased.Features.settings {
 
         /// <summary>
         /// Atlas feature name, outline and marker colour. Empty follows the default
-        /// black; the lunar night side draws the complement while <see cref="AtlasNightInvert"/> is on.
+        /// warm off-white; the lunar night side draws the complement while <see cref="AtlasNightInvert"/> is on.
         /// </summary>
         public string AtlasOverlayColor {
             get => atlasOverlayColor;
-            set {
-                var normalized = NormalizeHex(value);
-                if (atlasOverlayColor == normalized) return;
-                atlasOverlayColor = normalized;
-                SaveGlobal();
-                RaisePropertyChanged(nameof(AtlasOverlayColor));
-                RaisePropertyChanged(nameof(AtlasOverlayColorBrush));
-                RaisePropertyChanged(nameof(AtlasColoursReadout));
-            }
+            set => SetAtlasColour(ref atlasOverlayColor, value);
         }
 
-        /// <summary>Atlas latitude/longitude grid colour; empty follows the default black.</summary>
+        /// <summary>Atlas latitude and longitude grid colour.</summary>
         public string AtlasGridColor {
             get => atlasGridColor;
-            set {
-                var normalized = NormalizeHex(value);
-                if (atlasGridColor == normalized) return;
-                atlasGridColor = normalized;
-                SaveGlobal();
-                RaisePropertyChanged(nameof(AtlasGridColor));
-                RaisePropertyChanged(nameof(AtlasGridColorBrush));
-                RaisePropertyChanged(nameof(AtlasColoursReadout));
+            set => SetAtlasColour(ref atlasGridColor, value);
+        }
+
+        public string AtlasSurfaceColor {
+            get => atlasSurfaceColor;
+            set => SetAtlasColour(ref atlasSurfaceColor, value);
+        }
+
+        public string AtlasMareColor {
+            get => atlasMareColor;
+            set => SetAtlasColour(ref atlasMareColor, value);
+        }
+
+        private void SetAtlasColour(ref string stored, string value, [CallerMemberName] string property = "") {
+            string normalized = NormalizeHex(value);
+            var colour = PlannerPalette.ParseHex(normalized)?.Color;
+            string readout = colour is { } picked
+                ? (picked.A == 255 ? $"#{picked.R:X2}{picked.G:X2}{picked.B:X2}" : picked.ToString())
+                : atlasColoursReadout;
+            bool changed = stored != normalized;
+            bool readoutChanged = atlasColoursReadout != readout;
+            if (!changed && !readoutChanged) return;
+            stored = normalized;
+            atlasColoursReadout = readout;
+            SaveGlobal();
+            if (changed) {
+                RaisePropertyChanged(property);
+                RaisePropertyChanged(property + "Brush");
             }
+            if (readoutChanged) RaisePropertyChanged(nameof(AtlasColoursReadout));
         }
 
         /// <summary>Draw atlas overlays and grid in the complement colour on the lunar night side.</summary>
@@ -384,23 +405,63 @@ namespace Zakfo.Unphased.Features.settings {
             }
         }
 
-        public Brush AtlasOverlayColorBrush => PlannerPalette.ParseHex(atlasOverlayColor) ?? Brushes.Black;
+        public SolidColorBrush AtlasOverlayColorBrush => PlannerPalette.ParseHex(atlasOverlayColor) ?? PlannerPalette.AtlasOverlayDefault;
 
-        public Brush AtlasGridColorBrush => PlannerPalette.ParseHex(atlasGridColor) ?? Brushes.Black;
+        public SolidColorBrush AtlasGridColorBrush => PlannerPalette.ParseHex(atlasGridColor) ?? PlannerPalette.AtlasGridDefault;
 
-        /// <summary>The readout box under the header's atlas colour swatches: the two colours
-        /// actually being drawn, as hex, the same way every other header readout answers its buttons.</summary>
-        public string AtlasColoursReadout => $"{HexOrBlack(atlasOverlayColor)} · {HexOrBlack(atlasGridColor)}";
+        public Brush AtlasSurfaceColorBrush =>
+            PlannerPalette.ParseHex(atlasSurfaceColor) ?? PlannerPalette.AtlasSurfaceDefault(scheme == ChartScheme.Night);
 
-        private static string HexOrBlack(string stored) => stored.Length == 0 ? "#000000" : stored;
+        public Brush AtlasMareColorBrush =>
+            PlannerPalette.ParseHex(atlasMareColor) ?? PlannerPalette.AtlasMareDefault(scheme == ChartScheme.Night);
+
+        /// <summary>The last colour confirmed in one of the atlas pickers.</summary>
+        public string AtlasColoursReadout => atlasColoursReadout;
 
         /// <summary>Pick the atlas overlay colour.</summary>
         public IRelayCommand PickAtlasOverlayColorCommand =>
-            pickAtlasOverlay ??= new RelayCommand(() => PickColour(atlasOverlayColor, Brushes.Black, c => AtlasOverlayColor = c));
+            pickAtlasOverlay ??= new RelayCommand(() => PickColour(atlasOverlayColor, AtlasOverlayColorBrush, c => AtlasOverlayColor = c));
 
         /// <summary>Pick the atlas grid colour.</summary>
         public IRelayCommand PickAtlasGridColorCommand =>
-            pickAtlasGrid ??= new RelayCommand(() => PickColour(atlasGridColor, Brushes.Black, c => AtlasGridColor = c));
+            pickAtlasGrid ??= new RelayCommand(() => PickColour(atlasGridColor, AtlasGridColorBrush, c => AtlasGridColor = c));
+
+        private IRelayCommand pickAtlasSurface, pickAtlasMare;
+
+        public IRelayCommand PickAtlasSurfaceColorCommand =>
+            pickAtlasSurface ??= new RelayCommand(() => PickColour(atlasSurfaceColor, AtlasSurfaceColorBrush, c => AtlasSurfaceColor = c));
+
+        public IRelayCommand PickAtlasMareColorCommand =>
+            pickAtlasMare ??= new RelayCommand(() => PickColour(atlasMareColor, AtlasMareColorBrush, c => AtlasMareColor = c));
+
+        private IRelayCommand resetAtlasColours;
+
+        public IRelayCommand ResetAtlasColoursCommand =>
+            resetAtlasColours ??= new RelayCommand(() => ResetAtlasDefaults(resetBehaviour: false));
+
+        internal void ResetAtlasDefaults(bool resetBehaviour) {
+            atlasOverlayColor = atlasGridColor = atlasSurfaceColor = atlasMareColor = atlasColoursReadout = string.Empty;
+            if (resetBehaviour) {
+                atlasGrid = atlasNightLabels = false;
+                atlasNightInvert = atlasLandings = true;
+            }
+            SaveGlobal();
+            RaisePropertyChanged(nameof(AtlasOverlayColor));
+            RaisePropertyChanged(nameof(AtlasGridColor));
+            RaisePropertyChanged(nameof(AtlasSurfaceColor));
+            RaisePropertyChanged(nameof(AtlasMareColor));
+            RaisePropertyChanged(nameof(AtlasOverlayColorBrush));
+            RaisePropertyChanged(nameof(AtlasGridColorBrush));
+            RaisePropertyChanged(nameof(AtlasSurfaceColorBrush));
+            RaisePropertyChanged(nameof(AtlasMareColorBrush));
+            RaisePropertyChanged(nameof(AtlasColoursReadout));
+            if (resetBehaviour) {
+                RaisePropertyChanged(nameof(AtlasGrid));
+                RaisePropertyChanged(nameof(AtlasNightLabels));
+                RaisePropertyChanged(nameof(AtlasNightInvert));
+                RaisePropertyChanged(nameof(AtlasLandings));
+            }
+        }
 
         /// <summary>
         /// Drop every picked colour. The sun and the moon go back to the live N.I.N.A.
@@ -723,7 +784,8 @@ namespace Zakfo.Unphased.Features.settings {
                 Directory.CreateDirectory(Path.GetDirectoryName(globalPath));
                 var payload = JsonSerializer.Serialize(new {
                     sunColor, moonColor, horizonColor, deepSkyClearanceArcminutes,
-                    atlasOverlayColor, atlasGridColor, atlasNightInvert, atlasNightLabels, atlasGrid, atlasLandings,
+                    atlasOverlayColor, atlasGridColor, atlasSurfaceColor, atlasMareColor, atlasColoursReadout,
+                    atlasNightInvert, atlasNightLabels, atlasGrid, atlasLandings,
                     chartDefaults = (int)(ChartDefaults.Value & ~ChartElements.LunarOccultations),
                     groupsExpanded = Groups.Snapshot()
                 });

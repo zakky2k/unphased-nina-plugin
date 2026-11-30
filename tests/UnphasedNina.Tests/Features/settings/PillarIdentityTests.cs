@@ -45,7 +45,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
         /// N.I.N.A. draws it in italic above its own Options caption, and is deliberately not
         /// repeated at the top of our options page.</summary>
         private const string Lede =
-            "Visualise darkness, twilight and moonlight across consecutive nights in a single interactive astronomical chart.";
+            "Plan observing nights with interactive altitude charts in Night Planner, and explore the Moon with maps and NASA imagery in Lunar Atlas.";
         private const string PillarsHeading = "Three perspectives. One view of the night.";
 
         /// <summary>The pillar copy, in the order the page shows it. This is the one place these
@@ -55,7 +55,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             // worth setting up for, so it leads. Round 13 put it first and renamed two of the three.
             (
                 "Lunar and planetary phases",
-                "Explore the dynamic phases of the Moon, Mercury and Venus alongside their altitude curves. Identify periods when the Moon is below the horizon, assess potential moonlight interference and discover moon-free imaging opportunities.",
+                "Explore the dynamic phases of the Moon, Mercury and Venus alongside their altitude curves. Identify periods when the Moon is below the horizon, assess potential moonlight interference and discover moon-free imaging opportunities. Use Lunar Atlas to examine the visible lunar surface at its calculated phase, with photorealistic surface detail and high-definition dynamic terrain shadows.",
                 "Understand the Moon and inner planets.",
                 "lunar-phases.svg"),
             (
@@ -87,6 +87,8 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             "Horizon",
             "Restore default colours",
             "About Unphased Night Planner",
+            "Night Planner",
+            "Lunar Atlas",
         };
 
         /// <summary>The words this page used before the identity pass. They are not wrong, but two
@@ -132,7 +134,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             // by RetiredWords so the page does not say it a second time.
             int heading = IndexOfText(flat, PillarsHeading);
             int firstSettingHeading = IndexOfText(flat, "Observatory location");
-            int firstOptionButton = IndexOf(flat, b => b is Button button && b is not null && button.Content is string);
+            int firstOptionButton = IndexOf(flat, b => b is Button { Content: TextBlock });
             int about = IndexOfText(flat, "About Unphased Night Planner");
             Assert.Multiple(() => {
                 Assert.That(firstSettingHeading, Is.GreaterThanOrEqualTo(0), "the settings lead the page");
@@ -369,8 +371,9 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             var flat = Flatten(root);
             var words = Texts(flat).ToList();
             words.AddRange(flat.OfType<Button>()
-                .Select(b => (b.Content as string) ?? string.Empty)
-                .Where(c => c.Length > 0));
+                .Select(b => b.Content)
+                .OfType<TextBlock>()
+                .Select(label => label.Text));
             return words;
         }
 

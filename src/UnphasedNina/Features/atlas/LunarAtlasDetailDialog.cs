@@ -51,12 +51,14 @@ namespace Zakfo.Unphased.Features.atlas {
                 Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right
             };
             var primary = new Button {
-                Content = primaryText, MinWidth = 110, Height = 32, Margin = new Thickness(0, 0, 8, 0), IsDefault = true,
+                Content = new TextBlock { Text = primaryText, Margin = new Thickness(5, 0, 5, 0) },
+                MinWidth = 110, Height = 32, Margin = new Thickness(0, 0, 8, 0), IsDefault = true,
             };
             primary.Click += (_, _) => window.DialogResult = true;
             buttons.Children.Add(primary);
             buttons.Children.Add(new Button {
-                Content = "Cancel", MinWidth = 70, Height = 32, IsCancel = true,
+                Content = new TextBlock { Text = "Cancel", Margin = new Thickness(5, 0, 5, 0) },
+                MinWidth = 70, Height = 32, IsCancel = true,
             });
             body.Children.Add(buttons);
 
