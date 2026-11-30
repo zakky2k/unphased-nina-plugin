@@ -2,13 +2,15 @@
 
 ## 0.9.2.0 Beta (in development, unreleased)
 
-- **A padding rule for buttons, and the toolbar sliders get a shared home.** Buttons now follow
-  one design floor: no dead space wider than what keeps a group consistent, and text always
-  clear of the button edge. Concretely: the six modifier buttons (‹ ›, − +, < hr, hr >)
+- **A spacing rule for buttons, and the toolbar sliders get a shared home.** Every header button
+  now gives its word 10 px of room a side. The room rides on the label as a margin rather than on
+  the button as `Padding` — pixel-measuring the live dock proved N.I.N.A.'s theme button template
+  ignores `Padding` entirely (3, 8 and 10 px all rendered identical widths), while no template can
+  ignore its own content. Concretely: the six modifier buttons (‹ ›, − +, < hr, hr >)
   drop their fixed 48 DIP boxes and share one width, fitted by the reference pair `< hr` /
-  `hr >`; and one padding figure - 10 px a side - now runs through the whole header: the
-  modifiers, the Now/Tonight button (Fix follows its width), the palette trio sized off
-  `Enhanced`, and the console Copy button. In the atlas toolbar the **Overlay Details** and
+  `hr >`; the Now/Tonight button sets the action shape and **Fit** — the zoom reset, renamed from
+  *Fix* because fit is what it does — follows its width; the palette trio sizes off
+  `Enhanced`, and the console Copy button carries the same margin. In the atlas toolbar the **Overlay Details** and
   **Shadow intensity** sliders (plus **Contrast**, when Photo mode opens it) now sit together
   in one framed box wearing the same faint 2 DIP group frame as the header clusters; the
   **Shadows** label reads **Shadow intensity**, and that slider carries a readout to its right -
