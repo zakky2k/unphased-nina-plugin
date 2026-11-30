@@ -2,11 +2,13 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using Moq;
+using NINA.Core.Utility;
 using NINA.Profile.Interfaces;
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Windows;
@@ -421,7 +423,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             });
             Assert.That(atlas.DownloadElevation.Visibility, Is.EqualTo(Visibility.Collapsed));
             Assert.That(atlas.DownloadColor.Visibility, Is.EqualTo(Visibility.Collapsed));
-            Assert.That(atlas.OverlayDetailValue.Text, Is.EqualTo("50%"));
+            Assert.That(atlas.OverlayDetailValue.Text, Is.EqualTo("30%"),
+                "the detail slider now opens at 30 %, three steps up from Off");
 
             var geometry = Core.LunarAtlasGeometry.Calculate(panel.AtlasInstant, settings.EffectiveAtlasSite().Value);
             // true: the view now opens in its Horizon Up default, so the expected click point is
@@ -1065,6 +1068,125 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 + "hide rather than costing the disc a whole header row");
         }
 
+        /// <summary>
+        /// Every group is collapsible (turn 55). Closing one takes its control row away and
+        /// keeps the frame, caption and status readout, so the header still tells you what it
+        /// knows while closed. The chevron writes back through the persisted per-group state,
+        /// and a state written on the settings side reopens the group - the path the first
+        /// start-up screen-size default travels. The two planner blocks close the same way.
+        /// </summary>
+        [Test]
+        public void EveryGroupClosesToItsCaptionAndTheChoiceReachesTheSettings() {
+            PluginSettings.Shared?.Dispose();
+            // This test is a serialiser: every toggle it flips lands in the shared settings file
+            // under the temporary test root. Later tests read that same file and expect the
+            // untouched screen-size default, so hand it back exactly as found, the way
+            // FeatureTests' WithSettingsFile does.
+            var settingsPath = Path.Combine(CoreUtil.APPLICATIONTEMPPATH, "PluginSettings", new Plugin().Identifier, "settings.json");
+            var previous = File.Exists(settingsPath) ? File.ReadAllBytes(settingsPath) : null;
+            try {
+                RunGroupCollapseChecks();
+            } finally {
+                if (previous == null) File.Delete(settingsPath);
+                else File.WriteAllBytes(settingsPath, previous);
+            }
+        }
+
+        private void RunGroupCollapseChecks() {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            // Pin every group open first: which way an untouched group falls is this machine's
+            // monitor's business, and this test is about the mechanism, not the fallback.
+            foreach (string key in new[] { "DATE", "ZOOM", "TIME", "PALETTE", "COLOURS", "CONSOLE", "OVERLAYS", "CHART" })
+                settings.Groups[key] = true;
+            var root = Panel(panel);
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+
+            // The four clusters the planner tab always shows. ATLAS COLOURS and LUNAR CONSOLE
+            // come later, with the atlas tab: while hidden they are never measured, so their
+            // templates - chevrons included - do not exist yet.
+            var clusters = new[] { "DATE", "ZOOM", "TIME SCRUB", "DISPLAY PALETTE" }
+                .Select(caption => Group(root, caption)).ToList();
+            foreach (var cluster in clusters) {
+                var chevron = Chevron(cluster);
+                Assert.That(chevron, Is.Not.Null, $"{(string)cluster.Header} carries a chevron in its caption row");
+                Assert.That(chevron.IsChecked, Is.True, "pinned open, so the chevron sits checked");
+            }
+
+            var date = Group(root, "DATE");
+            var dateBody = Visual<ContentPresenter>(date).First();
+            Assert.That(dateBody.Visibility, Is.EqualTo(Visibility.Visible), "open first");
+            var dateStatus = StatusBox(date);
+            Assert.That(dateStatus.IsVisible, Is.True);
+
+            Chevron(date).IsChecked = false;
+            host.UpdateLayout();
+            Assert.Multiple(() => {
+                Assert.That(date.IsExpanded, Is.False, "the chevron wrote through the template binding to the group");
+                Assert.That(dateBody.Visibility, Is.EqualTo(Visibility.Collapsed), "the control row stepped out");
+                Assert.That(dateStatus.IsVisible, Is.True, "the readout stays: a closed DATE still says how many nights");
+                Assert.That(settings.Groups["DATE"], Is.False, "and the choice landed in the persisted state");
+            });
+
+            // The remaining planner clusters, and both planner blocks.
+            foreach (var cluster in clusters.Where(c => c != date)) {
+                Chevron(cluster).IsChecked = false;
+            }
+            var overlays = (System.Windows.Controls.Primitives.ToggleButton)root.FindName("OverlaysCollapse");
+            var overlayBody = (StackPanel)root.FindName("OverlaysBody");
+            var planetList = (Expander)root.FindName("PlanetOverlays");
+            Assert.That(planetList.IsVisible, Is.True, "the Overlays list is showing while the block is open");
+            overlays.IsChecked = false;
+            var chart = (System.Windows.Controls.Primitives.ToggleButton)root.FindName("ChartElementsCollapse");
+            var chartBody = (StackPanel)root.FindName("ChartElementsBody");
+            chart.IsChecked = false;
+            host.UpdateLayout();
+            Assert.Multiple(() => {
+                foreach (var cluster in clusters) {
+                    Assert.That(Visual<ContentPresenter>(cluster).First().Visibility, Is.EqualTo(Visibility.Collapsed),
+                        $"{(string)cluster.Header} closed to its caption and status row");
+                    Assert.That(StatusBox(cluster).IsVisible, Is.True, $"{(string)cluster.Header} keeps its readout box");
+                }
+                Assert.That(overlayBody.Visibility, Is.EqualTo(Visibility.Collapsed), "the Overlays list stepped out");
+                Assert.That(planetList.IsVisible, Is.False);
+                Assert.That(Visual<TextBlock>(root).Any(t => t.Text == "Overlays" && t.IsVisible), Is.True,
+                    "the block itself stays, name and all");
+                Assert.That(chartBody.Visibility, Is.EqualTo(Visibility.Collapsed), "and the same for Chart elements");
+                Assert.That(settings.Groups["OVERLAYS"], Is.False);
+                Assert.That(settings.Groups["CHART"], Is.False);
+            });
+
+            // The other direction, the one a start-up default uses: state first, chrome follows.
+            settings.Groups["DATE"] = true;
+            host.UpdateLayout();
+            Assert.Multiple(() => {
+                Assert.That(date.IsExpanded, Is.True, "a group opened from the settings opens in the panel");
+                Assert.That(dateBody.Visibility, Is.EqualTo(Visibility.Visible));
+            });
+
+            // The two clusters that only exist while the atlas tab is open.
+            panel.ShowAtlasCommand.Execute(null);
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            var atlasClusters = new[] { "ATLAS COLOURS", "LUNAR CONSOLE" }
+                .Select(caption => Group(root, caption)).ToList();
+            foreach (var cluster in atlasClusters) {
+                var chevron = Chevron(cluster);
+                Assert.That(chevron, Is.Not.Null, $"{(string)cluster.Header} carries a chevron in its caption row");
+                Assert.That(chevron.IsChecked, Is.True);
+                chevron.IsChecked = false;
+            }
+            host.UpdateLayout();
+            Assert.Multiple(() => {
+                foreach (var cluster in atlasClusters) {
+                    Assert.That(Visual<ContentPresenter>(cluster).First().Visibility, Is.EqualTo(Visibility.Collapsed),
+                        $"{(string)cluster.Header} closed to its caption and status row");
+                    Assert.That(StatusBox(cluster).IsVisible, Is.True, $"{(string)cluster.Header} keeps its readout box");
+                }
+                Assert.That(settings.Groups["COLOURS"], Is.False);
+                Assert.That(settings.Groups["CONSOLE"], Is.False);
+            });
+        }
+
         /// <summary>The cluster with this caption, as the template built it.</summary>
         private static ControlGroup Group(DependencyObject root, string caption) =>
             Visual<ControlGroup>(root).Single(g => (string)g.Header == caption);
@@ -1075,6 +1197,16 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         /// </summary>
         private static Border StatusBox(ControlGroup cluster) =>
             Visual<Border>(cluster).Single(b => b.ActualHeight == 26.0);
+
+        /// <summary>
+        /// The chevron a cluster's own template draws next to the caption. Found by its glyph
+        /// rather than by name: template parts of a Control are reached with GetTemplateChild,
+        /// which is private, and FindName on the control does not see them. The date picker in
+        /// the DATE group has its own toggle button, but that one carries a path icon, not ▾.
+        /// </summary>
+        private static System.Windows.Controls.Primitives.ToggleButton Chevron(ControlGroup cluster) =>
+            Visual<System.Windows.Controls.Primitives.ToggleButton>(cluster)
+                .FirstOrDefault(t => Visual<TextBlock>(t).Any(x => x.Text == "\u25be"));
 
         /// <summary>
         /// Every piece of text the panel shows, labels and text boxes alike: the cluster

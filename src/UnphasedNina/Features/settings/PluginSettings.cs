@@ -11,6 +11,7 @@ using System.ComponentModel.Composition;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using System.Windows;
 using System.Windows.Media;
 using Zakfo.Unphased.Features.planner;
 // NINA.Core.Utility has a RelayCommand of its own; the commands here are the
@@ -80,6 +81,14 @@ namespace Zakfo.Unphased.Features.settings {
         private int deepSkyClearanceArcminutes = 10;
         public ChartElementPreset ChartDefaults { get; } = new();
 
+        /// <summary>
+        /// The collapsible groups' expansion states, XAML-bound and persisted; see
+        /// <see cref="GroupExpansionState"/>. The default - expanded at 1080 DIP of screen
+        /// height and up, collapsed below - is decided once here, from the display N.I.N.A.
+        /// is actually running on.
+        /// </summary>
+        public GroupExpansionState Groups { get; }
+
         public int DeepSkyClearanceArcminutes {
             get => deepSkyClearanceArcminutes;
             set {
@@ -99,6 +108,8 @@ namespace Zakfo.Unphased.Features.settings {
             var id = new Plugin().Identifier;
             profileOptions = new PluginOptionsAccessor(profiles, Guid.Parse(id));
             globalPath = Path.Combine(CoreUtil.APPLICATIONTEMPPATH, "PluginSettings", id, "settings.json");
+            Groups = new GroupExpansionState(SaveGlobal,
+                GroupExpansionState.DefaultExpandedForScreenHeight(SystemParameters.PrimaryScreenHeight));
         }
 
         public void Initialize() {
@@ -153,6 +164,8 @@ namespace Zakfo.Unphased.Features.settings {
                 if (root.TryGetProperty("chartDefaults", out var defaults) && defaults.ValueKind == JsonValueKind.Number
                     && defaults.TryGetInt32(out int flags) && flags >= 0)
                     ChartDefaults.Value = (ChartElements)flags & ~ChartElements.LunarOccultations;
+                if (root.TryGetProperty("groupsExpanded", out var groupsToken))
+                    Groups.LoadFrom(groupsToken);
                 return carriedNightFlag;
             } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) {
                 return false;
@@ -694,7 +707,8 @@ namespace Zakfo.Unphased.Features.settings {
                 var payload = JsonSerializer.Serialize(new {
                     sunColor, moonColor, horizonColor, deepSkyClearanceArcminutes,
                     atlasOverlayColor, atlasGridColor, atlasNightInvert, atlasNightLabels, atlasGrid, atlasLandings,
-                    chartDefaults = (int)(ChartDefaults.Value & ~ChartElements.LunarOccultations)
+                    chartDefaults = (int)(ChartDefaults.Value & ~ChartElements.LunarOccultations),
+                    groupsExpanded = Groups.Snapshot()
                 });
                 File.WriteAllText(temporaryPath, payload);
                 File.Move(temporaryPath, globalPath, true);

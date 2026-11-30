@@ -110,6 +110,22 @@ namespace Zakfo.Unphased.Features.planner {
             set => SetValue(StatusAccessoryProperty, value);
         }
 
+        /// <summary>
+        /// Whether the cluster shows its controls or only its caption, status readout and the
+        /// chevron. Compact displays asked for this: a collapsed frame keeps the name and the
+        /// running status visible - the group still says "1 night" or where the cursor is - and
+        /// gives its control rows back to the chart or the disk. The chevron in the caption row
+        /// toggles it two-way, and the panel binds this property to the persisted per-group
+        /// state, whose default is expanded on a tall screen and collapsed below 1080.
+        /// </summary>
+        public static readonly DependencyProperty IsExpandedProperty =
+            DependencyProperty.Register(nameof(IsExpanded), typeof(bool), typeof(ControlGroup), new PropertyMetadata(true));
+
+        public bool IsExpanded {
+            get => (bool)GetValue(IsExpandedProperty);
+            set => SetValue(IsExpandedProperty, value);
+        }
+
         public override void OnApplyTemplate() {
             base.OnApplyTemplate();
             if (StatusAccessory is null) return;
