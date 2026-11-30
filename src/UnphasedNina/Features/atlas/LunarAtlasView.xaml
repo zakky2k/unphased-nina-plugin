@@ -46,39 +46,40 @@
                 <ComboBoxItem Content="Horizon Up"/>
             </ComboBox>
             <WrapPanel VerticalAlignment="Center">
-                <!-- N.I.N.A.'s toggle template hides CheckBox content, so the labels are explicit. -->
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Overlay Details" VerticalAlignment="Center" Margin="0,0,4,0"
-                               Foreground="{DynamicResource PrimaryBrush}"/>
-                    <Slider x:Name="FeatureDetail" Width="76" Minimum="0" Maximum="1" Value="0.5" Margin="0,0,4,0"
-                            VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.1"
-                            SmallChange="0.1" LargeChange="0.1" ValueChanged="OnDetailLevelChanged"
-                            AutomationProperties.Name="Overlay Details"
-                            ToolTip="How much map detail to show: far left hides all names and outlines, far right shows every feature. Names and outlines scale together in 10% steps."/>
-                    <TextBlock x:Name="OverlayDetailValue" VerticalAlignment="Center" Width="30" Margin="0,0,8,0"
-                               Foreground="{DynamicResource PrimaryBrush}">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Text" Value="{Binding Value, ElementName=FeatureDetail, StringFormat={}{0:0%}}"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Value, ElementName=FeatureDetail}" Value="0">
-                                        <Setter Property="Text" Value="Off"/>
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Value, ElementName=FeatureDetail}" Value="1">
-                                        <Setter Property="Text" Value="All"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </StackPanel>
-                <!-- The two tone sliders - shadow strength and photo contrast - share one framed
-                     box, wearing the same 2 DIP ButtonBackgroundBrush frame as the header control
-                     groups, so they read as a single cluster. The shadow readout says Off at 0%
-                     and Full at 100%, the way the Overlay Details readout says Off and All. -->
-                <Border x:Name="ToneBox" BorderThickness="2" BorderBrush="{DynamicResource ButtonBackgroundBrush}"
+                <!-- All the toolbar sliders - Overlay Details and Shadow intensity, plus Contrast
+                     when Photo mode opens - share one framed box, wearing the same 2 DIP
+                     ButtonBackgroundBrush frame as the header control groups, so they read as a
+                     single cluster. The readouts sit right of their sliders: Overlay Details says
+                     Off and All at the ends, Shadow intensity says Off and Full. N.I.N.A.'s
+                     toggle template hides CheckBox content, so the labels are explicit. -->
+                <Border x:Name="SliderBox" BorderThickness="2" BorderBrush="{DynamicResource ButtonBackgroundBrush}"
                         Background="Transparent" CornerRadius="3" Padding="4,2" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Overlay Details" VerticalAlignment="Center" Margin="0,0,4,0"
+                                       Foreground="{DynamicResource PrimaryBrush}"/>
+                            <Slider x:Name="FeatureDetail" Width="76" Minimum="0" Maximum="1" Value="0.5" Margin="0,0,4,0"
+                                    VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.1"
+                                    SmallChange="0.1" LargeChange="0.1" ValueChanged="OnDetailLevelChanged"
+                                    AutomationProperties.Name="Overlay Details"
+                                    ToolTip="How much map detail to show: far left hides all names and outlines, far right shows every feature. Names and outlines scale together in 10% steps."/>
+                            <TextBlock x:Name="OverlayDetailValue" VerticalAlignment="Center" Width="30" Margin="0,0,8,0"
+                                       Foreground="{DynamicResource PrimaryBrush}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="{Binding Value, ElementName=FeatureDetail, StringFormat={}{0:0%}}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Value, ElementName=FeatureDetail}" Value="0">
+                                                <Setter Property="Text" Value="Off"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Value, ElementName=FeatureDetail}" Value="1">
+                                                <Setter Property="Text" Value="All"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
                         <TextBlock Text="Shadow intensity" VerticalAlignment="Center" Margin="0,0,4,0"
                                    Foreground="{DynamicResource PrimaryBrush}"/>
                         <Slider x:Name="ShadowLevel" Width="76" Minimum="0" Maximum="1" Value="0.6" Margin="0,0,4,0"
