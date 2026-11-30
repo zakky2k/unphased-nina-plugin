@@ -425,6 +425,59 @@ namespace Zakfo.Unphased.Tests.Features.settings {
         }
 
         [Test]
+        public void AtlasResetRestoresTheRecordedDefaultsAndNothingElseMovesThem() {
+            var profiles = ProfilesWithAstrometry(50, 14).Object;
+            WithSettingsFile("{}", _ => {
+                using (var settings = new PluginSettings(profiles)) {
+                    settings.Initialize();
+                    Assert.Multiple(() => {
+                        Assert.That(settings.AtlasDefaultOverlayDetail, Is.EqualTo(.2),
+                            "the defaults start at the numbers a fresh install opens on");
+                        Assert.That(settings.AtlasDefaultShadowIntensity, Is.EqualTo(.7));
+                        Assert.That(settings.AtlasDefaultPhotoContrast, Is.EqualTo(1));
+                        Assert.That(settings.AtlasDefaultGrid, Is.False);
+                        Assert.That(settings.AtlasDefaultNightInvert, Is.True);
+                        Assert.That(settings.AtlasDefaultLandings, Is.True);
+                        Assert.That(settings.AtlasDefaultShadowSmoothing, Is.Zero);
+                    });
+                    // Working in the Atlas moves the working values and leaves the defaults alone.
+                    settings.AtlasOverlayDetail = .8;
+                    settings.AtlasShadowSmoothing = 2;
+                    settings.AtlasGrid = true;
+                    // Choosing your own landing point is a separate act on the Options page.
+                    settings.AtlasDefaultOverlayDetail = .4;
+                    settings.AtlasDefaultShadowSmoothing = 1;
+                    settings.AtlasDefaultFullShadowResolution = true;
+                }
+                using (var reopened = new PluginSettings(profiles)) {
+                    reopened.Initialize();
+                    Assert.Multiple(() => {
+                        Assert.That(reopened.AtlasOverlayDetail, Is.EqualTo(.8),
+                            "the panel reopens the way it was left, not at the shipped numbers");
+                        Assert.That(reopened.AtlasShadowSmoothing, Is.EqualTo(2));
+                        Assert.That(reopened.AtlasGrid, Is.True);
+                        Assert.That(reopened.AtlasDefaultOverlayDetail, Is.EqualTo(.4));
+                        Assert.That(reopened.AtlasDefaultShadowSmoothing, Is.EqualTo(1));
+                        Assert.That(reopened.AtlasDefaultFullShadowResolution, Is.True);
+                    });
+                    reopened.ResetAtlasDefaults(resetBehaviour: true);
+                    Assert.Multiple(() => {
+                        Assert.That(reopened.AtlasOverlayDetail, Is.EqualTo(.4));
+                        Assert.That(reopened.AtlasShadowSmoothing, Is.EqualTo(1));
+                        Assert.That(reopened.AtlasGrid, Is.False);
+                        Assert.That(reopened.AtlasFullShadowResolution, Is.True);
+                        Assert.That(reopened.AtlasNightInvert, Is.True);
+                        Assert.That(reopened.AtlasLandings, Is.True);
+                    });
+                }
+                using var nextRun = new PluginSettings(profiles);
+                nextRun.Initialize();
+                Assert.That(nextRun.AtlasOverlayDetail, Is.EqualTo(.4),
+                    "what the reset put back is what the next run opens on");
+            });
+        }
+
+        [Test]
         public void AtlasFillColoursAndSingleLastPickPersist() {
             var profiles = ProfilesWithAstrometry(50, 14).Object;
             WithSettingsFile("""{"atlasOverlayColor":"#3A3621","atlasGridColor":"#30005C"}""", _ => {

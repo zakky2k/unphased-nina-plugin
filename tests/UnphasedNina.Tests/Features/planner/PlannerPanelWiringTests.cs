@@ -327,6 +327,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(atlas.Map.ShadowDetail.Value.Mask.PixelWidth, Is.EqualTo(((BitmapSource)atlas.Detail.Source).PixelWidth));
             Assert.That(atlas.Map.ShadowDetail.Value.Mask.PixelHeight, Is.EqualTo(((BitmapSource)atlas.Detail.Source).PixelHeight));
             Assert.That(atlas.Surface.Source, Is.SameAs(first), "refining shadows does not rebuild the Photo preview");
+            // The switch is kept between runs now, so a test that turned it on leaves it on for the
+            // next panel unless it puts it back the way a fresh install has it.
+            Visual<CheckBox>(atlas.OptionsGroup)
+                .Single(toggle => AutomationProperties.GetName(toggle) == "Full-resolution shadows").IsChecked = false;
+            Assert.That(panel.AtlasFullShadowResolution, Is.False);
             var zoom = Group(root, "ZOOM");
             Assert.That(zoom.Status, Is.EqualTo(panel.AtlasZoomLabel));
             Visual<Button>(zoom).Single(b => ContentOf(b) == "Fit").Command.Execute(null);
@@ -452,6 +457,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(smoothing.SelectedIndex, Is.Zero,
                     "the mask starts exactly as the shadows were cast");
             });
+            smoothing.SelectedIndex = 2;
+            Assert.That(panel.AtlasShadowSmoothing, Is.EqualTo(2), "the radius is kept, not merely drawn");
+            smoothing.SelectedIndex = 0;
 
             var headerGroups = Visual<ControlGroup>(root).Where(g => g.IsVisible && g.Status != null).ToList();
             Assert.That(headerGroups, Has.Count.EqualTo(6), "four planner clusters, the colour seat and the console");
@@ -586,17 +594,19 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
             Assert.That(atlas.DownloadElevation.IsVisible, Is.True);
             Assert.That(atlas.DownloadColor.IsVisible, Is.True);
-            Assert.That(atlas.ImageContrast.IsVisible, Is.False);
+            Assert.That(atlas.ImageContrast.IsVisible, Is.True,
+                "Reset All leaves the presentation alone, so photo mode and its slider stay put");
             Assert.Multiple(() => {
-                Assert.That(atlas.ImageContrast.Value, Is.EqualTo(1));
-                Assert.That(atlas.FeatureDetail.Value, Is.EqualTo(.2));
-                Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(.7));
+                Assert.That(atlas.ImageContrast.Value, Is.EqualTo(1), "back to the recorded default contrast");
+                Assert.That(atlas.FeatureDetail.Value, Is.EqualTo(.2), "back to the recorded default detail");
+                Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(.7), "back to the recorded default intensity");
                 Assert.That(settings.AtlasGrid, Is.False);
                 Assert.That(settings.AtlasNightInvert, Is.True);
                 Assert.That(settings.AtlasMareColor, Is.Empty);
             });
             atlas.Orientation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.That(atlas.Orientation.ContextMenu.Items.OfType<MenuItem>().Single(item => item.IsChecked).Header, Is.EqualTo("Horizon Up"));
+            Assert.That(atlas.Orientation.ContextMenu.Items.OfType<MenuItem>().Single(item => item.IsChecked).Header,
+                Is.EqualTo("Moon North Up"), "the orientation is how the view was left, not a default");
             atlas.Orientation.ContextMenu.IsOpen = false;
         }
 
