@@ -83,7 +83,7 @@
                 </ComboBox>
             </StackPanel>
 
-            <planner:ControlGroup Header="NIGHT PLANNER DEFAULTS" Status="{x:Null}" Margin="0,12,0,0"
+            <planner:ControlGroup Header="NIGHT PLANNER DEFAULTS" Status="{x:Null}" IsExpanded="False" Margin="0,12,0,0"
                                   ToolTip="Set the chart palette, colours, and visibility defaults for Night Planner."
                                   HorizontalAlignment="Left" MaxWidth="840" Style="{StaticResource ControlGroupStyle}">
                 <StackPanel>
@@ -195,7 +195,7 @@
                              Text="Set 1′ to 300′ (5°) from the Moon’s limb to the estimated edge. The estimate uses a circle centred on the catalogue position with the object’s longest dimension as its diameter. Elongated objects can trigger early. Targets without a usable catalogue size are skipped." />
                 </StackPanel>
             </planner:ControlGroup>
-            <planner:ControlGroup Header="LUNAR ATLAS DEFAULTS" Status="{x:Null}" Margin="0,12,0,0"
+            <planner:ControlGroup Header="LUNAR ATLAS DEFAULTS" Status="{x:Null}" IsExpanded="False" Margin="0,12,0,0"
                                   ToolTip="Choose Atlas colours and review which settings Reset All restores."
                                   HorizontalAlignment="Left" MaxWidth="840" Style="{StaticResource ControlGroupStyle}">
                 <StackPanel>
@@ -214,26 +214,16 @@
                 </StackPanel>
             </planner:ControlGroup>
 
-            <planner:ControlGroup Header="PERFORMANCE COMPARISON" Status="{x:Null}" IsExpanded="False"
-                                  IsVisibleChanged="ResetPerformanceComparisonWhenHidden"
-                                  Margin="0,12,0,0" HorizontalAlignment="Left" MaxWidth="840"
-                                  Style="{StaticResource ControlGroupStyle}">
-                <local:PerformanceComparison />
-            </planner:ControlGroup>
             <Border Height="1" Margin="0,16,0,16" Background="{DynamicResource BorderBrush}" />
 
-            <!-- The three pillars. N.I.N.A. draws this plugin's own identity above its "Options"
-                 caption - name, author, version, the featured image and the italic line taken from
-                 the manifest - and a plugin template cannot reach above that caption, so the real
-                 settings come first under Options and the three perspectives close the page, just
-                 above About. Same words, same order and same three drawings as the repository
-                 README and the release description, so the plugin, the page it lands on and the
-                 documentation describe the thing the same way. The drawings are declared here as
-                 plain Path geometry on a 64 x 64 canvas, stroked 2 with rounded caps and joins,
-                 and painted with the theme's own foreground - no icon package, no image file, and
-                 they scale without going soft. The same geometry is mirrored in
-                 assets/pillars/*.svg for the README, and PillarIdentityTests fails if the two
-                 drift apart. -->
+            <!-- The three perspectives, standing outside the groups above and below so the page
+                 opens with them: the Moon decides whether a night is worth setting up for, so it
+                 leads. The drawings are plain Path geometry on a 64 x 64 canvas, stroked 2 with
+                 rounded caps and joins and painted with the theme's own foreground, so they scale
+                 without going soft and follow whatever palette N.I.N.A. is using - no icon
+                 package, no image file. The same geometry is mirrored in assets/pillars/*.svg for
+                 the README, and PillarIdentityTests fails if the two drift apart, or if the wording
+                 drifts away from the store listing and the README it is meant to match. -->
             <TextBox Style="{StaticResource SelectableTextStyle}" FontSize="19" FontWeight="Bold"
                 Foreground="{DynamicResource PrimaryBrush}"
                 Text="Three perspectives. One view of the night." />
@@ -334,102 +324,72 @@
 
             <Border Height="1" Margin="0,16,0,16" Background="{DynamicResource BorderBrush}" />
 
-            <!-- The rest of the description, in the same words as the release description and
-                 the README. Everything here is stated as it behaves today; the development
-                 status says plainly that this is unfinished software. -->
-            <TextBox Style="{StaticResource SelectableTextStyle}" Text="About Unphased Night Planner" FontWeight="Bold" FontSize="15" />
+            <!-- About: the last section on the page, closed like the ones above it. Who makes it,
+                 where the Moon data comes from, how it was measured, and the comparison table inside
+                 it. N.I.N.A. draws the manifest's author, homepage and change log above its own
+                 Options caption; they are repeated here because the same answers are wanted next to
+                 the numbers. -->
+            <planner:ControlGroup Header="ABOUT" Status="{x:Null}" IsExpanded="False" Margin="0,12,0,0"
+                                  ToolTip="Who maintains it, where the Atlas data comes from, and how it was measured."
+                                  HorizontalAlignment="Left" MaxWidth="840"
+                                  Style="{StaticResource ControlGroupStyle}">
+                <StackPanel>
+                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0">
+                        Written and maintained by zakky2k. The source, the issue tracker and the releases are on
+                        <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-nina-plugin">GitHub</Hyperlink>,
+                        and every build is listed in the
+                        <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://raw.githubusercontent.com/zakky2k/unphased-nina-plugin/main/CHANGELOG.md">change log</Hyperlink>.
+                    </TextBlock>
 
-            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,6,0,0" TextWrapping="Wrap"
-                     Text="Switch between Night Planner to compare observing nights and Lunar Atlas to explore the Moon at the selected time." />
+                    <TextBox Style="{StaticResource SelectableTextStyle}" Text="Development status" FontWeight="Bold" Margin="0,10,0,0" />
+                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.85" Margin="10,4,0,0"
+                        Text="Night Planner and Lunar Atlas are both under active development, with ongoing improvements to functionality, visualisation and the user experience. See the changelog for recent improvements, and for what is still rough." />
 
-            <TextBox Style="{StaticResource SelectableTextStyle}" Text="Night Planner" FontWeight="Bold" Margin="0,10,0,0" />
-            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,4,0,0" TextWrapping="Wrap"
-                     Text="-  Dynamic altitude chart for combined solar, lunar, planetary and deep-sky paths through the sky." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" Text="-  Colour-coded daylight, twilight and astronomical darkness periods." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" Text="-  Nighttime duration and astronomical darkness summaries." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" Text="-  Lunar culmination and illumination indicators." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" Text="-  Adjustable single-night and multi-night views." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" Text="-  Integrated calendar with date navigation and instant return to tonight." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" Text="-  Interactive time scrubber for inspecting conditions at specific times." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" TextWrapping="Wrap"
-                     Text="-  Up to ten displayed deep-sky targets, with All and Reset controls for target and planet overlays." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" Text="-  Custom horizon clearance along one selected object's path." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" TextWrapping="Wrap"
-                     Text="-  Experimental lunar occultation alerts for displayed planets and single stars, and optional deep-sky proximity alerts. Find next searches up to 90 days ahead." />
+                    <TextBox Style="{StaticResource SelectableTextStyle}" Text="Lunar Atlas data sources" FontWeight="Bold" FontSize="15" Margin="0,16,0,0" />
+                    <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource PrimaryBrush}">
+                        Lunar names and positions come from the
+                        <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://planetarynames.wr.usgs.gov/Page/MOON/target">Gazetteer of Planetary Nomenclature</Hyperlink>,
+                        maintained by the USGS Astrogeology Science Center for the International Astronomical Union Working Group for Planetary System Nomenclature, with NASA support.
+                        <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://planetarynames.wr.usgs.gov/GIS_Downloads">Moon GIS export</Hyperlink> accessed November 29, 2026.
+                    </TextBlock>
+                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PrimaryBrush}">
+                        The optional crater overlay uses <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://astrogeology.usgs.gov/search/map/moon_crater_database_v1_robbins">Moon Crater Database v1</Hyperlink>
+                        by Stuart J. Robbins (Southwest Research Institute), published in 2018 by the USGS Astrogeology Science Center for NASA’s Planetary Data System Annex.
+                        <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://doi.org/10.1029/2018JE005592">Robbins (2019), Journal of Geophysical Research: Planets</Hyperlink>.
+                    </TextBlock>
+                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PrimaryBrush}">
+                        Photo and elevation come from NASA’s Scientific Visualization Studio
+                        <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://svs.gsfc.nasa.gov/4720/">CGI Moon Kit</Hyperlink>
+                        (Ernie Wright and Noah Petro), using LRO LROC WAC imagery and LRO LOLA elevation.
+                    </TextBlock>
+                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PrimaryBrush}">
+                        Mare outlines use NASA/LROC’s <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_LROC_GLOBAL_MARE">LROC_GLOBAL_MARE_180</Hyperlink>
+                        dataset, credited to the Lunar Reconnaissance Orbiter Camera team and
+                        <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://www.hou.usra.edu/meetings/lpsc2014/pdf/2861.pdf">Nelson et al. (2014)</Hyperlink>.
+                        Lunar geometry uses <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/cosinekitty/astronomy">Astronomy Engine by Don Cross</Hyperlink>.
+                    </TextBlock>
 
-            <TextBox Style="{StaticResource SelectableTextStyle}" Text="Lunar Atlas" FontWeight="Bold" Margin="0,10,0,0" />
-            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="10,4,0,0"
-                     Text="Explore the Moon as a vector map or a NASA photograph. Zoom into named terrain and landing sites, inspect lunar coordinates and lighting, and choose between Horizon Up and Moon North Up. The bundled maps work offline." />
+                    <TextBox Style="{StaticResource SelectableTextStyle}" Text="Performance and testing" FontWeight="Bold" FontSize="15" Margin="0,16,0,0" />
+                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
+                             Text="The saved results in the table below name both machines, their builds and the N.I.N.A. version, and carry the per-workload timings. The runs written out here are the ones that table does not cover." />
+                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
+                             Text="Render benchmark at a 2,260 × 1,394 viewport using the 2025 photo and 64 ppd elevation: the preview took 0.27 s, balanced shadow refinement 1.41 s, and full-resolution refinement 9.13 s. Elevation loading allocated 64 MiB, down from 286 MiB." />
+                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
+                             Text="Robbins crater overlay benchmark at 900 × 700 with all overlay details enabled. Over 25 nearby pans, caching reduced the median from 88.7 to 49.4 ms and the 95th percentile from 125.8 to 64.0 ms. The first capture that built the cache took 180 ms." />
+                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
+                             Text="WPF test harness, median total over 32 resize steps. Night Planner went from 153 ms with full redraws to 137 ms with previews, vector Atlas from 1,085 to 300 ms, and Photo from 952 to 398 ms." />
+                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PrimaryBrush}">
+                        <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-nina-plugin/blob/main/docs/LUNAR-ATLAS-VALIDATION.md">Benchmark conditions and reproduction steps</Hyperlink>
+                    </TextBlock>
 
-            <TextBox Style="{StaticResource SelectableTextStyle}" Text="Display and customisation" FontWeight="Bold" Margin="0,10,0,0" />
-            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.85" Margin="10,4,0,0"
-                Text="Night Planner and Lunar Atlas share the Display Palette control." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" Text="-  N.I.N.A. theme - a consistent appearance with the host application." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" Text="-  Night vision - a red-toned display designed for use at the telescope." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="10,2,0,0" Text="-  High contrast - enhanced visual distinction between chart elements." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.85" Margin="10,4,0,0"
-                Text="Customise the Sun, Moon, and horizon traces in Night Planner, or the surface, mare, overlay, and grid colours in Lunar Atlas." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.85" Margin="10,4,0,0"
-                Text="Night Planner’s Photorealistic glyph style adds artwork for the Sun, Moon, planets and deep-sky object types." />
-
-            <TextBox Style="{StaticResource SelectableTextStyle}" Text="Observatory location" FontWeight="Bold" Margin="0,10,0,0" />
-            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.85" Margin="10,4,0,0"
-                Text="Night Planner and Lunar Atlas use the observatory location from the active N.I.N.A. profile by default." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.85" Margin="10,4,0,0"
-                Text="Set a manual location to plan from another site or view the Moon as it appears from there." />
-
-            <TextBox Style="{StaticResource SelectableTextStyle}" Text="Astronomical calculations" FontWeight="Bold" Margin="0,10,0,0" />
-            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.85" Margin="10,4,0,0"
-                Text="Solar and lunar ephemerides are calculated locally using the Astronomy Engine (CosineKitty/AstronomyEngine), based on the selected observing location." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.85" Margin="10,4,0,0"
-                Text="Night Planner uses those positions to plot observing conditions. Lunar Atlas uses the observing geometry to show the Moon’s orientation and lighting." />
-
-            <TextBox Style="{StaticResource SelectableTextStyle}" Text="Development status" FontWeight="Bold" Margin="0,10,0,0" />
-            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.85" Margin="10,4,0,0"
-                Text="Night Planner and Lunar Atlas are both under active development. See the changelog for recent improvements." />
-
-            <TextBox Style="{StaticResource SelectableTextStyle}" Text="Dock size" FontWeight="Bold" FontSize="15" Margin="0,16,0,0" />
-            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"
-                     Text="Unphased is designed for a larger viewport. Allow at least 640 × 400 logical pixels (DIP) for the dock itself with most groups closed. Use 1,100 × 700 or more to keep several groups open." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"
-                     Text="Groups you have never toggled collapse automatically below either minimum dock dimension or below 1,080 DIP of effective primary-display height. You can reopen them at any size. Your saved choices take precedence." />
-
-            <TextBox Style="{StaticResource SelectableTextStyle}" Text="Lunar Atlas data sources" FontWeight="Bold" FontSize="15" Margin="0,16,0,0" />
-            <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource PrimaryBrush}">
-                Lunar names and positions come from the
-                <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://planetarynames.wr.usgs.gov/Page/MOON/target">Gazetteer of Planetary Nomenclature</Hyperlink>,
-                maintained by the USGS Astrogeology Science Center for the International Astronomical Union Working Group for Planetary System Nomenclature, with NASA support.
-                <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://planetarynames.wr.usgs.gov/GIS_Downloads">Moon GIS export</Hyperlink> accessed November 29, 2026.
-            </TextBlock>
-            <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PrimaryBrush}">
-                The optional crater overlay uses <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://astrogeology.usgs.gov/search/map/moon_crater_database_v1_robbins">Moon Crater Database v1</Hyperlink>
-                by Stuart J. Robbins (Southwest Research Institute), published in 2018 by the USGS Astrogeology Science Center for NASA’s Planetary Data System Annex.
-                <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://doi.org/10.1029/2018JE005592">Robbins (2019), Journal of Geophysical Research: Planets</Hyperlink>.
-            </TextBlock>
-            <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PrimaryBrush}">
-                Photo and elevation come from NASA’s Scientific Visualization Studio
-                <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://svs.gsfc.nasa.gov/4720/">CGI Moon Kit</Hyperlink>
-                (Ernie Wright and Noah Petro), using LRO LROC WAC imagery and LRO LOLA elevation.
-            </TextBlock>
-            <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PrimaryBrush}">
-                Mare outlines use NASA/LROC’s <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_LROC_GLOBAL_MARE">LROC_GLOBAL_MARE_180</Hyperlink>
-                dataset, credited to the Lunar Reconnaissance Orbiter Camera team and
-                <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://www.hou.usra.edu/meetings/lpsc2014/pdf/2861.pdf">Nelson et al. (2014)</Hyperlink>.
-                Lunar geometry uses <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/cosinekitty/astronomy">Astronomy Engine by Don Cross</Hyperlink>.
-            </TextBlock>
-
-            <TextBox Style="{StaticResource SelectableTextStyle}" Text="Performance and testing" FontWeight="Bold" FontSize="15" Margin="0,16,0,0" />
-            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"
-                     Text="The plugin has been tested on a MeLE Quieter 4C mini PC with an Intel N100 processor and 16 GB of RAM." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,8,0,0"
-                     Text="Ryzen 9 9950X3D render benchmark at a 2,260 × 1,394 viewport using the 2025 photo and 64 ppd elevation. The preview took 0.27 s, balanced shadow refinement took 1.41 s, and full-resolution shadow refinement took 9.13 s. Elevation loading allocated 64 MiB, down from 286 MiB." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
-                     Text="Robbins crater overlay benchmark at 900 × 700 with all overlay details enabled. Over 25 nearby pans, caching reduced the median from 88.7 to 49.4 ms and the 95th percentile from 125.8 to 64.0 ms. The first capture that built the cache took 180 ms." />
-            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
-                     Text="WPF test harness, median total over 32 resize steps. Night Planner went from 153 ms with full redraws to 137 ms with previews, vector Atlas from 1,085 to 300 ms, and Photo from 952 to 398 ms." />
-            <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PrimaryBrush}">
-                <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-nina-plugin/blob/main/docs/LUNAR-ATLAS-VALIDATION.md">Benchmark conditions and reproduction steps</Hyperlink>
-            </TextBlock>
+                    <planner:ControlGroup Header="PERFORMANCE COMPARISON" Status="{x:Null}" IsExpanded="False"
+                                          IsVisibleChanged="ResetPerformanceComparisonWhenHidden"
+                                          Margin="0,12,0,0" HorizontalAlignment="Left" MaxWidth="840"
+                                          Style="{StaticResource ControlGroupStyle}">
+                        <local:PerformanceComparison />
+                    </planner:ControlGroup>
+                </StackPanel>
+            </planner:ControlGroup>
         </StackPanel>
     </DataTemplate>
 </ResourceDictionary>

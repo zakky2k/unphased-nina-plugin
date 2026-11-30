@@ -1,4 +1,4 @@
-# Releasing Unphased Night Planner
+# Releasing Unphased Nights
 
 ## Build and verify
 
@@ -43,8 +43,15 @@ and the bundled MPL-2.0 licence. Tagging and uploading are manual steps.
 1. Follow the [N.I.N.A. manifest submission guide](https://github.com/isbeorn/nina.plugin.manifests#readme)
    for the folder path and review process. Use the manifest's
    `MinimumApplicationVersion` and plugin version for the path, and name the
-   file `manifest.json` in the catalogue. Preserve the published plugin name
-   and GUID across releases.
+   file `manifest.json` in the catalogue. Preserve the published plugin **GUID**
+   across releases: the `Identifier` is the plugin's identity to the catalogue and
+   to N.I.N.A. The display `Name` may change - it became *Unphased Nights* at
+   0.10.2.0, before anything was submitted - but renaming once a manifest is
+   published has to *move* `manifests/U/<old name>/…` to the new name rather than
+   add a second manifest, because the catalogue build fails when one GUID appears
+   under two different names, and the rename should ride a version bump so
+   installed users are offered the change. A rename also changes the install folder
+   N.I.N.A. extracts into, so a copy under the old name can survive an update.
 2. Open a pull request against the catalogue repository with the manifest and
    wait for review and merge. A manifest built with `-Channel Beta` is for users
    who have enabled the beta plugin repository in N.I.N.A.

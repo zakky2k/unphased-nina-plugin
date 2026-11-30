@@ -54,7 +54,7 @@ namespace Zakfo.Unphased.Tests {
             var description = plugin.Descriptions;
 
             Assert.Multiple(() => {
-                Assert.That(plugin.Name, Is.EqualTo("Unphased Night Planner"), "the store page title");
+                Assert.That(plugin.Name, Is.EqualTo("Unphased Nights"), "the store page title");
                 Assert.That(plugin.Name.Length, Is.LessThanOrEqualTo(50));
                 Assert.That(plugin.Author, Is.Not.Empty.And.Not.EqualTo("Plugin Author"));
                 Assert.That(plugin.Author.Length, Is.LessThanOrEqualTo(256));
@@ -66,8 +66,16 @@ namespace Zakfo.Unphased.Tests {
                     Is.Not.Empty.And.Not.EqualTo("A NINA plugin."),
                     "one sentence of what the plugin does, which is what a person decides to install from");
                 Assert.That(description.ShortDescription.Length, Is.LessThanOrEqualTo(256));
+                // The long description is the plugin's write-up, and it does double duty: N.I.N.A. renders it
+                // as the body of the store page, and on the plugin's settings tab under a Description heading
+                // of its own, below the template the plugin supplies. That block cannot be collapsed, moved
+                // or removed, so it carries the prose a person reads once - what the two views are for, what
+                // each one does, the palette and location choices, the dock size - while the tab itself keeps
+                // what needs a page: the settings, the three drawn perspectives and the About group. The value
+                // is markdown and the schema caps it at 10,000 characters; the copy itself is pinned in
+                // PillarIdentityTests, including the guard that the page does not repeat it.
                 Assert.That(description.LongDescription, Is.Not.Empty);
-                Assert.That(description.LongDescription.Length, Is.LessThanOrEqualTo(10000));
+                Assert.That((description.LongDescription ?? string.Empty).Length, Is.LessThanOrEqualTo(10000));
 
                 Assert.That(plugin.Tags, Is.Not.Empty);
                 Assert.That(plugin.Tags.Length, Is.LessThanOrEqualTo(20));
