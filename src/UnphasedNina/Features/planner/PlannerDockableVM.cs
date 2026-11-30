@@ -110,7 +110,7 @@ namespace Zakfo.Unphased.Features.planner {
 
         public string DateResetLabel => IsAtlasActive ? "Now" : "Tonight";
         // One short word, one shared button width with Now/Tonight.
-        public string ZoomResetLabel => "Fix";
+        public string ZoomResetLabel => "Fit";
         public string AtlasZoomLabel => AtlasZoom.ToString("P0", CultureInfo.InvariantCulture);
         public bool CanZoomLess => IsAtlasActive ? AtlasZoom > MinAtlasZoom : Planner.CanZoomIn;
         public bool CanZoomMore => IsAtlasActive ? AtlasZoom < maxAtlasZoom : Planner.CanZoomOut;

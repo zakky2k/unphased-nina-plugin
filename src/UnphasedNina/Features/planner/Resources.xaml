@@ -213,30 +213,33 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <Button Content="&#8249;" Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="10,4" Margin="0,0,4,0"
+                        <Button Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="0,4" Margin="0,0,4,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding PrevNightCommand}"
-                            ToolTip="One day earlier"/>
+                            ToolTip="One day earlier"><TextBlock Text="&#8249;" Margin="10,0"/></Button>
                         <DatePicker Grid.Column="1" Height="32" MinWidth="88" Margin="0,0,4,0" VerticalAlignment="Center"
                             SelectedDate="{Binding HeaderDate, Mode=TwoWay}"
                             ToolTip="{Binding DatePickerToolTip}"
                             planner:PlannerViewGlue.Chart="{Binding ElementName=NightChart}"/>
-                        <Button Grid.Column="2" Content="&#8250;" Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="10,4" Margin="0,0,4,0"
+                        <Button Grid.Column="2" Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="0,4" Margin="0,0,4,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding NextNightCommand}"
-                            ToolTip="One day later"/>
-                        <!-- 10 DIP of side padding: the same figure the modifier buttons and the
-                             palette trio carry, so one padding rule runs through the header. -->
-                        <Button x:Name="DateResetButton" Grid.Column="3" Content="{Binding DateResetLabel}" Height="32" Padding="10,4"
+                            ToolTip="One day later"><TextBlock Text="&#8250;" Margin="10,0"/></Button>
+                        <!-- The 10 DIP a side sits on the label TextBlock as a margin, not on the
+                             Button as Padding: screenshots of the live dock proved N.I.N.A.'s
+                             theme button template ignores Padding entirely (3, 8 and 10 DIP all
+                             rendered identically), while a content margin is honoured by every
+                             template, because it is part of what the button hosts. -->
+                        <Button x:Name="DateResetButton" Grid.Column="3" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding TonightCommand}"
-                            ToolTip="Return to the current date"/>
+                            ToolTip="Return to the current date"><TextBlock Text="{Binding DateResetLabel}" Margin="10,0"/></Button>
                     </Grid>
                 </planner:ControlGroup>
 
@@ -257,31 +260,31 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <Button Content="-" Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="10,4" Margin="0,0,4,0"
+                        <Button Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="0,4" Margin="0,0,4,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             IsEnabled="{Binding CanZoomLess}"
                             Command="{Binding ZoomInCommand}"
-                            ToolTip="Decrease the zoom setting"/>
-                        <!-- `Fix` is deliberately the same width as the DATE cluster's Now/Tonight
+                            ToolTip="Decrease the zoom setting"><TextBlock Text="-" Margin="10,0"/></Button>
+                        <!-- `Fit` is deliberately the same width as the DATE cluster's Now/Tonight
                              button: one shared shape for the two action buttons in the header row. -->
-                        <Button Grid.Column="1" Content="{Binding ZoomResetLabel}"
+                        <Button Grid.Column="1"
                             Width="{Binding ActualWidth, ElementName=DateResetButton}"
-                            Height="32" Padding="10,4" Margin="0,0,4,0"
+                            Height="32" Padding="0,4" Margin="0,0,4,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             IsEnabled="{Binding CanResetZoom}"
                             Command="{Binding ResetZoomCommand}"
-                            ToolTip="Restore the default view"/>
-                        <Button Grid.Column="2" Content="+" Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="10,4"
+                            ToolTip="Restore the default view"><TextBlock Text="{Binding ZoomResetLabel}" Margin="10,0"/></Button>
+                        <Button Grid.Column="2" Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             IsEnabled="{Binding CanZoomMore}"
                             Command="{Binding ZoomOutCommand}"
-                            ToolTip="Increase the zoom setting"/>
+                            ToolTip="Increase the zoom setting"><TextBlock Text="+" Margin="10,0"/></Button>
                     </Grid>
                 </planner:ControlGroup>
 
@@ -306,26 +309,25 @@
                              hour buttons - carry one shared width, and the reference is this
                              button: `&lt; hr` and `hr &gt;` hold the longest words of the class
                              (25 DIP each at 13 DIP SemiBold), and the auto-sized button wraps them
-                             in 10 DIP of side padding - raised from the 3 DIP design floor to the
-                             comfortable figure the whole header now runs on.
+                             in 10 DIP of label margin a side, the figure the whole header runs on.
                              The other five bind their Width to this button's ActualWidth, so the
                              class stays equal whatever the font actually measures; that is the
                              fix for the dead space the old fixed 48 DIP boxes left around the
                              one-character buttons. -->
-                        <Button x:Name="ScrubBackButton" Content="&lt; hr" Height="32" Padding="10,4" Margin="0,0,4,0"
+                        <Button x:Name="ScrubBackButton" Height="32" Padding="0,4" Margin="0,0,4,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding ScrubBackCommand}"
-                            ToolTip="One hour earlier"/>
+                            ToolTip="One hour earlier"><TextBlock Text="&lt; hr" Margin="10,0"/></Button>
                         <Grid Grid.Column="1" Height="32" MinWidth="56" Margin="0,0,4,0">
-                            <Button Content="off" Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="10,4"
+                            <Button Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="0,4"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 FontSize="13" FontWeight="SemiBold"
                                 Foreground="{DynamicResource ButtonForegroundBrush}"
                                 Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}"
                                 Command="{Binding ScrubClearCommand}"
-                                ToolTip="Remove the scrub marker (also: Escape over the chart)"/>
+                                ToolTip="Remove the scrub marker (also: Escape over the chart)"><TextBlock Text="off" Margin="10,0"/></Button>
                             <atlas:AtlasTimeBox VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                 Style="{DynamicResource {x:Type TextBox}}"
                                 AutomationProperties.Name="Atlas time in UTC"
@@ -333,18 +335,18 @@
                                 Text="{Binding AtlasTimeForEditing, Mode=TwoWay, ValidatesOnExceptions=True}"
                                 Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"/>
                         </Grid>
-                        <Button Grid.Column="2" Content="hr &gt;" Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="10,4"
+                        <Button Grid.Column="2" Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding ScrubForwardCommand}"
-                            ToolTip="One hour later"/>
+                            ToolTip="One hour later"><TextBlock Text="hr &gt;" Margin="10,0"/></Button>
                     </Grid>
                 </planner:ControlGroup>
 
                 <!-- One setting drives the palette in both modes and the Options page. No fixed
-                     width: the trio sizes itself off `Enhanced` at 10 DIP of side padding - the
-                     same figure the modifier buttons and the Now button carry - and the
+                     width: the trio sizes itself off `Enhanced` with 10 DIP of label margin a
+                     side - the same figure the modifier buttons and the Now button carry - and the
                      UniformGrid makes the other two match. The outline Border pads nothing and
                      owns 1 DIP, so the content row is 34 DIP - the reference band every other
                      cluster's buttons and status box are level with. -->
@@ -370,12 +372,12 @@
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
-                            <Button Content="Default" Height="32" Padding="10,4"
+                            <Button Height="32" Padding="0,4"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 FontSize="13" FontWeight="SemiBold"
                                 Foreground="{DynamicResource ButtonForegroundBrush}"
                                 Command="{Binding DefaultSchemeCommand}"
-                                ToolTip="N.I.N.A. theme - paint the chart with the theme you picked in N.I.N.A. The button says Default because this row is narrow; the options page, the description and the README all call it N.I.N.A. theme."/>
+                                ToolTip="N.I.N.A. theme - paint the chart with the theme you picked in N.I.N.A. The button says Default because this row is narrow; the options page, the description and the README all call it N.I.N.A. theme."><TextBlock Text="Default" Margin="10,0"/></Button>
                         </Border>
                         <Border Padding="0" CornerRadius="2" BorderThickness="1" Margin="0,0,2,0">
                             <Border.Style>
@@ -389,12 +391,12 @@
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
-                            <Button Content="Night" Height="32" Padding="10,4"
+                            <Button Height="32" Padding="0,4"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 FontSize="13" FontWeight="SemiBold"
                                 Foreground="{DynamicResource ButtonForegroundBrush}"
                                 Command="{Binding NightSchemeCommand}"
-                                ToolTip="Night vision - red night-vision chart, in the same red palette N.I.N.A.'s own night button uses - for this panel only. The app-wide version is the eye button in N.I.N.A.'s title bar. The button says Night because this row is narrow; elsewhere it is Night vision."/>
+                                ToolTip="Night vision - red night-vision chart, in the same red palette N.I.N.A.'s own night button uses - for this panel only. The app-wide version is the eye button in N.I.N.A.'s title bar. The button says Night because this row is narrow; elsewhere it is Night vision."><TextBlock Text="Night" Margin="10,0"/></Button>
                         </Border>
                         <Border Padding="0" CornerRadius="2" BorderThickness="1" Margin="0,0,2,0">
                             <Border.Style>
@@ -408,12 +410,12 @@
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
-                            <Button Content="Enhanced" Height="32" Padding="10,4"
+                            <Button Height="32" Padding="0,4"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 FontSize="13" FontWeight="SemiBold"
                                 Foreground="{DynamicResource ButtonForegroundBrush}"
                                 Command="{Binding EnhancedSchemeCommand}"
-                                ToolTip="High contrast - navy chart: sun amber, moon pale blue, horizon teal. The three curves stay apart by hue rather than brightness, which is what a red-green viewer needs. Chart only - the panel keeps your N.I.N.A. colours. The button says Enhanced because this row is narrow; elsewhere it is High contrast."/>
+                                ToolTip="High contrast - navy chart: sun amber, moon pale blue, horizon teal. The three curves stay apart by hue rather than brightness, which is what a red-green viewer needs. Chart only - the panel keeps your N.I.N.A. colours. The button says Enhanced because this row is narrow; elsewhere it is High contrast."><TextBlock Text="Enhanced" Margin="10,0"/></Button>
                         </Border>
                     </UniformGrid>
                 </planner:ControlGroup>
@@ -594,14 +596,16 @@
                         <!-- One button copies the whole console as one block of text, since each
                              box only selects its own words. It stands on the readouts' row right
                              after PHASE; the toggles that drive the view moved down to the status
-                             row, beside the cursor box they belong with. The 10 DIP of side
-                             padding keeps the word clear of the button edge. For the print
+                             row, beside the cursor box they belong with. The 10 DIP a side sits
+                             as a margin on the label, not as Padding on the button: the live
+                             dock showed the theme's button template ignores Padding, but no
+                             template can ignore its own content. For the print
                              release: the printer button is planned to sit directly above this
                              Copy button, at these same dimensions. -->
-                        <Button Content="Copy" Command="{Binding CopyAtlasConsoleCommand}"
-                                VerticalAlignment="Bottom" Margin="6,0,0,0" Padding="10,4"
+                        <Button Command="{Binding CopyAtlasConsoleCommand}"
+                                VerticalAlignment="Bottom" Margin="6,0,0,0" Padding="0,4"
                                 AutomationProperties.Name="Copy console text"
-                                ToolTip="Copy the whole console - centre coordinates, target, phase and cursor position - as one block of text"/>
+                                ToolTip="Copy the whole console - centre coordinates, target, phase and cursor position - as one block of text"><TextBlock Text="Copy" Margin="10,0"/></Button>
                     </WrapPanel>
                 </planner:ControlGroup>
             </WrapPanel>

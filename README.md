@@ -64,7 +64,7 @@ In builds with Lunar Atlas, select **Lunar Atlas** at the top of the Unphased do
 chart's scrubbed instant, or at the current time when the chart has no marker. Use the same calendar to
 pick a UTC date, then edit the UTC time (to the minute) or step it by an hour with the time scrub arrows. **Now** sets
 both to the current instant. Use the zoom buttons or scroll over the disk to zoom, and drag to pan.
-**Fix** restores the centered view. Switch between **Lunar North Up** and **Horizon Up** above
+**Fit** restores the centered view. Switch between **Lunar North Up** and **Horizon Up** above
 the disk. The night palette gives the Moon a red tint. The surface, lighting and relief work offline.
 
 **Atlas** draws an offline vector map with mare outlines and named features. **Photo** renders the

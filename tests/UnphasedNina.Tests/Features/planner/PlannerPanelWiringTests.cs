@@ -106,7 +106,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var chart = Only<NightChartControl>(root);
             var atlas = Only<LunarAtlasView>(root);
             var picker = Only<DatePicker>(root);
-            var now = Visual<Button>(Group(root, "DATE")).Single(b => Equals(b.Content, "Tonight"));
+            var now = Visual<Button>(Group(root, "DATE")).Single(b => ContentOf(b) == "Tonight");
             var switchToAtlas = Visual<RadioButton>(root).Single(b => Equals(b.Content, "Lunar Atlas"));
             switchToAtlas.Command.Execute(null);
             host.UpdateLayout();
@@ -115,7 +115,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(switchToAtlas.IsChecked, Is.True);
                 Assert.That(panel.AtlasInstant, Is.EqualTo(instant));
                 Assert.That(picker.SelectedDate, Is.EqualTo(instant.UtcDateTime.Date));
-                Assert.That(now.Content, Is.EqualTo("Now"));
+                Assert.That(ContentOf(now), Is.EqualTo("Now"));
                 Assert.That(atlas.IsVisible, Is.True);
                 Assert.That(chart.IsVisible, Is.False);
                 Assert.That(PlannerViewGlue.GetKeyboardScope((DependencyObject)root.FindName("PlannerView")), Is.False);
@@ -148,7 +148,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(chart.IsVisible, Is.True);
                 Assert.That(Only<DatePicker>(root), Is.SameAs(picker));
                 Assert.That(picker.SelectedDate, Is.EqualTo(planner.SelectedDateForPicker));
-                Assert.That(now.Content, Is.EqualTo("Tonight"));
+                Assert.That(ContentOf(now), Is.EqualTo("Tonight"));
                 Assert.That(Only<NightChartControl>(root), Is.SameAs(chart));
                 Assert.That(planner.SelectedNight, Is.SameAs(selected));
                 Assert.That(planner.ScrubMinutes, Is.EqualTo(scrub));
@@ -255,7 +255,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(atlas.Surface.Source, Is.SameAs(first), "refining shadows does not rebuild the Photo preview");
             var zoom = Group(root, "ZOOM");
             Assert.That(zoom.Status, Is.EqualTo(panel.AtlasZoomLabel));
-            Visual<Button>(zoom).Single(b => Equals(b.Content, "Fix")).Command.Execute(null);
+            Visual<Button>(zoom).Single(b => ContentOf(b) == "Fit").Command.Execute(null);
             Assert.That(atlas.DiskScale.ScaleX, Is.EqualTo(1));
             Assert.That(atlas.Map.ShadowDetail, Is.Null, "returning to fit disc drops the zoomed crop");
 
@@ -605,13 +605,13 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     "the cluster's own status box spells out the scheme in effect in the words the "
                     + "options page and the description use, so the outline below is a shortcut rather "
                     + "than the only answer");
-                Assert.That(paletteButtons.Select(b => b.Content), Is.EquivalentTo(new[] { "Default", "Night", "Enhanced" }),
+                Assert.That(paletteButtons.Select(ContentOf), Is.EquivalentTo(new[] { "Default", "Night", "Enhanced" }),
                     "the buttons themselves keep the short forms, capitalised as labels - they size "
                     + "to `Enhanced`, which does not hold \"N.I.N.A. theme\" - and their tooltips give "
                     + "the full names, so there is one name per palette with the abbreviation pointing back at it");
                 Assert.That(paletteButtons.Select(OutlineOf).Count(Outlined), Is.EqualTo(1),
                     "exactly one palette button is outlined, and it is the one in effect");
-                Assert.That(Outlined(OutlineOf(paletteButtons.Single(b => (b.Content as string) == "Default"))), Is.True,
+                Assert.That(Outlined(OutlineOf(paletteButtons.Single(b => ContentOf(b) == "Default"))), Is.True,
                     "which at the start is the theme palette");
             });
 
@@ -631,7 +631,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     + "matching the buttons was");
                 Assert.That(PanelTexts(root), Does.Contain("palette: Night vision"),
                     "and the readout beside the buttons says so");
-                Assert.That(Outlined(OutlineOf(paletteButtons.Single(b => (b.Content as string) == "Night"))), Is.True,
+                Assert.That(Outlined(OutlineOf(paletteButtons.Single(b => ContentOf(b) == "Night"))), Is.True,
                     "the outline follows the scheme: it moved off `Default` and onto `Night`");
                 Assert.That(paletteButtons.Select(OutlineOf).Count(Outlined), Is.EqualTo(1),
                     "and only ever one button wears it");
@@ -681,7 +681,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
             var root = Panel(panel);
 
-            var labels = Visual<Button>(root).Select(b => b.Content as string).ToList();
+            var labels = Visual<Button>(root).Select(ContentOf).ToList();
             Assert.Multiple(() => {
                 Assert.That(labels, Does.Not.Contain("Refresh"),
                     "the button is gone: the panel widens its own window when the calendar nears an edge");
@@ -740,46 +740,46 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
             // The two classes, and the one cluster that has no modifier relationship: the palette.
             var modifiers = new[] { "\u2039", "\u203A", "-", "+", "< hr", "hr >" };
-            var central = new[] { "Tonight", "Fix", "off" };
+            var central = new[] { "Tonight", "Fit", "off" };
             var trio = new[] { "Default", "Night", "Enhanced" };
             Assert.Multiple(() => {
-                Assert.That(buttons.Count(b => modifiers.Contains(b.Content as string)), Is.EqualTo(6),
+                Assert.That(buttons.Count(b => modifiers.Contains(ContentOf(b))), Is.EqualTo(6),
                     "both night arrows, both zoom symbols, and both hour buttons are the modifier class");
-                Assert.That(buttons.Count(b => central.Contains(b.Content as string)), Is.EqualTo(3),
-                    "and Tonight, Fix and the scrub on/off button are the central control of their cluster");
-                Assert.That(buttons.Count(b => trio.Contains(b.Content as string)), Is.EqualTo(3));
-                var modifierButtons = buttons.Where(b => modifiers.Contains(b.Content as string)).ToList();
+                Assert.That(buttons.Count(b => central.Contains(ContentOf(b))), Is.EqualTo(3),
+                    "and Tonight, Fit and the scrub on/off button are the central control of their cluster");
+                Assert.That(buttons.Count(b => trio.Contains(ContentOf(b))), Is.EqualTo(3));
+                var modifierButtons = buttons.Where(b => modifiers.Contains(ContentOf(b))).ToList();
                 var modifierWidth = modifierButtons.First().ActualWidth;
                 Assert.That(modifierButtons.Select(b => Math.Round(b.ActualWidth, 2)).Distinct().ToList(),
                     Has.Count.EqualTo(1), "the modifier class renders one shared width in every cluster it appears in");
-                var hourLabel = Visual<TextBlock>(modifierButtons.Single(b => (string)b.Content == "< hr"))
+                var hourLabel = Visual<TextBlock>(modifierButtons.Single(b => ContentOf(b) == "< hr"))
                     .Single(t => t.Text == "< hr");
-                Assert.That(hourLabel.DesiredSize.Width + 20.0, Is.LessThanOrEqualTo(modifierWidth + 0.5),
-                    "the width reference, `< hr`, carries the 10 DIP minimum of side padding");
-                Assert.That(hourLabel.DesiredSize.Width + 24.0, Is.GreaterThanOrEqualTo(modifierWidth + 0.5),
+                Assert.That(LabelWidth(hourLabel) + 20.0, Is.LessThanOrEqualTo(modifierWidth + 0.5),
+                    "the width reference, `< hr`, carries the 10 DIP minimum of side room");
+                Assert.That(LabelWidth(hourLabel) + 24.0, Is.GreaterThanOrEqualTo(modifierWidth + 0.5),
                     "and the reference is nothing wider than that 10 DIP a side plus chrome: the dead "
                     + "space of the old fixed 48 DIP boxes is gone, the one-character buttons wear this width too");
 
-                // The two action buttons are one shared shape, not a 126 DIP grid cell: Fix is
+                // The two action buttons are one shared shape, not a 126 DIP grid cell: Fit is
                 // exactly as wide as Tonight/Now, whatever that text needs.
-                var tonight = buttons.Single(b => (b.Content as string) == "Tonight");
-                var fix = buttons.Single(b => (b.Content as string) == "Fix");
-                Assert.That(fix.ActualWidth, Is.EqualTo(tonight.ActualWidth).Within(0.5),
-                    "Fix is the same width as Tonight - the shared action size across the date and zoom clusters");
+                var tonight = buttons.Single(b => ContentOf(b) == "Tonight");
+                var fit = buttons.Single(b => ContentOf(b) == "Fit");
+                Assert.That(fit.ActualWidth, Is.EqualTo(tonight.ActualWidth).Within(0.5),
+                    "Fit is the same width as Tonight - the shared action size across the date and zoom clusters");
                 var tonightLabel = Visual<TextBlock>(tonight).Single(t => t.Text == "Tonight");
-                Assert.That(tonightLabel.DesiredSize.Width + 20.0, Is.LessThanOrEqualTo(tonight.ActualWidth + 0.5),
+                Assert.That(LabelWidth(tonightLabel) + 20.0, Is.LessThanOrEqualTo(tonight.ActualWidth + 0.5),
                     "and the action button gives its word 10 DIP either side plus chrome - the single "
-                    + "padding figure the whole header runs on");
+                    + "figure the whole header runs on");
 
-                // The palette trio sizes itself off `Enhanced` with 10 DIP of side padding each,
+                // The palette trio sizes itself off `Enhanced` with 10 DIP of label margin each,
                 // and the other two stretch to match; capitalised so the words read as labels.
-                var trioButtons = buttons.Where(b => trio.Contains(b.Content as string)).ToList();
+                var trioButtons = buttons.Where(b => trio.Contains(ContentOf(b))).ToList();
                 Assert.That(trioButtons.Select(b => b.ActualWidth).Distinct().ToList(), Has.Count.EqualTo(1),
                     "the palette trio is equal to itself, however narrow the words are");
-                var enhancedLabel = Visual<TextBlock>(trioButtons.Single(b => (string)b.Content == "Enhanced"))
+                var enhancedLabel = Visual<TextBlock>(trioButtons.Single(b => ContentOf(b) == "Enhanced"))
                     .Single(t => t.Text == "Enhanced");
                 Assert.That(trioButtons.Max(b => b.ActualWidth),
-                    Is.EqualTo(enhancedLabel.DesiredSize.Width + 22.0).Within(1.0),
+                    Is.EqualTo(LabelWidth(enhancedLabel) + 22.0).Within(1.0),
                     "the reference button is `Enhanced` with 10 DIP each side - plus the 1 DIP chrome "
                     + "border a side N.I.N.A.'s button template adds - and nothing wider");
 
@@ -792,15 +792,18 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
             // A fixed width that the label overflows is invisible in XAML and obvious on screen, so
             // the text is measured inside the button that carries it. 20 DIP (10 DIP a side) is the
-            // padding the design runs on: text must never sit near the button's boundary.
-            // Nothing wider than its own words plus padding appears here either: the modifier
+            // room the design runs on: text must never sit near the button's boundary. The room
+            // lives on the label as a margin rather than on the button as Padding - pixel
+            // measurements of the live dock proved the theme's button template ignores Padding,
+            // while a margin is part of the content every template must host.
+            // Nothing wider than its own words plus that room appears here either: the modifier
             // class is pinned to the `< hr` reference above, the trio to `Enhanced`, and Tonight/
-            // Fix and off grow only from their fixed padding - no dead space anywhere.
+            // Fit and off grow only from their labels - no dead space anywhere.
             foreach (var button in buttons) {
-                var label = Visual<TextBlock>(button).SingleOrDefault(t => (string)t.Text == (string)button.Content);
-                Assert.That(label, Is.Not.Null, $"the {button.Content} button has no label of its own to measure");
-                Assert.That(label.DesiredSize.Width + 20.0, Is.LessThanOrEqualTo(button.ActualWidth + 0.5),
-                    $"`{button.Content}` does not fit the box the design gives it");
+                var label = Visual<TextBlock>(button).SingleOrDefault(t => t.Text == ContentOf(button));
+                Assert.That(label, Is.Not.Null, $"the {ContentOf(button)} button has no label of its own to measure");
+                Assert.That(LabelWidth(label) + 20.0, Is.LessThanOrEqualTo(button.ActualWidth + 0.5),
+                    $"`{ContentOf(button)}` does not fit the box the design gives it");
             }
 
             // The two non-button controls the panel asks you to use are labelled too.
@@ -818,7 +821,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         /// click would be testing WPF's input routing instead.
         /// </summary>
         private void Press(IEnumerable<Button> buttons, string label) {
-            var button = buttons.Single(b => string.Equals(b.Content as string, label, StringComparison.Ordinal));
+            var button = buttons.Single(b => string.Equals(ContentOf(b), label, StringComparison.Ordinal));
             var command = (System.Windows.Input.ICommand)button.GetValue(
                 System.Windows.Controls.Primitives.ButtonBase.CommandProperty);
             Assert.That(command, Is.Not.Null, $"the {label} palette button is not bound to a command");
@@ -827,7 +830,23 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         /// <summary>
-        /// Round 10: `Fix`, sitting between `-` and `+`. Seven presses of `-` to get home
+        /// The word a header button carries. Since the padding fix the header buttons hold their
+        /// word in a TextBlock with a 10 DIP margin - room the theme's button template cannot
+        /// ignore, unlike the Padding property it measured as ignored - rather than as a bare
+        /// string, so the tests read the label from whichever form the button uses.
+        /// </summary>
+        private static string ContentOf(Button button) =>
+            (button.Content as TextBlock)?.Text ?? button.Content as string;
+
+        /// <summary>
+        /// The width of a label's word on its own: TextBlock.DesiredSize includes the margin the
+        /// header labels hang beside themselves, and the width assertions want just the word.
+        /// </summary>
+        private static double LabelWidth(TextBlock label) =>
+            label.DesiredSize.Width - label.Margin.Left - label.Margin.Right;
+
+        /// <summary>
+        /// Round 10: `Fit`, sitting between `-` and `+`. Seven presses of `-` to get home
         /// from a week is a chore rather than a reset, so one button does it. It runs through the
         /// button's own binding, because what the markup can get wrong is which lever a button
         /// pulls, and the enabled state is checked too: the button shares Planner.CanZoomIn with
@@ -850,14 +869,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
             var root = Panel(panel);
             var buttons = Visual<Button>(root).Except(Visual<Button>(Only<DatePicker>(root))).ToList();
-            var reset = buttons.Single(b => (b.Content as string) == "Fix");
-            var minus = buttons.Single(b => (b.Content as string) == "-");
+            var reset = buttons.Single(b => ContentOf(b) == "Fit");
+            var minus = buttons.Single(b => ContentOf(b) == "-");
             Assert.Multiple(() => {
                 Assert.That(reset.IsEnabled, Is.True, "at five nights there is something left to shrink");
                 Assert.That(reset.IsEnabled, Is.EqualTo(minus.IsEnabled), "and it is live exactly when `-` is");
             });
 
-            Press(buttons, "Fix");
+            Press(buttons, "Fit");
             Assert.Multiple(() => {
                 Assert.That(panel.Planner.ZoomNights, Is.EqualTo(1), "one press, one night, from five");
                 Assert.That(PanelTexts(root), Does.Contain("1 night"),
