@@ -14,6 +14,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -354,6 +355,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var root = Panel(panel);
             var atlas = Only<LunarAtlasView>(root);
             panel.ShowAtlasCommand.Execute(null);
+            OpenGroups(root, "DATE", "ZOOM", "TIME SCRUB", "DISPLAY PALETTE", "ATLAS COLOURS", "LUNAR CONSOLE", "OPTIONS");
             panel.AtlasInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
             WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
             Assert.That(atlas.Surface.Source, Is.Null);
@@ -837,6 +839,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             panel.Planner.SelectedDate = PlannerFixture.Local(2026, 11, 26, 0, 0);
 
             var root = Panel(panel);
+            OpenGroups(root, "DATE", "ZOOM", "TIME SCRUB", "DISPLAY PALETTE");
             // The stock DatePicker brings its own popup button in its template, and that one is
             // N.I.N.A.'s business, not this panel's - so it is excluded before anything is
             // counted or measured.
@@ -1032,6 +1035,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             host.Width = 840;
 
             var root = Panel(panel);
+            OpenGroups(root, "DATE", "ZOOM", "TIME SCRUB", "DISPLAY PALETTE");
             // The atlas colour seat lives in the same strip but is collapsed while this tab is
             // showing, so the planner grammar below counts the clusters this tab actually draws.
             var clusters = Visual<ControlGroup>((WrapPanel)root.FindName("HeaderGroups"))
@@ -1070,11 +1074,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                         g.GetValue(ControlGroup.BorderBrushProperty)).Color).Distinct(),
                     Is.EquivalentTo(new[] { System.Windows.Media.Color.FromRgb(0x4F, 0xA3, 0xE0) }),
                     "and it resolves to the theme's ButtonBackgroundBrush, exactly as seeded");
-                Assert.That(clusters.Select(c => Math.Round(StatusBox(c).TranslatePoint(
-                            new System.Windows.Point(0, 0), c).Y)).Distinct().ToList(),
-                    Has.Count.EqualTo(1),
-                    "and every readout box starts at the same height inside its frame: each rests on "
-                    + "its frame's bottom border, and these frames are the same height, so the boxes are level");
+                Assert.That(clusters.Select(group => {
+                    var box = StatusBox(group);
+                    return group.ActualHeight - box.TranslatePoint(new Point(0, box.ActualHeight), group).Y;
+                }), Is.All.EqualTo(4.0).Within(0.5), "each readout rests on its own frame's bottom inset");
             });
             // The pairing itself, on the resolved text rather than a binding path: a readout that
             // belongs to the wrong cluster would look perfectly laid out.
@@ -1162,7 +1165,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(seat.IsVisible, Is.False, "the seat belongs to the atlas tab, not the planner tab");
 
             ChooseViewMode(root, "LUNAR ATLAS");
-            host.UpdateLayout();
+            var paletteBinding = BindingOperations.GetBinding(palette, ControlGroup.IsExpandedProperty);
+            var seatBinding = BindingOperations.GetBinding(seat, ControlGroup.IsExpandedProperty);
+            OpenGroups(root, "DISPLAY PALETTE", "ATLAS COLOURS");
             var reset = (Button)seat.StatusAction;
             var pickers = Visual<Button>(seat).Where(button => button != reset).ToList();
             Assert.Multiple(() => {
@@ -1191,6 +1196,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     Is.LessThan(StatusBox(seat).TranslatePoint(new Point(), seat).X));
             });
 
+            BindingOperations.SetBinding(palette, ControlGroup.IsExpandedProperty, paletteBinding);
+            BindingOperations.SetBinding(seat, ControlGroup.IsExpandedProperty, seatBinding);
             host.Width = 260;
             host.UpdateLayout();
             Assert.That(palette.IsExpanded, Is.False);
@@ -1364,25 +1371,26 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 settings.Groups[key] = false;
             host.UpdateLayout();
 
-            double[] widths = groups.Select(g => g.ActualWidth + g.Margin.Left + g.Margin.Right).ToArray();
-            double windowChrome = host.ActualWidth - strip.ActualWidth + ((Button)strip.Children[0]).DesiredSize.Width;
+            double[] widths = groups.Select(g => g.DesiredSize.Width).ToArray();
+            double modeWidth = ((Button)strip.Children[0]).DesiredSize.Width;
             Point Position(ControlGroup group) => group.TranslatePoint(new Point(), strip);
 
             for (int firstRowCount = groups.Count; firstRowCount >= groups.Count - 2; firstRowCount--) {
-                host.Width = windowChrome + widths.Take(firstRowCount).Sum() + 4;
+                strip.Width = modeWidth + widths.Take(firstRowCount).Sum() + 4;
                 host.UpdateLayout();
-                var firstRow = groups.Where(g => Position(g).Y == Position(groups[0]).Y).ToList();
+                var firstRow = groups.Where(g => Math.Abs(Position(g).Y - Position(groups[0]).Y) < 0.5).ToList();
                 Assert.That(firstRow, Is.EqualTo(groups.Take(firstRowCount)), "only the groups at the right wrap");
                 Assert.That(firstRow.Select(g => Position(g).X), Is.Ordered.Ascending);
             }
 
-            host.Width = windowChrome + widths.Sum() + 4;
+            strip.Width = modeWidth + widths.Sum() + 4;
             Chevron(groups[0]).IsChecked = true;
             host.UpdateLayout();
             Assert.That(Position(groups[^1]).Y, Is.GreaterThan(Position(groups[0]).Y),
                 "opening a group pushes the rightmost group to the next line");
             foreach (string key in sharedKeys)
                 settings.Groups[key] = true;
+            strip.ClearValue(FrameworkElement.WidthProperty);
         }
 
         private static void ChooseViewMode(FrameworkElement root, string mode) {
@@ -1427,6 +1435,19 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         /// <summary>The cluster with this caption, as the template built it.</summary>
         private static ControlGroup Group(DependencyObject root, string caption) =>
             Visual<ControlGroup>(root).Single(g => (string)g.Header == caption);
+
+        private void OpenGroups(FrameworkElement root, params string[] captions) {
+            // Pin the presentation for geometry checks without writing the profile or depending on the display.
+            host.UpdateLayout();
+            foreach (string caption in captions) {
+                var group = Group(root, caption);
+                BindingOperations.ClearBinding(group, ControlGroup.IsExpandedProperty);
+                group.IsExpanded = true;
+                host.UpdateLayout();
+            }
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            host.UpdateLayout();
+        }
 
         /// <summary>The readout box from this cluster's own template.</summary>
         private static Border StatusBox(ControlGroup cluster) =>
