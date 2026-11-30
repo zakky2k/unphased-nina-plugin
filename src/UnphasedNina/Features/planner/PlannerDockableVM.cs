@@ -83,7 +83,7 @@ namespace Zakfo.Unphased.Features.planner {
         private DateTimeOffset atlasInstant;
         private double atlasZoom = 1;
         private bool atlasFullShadowResolution;
-        private bool atlasSmoothShadowRelief = true;
+        private bool atlasSmoothShadowRelief;
         private IRelayCommand showPlanner, showAtlas;
 
         public bool IsAtlasActive => isAtlasActive;
@@ -104,9 +104,10 @@ namespace Zakfo.Unphased.Features.planner {
 
         /// <summary>
         /// Interpolate the height field smoothly for the shading pass and walk the shadow rays
-        /// off the grid lattice. Off, long shadows carry a comb of parallel ribs spaced by one
-        /// elevation cell, which only becomes visible when deep zooming spreads that cell over
-        /// several pixels.
+        /// off the grid lattice. With this off, long shadows can carry a comb of parallel ribs
+        /// spaced by one elevation cell, which only becomes visible when deep zooming spreads
+        /// that cell over several pixels. Costs about four times the height sampling, so it is
+        /// offered rather than assumed.
         /// </summary>
         public bool AtlasSmoothShadowRelief {
             get => atlasSmoothShadowRelief;

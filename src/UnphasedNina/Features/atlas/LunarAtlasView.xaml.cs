@@ -329,7 +329,7 @@ namespace Zakfo.Unphased.Features.atlas {
             if (dock == null) return;
             dock.AtlasSettings.ResetAtlasDefaults(resetBehaviour: true);
             dock.AtlasFullShadowResolution = false;
-            dock.AtlasSmoothShadowRelief = true;
+            dock.AtlasSmoothShadowRelief = false;
             horizonUp = true;
             SetPhotoMode(false);
             FeatureDetail.Value = DefaultOverlayDetail;
@@ -436,6 +436,15 @@ namespace Zakfo.Unphased.Features.atlas {
                 long installed = LunarAtlasAssets.CacheBytes(asset.Path);
                 string description = DescribeNasaAsset(asset);
                 if (installed == 0) {
+                    if (asset.Derived) {
+                        var build = MenuAction($"Build {asset.Name} locally",
+                            "Built on this machine from the installed 64 ppd NASA cache, so there is nothing to download. "
+                            + "Select to review and confirm.",
+                            () => ConfirmNasaDownload(button, asset));
+                        build.IsEnabled = File.Exists(LunarAtlasAssets.PrefilterSource.Path);
+                        menu.Items.Add(build);
+                        continue;
+                    }
                     menu.Items.Add(MenuAction(asset.MenuText,
                         $"{description} Download size is {asset.Size}. Allow {FormatBytes(asset.MinimumFreeBytes)} of free space to install. Select to review and confirm.",
                         () => ConfirmNasaDownload(button, asset)));
@@ -489,6 +498,10 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private static string DescribeNasaAsset(LunarAtlasAssets.NasaAsset asset) {
+            if (asset.Derived)
+                return "A copy of the 64 ppd grid in which every height is replaced by the mean of its neighbourhood. "
+                    + "It removes the difference between sampling a grid node and sampling between two, and with it "
+                    + "relief at that scale, so it is there to compare against the NASA grid.";
             if (asset.Elevation)
                 return asset.Tiled
                     ? "The 64-samples-per-degree elevation grid resolves finer shadows and slopes in both modes. Close zoom can take longer to render."
@@ -508,9 +521,15 @@ namespace Zakfo.Unphased.Features.atlas {
             var storage = asset.Tiled
                 ? "Converted locally to a tiled offline cache. The original TIFF is discarded after conversion."
                 : "Converted locally to a compressed offline cache. The original TIFF is discarded after conversion.";
-            if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), asset.Name,
-                    $"{asset.MenuText}\n\nDownloads once from NASA and verifies the SHA-256. Allow at least {FormatBytes(asset.MinimumFreeBytes)} free during installation. {storage} {usage}\n\n{credit}",
-                    asset.Url, $"Download {asset.Size}")) return;
+            var ask = asset.Derived
+                ? $"Built on this machine from {System.IO.Path.GetFileName(LunarAtlasAssets.PrefilterSource.Path)}, which has to be "
+                    + $"installed already. Nothing is downloaded. Allow at least {FormatBytes(asset.MinimumFreeBytes)} "
+                    + $"free for the copy. {usage}\n\n{credit}"
+                : $"{asset.MenuText}\n\nDownloads once from NASA and verifies the SHA-256. Allow at least "
+                    + $"{FormatBytes(asset.MinimumFreeBytes)} free during installation. {storage} {usage}\n\n{credit}";
+            if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), asset.Name, ask,
+                    asset.Derived ? "No download: the copy is built from the installed cache below." : asset.Url,
+                    asset.Derived ? "Build locally" : $"Download {asset.Size}")) return;
             StartDownload(button, (progress, token) => LunarAtlasAssets.DownloadAsync(asset, progress, token),
                 () => ApplyNasaSelection(asset.Elevation, asset));
         }

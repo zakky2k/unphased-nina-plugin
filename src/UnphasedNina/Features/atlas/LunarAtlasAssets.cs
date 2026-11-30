@@ -35,7 +35,10 @@ namespace Zakfo.Unphased.Features.atlas {
             // Set for mosaics whose samples are 16-bit and whose raw high byte is noticeably
             // brighter than the 2019 reference; the renderer balances them with a tone curve.
             internal bool Source16Bit { get; init; }
-            internal string Url => SvsBase + File;
+            // Set for caches built on this machine from another installed cache: there is nothing
+            // to download and no upstream checksum to pin, only a rebuild.
+            internal bool Derived { get; init; }
+            internal string Url => Derived ? string.Empty : SvsBase + File;
             internal string Path => System.IO.Path.Combine(FolderPath, Cache);
             internal string MenuText => $"{Name} · {Width:N0} × {Height:N0} · {Size}";
         }
@@ -44,8 +47,18 @@ namespace Zakfo.Unphased.Features.atlas {
             new("NASA LOLA 16 ppd", ElevationFile, ElevationSha256, "elevation-16.zlib",
                 ElevationWidth, ElevationHeight, "31.7 MiB", 33_201_026, 80L << 20, true, false),
             new("NASA LOLA 64 ppd", "ldem_64_uint.tif", "0F40BCE8B42864DEDDB6943A38474879E691D5B20647AA5E54C2612B23106499", "elevation-64.tiles",
-                23040, 11520, "506.3 MiB", 530_934_146, 1100L << 20, true, true)
+                23040, 11520, "506.3 MiB", 530_934_146, 1600L << 20, true, true),
+            new("LOLA 64 ppd, pre-filtered", "derived", "", SmoothElevationCache,
+                23040, 11520, "built locally", 0, 500L << 20, true, true) { Derived = true }
         ];
+
+        internal const string SmoothElevationCache = "elevation-64-smooth.tiles";
+
+        /// <summary>The NASA tiled grid the pre-filtered copy is derived from.</summary>
+        internal static NasaAsset PrefilterSource =>
+            ElevationOptions.Single(option => option.Elevation && option.Tiled && !option.Derived);
+
+        internal static NasaAsset? Prefiltered => ElevationOptions.FirstOrDefault(option => option.Derived);
 
         internal static readonly NasaAsset[] PhotoOptions = [
             new("NASA 2019 16K", ColorFile, ColorSha256, "color-16k.jpg",
@@ -90,7 +103,9 @@ namespace Zakfo.Unphased.Features.atlas {
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
                 Logger.Error("Unphased could not read the lunar atlas map selection.", ex);
             }
-            return options.LastOrDefault(option => File.Exists(option.Path));
+            // A derived copy is never the implied choice: it exists to be compared against the
+            // grid it was built from, so an explicit selection is required.
+            return options.LastOrDefault(option => !option.Derived && File.Exists(option.Path));
         }
 
         internal static void Select(bool elevation, NasaAsset? option) {
@@ -105,13 +120,51 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
-        internal static Task DownloadAsync(NasaAsset asset, IProgress<double> progress, CancellationToken token) {
+        internal static async Task DownloadAsync(NasaAsset asset, IProgress<double> progress, CancellationToken token) {
             Directory.CreateDirectory(FolderPath);
+            if (asset.Derived) {
+                await BuildPrefilteredAsync(progress, token);
+                return;
+            }
             var drive = new DriveInfo(System.IO.Path.GetPathRoot(FolderPath));
             if (drive.AvailableFreeSpace < asset.MinimumFreeBytes)
                 throw new IOException("The lunar atlas cache drive does not have enough free space.");
-            return FetchAndConvertAsync(asset.Url, asset.Path, asset.Bytes, asset.Checksum, progress, token,
+            await FetchAndConvertAsync(asset.Url, asset.Path, asset.Bytes, asset.Checksum, progress, token,
                 (stream, path, cancel) => ConvertNasa(stream, path, asset, cancel));
+            // Installing the fine grid also offers the comparison copy built from it, so switching
+            // between the two later needs no download. A failure here is never fatal.
+            if (asset.Elevation && asset.Tiled)
+                try {
+                    await BuildPrefilteredAsync(new Progress<double>(), token);
+                } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+                    InvalidOperationException or OperationCanceledException) {
+                    Logger.Error("Unphased could not build the pre-filtered elevation copy.", ex);
+                }
+        }
+
+        /// <summary>
+        /// Builds the derived, pre-filtered elevation cache from the installed NASA grid.
+        /// </summary>
+        internal static Task BuildPrefilteredAsync(IProgress<double> progress, CancellationToken token) {
+            Directory.CreateDirectory(FolderPath);
+            var asset = Prefiltered ?? throw new InvalidOperationException("No pre-filtered elevation option.");
+            var source = PrefilterSource;
+            if (!File.Exists(source.Path))
+                throw new IOException("The pre-filtered grid is built from the installed 64 ppd NASA cache.");
+            var drive = new DriveInfo(System.IO.Path.GetPathRoot(FolderPath));
+            if (drive.AvailableFreeSpace < asset.MinimumFreeBytes)
+                throw new IOException("The lunar atlas cache drive does not have enough free space.");
+            var part = asset.Path + "." + Guid.NewGuid().ToString("N") + ".part";
+            return Task.Run(() => {
+                try {
+                    LunarElevationPrefilter.Build(source.Path, source.Width, source.Height, part, progress, token);
+                    token.ThrowIfCancellationRequested();
+                    File.Move(part, asset.Path, true);
+                    Logger.Info($"Unphased built the derived lunar elevation cache {asset.Cache}.");
+                } finally {
+                    File.Delete(part);
+                }
+            }, token);
         }
 
         internal static Task DownloadRobbinsAsync(IProgress<double> progress, CancellationToken token) =>

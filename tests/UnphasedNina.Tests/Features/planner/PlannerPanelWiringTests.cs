@@ -439,7 +439,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(toggles.Single(c => AutomationProperties.GetName(c) == "Full-resolution shadows").IsChecked,
                 Is.False, "the expensive full-resolution pass stays off until it is asked for");
             Assert.That(toggles.Single(c => AutomationProperties.GetName(c) == "Smooth shadow relief").IsChecked,
-                Is.True, "smooth relief is a correctness fix, so it starts on and deep zooming stays rib-free");
+                Is.False, "smooth relief costs several times the sampling, so it waits to be asked for");
             Assert.That(toggles.TakeLast(3).Select(AutomationProperties.GetName),
                 Is.EqualTo(new[] { "Landing and impact sites", "Full-resolution shadows", "Smooth shadow relief" }));
 
