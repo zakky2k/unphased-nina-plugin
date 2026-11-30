@@ -82,8 +82,6 @@ namespace Zakfo.Unphased.Features.planner {
         private bool isAtlasActive;
         private DateTimeOffset atlasInstant;
         private double atlasZoom = 1;
-        private bool atlasFullShadowResolution;
-        private int atlasShadowSmoothing;
         // private bool atlasSmoothShadowRelief;
         private IRelayCommand showPlanner, showAtlas;
 
@@ -93,10 +91,10 @@ namespace Zakfo.Unphased.Features.planner {
         public IRelayCommand ShowAtlasCommand => showAtlas ??= new RelayCommand(() => SetAtlasActive(true));
         public PluginSettings AtlasSettings => settings;
         public bool AtlasFullShadowResolution {
-            get => atlasFullShadowResolution;
+            get => settings.AtlasFullShadowResolution;
             set {
-                if (atlasFullShadowResolution == value) return;
-                atlasFullShadowResolution = value;
+                if (settings.AtlasFullShadowResolution == value) return;
+                settings.AtlasFullShadowResolution = value;
                 RaisePropertyChanged(nameof(AtlasFullShadowResolution));
             }
         }
@@ -111,10 +109,10 @@ namespace Zakfo.Unphased.Features.planner {
         /// crater shadows as well, so the radius is offered instead of chosen for the user.
         /// </summary>
         public int AtlasShadowSmoothing {
-            get => atlasShadowSmoothing;
+            get => settings.AtlasShadowSmoothing;
             set {
-                if (atlasShadowSmoothing == value) return;
-                atlasShadowSmoothing = value;
+                if (settings.AtlasShadowSmoothing == value) return;
+                settings.AtlasShadowSmoothing = value;
                 RaisePropertyChanged(nameof(AtlasShadowSmoothing));
             }
         }

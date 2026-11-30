@@ -81,6 +81,24 @@ namespace Zakfo.Unphased.Features.settings {
         private string atlasSurfaceColor = string.Empty, atlasMareColor = string.Empty;
         private string atlasColoursReadout = string.Empty;
         private bool atlasNightInvert = true, atlasNightLabels, atlasGrid, atlasLandings = true;
+        // The Atlas sliders' shipped starting point, their range, and how far the shadow
+        // smoothing may go. The Atlas view reads these rather than carrying its own numbers,
+        // so the Values a person meets on a fresh install and the values Reset All offers
+        // before anyone has changed them cannot drift apart.
+        public const double DefaultOverlayDetail = .2, DefaultShadowIntensity = .7, DefaultPhotoContrast = 1;
+        public const double MinPhotoContrast = .5, MaxPhotoContrast = 1.5;
+        public const int MaxShadowSmoothing = 4;
+        private double atlasOverlayDetail = DefaultOverlayDetail, atlasShadowIntensity = DefaultShadowIntensity,
+            atlasPhotoContrast = DefaultPhotoContrast;
+        private bool atlasFullShadowResolution;
+        private int atlasShadowSmoothing;
+        // What Reset All restores, until the person sets their own on the Options page.
+        private bool atlasDefaultNightInvert = true, atlasDefaultNightLabels, atlasDefaultGrid,
+            atlasDefaultLandings = true, atlasDefaultFullShadowResolution;
+        private double atlasDefaultOverlayDetail = DefaultOverlayDetail,
+            atlasDefaultShadowIntensity = DefaultShadowIntensity,
+            atlasDefaultPhotoContrast = DefaultPhotoContrast;
+        private int atlasDefaultShadowSmoothing;
         private int deepSkyClearanceArcminutes = 10;
         public ChartElementPreset ChartDefaults { get; } = new();
 
@@ -164,6 +182,30 @@ namespace Zakfo.Unphased.Features.settings {
                     atlasGrid = atlasGridToken.ValueKind == JsonValueKind.True;
                 if (root.TryGetProperty("atlasLandings", out var atlasLandingsToken))
                     atlasLandings = atlasLandingsToken.ValueKind == JsonValueKind.True;
+                double Number(string key, double fallback, double low, double high) =>
+                    root.TryGetProperty(key, out var token) && token.ValueKind == JsonValueKind.Number
+                        ? Math.Clamp(token.GetDouble(), low, high) : fallback;
+                int Whole(string key, int fallback, int low, int high) =>
+                    root.TryGetProperty(key, out var token) && token.ValueKind == JsonValueKind.Number
+                        && token.TryGetInt32(out int whole) ? Math.Clamp(whole, low, high) : fallback;
+                bool Flag(string key, bool fallback) =>
+                    root.TryGetProperty(key, out var token) ? token.ValueKind == JsonValueKind.True : fallback;
+                atlasOverlayDetail = Number("atlasOverlayDetail", atlasOverlayDetail, 0, 1);
+                atlasShadowIntensity = Number("atlasShadowIntensity", atlasShadowIntensity, 0, 1);
+                atlasPhotoContrast = Number("atlasPhotoContrast", atlasPhotoContrast, MinPhotoContrast, MaxPhotoContrast);
+                atlasFullShadowResolution = Flag("atlasFullShadowResolution", atlasFullShadowResolution);
+                atlasShadowSmoothing = Whole("atlasShadowSmoothing", atlasShadowSmoothing, 0, MaxShadowSmoothing);
+                atlasDefaultOverlayDetail = Number("atlasDefaultOverlayDetail", atlasDefaultOverlayDetail, 0, 1);
+                atlasDefaultShadowIntensity = Number("atlasDefaultShadowIntensity", atlasDefaultShadowIntensity, 0, 1);
+                atlasDefaultPhotoContrast = Number("atlasDefaultPhotoContrast", atlasDefaultPhotoContrast,
+                    MinPhotoContrast, MaxPhotoContrast);
+                atlasDefaultFullShadowResolution = Flag("atlasDefaultFullShadowResolution", atlasDefaultFullShadowResolution);
+                atlasDefaultShadowSmoothing = Whole("atlasDefaultShadowSmoothing", atlasDefaultShadowSmoothing,
+                    0, MaxShadowSmoothing);
+                atlasDefaultNightInvert = Flag("atlasDefaultNightInvert", atlasDefaultNightInvert);
+                atlasDefaultNightLabels = Flag("atlasDefaultNightLabels", atlasDefaultNightLabels);
+                atlasDefaultGrid = Flag("atlasDefaultGrid", atlasDefaultGrid);
+                atlasDefaultLandings = Flag("atlasDefaultLandings", atlasDefaultLandings);
                 if (root.TryGetProperty("deepSkyClearanceArcminutes", out var clearance) && clearance.ValueKind == JsonValueKind.Number
                     && clearance.TryGetInt32(out int arcminutes))
                     deepSkyClearanceArcminutes = Math.Clamp(arcminutes, 1, LunarOccultationSearch.MaximumClearanceArcminutes);
@@ -405,8 +447,187 @@ namespace Zakfo.Unphased.Features.settings {
             }
         }
 
-        public SolidColorBrush AtlasOverlayColorBrush => PlannerPalette.ParseHex(atlasOverlayColor) ?? PlannerPalette.AtlasOverlayDefault;
+        /// <summary>
+        /// The Atlas controls as the panel left them. Saved as they change, so a panel reopened
+        /// tomorrow is the way it was shut, and nothing else moves them.
+        /// </summary>
+        public double AtlasOverlayDetail {
+            get => atlasOverlayDetail;
+            set {
+                double clamped = Math.Clamp(value, 0, 1);
+                if (Math.Abs(atlasOverlayDetail - clamped) < 1e-4) return;
+                atlasOverlayDetail = clamped;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasOverlayDetail));
+            }
+        }
 
+        public double AtlasShadowIntensity {
+            get => atlasShadowIntensity;
+            set {
+                double clamped = Math.Clamp(value, 0, 1);
+                if (Math.Abs(atlasShadowIntensity - clamped) < 1e-4) return;
+                atlasShadowIntensity = clamped;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasShadowIntensity));
+            }
+        }
+
+        public double AtlasPhotoContrast {
+            get => atlasPhotoContrast;
+            set {
+                double clamped = Math.Clamp(value, MinPhotoContrast, MaxPhotoContrast);
+                if (Math.Abs(atlasPhotoContrast - clamped) < 1e-4) return;
+                atlasPhotoContrast = clamped;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasPhotoContrast));
+            }
+        }
+
+        public bool AtlasFullShadowResolution {
+            get => atlasFullShadowResolution;
+            set {
+                if (atlasFullShadowResolution == value) return;
+                atlasFullShadowResolution = value;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasFullShadowResolution));
+            }
+        }
+
+        public int AtlasShadowSmoothing {
+            get => atlasShadowSmoothing;
+            set {
+                int clamped = Math.Clamp(value, 0, MaxShadowSmoothing);
+                if (atlasShadowSmoothing == clamped) return;
+                atlasShadowSmoothing = clamped;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasShadowSmoothing));
+            }
+        }
+
+        /// <summary>
+        /// What the Atlas Options button "Reset All" restores, set on the Options page. Kept apart
+        /// from the working values above on purpose: those are what you left the panel in and are
+        /// only moved by the button, so a default is a place to come back to and not a value that
+        /// quietly reappears under you. The colours reset separately, from their own button.
+        /// </summary>
+        public bool AtlasDefaultNightInvert {
+            get => atlasDefaultNightInvert;
+            set {
+                if (atlasDefaultNightInvert == value) return;
+                atlasDefaultNightInvert = value;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasDefaultNightInvert));
+            }
+        }
+
+        public bool AtlasDefaultNightLabels {
+            get => atlasDefaultNightLabels;
+            set {
+                if (atlasDefaultNightLabels == value) return;
+                atlasDefaultNightLabels = value;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasDefaultNightLabels));
+            }
+        }
+
+        public bool AtlasDefaultGrid {
+            get => atlasDefaultGrid;
+            set {
+                if (atlasDefaultGrid == value) return;
+                atlasDefaultGrid = value;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasDefaultGrid));
+            }
+        }
+
+        public bool AtlasDefaultLandings {
+            get => atlasDefaultLandings;
+            set {
+                if (atlasDefaultLandings == value) return;
+                atlasDefaultLandings = value;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasDefaultLandings));
+            }
+        }
+
+        public double AtlasDefaultOverlayDetail {
+            get => atlasDefaultOverlayDetail;
+            set {
+                double clamped = Math.Clamp(value, 0, 1);
+                if (Math.Abs(atlasDefaultOverlayDetail - clamped) < 1e-4) return;
+                atlasDefaultOverlayDetail = clamped;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasDefaultOverlayDetail));
+            }
+        }
+
+        public double AtlasDefaultShadowIntensity {
+            get => atlasDefaultShadowIntensity;
+            set {
+                double clamped = Math.Clamp(value, 0, 1);
+                if (Math.Abs(atlasDefaultShadowIntensity - clamped) < 1e-4) return;
+                atlasDefaultShadowIntensity = clamped;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasDefaultShadowIntensity));
+            }
+        }
+
+        public double AtlasDefaultPhotoContrast {
+            get => atlasDefaultPhotoContrast;
+            set {
+                double clamped = Math.Clamp(value, MinPhotoContrast, MaxPhotoContrast);
+                if (Math.Abs(atlasDefaultPhotoContrast - clamped) < 1e-4) return;
+                atlasDefaultPhotoContrast = clamped;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasDefaultPhotoContrast));
+            }
+        }
+
+        public bool AtlasDefaultFullShadowResolution {
+            get => atlasDefaultFullShadowResolution;
+            set {
+                if (atlasDefaultFullShadowResolution == value) return;
+                atlasDefaultFullShadowResolution = value;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasDefaultFullShadowResolution));
+            }
+        }
+
+        public int AtlasDefaultShadowSmoothing {
+            get => atlasDefaultShadowSmoothing;
+            set {
+                int clamped = Math.Clamp(value, 0, MaxShadowSmoothing);
+                if (atlasDefaultShadowSmoothing == clamped) return;
+                atlasDefaultShadowSmoothing = clamped;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasDefaultShadowSmoothing));
+            }
+        }
+
+        /// <summary>
+        /// Put the recorded defaults onto the working values. This is what Reset All asks for;
+        /// the Atlas colours keep their own button and their own shipped defaults.
+        /// </summary>
+        internal void ApplyAtlasDefaults() {
+            atlasNightInvert = atlasDefaultNightInvert;
+            atlasNightLabels = atlasDefaultNightLabels;
+            atlasGrid = atlasDefaultGrid;
+            atlasLandings = atlasDefaultLandings;
+            atlasOverlayDetail = atlasDefaultOverlayDetail;
+            atlasShadowIntensity = atlasDefaultShadowIntensity;
+            atlasPhotoContrast = atlasDefaultPhotoContrast;
+            atlasFullShadowResolution = atlasDefaultFullShadowResolution;
+            atlasShadowSmoothing = atlasDefaultShadowSmoothing;
+            SaveGlobal();
+            foreach (string name in new[] {
+                nameof(AtlasNightInvert), nameof(AtlasNightLabels), nameof(AtlasGrid), nameof(AtlasLandings),
+                nameof(AtlasOverlayDetail), nameof(AtlasShadowIntensity), nameof(AtlasPhotoContrast),
+                nameof(AtlasFullShadowResolution), nameof(AtlasShadowSmoothing),
+            }) RaisePropertyChanged(name);
+        }
+
+        public SolidColorBrush AtlasOverlayColorBrush => PlannerPalette.ParseHex(atlasOverlayColor) ?? PlannerPalette.AtlasOverlayDefault;
         public SolidColorBrush AtlasGridColorBrush => PlannerPalette.ParseHex(atlasGridColor) ?? PlannerPalette.AtlasGridDefault;
 
         public Brush AtlasSurfaceColorBrush =>
@@ -441,10 +662,7 @@ namespace Zakfo.Unphased.Features.settings {
 
         internal void ResetAtlasDefaults(bool resetBehaviour) {
             atlasOverlayColor = atlasGridColor = atlasSurfaceColor = atlasMareColor = atlasColoursReadout = string.Empty;
-            if (resetBehaviour) {
-                atlasGrid = atlasNightLabels = false;
-                atlasNightInvert = atlasLandings = true;
-            }
+            if (resetBehaviour) ApplyAtlasDefaults();
             SaveGlobal();
             RaisePropertyChanged(nameof(AtlasOverlayColor));
             RaisePropertyChanged(nameof(AtlasGridColor));
@@ -455,12 +673,6 @@ namespace Zakfo.Unphased.Features.settings {
             RaisePropertyChanged(nameof(AtlasSurfaceColorBrush));
             RaisePropertyChanged(nameof(AtlasMareColorBrush));
             RaisePropertyChanged(nameof(AtlasColoursReadout));
-            if (resetBehaviour) {
-                RaisePropertyChanged(nameof(AtlasGrid));
-                RaisePropertyChanged(nameof(AtlasNightLabels));
-                RaisePropertyChanged(nameof(AtlasNightInvert));
-                RaisePropertyChanged(nameof(AtlasLandings));
-            }
         }
 
         /// <summary>
@@ -786,6 +998,11 @@ namespace Zakfo.Unphased.Features.settings {
                     sunColor, moonColor, horizonColor, deepSkyClearanceArcminutes,
                     atlasOverlayColor, atlasGridColor, atlasSurfaceColor, atlasMareColor, atlasColoursReadout,
                     atlasNightInvert, atlasNightLabels, atlasGrid, atlasLandings,
+                    atlasOverlayDetail, atlasShadowIntensity, atlasPhotoContrast,
+                    atlasFullShadowResolution, atlasShadowSmoothing,
+                    atlasDefaultOverlayDetail, atlasDefaultShadowIntensity, atlasDefaultPhotoContrast,
+                    atlasDefaultFullShadowResolution, atlasDefaultShadowSmoothing,
+                    atlasDefaultNightInvert, atlasDefaultNightLabels, atlasDefaultGrid, atlasDefaultLandings,
                     chartDefaults = (int)(ChartDefaults.Value & ~ChartElements.LunarOccultations),
                     groupsExpanded = Groups.Snapshot()
                 });

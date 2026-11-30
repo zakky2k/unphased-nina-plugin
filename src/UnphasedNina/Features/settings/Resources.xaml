@@ -201,7 +201,7 @@
                 </StackPanel>
             </planner:ControlGroup>
             <planner:ControlGroup Header="LUNAR ATLAS DEFAULTS" Status="{x:Null}" IsExpanded="False" Margin="0,12,0,0"
-                                  ToolTip="Choose Atlas colours and review which settings Reset All restores."
+                                  ToolTip="Choose the Atlas colours and the values that Reset All restores."
                                   HorizontalAlignment="Left" MaxWidth="840" Style="{StaticResource ControlGroupStyle}">
                 <StackPanel>
                     <TextBox Style="{StaticResource SelectableTextStyle}" Text="Atlas colours" FontWeight="Bold" />
@@ -212,10 +212,69 @@
                     <Button Command="{Binding Settings.ResetAtlasColoursCommand}" Padding="0,2" Margin="0,6,0,0"
                             ToolTip="Restore the default surface, mare, overlay, and grid colours."
                             HorizontalAlignment="Left"><TextBlock Text="Reset Atlas colours" Margin="5,0"/></Button>
-                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,8,0,0"
-                             Text="Atlas starts in vector mode with Horizon Up, 20% overlay detail, 70% shadow intensity, and 100% photo contrast. Invert night and Landings are on. Grid, Night labels, and Full-resolution shadows are off." />
+                    <TextBox Style="{StaticResource SelectableTextStyle}" Text="What Reset All restores" FontWeight="Bold" FontSize="15" Margin="0,16,0,0" />
                     <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"
-                             Text="Reset All in Lunar Atlas → Options restores these behaviours and the Atlas colours. Your selected photo and elevation maps stay selected." />
+                             Text="These are the values the Lunar Atlas Options button Reset All puts back. Nothing here changes the Atlas while you work, it only says where Reset All comes back to. Your own settings stay as you left them, between runs as well, and Reset All leaves the mode, the orientation, and the photo and elevation maps you picked alone." />
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <Label Content="Overlay detail" Target="{Binding ElementName=DefaultOverlayDetail}" Padding="0,0,8,0" VerticalAlignment="Center" />
+                        <Slider x:Name="DefaultOverlayDetail" Width="120" VerticalAlignment="Center" Minimum="0" Maximum="1"
+                                SmallChange="0.05" LargeChange="0.1" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                ToolTip="How many named craters and maria the Atlas labels and outlines by default. 0 turns the layer off."
+                                Value="{Binding Settings.AtlasDefaultOverlayDetail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, Delay=250}"
+                                AutomationProperties.Name="Default overlay detail" />
+                        <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Width="34"
+                                   Text="{Binding Value, ElementName=DefaultOverlayDetail, StringFormat={}{0:0%}}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <Label Content="Shadow intensity" Target="{Binding ElementName=DefaultShadowIntensity}" Padding="0,0,8,0" VerticalAlignment="Center" />
+                        <Slider x:Name="DefaultShadowIntensity" Width="120" VerticalAlignment="Center" Minimum="0" Maximum="1"
+                                SmallChange="0.05" LargeChange="0.1" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                ToolTip="How dark the computed mountain and crater shadows are, against the lit surface. 0 removes the shadow layer."
+                                Value="{Binding Settings.AtlasDefaultShadowIntensity, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, Delay=250}"
+                                AutomationProperties.Name="Default shadow intensity" />
+                        <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Width="34"
+                                   Text="{Binding Value, ElementName=DefaultShadowIntensity, StringFormat={}{0:0%}}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <Label Content="Photo contrast" Target="{Binding ElementName=DefaultPhotoContrast}" Padding="0,0,8,0" VerticalAlignment="Center" />
+                        <Slider x:Name="DefaultPhotoContrast" Width="120" VerticalAlignment="Center" Minimum="0.5" Maximum="1.5"
+                                SmallChange="0.05" LargeChange="0.1" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                ToolTip="The tone curve applied to a NASA photograph in photo mode. Only the photograph is affected, not the vector map."
+                                Value="{Binding Settings.AtlasDefaultPhotoContrast, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, Delay=250}"
+                                AutomationProperties.Name="Default photo contrast" />
+                        <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Width="34"
+                                   Text="{Binding Value, ElementName=DefaultPhotoContrast, StringFormat={}{0:P0}}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <Label Content="Shadow smoothing" Target="{Binding ElementName=DefaultShadowSmoothing}" Padding="0,0,8,0" VerticalAlignment="Center" />
+                        <Slider x:Name="DefaultShadowSmoothing" Width="120" VerticalAlignment="Center" Minimum="0" Maximum="4"
+                                TickFrequency="1" IsSnapToTickEnabled="True"
+                                ToolTip="Average the shadow mask across the fine parallel streaks inside long cast shadows, in mask pixels. 0 keeps the mask exactly as the shadows were cast; higher values take the streaks out and begin to soften small crater shadows."
+                                Value="{Binding Settings.AtlasDefaultShadowSmoothing, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                AutomationProperties.Name="Default shadow smoothing radius" />
+                        <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Width="52"
+                                   Text="{Binding Value, ElementName=DefaultShadowSmoothing, StringFormat=radius {0:0}}" />
+                    </StackPanel>
+                    <CheckBox Content="Latitude and longitude grid" Style="{StaticResource OverlaySwitchStyle}" Margin="0,8,0,0"
+                              HorizontalAlignment="Left" ToolTip="Draw the lunar grid over the disc when the Atlas opens."
+                              IsChecked="{Binding Settings.AtlasDefaultGrid, Mode=TwoWay}"
+                              AutomationProperties.Name="Default latitude and longitude grid" />
+                    <CheckBox Content="Names and outlines on the night side" Style="{StaticResource OverlaySwitchStyle}" Margin="0,4,0,0"
+                              HorizontalAlignment="Left" ToolTip="Keep showing Atlas names and outlines past the terminator, on the shaded side."
+                              IsChecked="{Binding Settings.AtlasDefaultNightLabels, Mode=TwoWay}"
+                              AutomationProperties.Name="Default night side labels" />
+                    <CheckBox Content="Invert colour on the night side" Style="{StaticResource OverlaySwitchStyle}" Margin="0,4,0,0"
+                              HorizontalAlignment="Left" ToolTip="Draw overlays and the grid in the complement colour on the lunar night side."
+                              IsChecked="{Binding Settings.AtlasDefaultNightInvert, Mode=TwoWay}"
+                              AutomationProperties.Name="Default night side inversion" />
+                    <CheckBox Content="Landing and impact sites" Style="{StaticResource OverlaySwitchStyle}" Margin="0,4,0,0"
+                              HorizontalAlignment="Left" ToolTip="Show the crewed and robotic landing sites and the recorded impact points."
+                              IsChecked="{Binding Settings.AtlasDefaultLandings, Mode=TwoWay}"
+                              AutomationProperties.Name="Default landing and impact sites" />
+                    <CheckBox Content="Full-resolution shadows" Style="{StaticResource OverlaySwitchStyle}" Margin="0,4,0,0"
+                              HorizontalAlignment="Left" ToolTip="Refine the shadow mask at viewport resolution instead of a smaller budget stretched across the view. This can take several seconds and increase CPU and memory use."
+                              IsChecked="{Binding Settings.AtlasDefaultFullShadowResolution, Mode=TwoWay}"
+                              AutomationProperties.Name="Default full-resolution shadows" />
                 </StackPanel>
             </planner:ControlGroup>
 

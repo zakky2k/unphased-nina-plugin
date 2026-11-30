@@ -20,9 +20,12 @@ using UserControl = System.Windows.Controls.UserControl;
 
 namespace Zakfo.Unphased.Features.atlas {
     public partial class LunarAtlasView : UserControl {
-        public const double DefaultOverlayDetail = .2;
-        public const double DefaultShadowIntensity = .7;
-        public const double DefaultPhotoContrast = 1;
+        // The shipped starting point, used until the settings say otherwise: the panel opens on
+        // what the person left it at, and these are what a fresh install and the defaults on the
+        // Options page both begin from. The numbers themselves live with the settings.
+        public const double DefaultOverlayDetail = PluginSettings.DefaultOverlayDetail;
+        public const double DefaultShadowIntensity = PluginSettings.DefaultShadowIntensity;
+        public const double DefaultPhotoContrast = PluginSettings.DefaultPhotoContrast;
 
         // Ray-marched relief resolution for the disk underlay; the vector overlays stay sharp.
         private const int ReliefSize = 768;
@@ -112,6 +115,14 @@ namespace Zakfo.Unphased.Features.atlas {
             dock.PropertyChanged += OnDockChanged;
             dock.AtlasFitRequested += OnFit;
             dock.AtlasSettings.PropertyChanged += OnSiteChanged;
+            // The panel opens the way it was left. The three sliders and the shadow smoothing are
+            // stored as they move, so reopening the dock does not quietly put the shipped numbers
+            // back; only Reset All moves them, and then to the defaults on the Options page.
+            FeatureDetail.Value = dock.AtlasSettings.AtlasOverlayDetail;
+            ShadowLevel.Value = dock.AtlasSettings.AtlasShadowIntensity;
+            ImageContrast.Value = dock.AtlasSettings.AtlasPhotoContrast;
+            if (AtlasShadowSmoothing != null)
+                AtlasShadowSmoothing.SelectedIndex = dock.AtlasSettings.AtlasShadowSmoothing;
             UpdateOverlays();
             ObserveAstrometry();
             UpdateZoomCap();
@@ -338,20 +349,17 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnResetOptions(object sender, RoutedEventArgs e) {
             if (dock == null) return;
-            dock.AtlasSettings.ResetAtlasDefaults(resetBehaviour: true);
-            dock.AtlasFullShadowResolution = false;
-            dock.AtlasShadowSmoothing = 0;
-            if (AtlasShadowSmoothing != null) AtlasShadowSmoothing.SelectedIndex = 0;
-            // dock.AtlasSmoothShadowRelief = false;
-            horizonUp = true;
-            SetPhotoMode(false);
-            FeatureDetail.Value = DefaultOverlayDetail;
-            ShadowLevel.Value = DefaultShadowIntensity;
-            ImageContrast.Value = DefaultPhotoContrast;
-            if (!showRobbins) {
-                showRobbins = true;
-                ApplyCraterCatalog();
-            }
+            // The button returns the Atlas to the values recorded as defaults on the Options
+            // page, which start out as the shipped ones. What it does not touch is the mode, the
+            // orientation and the chosen maps: those are how the view was left, not a default.
+            var settings = dock.AtlasSettings;
+            settings.ResetAtlasDefaults(resetBehaviour: true);
+            FeatureDetail.Value = settings.AtlasOverlayDetail;
+            ShadowLevel.Value = settings.AtlasShadowIntensity;
+            ImageContrast.Value = settings.AtlasPhotoContrast;
+            if (AtlasShadowSmoothing != null) AtlasShadowSmoothing.SelectedIndex = settings.AtlasShadowSmoothing;
+            // The Robbins overlay layer is a data choice like the map selection, not a behaviour
+            // default, so someone who turned it off stays with it off.
             RequestFrame();
         }
 
@@ -374,6 +382,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnShadowStrengthChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
             // The initial XAML value fires this handler before the rest of the view exists.
             if (Map == null || ShadowLevel == null) return;
+            if (dock != null) dock.AtlasSettings.AtlasShadowIntensity = ShadowLevel.Value;
             UpdateOverlays();
             if (ShadowLevel.Value == 0) shadowPending?.Cancel();
             ScheduleShadowRefresh();
@@ -382,6 +391,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnDetailLevelChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
             // The initial XAML value fires this handler before the rest of the view exists.
             if (Map == null || FeatureDetail == null) return;
+            if (dock != null) dock.AtlasSettings.AtlasOverlayDetail = FeatureDetail.Value;
             Map.SetLevels(FeatureDetail.Value);
         }
 
@@ -815,6 +825,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void OnContrastChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
+            if (dock != null) dock.AtlasSettings.AtlasPhotoContrast = ImageContrast.Value;
             if (dock == null || !IsPhoto || displayed is not { Photo: true } || projection == null) return;
             imagePending?.Cancel();
             detailPending?.Cancel();

@@ -102,7 +102,7 @@
                             </ComboBox>
                         </StackPanel>
                         <Button x:Name="ResetAtlasOptions" Click="OnResetOptions" Padding="0,2"
-                                ToolTip="Restore Atlas colours, display behaviour, toggles and sliders. Keep the selected photo and elevation maps.">
+                                ToolTip="Put the sliders and toggles back to the values recorded under Options, Lunar Atlas Defaults, and clear any Atlas colours you picked. The mode, the orientation, the overlay layers, and the photo and elevation maps you chose stay as they are.">
                             <TextBlock Text="Reset All" Margin="5,0"/>
                         </Button>
                     </WrapPanel>
