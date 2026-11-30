@@ -11,6 +11,8 @@
 
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="/UnphasedNina;component/Features/ChartElementControls.xaml" />
+        <ResourceDictionary Source="/UnphasedNina;component/Features/planner/ControlGroupStyles.xaml" />
+        <ResourceDictionary Source="/UnphasedNina;component/Features/atlas/AtlasColourPicker.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
     <BooleanToVisibilityConverter x:Key="CurveSwatchVisibility"/>
@@ -69,126 +71,20 @@
         <Setter Property="Foreground" Value="{DynamicResource SecondaryBrush}"/>
     </Style>
 
-    <!-- The wordless toggle every collapsible block carries: a chevron pointing down while the
-         body is showing, lying on its side when it is hidden. It gets a template of its own - a
-         bare glyph over transparent space, not N.I.N.A.'s ToggleButton chrome - because it is a
-         handle, not an action button, and the same style serves the ControlGroup caption rows and
-         the Overlays / Chart elements blocks below the header. -->
-    <Style x:Key="CollapseChevronStyle" TargetType="{x:Type ToggleButton}">
-        <Setter Property="Focusable" Value="False"/>
-        <Setter Property="ToolTip" Value="Show or hide this group"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type ToggleButton}">
-                    <Border Background="Transparent" Width="14" Height="14">
-                        <TextBlock x:Name="glyph" Text="&#9662;" FontSize="10" FontWeight="SemiBold"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                            RenderTransformOrigin="0.5,0.5" Foreground="{DynamicResource SecondaryBrush}"/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsChecked" Value="False">
-                            <Setter TargetName="glyph" Property="RenderTransform">
-                                <Setter.Value>
-                                    <RotateTransform Angle="-90"/>
-                                </Setter.Value>
-                            </Setter>
-                        </Trigger>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="glyph" Property="Foreground" Value="{DynamicResource PrimaryBrush}"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <Style x:Key="ControlGroupStyle" TargetType="{x:Type planner:ControlGroup}">
-        <Setter Property="BorderThickness" Value="2"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource ButtonBackgroundBrush}"/>
-        <Setter Property="Padding" Value="4,2"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type planner:ControlGroup}">
-                    <Border BorderThickness="{TemplateBinding BorderThickness}"
-                        BorderBrush="{TemplateBinding BorderBrush}"
-                        Background="Transparent" CornerRadius="3" Padding="{TemplateBinding Padding}"
-                        SnapsToDevicePixels="True">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <!-- The status row soaks up the spare height so its box, aligned to
-                                 this row's bottom, rests on the frame's bottom border. Every
-                                 group is stretched to its header row's height by the WrapPanel,
-                                 so with the frames aligned, all the status boxes share one
-                                 bottom line no matter how tall the controls above them are. -->
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <!-- Caption row: the name plus the chevron that opens and closes the group.
-                             Collapsing keeps this row and the status row below, so a closed DATE
-                             still says "Tonight - 1 night" and a closed CONSOLE still tracks the
-                             cursor; only the control rows in between disappear. -->
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                            <TextBlock Text="{TemplateBinding Header}" FontSize="11" FontWeight="SemiBold"
-                                VerticalAlignment="Center" Foreground="{DynamicResource SecondaryBrush}"/>
-                            <ToggleButton x:Name="PART_Collapse" Style="{StaticResource CollapseChevronStyle}"
-                                VerticalAlignment="Center" Margin="5,0,0,0"
-                                IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"/>
-                        </StackPanel>
-                        <!-- Collapsed: the control row steps out; caption, status and frame stay. -->
-                        <ContentPresenter Grid.Row="1">
-                            <ContentPresenter.Style>
-                                <Style TargetType="ContentPresenter">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}" Value="False">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ContentPresenter.Style>
-                        </ContentPresenter>
-                        <Grid Grid.Row="2" Margin="0,4,0,0">
-                            <Border x:Name="PART_StatusBox" Height="26" Padding="6,0"
-                                Width="{TemplateBinding StatusWidth}"
-                                VerticalAlignment="Bottom" CornerRadius="2" BorderThickness="1"
-                                HorizontalAlignment="{TemplateBinding StatusHorizontalAlignment}"
-                                BorderBrush="{DynamicResource BorderBrush}">
-                                <!-- A read-only, borderless text box rather than a label: it looks and
-                                     sits the same, but its words can be dragged into a selection when
-                                     the group opts in with StatusSelectable. Non-selectable groups set
-                                     Focusable=False so the box never joins the tab order. -->
-                                <TextBox Text="{TemplateBinding Status}" FontSize="12" IsReadOnly="True"
-                                    BorderThickness="0" Background="Transparent" Padding="0"
-                                    IsTabStop="{TemplateBinding StatusSelectable}"
-                                    Focusable="{TemplateBinding StatusSelectable}"
-                                    VerticalAlignment="Center"
-                                    Foreground="{DynamicResource SecondaryBrush}"/>
-                            </Border>
-                            <!-- The status row's neighbour, if the group supplied one: parked at the
-                                 left edge by the code-behind hook so it always starts 5 DIP past the
-                                 box's right border, bottom-aligned like the box itself. -->
-                            <ContentPresenter x:Name="PART_StatusAccessory"
-                                Content="{TemplateBinding StatusAccessory}"
-                                HorizontalAlignment="Left" VerticalAlignment="Bottom" Height="26"/>
-                        </Grid>
-                    </Grid>
-                    </Border>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
     <Style x:Key="HeaderControlGroupStyle" TargetType="planner:ControlGroup" BasedOn="{StaticResource ControlGroupStyle}">
-        <Setter Property="MaxWidth" Value="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}"/>
         <Style.Triggers>
             <!-- The frames are chrome, and at a very narrow dock chrome costs the disc rows
                it cannot spare: below this width the clusters drop to their old unframed
                geometry, the same reasoning that hides the atlas colour seat. -->
-            <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel},
-                           Converter={StaticResource IsBelowWidth}, ConverterParameter=300}" Value="True">
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsExpanded, RelativeSource={RelativeSource Self}}" Value="True"/>
+                    <Condition Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel},
+                                Converter={StaticResource IsBelowWidth}, ConverterParameter=300}" Value="True"/>
+                </MultiDataTrigger.Conditions>
                 <Setter Property="BorderThickness" Value="0"/>
                 <Setter Property="Padding" Value="0"/>
-            </DataTrigger>
+            </MultiDataTrigger>
         </Style.Triggers>
     </Style>
 
@@ -222,20 +118,9 @@
     </Style>
 
     <DataTemplate x:Key="PlannerDockableTemplate">
-        <Grid Background="{DynamicResource BackgroundBrush}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-            <WrapPanel Margin="8,5,8,1">
-                <RadioButton Content="Night Planner" Margin="0,0,12,4"
-                             Foreground="{DynamicResource PrimaryBrush}"
-                             IsChecked="{Binding IsPlannerActive, Mode=OneWay}" Command="{Binding ShowPlannerCommand}"/>
-                <RadioButton Content="Lunar Atlas" Margin="0,0,0,4"
-                             Foreground="{DynamicResource PrimaryBrush}"
-                             IsChecked="{Binding IsAtlasActive, Mode=OneWay}" Command="{Binding ShowAtlasCommand}"/>
-            </WrapPanel>
-        <Grid x:Name="PlannerView" Grid.Row="1" Margin="4" planner:PlannerViewGlue.NightPalette="{Binding Planner.Scheme}"
+        <Grid Background="{DynamicResource BackgroundBrush}"
+              planner:PlannerViewGlue.ResponsiveGroups="{Binding AtlasSettings.Groups}">
+        <Grid x:Name="PlannerView" Margin="4" planner:PlannerViewGlue.NightPalette="{Binding Planner.Scheme}"
             planner:PlannerViewGlue.KeyboardScope="{Binding IsPlannerActive, FallbackValue=True}"
             Background="{DynamicResource BackgroundBrush}">
             <Grid.RowDefinitions>
@@ -244,10 +129,54 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- The four shared groups wrap as a unit. Their inner columns
-                 shrink at narrow dock widths while retaining N.I.N.A. control styles. -->
-            <StackPanel Grid.Row="0">
-            <WrapPanel Margin="2,2,2,4">
+            <!-- The header groups wrap together. Shared grid columns let the buttons in
+                 open groups size together even when neighbouring groups are closed. -->
+            <WrapPanel x:Name="HeaderGroups" Grid.Row="0" Margin="2,2,2,4" Grid.IsSharedSizeScope="True">
+                <Button x:Name="ViewMode" Margin="0,0,12,6" VerticalAlignment="Top"
+                        Padding="5,2" BorderThickness="2" BorderBrush="{DynamicResource ButtonBackgroundBrush}"
+                        Click="OnViewModeClick" ToolTip="Switch between Night Planner and Lunar Atlas">
+                    <Button.Style>
+                        <Style TargetType="Button">
+                            <Setter Property="Content" Value="NIGHT PLANNER"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsAtlasActive}" Value="True">
+                                    <Setter Property="Content" Value="LUNAR ATLAS"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Frame" Background="Transparent" CornerRadius="3" SnapsToDevicePixels="True"
+                                    Padding="{TemplateBinding Padding}" BorderThickness="{TemplateBinding BorderThickness}"
+                                    BorderBrush="{TemplateBinding BorderBrush}">
+                                <StackPanel Orientation="Horizontal" Height="20">
+                                    <TextBlock Text="{TemplateBinding Content}" FontSize="11" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="&#9662;" FontSize="18" Width="20" TextAlignment="Center"
+                                               Foreground="{DynamicResource SecondaryBrush}" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                    <Button.ContextMenu>
+                        <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                            <MenuItem Header="NIGHT PLANNER" IsCheckable="True"
+                                      ToolTip="Plan observing nights with altitude curves, darkness windows, and the objects you select." ToolTipService.ShowOnDisabled="True"
+                                      IsChecked="{Binding IsPlannerActive, Mode=OneWay}" IsEnabled="{Binding IsAtlasActive}"
+                                      Command="{Binding ShowPlannerCommand}"/>
+                            <MenuItem Header="LUNAR ATLAS" IsCheckable="True"
+                                      ToolTip="Explore the Moon at the selected time in a labeled vector atlas or a NASA photo." ToolTipService.ShowOnDisabled="True"
+                                      IsChecked="{Binding IsAtlasActive, Mode=OneWay}" IsEnabled="{Binding IsPlannerActive}"
+                                      Command="{Binding ShowAtlasCommand}"/>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
                 <!-- Each group's expansion rides on the persisted per-group state; a group nobody
                      has toggled yet opens expanded on a >=1080 display and collapsed below it. -->
                 <planner:ControlGroup Header="DATE" Margin="0,0,12,6" ToolTip="{Binding Planner.SiteDetails}"
@@ -264,22 +193,25 @@
                     </planner:ControlGroup.Style>
                     <Grid Height="34">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="HeaderModifier"/>
+                            <ColumnDefinition Width="4"/>
                             <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="HeaderModifier"/>
+                            <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="HeaderAction"/>
                         </Grid.ColumnDefinitions>
-                        <Button Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="0,4" Margin="0,0,4,0"
+                        <Button Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding PrevNightCommand}"
                             ToolTip="One day earlier"><TextBlock Text="&#8249;" Margin="5,0"/></Button>
-                        <DatePicker Grid.Column="1" Height="32" MinWidth="88" Margin="0,0,4,0" VerticalAlignment="Center"
+                        <DatePicker Grid.Column="2" Height="32" MinWidth="88" VerticalAlignment="Center"
                             SelectedDate="{Binding HeaderDate, Mode=TwoWay}"
                             ToolTip="{Binding DatePickerToolTip}"
                             planner:PlannerViewGlue.Chart="{Binding ElementName=NightChart}"/>
-                        <Button Grid.Column="2" Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="0,4" Margin="0,0,4,0"
+                        <Button Grid.Column="4" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
@@ -290,7 +222,7 @@
                              theme button template ignores Padding entirely (3, 8 and 10 DIP all
                              rendered identically), while a content margin is honoured by every
                              template, because it is part of what the button hosts. -->
-                        <Button x:Name="DateResetButton" Grid.Column="3" Height="32" Padding="0,4"
+                        <Button Grid.Column="6" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
@@ -300,6 +232,7 @@
                 </planner:ControlGroup>
 
                 <planner:ControlGroup Header="ZOOM" Margin="0,0,12,6"
+                                      ToolTip="Change the number of nights shown in Planner or the magnification in Lunar Atlas."
                                       IsExpanded="{Binding AtlasSettings.Groups.ZOOM, Mode=TwoWay}">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
@@ -313,29 +246,27 @@
                     </planner:ControlGroup.Style>
                     <Grid Height="34">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="HeaderModifier"/>
+                            <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="HeaderAction"/>
+                            <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="HeaderModifier"/>
                         </Grid.ColumnDefinitions>
-                        <Button Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="0,4" Margin="0,0,4,0"
+                        <Button Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             IsEnabled="{Binding CanZoomLess}"
                             Command="{Binding ZoomInCommand}"
                             ToolTip="Decrease the zoom setting"><TextBlock Text="-" Margin="5,0"/></Button>
-                        <!-- `Fit` is deliberately the same width as the DATE cluster's Now/Tonight
-                             button: one shared shape for the two action buttons in the header row. -->
-                        <Button Grid.Column="1"
-                            Width="{Binding ActualWidth, ElementName=DateResetButton}"
-                            Height="32" Padding="0,4" Margin="0,0,4,0"
+                        <Button Grid.Column="2" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             IsEnabled="{Binding CanResetZoom}"
                             Command="{Binding ResetZoomCommand}"
-                            ToolTip="Restore the default view"><TextBlock Text="{Binding ZoomResetLabel}" Margin="5,0"/></Button>
-                        <Button Grid.Column="2" Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="0,4"
+                            ToolTip="Show one night in Planner. In Lunar Atlas, centre the Moon and fit the whole disc."><TextBlock Text="{Binding ZoomResetLabel}" Margin="5,0"/></Button>
+                        <Button Grid.Column="4" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
@@ -346,6 +277,7 @@
                 </planner:ControlGroup>
 
                 <planner:ControlGroup Header="TIME SCRUB" Margin="0,0,12,6"
+                                      ToolTip="Step through the selected view by the hour. Lunar Atlas also accepts a UTC time."
                                       IsExpanded="{Binding AtlasSettings.Groups.TIME, Mode=TwoWay}">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
@@ -359,41 +291,39 @@
                     </planner:ControlGroup.Style>
                     <Grid Height="34">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="HeaderModifier"/>
+                            <ColumnDefinition Width="4"/>
                             <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="HeaderModifier"/>
                         </Grid.ColumnDefinitions>
-                        <!-- All six modifier buttons - both night arrows, both zoom symbols, both
-                             hour buttons - carry one shared width, and the reference is this
-                             button: `&lt; hr` and `hr &gt;` hold the longest words of the class
-                             (25 DIP each at 13 DIP SemiBold), and the auto-sized button wraps them
-                             in 5 DIP of label margin a side, the figure the whole header runs on.
-                             The other five bind their Width to this button's ActualWidth, so the
-                             class stays equal whatever the font actually measures; that is the
-                             fix for the dead space the old fixed 48 DIP boxes left around the
-                             one-character buttons. -->
-                        <Button x:Name="ScrubBackButton" Height="32" Padding="0,4" Margin="0,0,4,0"
+                        <Button Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding ScrubBackCommand}"
                             ToolTip="One hour earlier"><TextBlock Text="&lt; hr" Margin="5,0"/></Button>
-                        <Grid Grid.Column="1" Height="32" MinWidth="56" Margin="0,0,4,0">
-                            <Button Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="0,4"
+                        <Grid Grid.Column="2" Height="32" MinWidth="56">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="HeaderModifier"/>
+                                <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="1" Height="32" Padding="0,4"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 FontSize="13" FontWeight="SemiBold"
                                 Foreground="{DynamicResource ButtonForegroundBrush}"
                                 Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}"
                                 Command="{Binding ScrubClearCommand}"
                                 ToolTip="Remove the scrub marker (also: Escape over the chart)"><TextBlock Text="off" Margin="5,0"/></Button>
-                            <atlas:AtlasTimeBox VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                            <atlas:AtlasTimeBox Grid.ColumnSpan="3" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                 Style="{DynamicResource {x:Type TextBox}}"
                                 AutomationProperties.Name="Atlas time in UTC"
                                 ToolTip="UTC time (HH:mm; seconds also accepted). Press Enter to apply."
                                 Text="{Binding AtlasTimeForEditing, Mode=TwoWay, ValidatesOnExceptions=True}"
                                 Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"/>
                         </Grid>
-                        <Button Grid.Column="2" Width="{Binding ActualWidth, ElementName=ScrubBackButton}" Height="32" Padding="0,4"
+                        <Button Grid.Column="4" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
@@ -409,8 +339,25 @@
                      owns 1 DIP, so the content row is 34 DIP - the reference band every other
                      cluster's buttons and status box are level with. -->
                 <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="DISPLAY PALETTE" Margin="0,0,12,6"
+                                      ToolTip="Choose how the chart is coloured. Lunar Atlas also has separate map colour controls here."
                                       IsExpanded="{Binding AtlasSettings.Groups.PALETTE, Mode=TwoWay}"
                     Status="{Binding Planner.SchemeLabel}">
+                    <planner:ControlGroup.FooterContent>
+                        <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="ATLAS COLOURS"
+                                              ToolTip="Set the vector surface and mare colours, plus the overlay and grid colours shared by Atlas and Photo."
+                                              Margin="0,4,0,0" HorizontalAlignment="Left"
+                                              IsExpanded="{Binding AtlasSettings.Groups.COLOURS, Mode=TwoWay}"
+                                              Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"
+                                              Status="{Binding AtlasSettings.AtlasColoursReadout}">
+                            <planner:ControlGroup.StatusAction>
+                                <Button Padding="0,2" Command="{Binding AtlasSettings.ResetAtlasColoursCommand}"
+                                        ToolTip="Restore the four Atlas colours to their defaults.">
+                                    <TextBlock Text="Reset" Margin="5,0"/>
+                                </Button>
+                            </planner:ControlGroup.StatusAction>
+                            <ContentControl Content="{Binding AtlasSettings}" ContentTemplate="{StaticResource AtlasColourPickerTemplate}"/>
+                        </planner:ControlGroup>
+                    </planner:ControlGroup.FooterContent>
                     <UniformGrid Columns="3">
                         <!-- The scheme in effect is outlined rather than highlighted, and the outline
                              is a Border around the button rather than anything done to the button: a
@@ -436,7 +383,7 @@
                                 FontSize="13" FontWeight="SemiBold"
                                 Foreground="{DynamicResource ButtonForegroundBrush}"
                                 Command="{Binding DefaultSchemeCommand}"
-                                ToolTip="N.I.N.A. theme - paint the chart with the theme you picked in N.I.N.A. The button says Default because this row is narrow; the options page, the description and the README all call it N.I.N.A. theme."><TextBlock Text="Default" Margin="5,0"/></Button>
+                                ToolTip="Use the N.I.N.A. chart background with warm off-white chart labels and warm Sun and Moon traces."><TextBlock Text="Default" Margin="5,0"/></Button>
                         </Border>
                         <Border Padding="0" CornerRadius="2" BorderThickness="1" Margin="0,0,2,0">
                             <Border.Style>
@@ -455,7 +402,7 @@
                                 FontSize="13" FontWeight="SemiBold"
                                 Foreground="{DynamicResource ButtonForegroundBrush}"
                                 Command="{Binding NightSchemeCommand}"
-                                ToolTip="Night vision - red night-vision chart, in the same red palette N.I.N.A.'s own night button uses - for this panel only. The app-wide version is the eye button in N.I.N.A.'s title bar. The button says Night because this row is narrow; elsewhere it is Night vision."><TextBlock Text="Night" Margin="5,0"/></Button>
+                                ToolTip="Use red night-vision colours in the Unphased panel. N.I.N.A.’s title-bar eye controls app-wide night vision."><TextBlock Text="Night" Margin="5,0"/></Button>
                         </Border>
                         <Border Padding="0" CornerRadius="2" BorderThickness="1" Margin="0,0,2,0">
                             <Border.Style>
@@ -474,133 +421,19 @@
                                 FontSize="13" FontWeight="SemiBold"
                                 Foreground="{DynamicResource ButtonForegroundBrush}"
                                 Command="{Binding EnhancedSchemeCommand}"
-                                ToolTip="High contrast - navy chart: sun amber, moon pale blue, horizon teal. The three curves stay apart by hue rather than brightness, which is what a red-green viewer needs. Chart only - the panel keeps your N.I.N.A. colours. The button says Enhanced because this row is narrow; elsewhere it is High contrast."><TextBlock Text="Enhanced" Margin="5,0"/></Button>
+                                ToolTip="Use a high-contrast navy chart with an amber Sun, pale blue Moon, and teal horizon. The surrounding panel follows the N.I.N.A. theme."><TextBlock Text="Enhanced" Margin="5,0"/></Button>
                         </Border>
                     </UniformGrid>
                 </planner:ControlGroup>
 
-                <!-- The lunar annotation colours, in the spare space beside the palette when the
-                     panel is wide enough to seat them there, and only while the Lunar Atlas tab is
-                     active. Same grammar as the options page pickers: a solid bordered rectangle
-                     that opens the colour dialog and paints the current choice. The two clusters
-                     now size themselves - 231 DIP for the palette, 127 DIP for the seat, plus the
-                     12 DIP gap every cluster keeps - so
-                     together they need ~370 DIP; the gate stays at 404 so a fresh header line can
-                     still hold both. Below that the group hides rather than taking a whole header
-                     row away from the disc; the toolbar's controls stay reachable. -->
-                <planner:ControlGroup Header="ATLAS COLOURS" Margin="0,0,0,6"
-                                      IsExpanded="{Binding AtlasSettings.Groups.COLOURS, Mode=TwoWay}"
-                                      Status="{Binding AtlasSettings.AtlasColoursReadout}">
-                    <planner:ControlGroup.Style>
-                        <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
-                            <Setter Property="Visibility" Value="Collapsed"/>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsAtlasActive}" Value="True">
-                                    <Setter Property="Visibility" Value="Visible"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel},
-                                               Converter={StaticResource IsBelowWidth}, ConverterParameter=404}" Value="True">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </planner:ControlGroup.Style>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <!-- Two 17 DIP rows: the same 34 DIP content band the other clusters
-                             carry, so this status box lands level with theirs. -->
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="17"/>
-                            <RowDefinition Height="17"/>
-                        </Grid.RowDefinitions>
-                        <TextBlock Text="Overlay" VerticalAlignment="Center"
-                                   Foreground="{DynamicResource PrimaryBrush}"
-                                   ToolTip="Colour of the feature names, outlines and markers on the sunlit side of the Moon, in both Photo and Atlas views; Invert night in the atlas toolbar flips it past the terminator."/>
-                        <Button Grid.Column="1" Padding="1,0" VerticalAlignment="Center"
-                            Command="{Binding AtlasSettings.PickAtlasOverlayColorCommand}"
-                            AutomationProperties.Name="Overlay colour"
-                            ToolTip="Colour of the feature names, outlines and markers on the sunlit side of the Moon. Click to open the colour dialog; the rectangle shows the current choice.">
-                            <Border Width="44" Height="12" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
-                                Background="{Binding AtlasSettings.AtlasOverlayColorBrush}"/>
-                        </Button>
-                        <TextBlock Grid.Row="1" Text="Grid" VerticalAlignment="Center"
-                                   Foreground="{DynamicResource PrimaryBrush}"
-                                   ToolTip="Colour of the lunar latitude and longitude grid on the sunlit side, matching the Grid switch in the atlas toolbar."/>
-                        <Button Grid.Row="1" Grid.Column="1" Padding="1,0" VerticalAlignment="Center"
-                            Command="{Binding AtlasSettings.PickAtlasGridColorCommand}"
-                            AutomationProperties.Name="Grid colour"
-                            ToolTip="Colour of the lunar latitude and longitude grid on the sunlit side. Click to open the colour dialog.">
-                            <Border Width="44" Height="12" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
-                                Background="{Binding AtlasSettings.AtlasGridColorBrush}"/>
-                        </Button>
-                    </Grid>
-                </planner:ControlGroup>
-
-                <!-- LUNAR CONSOLE: the readouts that used to sit under the disc, moved up into
-                     the header as a sixth group, on the atlas tab only. The group's own 2 DIP
-                     frame in the theme's ButtonBackgroundBrush is the separator from the colour
-                     seat, drawn in the same brush as the other five groups' frames. Three
-                     outlined sub-boxes - COORDS, TARGET, PHASE - repeat the thin BorderBrush
-                     outline the status boxes use; every figure in them is a read-only text box, so
-                     every line of the console is selectable text; the Copy
-                     button copies the whole console at once; the cursor readout in the
-                      status box is static-width, measured from the widest possible
-                      coordinate string plus a 5 DIP buffer, and the four overlay toggles
-                     ride the same status row just right of it, Copy back on the readouts'
-                      row beside PHASE. Like the seat it retires below 404 DIP of header:
-                      measured at 260 DIP, the three boxes stack
-                     into ~130 DIP of extra header and leave the disc only 26 DIP tall - the
-                     atlas is unusable before the readouts are worth keeping. -->
-                <planner:ControlGroup Header="LUNAR CONSOLE" Margin="12,0,0,6"
+                <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="LUNAR CONSOLE"
+                                      ToolTip="Read or copy the Moon’s coordinates, phase, and selected feature at the current Atlas time."
+                                      Margin="0,0,12,6"
                                       IsExpanded="{Binding AtlasSettings.Groups.CONSOLE, Mode=TwoWay}"
+                                      Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"
                                       Status="{Binding AtlasConsoleCursor, Mode=OneWay}"
                                       StatusHorizontalAlignment="Left" StatusSelectable="True"
                                       StatusWidth="115">
-                    <planner:ControlGroup.Style>
-                        <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
-                            <Setter Property="Visibility" Value="Collapsed"/>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsAtlasActive}" Value="True">
-                                    <Setter Property="Visibility" Value="Visible"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel},
-                                               Converter={StaticResource IsBelowWidth}, ConverterParameter=404}" Value="True">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                     </planner:ControlGroup.Style>
-                    <!-- The four overlay toggles share the status row with the cursor box, to its
-                         right with a 5 DIP gap the group maintains. N.I.N.A.'s toggle template hides
-                         CheckBox content, so each control carries its own label. They sit with the
-                         cursor readout because that is the console output they change. -->
-                    <planner:ControlGroup.StatusAccessory>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,4,0"
-                                       Foreground="{DynamicResource PrimaryBrush}"/>
-                            <CheckBox IsChecked="{Binding AtlasSettings.AtlasGrid, Mode=TwoWay}" Margin="0,0,10,0"
-                                      AutomationProperties.Name="Lunar grid"
-                                      ToolTip="Show the lunar latitude and longitude grid"/>
-                            <TextBlock Text="Night labels" VerticalAlignment="Center" Margin="0,0,4,0"
-                                       Foreground="{DynamicResource PrimaryBrush}"/>
-                            <CheckBox IsChecked="{Binding AtlasSettings.AtlasNightLabels, Mode=TwoWay}" Margin="0,0,10,0"
-                                      AutomationProperties.Name="Names and outlines on the shaded side"
-                                      ToolTip="Keep showing names and outlines past the terminator; off hides them on the night side"/>
-                            <TextBlock Text="Invert night" VerticalAlignment="Center" Margin="0,0,4,0"
-                                       Foreground="{DynamicResource PrimaryBrush}"/>
-                            <CheckBox IsChecked="{Binding AtlasSettings.AtlasNightInvert, Mode=TwoWay}" Margin="0,0,10,0"
-                                      AutomationProperties.Name="Invert colour on the night side"
-                                      ToolTip="Draw overlays and grid in the opposite colour past the terminator: black names stay readable on the shaded half as white. Label backings always oppose the text."/>
-                            <TextBlock Text="Landings" VerticalAlignment="Center" Margin="0,0,4,0"
-                                       Foreground="{DynamicResource PrimaryBrush}"/>
-                            <CheckBox IsChecked="{Binding AtlasSettings.AtlasLandings, Mode=TwoWay}" Margin="0,0,10,0"
-                                      AutomationProperties.Name="Landing and impact sites"
-                                      ToolTip="Show every crewed and robotic landing site plus recorded crash and impact points, named, in the overlay colour. Click one to put it in TARGET."/>
-                        </StackPanel>
-                    </planner:ControlGroup.StatusAccessory>
                     <WrapPanel VerticalAlignment="Center">
                         <Border BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
                                 Padding="4,1" Margin="0,0,6,0"
@@ -654,70 +487,69 @@
                                 <TextBox Style="{StaticResource ConsoleValue}" Text="{Binding AtlasConsolePhase, Mode=OneWay}"/>
                             </StackPanel>
                         </Border>
-                        <!-- One button copies the whole console as one block of text, since each
-                             box only selects its own words. It stands on the readouts' row right
-                             after PHASE; the toggles that drive the view moved down to the status
-                             row, beside the cursor box they belong with. The 5 DIP a side sits
-                             as a margin on the label, not as Padding on the button: the live
-                             dock showed the theme's button template ignores Padding, but no
-                             template can ignore its own content. For the print
-                             release: the printer button is planned to sit directly above this
-                             Copy button, at these same dimensions. -->
+                        <!-- Copy includes every console readout, including the cursor position. -->
                         <Button Command="{Binding CopyAtlasConsoleCommand}"
                                 VerticalAlignment="Bottom" Margin="6,0,0,0" Padding="0,4"
                                 AutomationProperties.Name="Copy console text"
                                 ToolTip="Copy the whole console - centre coordinates, target, phase and cursor position - as one block of text"><TextBlock Text="Copy" Margin="5,0"/></Button>
                     </WrapPanel>
                 </planner:ControlGroup>
-            </WrapPanel>
-
-            <Grid Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="5*"/>
-                    <ColumnDefinition Width="4*"/>
-                </Grid.ColumnDefinitions>
-            <Border Margin="2,0,2,4" Padding="6,3" CornerRadius="3" BorderThickness="1"
-                    BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource SecondaryBackgroundBrush}">
-                <StackPanel>
-                    <WrapPanel>
-                        <TextBlock Text="Overlays" FontWeight="SemiBold" VerticalAlignment="Center"
-                                   Margin="0,0,14,0" Foreground="{DynamicResource PrimaryBrush}"/>
-                        <!-- Collapsing Overlays hides the glyph style picker and both expander lists;
-                             the bordered block with its name stays, same contract as the header
-                             groups, and the choice is persisted under OVERLAYS. -->
-                        <ToggleButton x:Name="OverlaysCollapse" Style="{StaticResource CollapseChevronStyle}"
-                                      VerticalAlignment="Center" Margin="0,0,8,2"
-                                      IsChecked="{Binding AtlasSettings.Groups.OVERLAYS, Mode=TwoWay}"/>
-                        <TextBlock Text="Glyph style" VerticalAlignment="Center" Margin="0,0,6,0"
-                                   Foreground="{DynamicResource SecondaryBrush}"/>
-                        <ComboBox x:Name="GlyphStylePicker" MinWidth="82" Margin="0,0,0,2"
-                                  AutomationProperties.Name="Glyph style"
-                                  ToolTip="Choose a glyph style. Photorealistic deep-sky glyphs are representative of each object type."
-                                  ItemsSource="{Binding Planner.GlyphStyles}"
-                                  SelectedItem="{Binding Planner.GlyphStyle, Mode=TwoWay}"/>
-                    </WrapPanel>
-                    <StackPanel x:Name="OverlaysBody">
-                        <StackPanel.Style>
-                            <Style TargetType="StackPanel">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsChecked, ElementName=OverlaysCollapse}" Value="False">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </StackPanel.Style>
+                <ContentPresenter x:Name="AtlasOptionsSlot" Content="{Binding Options, ElementName=AtlasView}"
+                                  Visibility="{Binding Visibility, ElementName=AtlasView, FallbackValue=Collapsed}"/>
+                <planner:ControlGroup Style="{StaticResource ControlGroupStyle}" Header="OVERLAYS" Status="{x:Null}"
+                                      ToolTip="Choose which planets and saved targets are plotted in Night Planner."
+                                      Margin="0,0,12,6"
+                                      Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}"
+                                      IsExpanded="{Binding AtlasSettings.Groups.OVERLAYS, Mode=TwoWay}">
+                    <planner:ControlGroup.HeaderAccessory>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Glyph style" VerticalAlignment="Center" Margin="0,0,6,0"
+                                       Foreground="{DynamicResource SecondaryBrush}"/>
+                            <ComboBox x:Name="GlyphStylePicker" MinWidth="82"
+                                      AutomationProperties.Name="Glyph style"
+                                      ToolTip="Choose a glyph style. Photorealistic deep-sky glyphs are representative of each object type."
+                                      ItemsSource="{Binding Planner.GlyphStyles}"
+                                      SelectedItem="{Binding Planner.GlyphStyle, Mode=TwoWay}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" Background="Transparent">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding}" Value="{x:Static planner:PlanetGlyphStyle.Basic}">
+                                                            <Setter Property="ToolTip" Value="Use compact astronomical symbols for solar system bodies."/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding}" Value="{x:Static planner:PlanetGlyphStyle.Phase}">
+                                                            <Setter Property="ToolTip" Value="Show the illuminated portion of the Moon and planets where phase data is available."/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding}" Value="{x:Static planner:PlanetGlyphStyle.Detailed}">
+                                                            <Setter Property="ToolTip" Value="Add vector surface details and colour to the phase discs, with rings for Saturn."/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding}" Value="{x:Static planner:PlanetGlyphStyle.Photorealistic}">
+                                                            <Setter Property="ToolTip" Value="Use image-based glyphs for the Sun, Moon, planets, and supported deep-sky object types."/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                    </planner:ControlGroup.HeaderAccessory>
+                    <StackPanel>
                     <Expander x:Name="PlanetOverlays" Foreground="{DynamicResource PrimaryBrush}">
                         <Expander.Header>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Planets" VerticalAlignment="Center"/>
+                                <TextBlock Text="Planets" VerticalAlignment="Center" ToolTip="Choose individual planets and the Moon for the chart."/>
                                 <TextBlock Margin="7,0,0,0" Text="{Binding Planner.PlanetSelection}"
                                            Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center"/>
-                                <Button x:Name="ResetPlanets" Content="Reset" Margin="8,0,0,0" Padding="4,1"
+                                <Button x:Name="ResetPlanets" Margin="8,0,0,0" Padding="0,1"
                                         AutomationProperties.Name="Reset planet selection" ToolTip="Disable all selected planets"
-                                        Command="{Binding Planner.ResetPlanetsCommand}"/>
-                                <Button x:Name="SelectAllPlanets" Content="All" Margin="4,0,0,0" Padding="4,1"
+                                        Command="{Binding Planner.ResetPlanetsCommand}"><TextBlock Text="Reset" Margin="5,0"/></Button>
+                                <Button x:Name="SelectAllPlanets" Margin="4,0,0,0" Padding="0,1"
                                         AutomationProperties.Name="Select the Moon and all planets"
-                                        Command="{Binding Planner.SelectAllPlanetsCommand}"/>
+                                        Command="{Binding Planner.SelectAllPlanetsCommand}"><TextBlock Text="All" Margin="5,0"/></Button>
                             </StackPanel>
                         </Expander.Header>
                         <ItemsControl x:Name="PlanetSwitches" ItemsSource="{Binding Planner.Planets}">
@@ -727,6 +559,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <CheckBox x:Name="PlanetSwitch" Style="{StaticResource OverlaySwitchStyle}"
+                                              ToolTip="{Binding Name, Converter={StaticResource FormatToolTip}, ConverterParameter='Include or exclude {0} from the chart overlays.'}"
                                               AutomationProperties.Name="{Binding Name}" IsChecked="{Binding Enabled, Mode=TwoWay}">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
@@ -740,20 +573,21 @@
                     <Expander x:Name="TargetOverlays" Foreground="{DynamicResource PrimaryBrush}">
                         <Expander.Header>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Targets" VerticalAlignment="Center"/>
+                                <TextBlock Text="Targets" VerticalAlignment="Center" ToolTip="Choose up to ten saved deep-sky targets to display at once."/>
                                 <TextBlock Margin="7,0,0,0" Text="{Binding Planner.TargetSelection}"
                                            Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center"/>
-                                <Button x:Name="ResetTargets" Content="Reset" Margin="8,0,0,0" Padding="4,1"
-                                        AutomationProperties.Name="Reset target selection" ToolTip="Disable all selected targets"
-                                        Command="{Binding Planner.ResetTargetsCommand}"/>
-                                <Button x:Name="SelectAllTargets" Content="All" Margin="4,0,0,0" Padding="4,1"
+                                <Button x:Name="ResetTargets" Margin="8,0,0,0" Padding="0,1"
+                                        AutomationProperties.Name="Reset target selection" ToolTip="Turn off the displayed target overlays and keep the targets in the saved list."
+                                        Command="{Binding Planner.ResetTargetsCommand}"><TextBlock Text="Reset" Margin="5,0"/></Button>
+                                <Button x:Name="SelectAllTargets" Margin="4,0,0,0" Padding="0,1"
                                         AutomationProperties.Name="Fill available target slots" ToolTip="Enable up to 10 saved targets, keeping your current selection"
-                                        Command="{Binding Planner.SelectAllTargetsCommand}"/>
+                                        Command="{Binding Planner.SelectAllTargetsCommand}"><TextBlock Text="All" Margin="5,0"/></Button>
                             </StackPanel>
                         </Expander.Header>
                         <StackPanel>
-                            <Button Content="Add from Framing Assistant" HorizontalAlignment="Left" Margin="4,2"
-                                    Command="{Binding AddFramingTargetCommand}"/>
+                            <Button HorizontalAlignment="Left" Margin="4,2" Padding="0"
+                                    ToolTip="Save the object currently loaded in N.I.N.A.’s Framing Assistant to the Planner target list."
+                                    Command="{Binding AddFramingTargetCommand}"><TextBlock Text="Add from Framing Assistant" Margin="5,0"/></Button>
                             <TextBlock Text="{Binding Planner.TargetLimitNotice}" TextWrapping="Wrap"
                                        Foreground="{DynamicResource SecondaryBrush}">
                                 <TextBlock.Style>
@@ -773,18 +607,29 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,6,0">
-                                            <CheckBox Style="{StaticResource OverlaySwitchStyle}"
+                                            <CheckBox ToolTipService.ShowOnDisabled="True"
                                                       AutomationProperties.Name="{Binding Name}" IsChecked="{Binding Enabled, Mode=TwoWay}"
                                                       IsEnabled="{Binding CanToggle}">
+                                                <CheckBox.Style>
+                                                    <Style TargetType="CheckBox" BasedOn="{StaticResource OverlaySwitchStyle}">
+                                                        <Setter Property="ToolTip" Value="{Binding Name, Converter={StaticResource FormatToolTip}, ConverterParameter='Include or exclude {0} from the chart overlays.'}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding CanToggle}" Value="False">
+                                                                <Setter Property="ToolTip" Value="{Binding Name, Converter={StaticResource FormatToolTip}, ConverterParameter='Disable one of the ten displayed targets to make room for {0}.'}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </CheckBox.Style>
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" MaxWidth="145"
+                                                    <TextBlock Text="{Binding Name}" MaxWidth="145"
                                                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                                     <planner:OverlayGlyphPreview x:Name="TargetPreview" Style="{StaticResource OverlayGlyphPreviewStyle}"/>
                                                 </StackPanel>
                                             </CheckBox>
-                                            <Button Content="Remove" Padding="4,2" CommandParameter="{Binding}"
+                                            <Button Padding="0,2" CommandParameter="{Binding}"
+                                                    ToolTip="{Binding Name, Converter={StaticResource FormatToolTip}, ConverterParameter='Remove {0} from the Planner’s saved target list.'}"
                                                     AutomationProperties.Name="{Binding Name, StringFormat=Remove {0}}"
-                                                    Command="{Binding DataContext.Planner.RemoveTargetCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
+                                                    Command="{Binding DataContext.Planner.RemoveTargetCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"><TextBlock Text="Remove" Margin="5,0"/></Button>
                                         </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -820,39 +665,26 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     </StackPanel>
-                </StackPanel>
-            </Border>
-                <Border Grid.Column="1" Margin="2,0,2,4" Padding="6,3" CornerRadius="3" BorderThickness="1"
-                        BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource SecondaryBackgroundBrush}">
-                    <StackPanel>
-                        <WrapPanel Margin="0,0,0,2">
-                            <TextBlock Text="Chart elements" FontWeight="SemiBold" VerticalAlignment="Center"
-                                       Margin="0,0,12,0" Foreground="{DynamicResource PrimaryBrush}"/>
-                            <!-- Same collapse contract as Overlays and the header groups; the
-                                 All/None/Default shortcuts stay visible while closed. -->
-                            <ToggleButton x:Name="ChartElementsCollapse" Style="{StaticResource CollapseChevronStyle}"
-                                          VerticalAlignment="Center" Margin="0,0,8,0"
-                                          IsChecked="{Binding AtlasSettings.Groups.CHART, Mode=TwoWay}"/>
-                            <Button Content="All" Padding="6,2" Margin="0,0,4,0" Command="{Binding Planner.ShowAllChartElementsCommand}"
+                </planner:ControlGroup>
+                <planner:ControlGroup Style="{StaticResource ControlGroupStyle}" Header="CHART ELEMENTS" Status="{x:Null}"
+                                      ToolTip="Choose which curves, symbols, labels, event markers, and alerts appear on the chart."
+                                      Margin="0,0,0,6"
+                                      Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}"
+                                      IsExpanded="{Binding AtlasSettings.Groups.CHART, Mode=TwoWay}">
+                    <planner:ControlGroup.HeaderAccessory>
+                        <WrapPanel>
+                            <Button Padding="0,2" Margin="0,0,4,0" Command="{Binding Planner.ShowAllChartElementsCommand}"
                                     Foreground="{DynamicResource ButtonForegroundBrush}"
-                                    ToolTip="Show all chart elements"/>
-                            <Button Content="None" Padding="6,2" Margin="0,0,4,0" Command="{Binding Planner.HideAllChartElementsCommand}"
+                                    ToolTip="Turn on all chart elements. Experimental lunar occultations keep their current setting."><TextBlock Text="All" Margin="5,0"/></Button>
+                            <Button Padding="0,2" Margin="0,0,4,0" Command="{Binding Planner.HideAllChartElementsCommand}"
                                     Foreground="{DynamicResource ButtonForegroundBrush}"
-                                    ToolTip="Hide all optional chart elements"/>
-                            <Button Content="Default" Padding="6,2" Command="{Binding Planner.ShowDefaultChartElementsCommand}"
+                                    ToolTip="Hide all optional chart elements"><TextBlock Text="None" Margin="5,0"/></Button>
+                            <Button Padding="0,2" Command="{Binding Planner.ShowDefaultChartElementsCommand}"
                                     Foreground="{DynamicResource ButtonForegroundBrush}"
-                                    ToolTip="Apply the saved chart defaults from the plugin’s Options page"/>
+                                    ToolTip="Apply the saved chart defaults from the plugin’s Options page"><TextBlock Text="Default" Margin="5,0"/></Button>
                         </WrapPanel>
-                        <StackPanel x:Name="ChartElementsBody">
-                            <StackPanel.Style>
-                                <Style TargetType="StackPanel">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsChecked, ElementName=ChartElementsCollapse}" Value="False">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </StackPanel.Style>
+                    </planner:ControlGroup.HeaderAccessory>
+                    <StackPanel>
                         <ContentControl Content="{Binding Planner.ChartVisibility}"
                                         ContentTemplate="{StaticResource ChartElementPresetTemplate}"/>
                         <WrapPanel Margin="0,3,0,0">
@@ -877,8 +709,15 @@
                                 <ComboBox x:Name="HorizonReferencePicker" Width="110"
                                           AutomationProperties.Name="Custom horizon reference object"
                                           ToolTip="Choose the object whose path you want to compare with the custom horizon"
-                                          ItemsSource="{Binding Planner.HorizonReferenceOptions}" DisplayMemberPath="Name"
-                                          SelectedItem="{Binding Planner.HorizonReference, Mode=TwoWay}"/>
+                                          ItemsSource="{Binding Planner.HorizonReferenceOptions}" TextSearch.TextPath="Name"
+                                          SelectedItem="{Binding Planner.HorizonReference, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}" Background="Transparent"
+                                                       ToolTip="{Binding Name, Converter={StaticResource FormatToolTip}, ConverterParameter='Compare the altitude of {0} with the profile horizon along its path.'}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                             </Border>
                             <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" MaxWidth="180" TextWrapping="Wrap"
                                        Foreground="{DynamicResource SecondaryBrush}"
@@ -916,9 +755,9 @@
                                         </Style.Triggers>
                                     </Style>
                                 </Border.Style>
-                                <Button x:Name="FindOccultation" Content="{Binding Planner.OccultationSearchButton}"
-                                        Command="{Binding Planner.FindOccultationCommand}" Padding="5,1"
-                                        ToolTip="{Binding Planner.OccultationSearchToolTip}"/>
+                                <Button x:Name="FindOccultation"
+                                        Command="{Binding Planner.FindOccultationCommand}" Padding="0,1"
+                                        ToolTip="{Binding Planner.OccultationSearchToolTip}"><TextBlock Text="{Binding Planner.OccultationSearchButton}" Margin="5,0"/></Button>
                             </Border>
                         </WrapPanel>
                         <TextBlock Text="{Binding Planner.OccultationSearchNotice}" TextWrapping="Wrap"
@@ -953,11 +792,9 @@
                                 </Style>
                             </TextBox.Style>
                         </TextBox>
-                        </StackPanel>
                     </StackPanel>
-                </Border>
-            </Grid>
-            </StackPanel>
+                </planner:ControlGroup>
+            </WrapPanel>
 
             <!-- The summary follows the selected night. Extra chips wrap on narrow docks. -->
             <Grid Grid.Row="1" Margin="2,0,2,1"
@@ -1031,7 +868,7 @@
             <planner:NightChartControl x:Name="NightChart" Grid.Row="2" Margin="2" MinHeight="160"
                 Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}"
                 ToolTip="Drag across the chart to move the time marker. Shift + wheel steps by an hour."/>
-            <atlas:LunarAtlasView Grid.Row="2"
+            <atlas:LunarAtlasView x:Name="AtlasView" Grid.Row="2"
                 Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"/>
         </Grid>
         </Grid>

@@ -160,3 +160,29 @@ selection markers remain live.
 Run `ProfileRenderStages` and `RenderRobbinsCraterOverlay` with the fixtures
 described in [CONTRIBUTING.md](../CONTRIBUTING.md). Measuring live frame pacing
 and memory use on a representative mini PC is still open.
+
+## Dock resize assessment
+
+During a resize, Night Planner scales the last chart drawing and Lunar Atlas scales a
+bounded snapshot of the last map drawing. Lunar Atlas keeps the existing photo preview
+and defers photo and shadow crop work. Both modes redraw at the final size after 120 ms
+without a size change. This avoids repeatedly building labels, crater outlines and
+chart layers during a window drag.
+
+The Release WPF harness resized an off-screen panel over 32 steps from a 1,160 × 850 DIP
+host window. It measured layout and bitmap capture time, comparing a forced full redraw
+at each step with the interactive preview. Times are medians of three runs.
+
+| Mode | Full redraws | Resize previews |
+| --- | ---: | ---: |
+| Night Planner | 153 ms | 137 ms |
+| Atlas with Overlay Details set to All | 1,085 ms | 300 ms |
+| Photo with the bundled image | 952 ms | 398 ms |
+
+A 639 × 399 DIP dock with the groups collapsed left a 623 × 284 DIP lunar viewport.
+The benchmark uses bundled assets and software bitmap capture. Process CPU, focus
+behavior in the N.I.N.A. host and focuser connectivity still need live verification.
+
+```powershell
+dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~ProfileInteractiveDockResize" --logger "console;verbosity=normal"
+```

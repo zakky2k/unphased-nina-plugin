@@ -2,12 +2,12 @@
 
 ## Baseline
 
-The GitHub [Beta installer](../README.md) and assembly version are **0.10.0.0**.
+The GitHub [Beta installer](../README.md) and assembly version are **0.10.1.0**.
 The plugin targets **.NET 8 for Windows** and requires
 **N.I.N.A. 3.2.0.9001** or later. Use the **.NET 10 SDK** pinned in
 [`global.json`](../global.json) and use N.I.N.A. 3.2 as the host compatibility reference.
 
-## Lunar Atlas in 0.10.0.0
+## Lunar Atlas in 0.10.1.0
 
 - The atlas views live in [`Features/atlas/`](../src/UnphasedNina/Features/atlas/); the shared
   maths is [`LunarAtlasGeometry`](../src/UnphasedCore/LunarAtlasGeometry.cs) in UnphasedCore.

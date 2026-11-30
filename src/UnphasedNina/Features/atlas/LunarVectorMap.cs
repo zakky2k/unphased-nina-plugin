@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Zakfo.Unphased.Core;
+using Zakfo.Unphased.Features.planner;
 
 namespace Zakfo.Unphased.Features.atlas {
     internal sealed record LunarFeature(string Name, string Kind, double Latitude, double Longitude, double Diameter, bool Major) {
@@ -22,13 +23,16 @@ namespace Zakfo.Unphased.Features.atlas {
         private static readonly Lazy<(LunarFeature[] Features, Vector3[][] Maria)> Data = new(Load);
         private static readonly Typeface LabelTypeface = new("Segoe UI");
         private readonly List<(LunarFeature Feature, Point Point, Rect Label)> hitTargets = new();
+        private readonly ResizePreview resizePreview = new();
+        private bool resizing;
         private LunarProjection? projection;
         private Point center;
         private double radius;
         private bool atlas, night, labels = true, outlines = true, grid, landings = true;
         private double shadowStrength = 1;
         private bool nightFeatures;
-        private Color overlayColour = Colors.Black, gridColour = Colors.Black;
+        private Color overlayColour = PlannerPalette.AtlasOverlayDefault.Color, gridColour = PlannerPalette.AtlasGridDefault.Color;
+        private Brush surfaceFill, mareFill;
         private bool invertNight = true;
         private double nameLevel = .5, outlineLevel = .5;
         private LunarFeature selected;
@@ -43,6 +47,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal void SetCraterCatalog(LunarCraterCatalog? catalog) {
             robbins = catalog;
+            resizePreview.Clear();
             robbinsDrawing = null;
             if (selected?.Kind == RobbinsKind) selected = null;
             hitTargets.RemoveAll(target => target.Feature.Kind == RobbinsKind);
@@ -51,6 +56,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal void SetFrame(LunarProjection? frame, bool atlas, bool night) {
             projection = frame;
+            resizePreview.Clear();
             robbinsDrawing = null;
             this.atlas = atlas;
             this.night = night;
@@ -68,25 +74,31 @@ namespace Zakfo.Unphased.Features.atlas {
             InvalidateVisual();
         }
 
-        internal void SetViewport(Point origin, double size) {
+        internal void SetViewport(Point origin, double size, bool resizing = false) {
+            if (center == origin && radius == size && this.resizing == resizing) return;
             center = origin;
             radius = size;
+            this.resizing = resizing;
             InvalidateVisual();
         }
 
+        private Rect DiskBounds => new(center.X - radius, center.Y - radius, radius * 2, radius * 2);
+
         internal void SetOverlays(bool grid, double shadowStrength, bool nightFeatures) =>
-            SetOverlays(grid, shadowStrength, nightFeatures, Colors.Black, Colors.Black, true, true);
+            SetOverlays(grid, shadowStrength, nightFeatures, PlannerPalette.AtlasOverlayDefault.Color,
+                PlannerPalette.AtlasGridDefault.Color, true, true);
 
         /// <summary>
         /// The picked annotation colours. The overlay colour covers names, feature
         /// outlines and markers; the grid colour covers the latitude and longitude
         /// lines. Both draw as picked on the lit side and, while inversion is on,
-        /// as its complement on the lunar night side. The map fills stay with the
-        /// app scheme. Landings covers the human footprint layer: crewed and robotic
+        /// as its complement on the lunar night side. Surface and mare fills apply
+        /// to the vector Atlas. Landings covers the human footprint layer: crewed and robotic
         /// landing sites plus recorded crash and impact points.
         /// </summary>
         internal void SetOverlays(bool grid, double shadowStrength, bool nightFeatures,
-            Color overlayColour, Color gridColour, bool invertNight, bool landings) {
+            Color overlayColour, Color gridColour, bool invertNight, bool landings,
+            Brush surfaceFill = null, Brush mareFill = null) {
             this.grid = grid;
             this.landings = landings;
             if (!landings) {
@@ -100,11 +112,15 @@ namespace Zakfo.Unphased.Features.atlas {
             this.overlayColour = overlayColour;
             this.gridColour = gridColour;
             this.invertNight = invertNight;
+            this.surfaceFill = surfaceFill;
+            this.mareFill = mareFill;
+            resizePreview.Clear();
             InvalidateVisual();
         }
 
         internal void SetLevels(double detail) {
             robbinsDrawing = null;
+            resizePreview.Clear();
             nameLevel = outlineLevel = Math.Clamp(detail, 0, 1);
             // The slider's far-left stop hides both layers completely,
             // which is what the old separate on/off checkboxes did.
@@ -113,6 +129,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         internal LunarFeature Select(Point point) {
+            if (resizing) point = resizePreview.ToScenePoint(point, DiskBounds);
             double nearest = double.PositiveInfinity;
             selected = null;
             foreach (var target in hitTargets) {
@@ -121,6 +138,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 selected = target.Feature;
                 nearest = distance;
             }
+            resizePreview.Clear();
             InvalidateVisual();
             return selected;
         }
@@ -133,14 +151,19 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         protected override void OnRender(DrawingContext drawing) {
+            if (resizing && resizePreview.TryDraw(drawing, DiskBounds)) return;
+            resizePreview.SaveAndDraw(drawing, DiskBounds, DrawMap, RenderSize);
+        }
+
+        private void DrawMap(DrawingContext drawing) {
             hitTargets.Clear();
             if (projection is not { } frame || radius <= 0 || ActualWidth <= 0 || ActualHeight <= 0) return;
-            var land = Brush(night ? 0xff4c1818 : 0xffb9b8b0);
-            var mare = Brush(night ? 0xff291010 : 0xff777f82);
+            var land = surfaceFill ?? PlannerPalette.AtlasSurfaceDefault(night);
+            var mare = mareFill ?? PlannerPalette.AtlasMareDefault(night);
             var line = new Pen(Brush(night ? 0xff9a4242 : 0xff687d8d), .8);
             // Names, outlines, markers and grid follow the picked colours: the base
             // colour on the lit side, its complement on the lunar night side while
-            // inversion is on. Only the map fills still follow the app scheme.
+            // inversion is on.
             var ink = night ? NightPensFor(overlayColour) : PensFor(overlayColour);
             var nightInk = invertNight ? PensFor(Invert(overlayColour)) : ink;
             var gridDay = new Pen(Brush(gridColour), .8);
@@ -152,7 +175,7 @@ namespace Zakfo.Unphased.Features.atlas {
                         !atlas || outlines ? ink.Rim : null, nightInk.Rim);
             }
             if (shadowStrength > 0 && ShadowMask is { } mask) {
-                var disk = new Rect(center.X - radius, center.Y - radius, radius * 2, radius * 2);
+                var disk = DiskBounds;
                 drawing.PushOpacity(shadowStrength);
                 if (ShadowDetail is { } detail) {
                     var bounds = new Rect(center.X + detail.Bounds.X * radius, center.Y + detail.Bounds.Y * radius,

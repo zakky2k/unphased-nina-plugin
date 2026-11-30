@@ -369,6 +369,26 @@ namespace Zakfo.Unphased.Tests.Features.settings {
         }
 
         [Test]
+        public void CompactDockChangesOnlyUnconfiguredGroups() {
+            int saves = 0;
+            var state = new GroupExpansionState(() => saves++, defaultExpanded: true);
+            state.CONSOLE = false;
+            state.OVERLAYS = true;
+            state.SetCompactDock(true);
+            Assert.Multiple(() => {
+                Assert.That(state.ATLAS_OPTIONS, Is.False);
+                Assert.That(state.OVERLAYS, Is.True);
+                Assert.That(saves, Is.EqualTo(2));
+            });
+            state.SetCompactDock(false);
+            Assert.Multiple(() => {
+                Assert.That(state.ATLAS_OPTIONS, Is.True);
+                Assert.That(state.CONSOLE, Is.False);
+                Assert.That(saves, Is.EqualTo(2));
+            });
+        }
+
+        [Test]
         public void SavedChartDefaultsAreIndependentOfTheLiveChartAndPersistAcrossRestarts() {
             var profiles = ProfilesWithAstrometry(50.0875, 14.4213);
             using var settings = new PluginSettings(profiles.Object);
@@ -402,6 +422,45 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             } finally {
                 settings.ChartDefaults.Value = original;
             }
+        }
+
+        [Test]
+        public void AtlasFillColoursAndSingleLastPickPersist() {
+            var profiles = ProfilesWithAstrometry(50, 14).Object;
+            WithSettingsFile("""{"atlasOverlayColor":"#3A3621","atlasGridColor":"#30005C"}""", _ => {
+                using (var settings = new PluginSettings(profiles)) {
+                    settings.Initialize();
+                    Assert.That(settings.AtlasColoursReadout, Is.Empty);
+                    Assert.That(settings.AtlasSurfaceColorBrush, Is.EqualTo(PlannerPalette.AtlasSurfaceDefault(false)));
+                    settings.Scheme = ChartScheme.Night;
+                    Assert.That(settings.AtlasMareColorBrush, Is.EqualTo(PlannerPalette.AtlasMareDefault(true)));
+                    settings.AtlasSurfaceColor = "#123456";
+                    settings.AtlasMareColor = "#345678";
+                    Assert.That(settings.AtlasColoursReadout, Is.EqualTo("#345678"));
+                    settings.AtlasOverlayColor = "#3A3621";
+                    Assert.That(settings.AtlasColoursReadout, Is.EqualTo("#3A3621"), "confirming an existing colour still changes the readout");
+                }
+                using var reloaded = new PluginSettings(profiles);
+                reloaded.Initialize();
+                Assert.Multiple(() => {
+                    Assert.That(reloaded.AtlasSurfaceColor, Is.EqualTo("#123456"));
+                    Assert.That(reloaded.AtlasMareColor, Is.EqualTo("#345678"));
+                    Assert.That(reloaded.AtlasGridColor, Is.EqualTo("#30005C"));
+                    Assert.That(reloaded.AtlasColoursReadout, Is.EqualTo("#3A3621"));
+                });
+                reloaded.AtlasGrid = true;
+                reloaded.AtlasNightInvert = false;
+                reloaded.ResetAtlasColoursCommand.Execute(null);
+                Assert.Multiple(() => {
+                    Assert.That(reloaded.AtlasGrid, Is.True);
+                    Assert.That(reloaded.AtlasNightInvert, Is.False);
+                    Assert.That(reloaded.AtlasColoursReadout, Is.Empty);
+                    Assert.That(reloaded.AtlasOverlayColorBrush, Is.EqualTo(PlannerPalette.AtlasOverlayDefault));
+                    Assert.That(reloaded.AtlasGridColorBrush, Is.EqualTo(PlannerPalette.AtlasGridDefault));
+                    Assert.That(reloaded.AtlasSurfaceColor, Is.Empty);
+                    Assert.That(reloaded.AtlasMareColor, Is.Empty);
+                });
+            });
         }
 
         [Test]

@@ -1,0 +1,63 @@
+<!--
+  This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+  If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+-->
+
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DataTemplate x:Key="AtlasColourPickerTemplate">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <!-- Two 17 DIP rows: the same 34 DIP content band the other clusters
+                 carry, so this status box lands level with theirs. -->
+            <Grid.RowDefinitions>
+                <RowDefinition Height="17"/>
+                <RowDefinition Height="17"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="Surface" VerticalAlignment="Center" Margin="0,0,5,0"
+                       Foreground="{DynamicResource PrimaryBrush}"/>
+            <Button Grid.Column="1" Padding="1,0" VerticalAlignment="Center"
+                    Command="{Binding PickAtlasSurfaceColorCommand}"
+                    AutomationProperties.Name="Surface colour"
+                    ToolTip="Choose the surface fill of the vector Atlas map.">
+                <Border Width="44" Height="12" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
+                        Background="{Binding AtlasSurfaceColorBrush}"/>
+            </Button>
+            <TextBlock Grid.Row="1" Text="Mare" VerticalAlignment="Center" Margin="0,0,5,0"
+                       Foreground="{DynamicResource PrimaryBrush}"/>
+            <Button Grid.Row="1" Grid.Column="1" Padding="1,0" VerticalAlignment="Center"
+                    Command="{Binding PickAtlasMareColorCommand}"
+                    AutomationProperties.Name="Mare colour"
+                    ToolTip="Choose the fill of the lunar maria in the vector Atlas map.">
+                <Border Width="44" Height="12" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
+                        Background="{Binding AtlasMareColorBrush}"/>
+            </Button>
+            <TextBlock Grid.Column="3" Text="Overlay" VerticalAlignment="Center" Margin="0,0,5,0"
+                       Foreground="{DynamicResource PrimaryBrush}"
+                       ToolTip="Colour of the feature names, outlines and markers on the sunlit side of the Moon, in both Photo and Atlas views; Invert night in the atlas toolbar flips it past the terminator."/>
+            <Button Grid.Column="4" Padding="1,0" VerticalAlignment="Center"
+                Command="{Binding PickAtlasOverlayColorCommand}"
+                AutomationProperties.Name="Overlay colour"
+                ToolTip="Colour of the feature names, outlines and markers on the sunlit side of the Moon. Click to open the colour dialog; the rectangle shows the current choice.">
+                <Border Width="44" Height="12" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
+                    Background="{Binding AtlasOverlayColorBrush}"/>
+            </Button>
+            <TextBlock Grid.Row="1" Grid.Column="3" Text="Grid" VerticalAlignment="Center" Margin="0,0,5,0"
+                       Foreground="{DynamicResource PrimaryBrush}"
+                       ToolTip="Colour of the lunar latitude and longitude grid on the sunlit side, matching the Grid switch in the atlas toolbar."/>
+            <Button Grid.Row="1" Grid.Column="4" Padding="1,0" VerticalAlignment="Center"
+                Command="{Binding PickAtlasGridColorCommand}"
+                AutomationProperties.Name="Grid colour"
+                ToolTip="Colour of the lunar latitude and longitude grid on the sunlit side. Click to open the colour dialog.">
+                <Border Width="44" Height="12" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
+                    Background="{Binding AtlasGridColorBrush}"/>
+            </Button>
+        </Grid>
+    </DataTemplate>
+</ResourceDictionary>

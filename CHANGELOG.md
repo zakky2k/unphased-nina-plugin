@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.10.1.0 Beta
+
+- The Night Planner and Lunar Atlas controls share a wrapping toolbar with a mode
+  selector at the front. Groups collapse independently. The Planner's Glyph style
+  selector and Chart Elements presets remain reachable when their groups are closed.
+  Untouched groups start collapsed in small docks, and saved choices take precedence.
+- Lunar Atlas groups the display mode, map sources, orientation, sliders and toggles
+  under Options. Reset All restores Atlas display and colour defaults while keeping
+  the selected photo and elevation maps. The default is Invert night on, 20% overlay
+  detail and 70% shadow intensity.
+- Display Palette contains the Atlas surface, mare, overlay and grid colour pickers
+  and their own reset action. N.I.N.A. Options has separate defaults for Night Planner
+  and Lunar Atlas. Menus and map choices have more specific tooltips.
+- Interactive resize previews reduce repeated chart and map redraws during docking
+  and window resizing. Options now describes Lunar Atlas and reports the MeLE Quieter
+  4C test configuration and separately measured render, pan and resize benchmarks.
+  The plugin icon has a brighter, larger Moon and a yellow altitude curve.
+
 ## 0.10.0.0 Beta
 
 - Lunar Atlas keeps its last rendered view while the next preview is prepared. The

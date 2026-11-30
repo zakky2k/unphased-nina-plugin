@@ -87,9 +87,8 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 host.Resources["BackgroundBrush"] = navy;
                 host.Resources["SecondaryBackgroundBrush"] = new SolidColorBrush(Color.FromRgb(0x22, 0x2A, 0x38));
                 host.Children.Add(page);
-                host.Measure(new Size(width, 2400));
-                double height = Math.Ceiling(Math.Max(host.DesiredSize.Height, 400));
-                host.Arrange(new Rect(0, 0, width, height));
+                host.Measure(new Size(width, double.PositiveInfinity));
+                host.Arrange(new Rect(new Point(), host.DesiredSize));
                 host.UpdateLayout();
                 var slider = (Slider)page.FindName("DeepSkyClearance");
                 Assert.That(slider.Value, Is.EqualTo(settings.DeepSkyClearanceArcminutes));
@@ -116,6 +115,8 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 copy.Execute(null, copyable);
                 Assert.That(copied, Is.EqualTo("Explore"));
                 copyable.Select(0, 0);
+                host.UpdateLayout();
+                double height = Math.Ceiling(host.ActualHeight);
                 TestContext.Progress.WriteLine($"options page laid out at {width} x {height} DIP");
 
                 yield return Save(host, width, (int)height, "options-page-at-860");

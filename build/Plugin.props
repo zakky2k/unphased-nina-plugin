@@ -4,13 +4,13 @@
     <PluginId>09572065-E196-4DBA-B954-48F84B351DD1</PluginId>
     <!-- Early beta: the panel works and the chart is through several review
          rounds, but the plugin is not feature complete, so the version stays 0.x.
-         0.10.0.0 is the current GitHub Beta.
+         0.10.1.0 is the current GitHub Beta.
          Bump policy (the owner's, so it happens without being asked): once a
          decent batch of features is confirmed and approved in the app, bump the
          third digit and zero the last one - 0.9.2.0 becomes 0.9.3.0. When a whole
          major feature lands, bump the 0.x part and zero the rest - 0.9.x.y
          becomes 0.10.0.0. -->
-    <Version Condition="'$(Version)' == ''">0.10.0.0</Version>
+    <Version Condition="'$(Version)' == ''">0.10.1.0</Version>
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
     <Title>Unphased Night Planner</Title>
@@ -26,22 +26,22 @@
           Plan your imaging.") was retired in round 13: the round-12 layout put a lede with the same
           words at the top of the options page, which read as a duplicate of this line, so the page
           now starts with its settings and this line is the plugin's opening sentence everywhere. -->
-    <Description>Visualise darkness, twilight and moonlight across consecutive nights in a single interactive astronomical chart.</Description>
-    <PluginLongDescription>Visualise darkness, twilight and moonlight across consecutive nights in a single interactive astronomical chart.
+    <Description>Plan observing nights with interactive altitude charts in Night Planner, and explore the Moon with maps and NASA imagery in Lunar Atlas.</Description>
+    <PluginLongDescription>$(Description)
 
-Unphased Night Planner is an interactive, dockable panel for N.I.N.A., designed to help astrophotographers visualise astronomical darkness and lunar conditions for tonight and the nights ahead.
+Unphased Night Planner is a dockable panel for N.I.N.A. with two views. Night Planner helps astrophotographers visualise observing conditions across consecutive nights. Lunar Atlas shows the Moon’s appearance from the selected observatory at a chosen time.
 
 By combining solar altitude, lunar altitude, Moon phase and twilight periods in a single interactive chart, the planner provides a clear and intuitive overview of the astronomical conditions that influence nighttime imaging.
 
 Three perspectives. One view of the night.
 
-Lunar and planetary phases - Understand the Moon and inner planets. Explore the dynamic phases of the Moon, Mercury and Venus alongside their altitude curves. Identify periods when the Moon is below the horizon, assess potential moonlight interference and discover moon-free imaging opportunities.
+Lunar and planetary phases - Understand the Moon and inner planets. Explore the dynamic phases of the Moon, Mercury and Venus alongside their altitude curves. Identify periods when the Moon is below the horizon, assess potential moonlight interference and discover moon-free imaging opportunities. Use Lunar Atlas to examine the visible lunar surface at its calculated phase, with photorealistic surface detail and high-definition dynamic terrain shadows.
 
 Astronomical darkness - Understand the darkness. Visualise the transition from daylight through civil, nautical and astronomical twilight into astronomical darkness. Easily identify when darkness begins, when it ends and how much dark imaging time is available throughout each night.
 
 Multi-night visualisation - Plan the nights ahead. Look beyond tonight and explore how astronomical darkness and the Moon evolve across consecutive nights. Compare upcoming nights and identify favourable windows for future astrophotography sessions.
 
-Interactive night planning
+Night Planner
 - Dynamic altitude chart for combined solar, lunar, planetary and deep-sky paths through the sky.
 - Colour-coded daylight, twilight and astronomical darkness periods.
 - Nighttime duration and astronomical darkness summaries.
@@ -53,19 +53,20 @@ Interactive night planning
 - Custom horizon clearance along one selected object's path.
 - Experimental lunar occultation alerts for displayed planets and single stars, and optional deep-sky proximity alerts. Find next searches up to 90 days ahead.
 
+Lunar Atlas
+- Switch between a vector map and a NASA photograph with lighting and terrain shadows.
+- Zoom and pan to explore named lunar features, landing sites, and optional detailed crater outlines.
+- Inspect lunar coordinates, illumination, and phase for the selected observing time.
+- Use the bundled maps offline or install higher-resolution photos and elevation maps.
+
 Display and customisation
-The planner integrates with N.I.N.A.'s native colour scheme and provides three display palettes:
-- N.I.N.A. theme - a consistent appearance with the host application.
-- Night vision - a red-toned display designed for use at the telescope.
-- High contrast - enhanced visual distinction between chart elements.
-Individual chart colours for solar altitude, lunar altitude and the horizon can be customised through the plugin options.
-The Photorealistic glyph style adds artwork for the Sun, Moon, planets and deep-sky object types.
+Night Planner and Lunar Atlas share the Display Palette control. Night Planner also offers a high-contrast chart and photorealistic glyphs for the Sun, Moon, planets and deep-sky object types. The plugin options provide separate colour controls for Night Planner chart traces and Lunar Atlas map fills and overlays.
 
 Observatory location
-By default, astronomical conditions are calculated using the observatory location configured in the active N.I.N.A. profile. An optional manual location override allows you to explore nighttime conditions at alternative observing sites, making the planner useful for both local imaging and planning future astrophotography trips.
+Night Planner and Lunar Atlas use the observatory location from the active N.I.N.A. profile. Set a manual location to plan from another site or view the Moon as it appears from there.
 
 Astronomical calculations
-Solar and lunar ephemerides are calculated locally using the Astronomy Engine (CosineKitty/AstronomyEngine), based on the selected observing location. The planner visualises astronomical conditions independently of weather forecasts, atmospheric transparency and local light pollution.
+Both views calculate solar and lunar positions locally with Astronomy Engine (CosineKitty/AstronomyEngine). Night Planner plots astronomical conditions such as twilight and moonlight. Lunar Atlas uses the observing geometry to show the Moon’s orientation and lighting.
 
 Development status
 Unphased Night Planner is under active development, with ongoing improvements to functionality, visualisation and the user experience. The changelog lists what is still rough.</PluginLongDescription>

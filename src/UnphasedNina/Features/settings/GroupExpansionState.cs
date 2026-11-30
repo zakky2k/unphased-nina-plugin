@@ -8,8 +8,7 @@ using System.Text.Json;
 
 namespace Zakfo.Unphased.Features.settings {
     /// <summary>
-    /// Which way each collapsible group on the panel is sitting: the six header clusters and the
-    /// Overlays and Chart elements blocks on the night planner screen. A group the owner has
+    /// The expansion state of the header groups and the Lunar Atlas options. A group the owner has
     /// never toggled falls back to a screen-size default - expanded on a tall display, collapsed
     /// below <see cref="LowResolutionScreenHeight"/> - so a 1080-tall laptop opens to the
     /// compact header without anyone configuring anything, and a first toggle replaces the
@@ -29,10 +28,18 @@ namespace Zakfo.Unphased.Features.settings {
         /// judgement, because that is exactly the cramped case the feature exists for.
         /// </summary>
         public const double LowResolutionScreenHeight = 1080.0;
+        public const double MinimumDockWidth = 640;
+        public const double MinimumDockHeight = 400;
+
+        private static readonly string[] GroupKeys = [
+            nameof(DATE), nameof(ZOOM), nameof(TIME), nameof(PALETTE), nameof(COLOURS),
+            nameof(CONSOLE), nameof(OVERLAYS), nameof(CHART), nameof(ATLAS_OPTIONS),
+        ];
 
         private readonly Dictionary<string, bool> values = new();
         private readonly Action persist;
         private readonly bool defaultExpanded;
+        private bool compactDock;
 
         public GroupExpansionState(Action persist, bool defaultExpanded) {
             this.persist = persist;
@@ -42,12 +49,21 @@ namespace Zakfo.Unphased.Features.settings {
         /// <summary>The heuristic itself, kept apart from SystemParameters so tests pin the number.</summary>
         public static bool DefaultExpandedForScreenHeight(double screenHeight) => screenHeight >= LowResolutionScreenHeight;
 
+        internal void SetCompactDock(bool compact) {
+            if (compactDock == compact) return;
+            compactDock = compact;
+            if (!defaultExpanded) return;
+            foreach (string key in GroupKeys) {
+                if (!values.ContainsKey(key)) RaisePropertyChanged(key);
+            }
+        }
+
         /// <summary>
         /// One group's expansion by its stable key (DATE, ZOOM, TIME, PALETTE, COLOURS, CONSOLE,
-        /// OVERLAYS, CHART). Unset reads the screen-size default; a write records the choice.
+        /// OVERLAYS, CHART, ATLAS_OPTIONS). Unset reads the screen-size default; a write records the choice.
         /// </summary>
         public bool this[string key] {
-            get => values.TryGetValue(key, out bool expanded) ? expanded : defaultExpanded;
+            get => values.TryGetValue(key, out bool expanded) ? expanded : defaultExpanded && !compactDock;
             set {
                 if (values.TryGetValue(key, out bool recorded) && recorded == value) return;
                 values[key] = value;
@@ -69,6 +85,7 @@ namespace Zakfo.Unphased.Features.settings {
         public bool CONSOLE { get => this[nameof(CONSOLE)]; set => this[nameof(CONSOLE)] = value; }
         public bool OVERLAYS { get => this[nameof(OVERLAYS)]; set => this[nameof(OVERLAYS)] = value; }
         public bool CHART { get => this[nameof(CHART)]; set => this[nameof(CHART)] = value; }
+        public bool ATLAS_OPTIONS { get => this[nameof(ATLAS_OPTIONS)]; set => this[nameof(ATLAS_OPTIONS)] = value; }
 
         /// <summary>What has actually been chosen - only these go into the settings file.</summary>
         public IReadOnlyDictionary<string, bool> Snapshot() => new Dictionary<string, bool>(values);

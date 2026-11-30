@@ -72,6 +72,7 @@ namespace Zakfo.Unphased.Features.planner {
         private bool isAtlasActive;
         private DateTimeOffset atlasInstant;
         private double atlasZoom = 1;
+        private bool atlasFullShadowResolution;
         private IRelayCommand showPlanner, showAtlas;
 
         public bool IsAtlasActive => isAtlasActive;
@@ -79,6 +80,15 @@ namespace Zakfo.Unphased.Features.planner {
         public IRelayCommand ShowPlannerCommand => showPlanner ??= new RelayCommand(() => SetAtlasActive(false));
         public IRelayCommand ShowAtlasCommand => showAtlas ??= new RelayCommand(() => SetAtlasActive(true));
         public PluginSettings AtlasSettings => settings;
+        public bool AtlasFullShadowResolution {
+            get => atlasFullShadowResolution;
+            set {
+                if (atlasFullShadowResolution == value) return;
+                atlasFullShadowResolution = value;
+                RaisePropertyChanged(nameof(AtlasFullShadowResolution));
+            }
+        }
+
         internal event EventHandler AtlasFitRequested;
 
         public DateTime? HeaderDate {

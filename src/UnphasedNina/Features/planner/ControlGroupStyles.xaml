@@ -1,0 +1,121 @@
+<!--
+  This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+  If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+-->
+
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:planner="clr-namespace:Zakfo.Unphased.Features.planner">
+
+    <!-- The collapse arrow points down when the body is visible and right when it is hidden. -->
+    <Style x:Key="CollapseChevronStyle" TargetType="{x:Type ToggleButton}">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="ToolTip" Value="Show or hide this group"/>
+        <Setter Property="Width" Value="20"/>
+        <Setter Property="Height" Value="20"/>
+        <Setter Property="FontSize" Value="18"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToggleButton}">
+                    <Border Background="Transparent">
+                        <TextBlock x:Name="glyph" Text="&#9662;" FontSize="{TemplateBinding FontSize}" FontWeight="SemiBold"
+                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                            RenderTransformOrigin="0.5,0.5" Foreground="{DynamicResource SecondaryBrush}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="False">
+                            <Setter TargetName="glyph" Property="RenderTransform">
+                                <Setter.Value>
+                                    <RotateTransform Angle="-90"/>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="glyph" Property="Foreground" Value="{DynamicResource PrimaryBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="ControlGroupStyle" TargetType="{x:Type planner:ControlGroup}">
+        <Setter Property="BorderThickness" Value="2"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource ButtonBackgroundBrush}"/>
+        <Setter Property="Padding" Value="4,2"/>
+        <Setter Property="MaxWidth" Value="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type planner:ControlGroup}">
+                    <Border BorderThickness="{TemplateBinding BorderThickness}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        Background="Transparent" CornerRadius="3" Padding="{TemplateBinding Padding}"
+                        SnapsToDevicePixels="True">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <!-- The status row takes up spare height to align readouts in groups without a footer. -->
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <WrapPanel x:Name="Caption" Margin="0,0,0,3">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{TemplateBinding Header}" FontSize="11" FontWeight="SemiBold"
+                                    VerticalAlignment="Center" Foreground="{DynamicResource SecondaryBrush}"/>
+                                <ToggleButton x:Name="PART_Collapse" Style="{StaticResource CollapseChevronStyle}"
+                                    VerticalAlignment="Center" Margin="5,0,0,0"
+                                    AutomationProperties.Name="{TemplateBinding Header}"
+                                    IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"/>
+                            </StackPanel>
+                            <ContentPresenter x:Name="HeaderAccessoryPresenter" Content="{TemplateBinding HeaderAccessory}"
+                                VerticalAlignment="Center" Margin="8,0,0,0"/>
+                        </WrapPanel>
+                        <ContentPresenter x:Name="Body" Grid.Row="1"/>
+                        <DockPanel x:Name="StatusRow" Grid.Row="2" Margin="0,4,0,0">
+                            <ContentPresenter x:Name="StatusActionPresenter" DockPanel.Dock="Left"
+                                              Content="{TemplateBinding StatusAction}" VerticalAlignment="Bottom" Margin="0,0,6,0"/>
+                            <Border x:Name="PART_StatusBox" Height="26" Padding="6,0"
+                                Width="{TemplateBinding StatusWidth}"
+                                VerticalAlignment="Bottom" CornerRadius="2" BorderThickness="1"
+                                HorizontalAlignment="{TemplateBinding StatusHorizontalAlignment}"
+                                BorderBrush="{DynamicResource BorderBrush}">
+                                <!-- A read-only, borderless text box rather than a label: it looks and
+                                     sits the same, but its words can be dragged into a selection when
+                                     the group opts in with StatusSelectable. Non-selectable groups set
+                                     Focusable=False so the box never joins the tab order. -->
+                                <TextBox Text="{TemplateBinding Status}" FontSize="12" IsReadOnly="True"
+                                    BorderThickness="0" Background="Transparent" Padding="0"
+                                    IsTabStop="{TemplateBinding StatusSelectable}"
+                                    Focusable="{TemplateBinding StatusSelectable}"
+                                    VerticalAlignment="Center"
+                                    Foreground="{DynamicResource SecondaryBrush}"/>
+                            </Border>
+                        </DockPanel>
+                        <ContentPresenter x:Name="Footer" Grid.Row="3" Content="{TemplateBinding FooterContent}"/>
+                    </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="HeaderAccessory" Value="{x:Null}">
+                            <Setter TargetName="HeaderAccessoryPresenter" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                        <Trigger Property="StatusAction" Value="{x:Null}">
+                            <Setter TargetName="StatusActionPresenter" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                        <Trigger Property="Status" Value="{x:Null}">
+                            <Setter TargetName="StatusRow" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                        <Trigger Property="IsExpanded" Value="False">
+                            <Setter Property="VerticalAlignment" Value="Top"/>
+                            <Setter TargetName="Caption" Property="Margin" Value="0"/>
+                            <Setter TargetName="Body" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="StatusRow" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="Footer" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

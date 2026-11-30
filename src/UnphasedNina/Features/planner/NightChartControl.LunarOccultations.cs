@@ -34,8 +34,10 @@ namespace Zakfo.Unphased.Features.planner {
             }
         }
 
-        private LunarOccultation OccultationAt(Point position) =>
-            occultationMarkers.LastOrDefault(marker => marker.Bounds.Contains(position)).Event;
+        private LunarOccultation OccultationAt(Point position) {
+            if (resizeTimer.IsEnabled) position = resizePreview.ToScenePoint(position, new Rect(RenderSize));
+            return occultationMarkers.LastOrDefault(marker => marker.Bounds.Contains(position)).Event;
+        }
 
         private void ShowLunarOccultation(LunarOccultation occurrence, bool activate = false) {
             if (ReferenceEquals(shownOccultation, occurrence) && !activate) return;
