@@ -116,12 +116,15 @@ namespace Zakfo.Unphased.Features.atlas {
                     if (lit != null) {
                         float gain = 1;
                         float incidence = Vector3.Dot(normal, sun);
-                        if (incidence > 0 && emission > .06f) {
+                        if ((incidence > 0 || (detail && incidence > -LunarShadowRelief.TerminatorBlendLimit))
+                            && emission > .06f) {
                             var east = new Vector3(-MathF.Sin(longitude), MathF.Cos(longitude), 0);
                             var north = Vector3.Cross(normal, east);
                             var slope = grid.Slopes(u, v, latitude);
                             var terrain = Vector3.Normalize(normal - east * slope.X - north * slope.Y);
                             gain = SlopeLightingGain(incidence, Vector3.Dot(terrain, sun), emission);
+                            if (incidence < 0)
+                                gain = 1 + (gain - 1) * LunarShadowRelief.SmoothStep(1 + incidence / LunarShadowRelief.TerminatorBlendLimit);
                         }
                         byte alpha = pixels[index + 3];
                         lit[index + 3] = alpha;
