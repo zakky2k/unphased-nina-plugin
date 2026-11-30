@@ -1,4 +1,4 @@
-# Unphased Night Planner
+# Unphased Nights
 
 **Visualise darkness, twilight and moonlight with altitude overlays for the Moon, planets and deep-sky targets across consecutive nights in a single interactive astronomical chart.**
 
@@ -7,7 +7,7 @@
 Requires N.I.N.A. **3.2.0.9001 or newer**. This beta is available as a manual install.
 
 1. Close N.I.N.A. and extract the ZIP directly into
-   `%LOCALAPPDATA%\NINA\Plugins\3.0.0\Unphased Night Planner\`.
+   `%LOCALAPPDATA%\NINA\Plugins\3.0.0\Unphased Nights\`.
 2. Check that `UnphasedNina.dll` sits directly inside that folder, then reopen N.I.N.A.
 3. In **Imaging**, use the puzzle-piece button in the Info bar to open the planner.
 
@@ -183,5 +183,5 @@ ChatGPT/Codex.
 
 ## Licence
 
-Unphased Night Planner is licensed under [MPL-2.0](LICENSE.txt). See
+Unphased Nights is licensed under [MPL-2.0](LICENSE.txt). See
 [Third-party notices](THIRD-PARTY-NOTICES.txt) for redistributed code and its licences.

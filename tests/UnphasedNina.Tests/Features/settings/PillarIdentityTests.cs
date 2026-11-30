@@ -19,9 +19,15 @@ namespace Zakfo.Unphased.Tests.Features.settings {
     /// from <c>Plugin.props</c>, the README, and whatever documentation comes later.
     /// <para>
     /// Nothing here checks that a person likes the wording. What it checks is the thing that
-    /// quietly drifts without a test: the page and listing share their descriptions, the README
-    /// uses the same feature names and drawings, and the page leads with its settings and puts the
-    /// pillars last, above About. N.I.N.A. owns the strip above its own <em>Options</em> caption and a plugin template
+    /// quietly drifts without a test: the README uses the same feature names and drawings, the page
+    /// leads with its settings, stands its three perspectives open below them, and closes with one
+    /// ABOUT group. The description prose is split along one line: the listing carries the write-up,
+    /// because N.I.N.A. draws the manifest's long description under a heading of its own at the end of the
+    /// same tab and in full on the store page, while the page carries what needs a page - the settings, and
+    /// the three perspectives with their drawings, which follow the palette. The page has no DESCRIPTION
+    /// group, so nothing on that tab is read twice.
+    /// N.I.N.A. owns the strip above its
+    /// own <em>Options</em> caption and a plugin template
     /// cannot reach above it, so the manifest description is the one opening line that sits there -
     /// and that the three drawings are the same drawings in WPF and in the
     /// <c>assets/pillars/*.svg</c> the README links. Wording drift is invisible - nobody notices the
@@ -41,12 +47,34 @@ namespace Zakfo.Unphased.Tests.Features.settings {
         /// plugin can place above N.I.N.A.'s Options caption now says what the plugin does.</summary>
         private const string RetiredTagline = "Visualise the night. Plan your imaging.";
 
+        /// <summary>The title the plugin carried until 0.10.2.0. The rename moved the store page title, the
+        /// entry in N.I.N.A.'s plugin list and the folder it loads from, while the GUID, the assembly name and
+        /// the Night Planner view all stayed - which is exactly the line these guards keep visible.</summary>
+        private const string RetiredTitle = "Unphased Night Planner";
+
         /// <summary>The plugin's opening sentence. Since round 13 it lives in the manifest, where
         /// N.I.N.A. draws it in italic above its own Options caption, and is deliberately not
         /// repeated at the top of our options page.</summary>
         private const string Lede =
             "Plan observing nights with interactive altitude charts in Night Planner, and explore the Moon with maps and NASA imagery in Lunar Atlas.";
         private const string PillarsHeading = "Three perspectives. One view of the night.";
+
+        /// <summary>The lines that open the plugin's write-up, in order: a markdown title, one line saying
+        /// what it is, then one bullet per view. They are the listing's, not the page's: N.I.N.A. draws the
+        /// manifest's long description under a Description heading of its own, below our template on the
+        /// plugin's settings tab and in full on the store page. Round 15 emptied that block and put these
+        /// sentences in a collapsible group on the page instead; round 16 reversed that, because a block that
+        /// cannot be collapsed, moved or removed is the right home for prose that is read once, and the page
+        /// then has no copy of it to keep in step. Held as separate lines rather than one string, because the
+        /// write-up carries the line endings of the file it is stored in.</summary>
+        private static readonly string[] WhatThePluginIs = {
+            "# Unphased Nights",
+            "A dockable Imaging panel for N.I.N.A.",
+            "- Night Planner helps astrophotographers visualise observing conditions across consecutive nights while,",
+            "- Lunar Atlas shows the Moon’s appearance from the selected observatory at a chosen time with accurately rendered shadows.",
+        };
+        private const string WhatItPutsInOneChart =
+            "By combining solar altitude, lunar altitude, Moon phase and twilight periods in a single interactive chart, the planner provides a clear and intuitive overview of the astronomical conditions that influence nighttime imaging.";
 
         /// <summary>The pillar copy, in the order the page shows it. This is the one place these
         /// sentences are written in this repository; everything else is asserted against it.</summary>
@@ -86,9 +114,16 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             "Lunar altitude",
             "Horizon",
             "Restore default colours",
-            "About Unphased Night Planner",
-            "Night Planner",
-            "Lunar Atlas",
+            // "Night Planner" and "Lunar Atlas" standing alone as names used to be the bold headings of the
+            // page's DESCRIPTION group. That group is gone and those two headings are the listing's instead,
+            // so the listing test checks them there; on the page each view's settings sit under NIGHT PLANNER
+            // DEFAULTS and LUNAR ATLAS DEFAULTS, and the two names appear inside the pillar copy.
+            // The names of the sections inside the About group, now that About itself is a group header:
+            // the development note, the data credits and the measurements have to be called what the
+            // changelog and the validation notes call them, so a rename is visible here.
+            "Development status",
+            "Lunar Atlas data sources",
+            "Performance and testing",
         };
 
         /// <summary>The words this page used before the identity pass. They are not wrong, but two
@@ -109,10 +144,13 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             // Options caption and retired the slogan it used to quote.
             RetiredTagline,
             Lede,
+            // Round 15 made About a group with its own header at the end of the page, so the page names
+            // it once. A heading repeating that name inside the group is the duplicate this keeps out.
+            $"About {RetiredTitle}",
         };
 
         [Test]
-        public void ThePageOpensWithItsSettingsAndClosesWithTheThreePerspectives() {
+        public void ThePillarsStandOnTheOpenPageAndAboutClosesThePage() {
             var flat = Flatten(OptionsPage());
 
             var seen = Texts(flat).ToList();
@@ -128,23 +166,41 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             // Order is the actual design decision, not decoration. N.I.N.A. draws the plugin's name,
             // author, version, featured image and manifest description above its own "Options"
             // caption, and a plugin template cannot reach above that caption - so whatever the caption
-            // hands us has to start with the real settings, and the three perspectives follow them,
-            // closing the page above About. The plugin's opening sentence therefore lives in the
-            // manifest, where it is the last thing read before the caption, and is kept off this page
-            // by RetiredWords so the page does not say it a second time.
+            // hands us has to start with the real settings. The three perspectives then stand open on
+            // the page itself, below the settings: they answer "what is this for",
+            // and a closed group would hide the answer. What the page shows in prose is only the part that
+            // needs a page, because the drawings follow whatever palette N.I.N.A. is using; the paragraphs
+            // and the feature lists live in the manifest's long description, which N.I.N.A. draws under a
+            // heading of its own below this template and again, in full, on the store page. The page ends
+            // with one ABOUT group - who maintains it, where the Moon data comes from, how it was measured,
+            // and the comparison table nested inside it.
             int heading = IndexOfText(flat, PillarsHeading);
             int firstSettingHeading = IndexOfText(flat, "Observatory location");
             int firstOptionButton = IndexOf(flat, b => b is Button { Content: TextBlock });
-            int about = IndexOfText(flat, "About Unphased Night Planner");
+            var description = GroupNamed(flat, "DESCRIPTION");
+            var about = GroupNamed(flat, "ABOUT");
+            var comparison = GroupNamed(flat, "PERFORMANCE COMPARISON");
+            int aboutStart = about == null ? -1 : flat.IndexOf(about);
+            int aboutEnd = about == null ? -1 : SubtreeEnd(flat, about);
             Assert.Multiple(() => {
                 Assert.That(firstSettingHeading, Is.GreaterThanOrEqualTo(0), "the settings lead the page");
                 Assert.That(firstOptionButton, Is.GreaterThanOrEqualTo(0), "a real control is on the page");
                 Assert.That(firstOptionButton, Is.LessThan(heading), "a real control comes before the pillars");
                 Assert.That(heading, Is.GreaterThan(firstSettingHeading), "the pillars come after the settings");
-                Assert.That(about, Is.GreaterThan(heading), "About closes the page");
+                Assert.That(description, Is.Null,
+                    "the write-up belongs to the listing, so the page has no description group to read twice");
+                Assert.That(aboutStart, Is.GreaterThanOrEqualTo(0), "About is a collapsible group of its own");
+                Assert.That(heading, Is.LessThan(aboutStart),
+                    "the pillars stand on the open page, above About rather than inside it");
+                Assert.That(aboutEnd, Is.EqualTo(flat.Count - 1), "About is the last section on the page");
+                Assert.That(comparison, Is.Not.Null, "the comparison table is a group of its own");
+                Assert.That(flat.IndexOf(comparison), Is.InRange(aboutStart, aboutEnd),
+                    "and that group is a section inside About, not a block beside it");
                 foreach (var pillar in Pillars) {
-                    Assert.That(IndexOfText(flat, pillar.Title), Is.GreaterThan(heading), $"{pillar.Title} sits under the pillars heading");
-                    Assert.That(IndexOfText(flat, pillar.Title), Is.LessThan(about), $"{pillar.Title} comes before About");
+                    Assert.That(IndexOfText(flat, pillar.Title), Is.GreaterThan(heading),
+                        $"{pillar.Title} is read after the pillars heading");
+                    Assert.That(IndexOfText(flat, pillar.Title), Is.LessThan(aboutStart),
+                        $"{pillar.Title} stays outside the About group");
                 }
                 // And in the order the array above lists them, because that array is also what the
                 // README and the store listing are checked against - a page that silently reorders
@@ -279,7 +335,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
         }
 
         [Test]
-        public void TheManifestLineCarriesTheOpeningSentenceNinaDrawsAboveItsCaption() {
+        public void TheListingCarriesTheWriteUpAndThePageDoesNotRepeatIt() {
             var descriptions = new Plugin().Descriptions;
 
             Assert.Multiple(() => {
@@ -289,17 +345,54 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 // options page below the caption starts with its settings instead of repeating it.
                 Assert.That(descriptions.ShortDescription, Is.EqualTo(Lede));
                 Assert.That(descriptions.ShortDescription.Length, Is.LessThanOrEqualTo(256));
-                Assert.That(descriptions.LongDescription, Does.StartWith(Lede),
-                    "the long description leads with the same line, because the store page has no header of its own");
-                Assert.That(descriptions.LongDescription, Does.Not.Contain(RetiredTagline),
-                    "the retired slogan stays out of the listing");
-                Assert.That(descriptions.LongDescription, Does.Contain(PillarsHeading));
-                foreach (var pillar in Pillars) {
-                    Assert.That(descriptions.LongDescription, Does.Contain(pillar.Title), $"listing pillar title: {pillar.Title}");
-                    Assert.That(descriptions.LongDescription, Does.Contain(pillar.Body), $"listing pillar body: {pillar.Title}");
-                    Assert.That(descriptions.LongDescription, Does.Contain(pillar.Tagline), $"listing pillar tagline: {pillar.Title}");
+
+                // The long description is the write-up, in markdown: N.I.N.A. renders it with the markdown
+                // viewer it ships, under its own Description heading on the plugin's settings tab and in
+                // full as the body of the store page. It cannot be collapsed, moved or removed there, so it
+                // is where the prose a person reads once lives, and the page has no copy of it. The schema
+                // caps it at 10,000 characters.
+                var listing = descriptions.LongDescription ?? string.Empty;
+                Assert.That(listing, Is.Not.Empty, "the plugin's write-up is the listing's, not the page's");
+                Assert.That(listing.Length, Is.LessThanOrEqualTo(10000), "and stays inside what the schema allows");
+                foreach (var line in WhatThePluginIs) {
+                    Assert.That(listing, Does.Contain(line), "the listing says what the plugin is");
                 }
-                Assert.That(descriptions.LongDescription.Length, Is.LessThanOrEqualTo(10000));
+                Assert.That(listing, Does.Contain(WhatItPutsInOneChart), "and what it draws in one chart");
+                Assert.That(listing, Does.Contain("Switch between Night Planner to compare observing nights"),
+                    "and how the two views are switched between");
+
+                // Headings rather than bold lines, because this is markdown: they are what makes the same
+                // text readable as six sections on the store page and on the tab.
+                foreach (var heading in new[] {
+                    "## Night Planner", "## Lunar Atlas", "## Display and customisation",
+                    "## Observatory location", "## Astronomical calculations", "## Dock size",
+                }) {
+                    Assert.That(listing, Does.Contain(heading), $"the write-up has the section '{heading}'");
+                }
+                // The bullets are counted rather than quoted one by one: Plugin.props is where they are
+                // written, and this is the guard that none were dropped on their way out of the page's old
+                // DESCRIPTION group - two under the title, ten for Night Planner, four for Lunar Atlas, five
+                // for display and customisation, and two each for location and calculations.
+                Assert.That(Regex.Matches(listing, "(?m)^- ").Count, Is.EqualTo(25),
+                    "every feature bullet survived the move");
+                // The write-up has to name the plugin the way its own header does: N.I.N.A. draws the
+                // assembly title above its Options caption and as the store page title, so the text below
+                // it calling the plugin by its retired name is the drift this catches.
+                Assert.That(listing, Does.Not.Contain(RetiredTitle), "and the write-up uses the current title");
+                // The write-up opens with the plugin's name as a markdown title, which repeats what N.I.N.A.
+                // already draws above it - so the guard is that it repeats the current one, not a remembered one.
+                Assert.That(listing, Does.Contain("# " + new Plugin().Name), "headed with the manifest title");
+
+                // And none of it came back to the page. Round 15 emptied the listing precisely because the
+                // same words were being read twice on one tab, once in a group that closed and once in a
+                // block that could not; round 16 solved it the other way round, so the duplication has to
+                // stay out in whichever direction the text moves.
+                var words = AllWords(OptionsPage());
+                foreach (var line in WhatThePluginIs) {
+                    Assert.That(words, Does.Not.Contain(line), "the page does not repeat the opening");
+                }
+                Assert.That(words, Does.Not.Contain(WhatItPutsInOneChart), "nor the one-chart paragraph");
+                Assert.That(words, Has.None.StartsWith("- "), "the page keeps no feature list of its own");
             });
         }
 
@@ -326,10 +419,45 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             Assert.That(dictionary.Contains(key), Is.True, $"the options template is keyed '{key}'");
 
             var root = (FrameworkElement)((DataTemplate)dictionary[key]).LoadContent();
+
+            // Every group on this page launches closed, and a closed body is never measured, so its
+            // content is not in the visual tree at all yet. The words, the drawings and their order
+            // are properties of the page's content, not of the state it happens to open in - the
+            // launch state is CompositionTests' business - so the groups are opened here and the
+            // whole page becomes walkable. Opening one group can reveal a deeper one, because About
+            // holds the comparison table as a group of its own, so this repeats and lays the page out
+            // again after each pass until no group is still hiding.
+            var opened = new HashSet<Zakfo.Unphased.Features.planner.ControlGroup>();
+            for (int pass = 0; pass < 4; pass++) {
+                OpenGroups(root, opened);
+                root.Measure(new Size(900, 1600));
+                root.Arrange(new Rect(0, 0, 900, 1600));
+                root.UpdateLayout();
+            }
+            Assert.That(opened.Count, Is.EqualTo(4),
+                "the page is made of four collapsible groups, one of them a section inside another");
+
             root.Measure(new Size(900, 1600));
             root.Arrange(new Rect(0, 0, 900, 1600));
             root.UpdateLayout();
             return root;
+        }
+
+        /// <summary>Mark every <c>ControlGroup</c> under <paramref name="node"/> expanded, nested or
+        /// not, and remember each one. A group only puts its body into the visual tree once that body
+        /// has been measured, so a group inside a group appears to the walk after the layout that
+        /// follows - which is why the caller repeats this rather than expecting one pass to find all
+        /// five.</summary>
+        private static void OpenGroups(
+            DependencyObject node, HashSet<Zakfo.Unphased.Features.planner.ControlGroup> opened) {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) {
+                var child = VisualTreeHelper.GetChild(node, i);
+                if (child is Zakfo.Unphased.Features.planner.ControlGroup group) {
+                    group.IsExpanded = true;
+                    opened.Add(group);
+                }
+                OpenGroups(child, opened);
+            }
         }
 
         private static string OptionsPageXaml() {
@@ -358,6 +486,25 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) {
                 AddTree(VisualTreeHelper.GetChild(node, i), all);
             }
+        }
+
+        /// <summary>The collapsible group on the page with this header, or null. There is exactly one
+        /// per header because two groups with the same name on one page would be a bug, not a layout.</summary>
+        private static Zakfo.Unphased.Features.planner.ControlGroup GroupNamed(
+            List<DependencyObject> flat, string header) =>
+            flat.OfType<Zakfo.Unphased.Features.planner.ControlGroup>()
+                .SingleOrDefault(group => (group.Header as string) == header);
+
+        /// <summary>The last position in a depth-first <see cref="Flatten"/> still belonging to
+        /// <paramref name="node"/>. A depth-first walk puts a whole subtree in one contiguous run, so
+        /// that index is where the group's part of the page ends - which is what makes "About is the last
+        /// section on the page, and the comparison table is inside it" an assertion rather than a guess.</summary>
+        private static int SubtreeEnd(List<DependencyObject> flat, DependencyObject node) {
+            int end = flat.IndexOf(node);
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) {
+                end = Math.Max(end, SubtreeEnd(flat, VisualTreeHelper.GetChild(node, i)));
+            }
+            return end;
         }
 
         private static IEnumerable<string> Texts(IEnumerable<DependencyObject> flat) =>

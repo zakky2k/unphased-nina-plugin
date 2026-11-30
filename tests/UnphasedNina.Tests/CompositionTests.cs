@@ -126,10 +126,22 @@ namespace Zakfo.Unphased.Tests {
                 Assert.That(preset.ContentTemplate, Is.Not.Null, "the default visibility editor uses the chart element controls");
                 var groups = all.OfType<Zakfo.Unphased.Features.planner.ControlGroup>().ToList();
                 Assert.That(groups.Select(group => group.Header),
-                    Is.EquivalentTo(new[] { "NIGHT PLANNER DEFAULTS", "LUNAR ATLAS DEFAULTS", "PERFORMANCE COMPARISON" }));
-                var comparison = groups.Single(group => Equals(group.Header, "PERFORMANCE COMPARISON"));
-                Assert.That(comparison.IsExpanded, Is.False);
-                Assert.That(comparison.GetBindingExpression(Zakfo.Unphased.Features.planner.ControlGroup.IsExpandedProperty), Is.Null);
+                    Is.EquivalentTo(new[] { "NIGHT PLANNER DEFAULTS", "LUNAR ATLAS DEFAULTS",
+                        "ABOUT", "PERFORMANCE COMPARISON" }));
+                // ABOUT is the page's last section and the comparison table is a group inside it, so four
+                // groups means three blocks at the top level plus the table nested in About. The paragraphs
+                // and feature lists the page used to carry in a DESCRIPTION group are the manifest's long
+                // description now, which N.I.N.A. draws below this template - PillarIdentityTests pins that
+                // copy, and pins that the page does not repeat it.
+                var about = groups.Single(group => (group.Header as string) == "ABOUT");
+                var comparison = groups.Single(group => (group.Header as string) == "PERFORMANCE COMPARISON");
+                Assert.That(AncestorChain(comparison).Contains(about), Is.True,
+                    "the comparison table is a section of About, not another block beside it");
+                Assert.That(groups.All(group => !group.IsExpanded), Is.True,
+                    "every Options group opens collapsed, so the page starts short");
+                Assert.That(groups.All(group =>
+                        group.GetBindingExpression(Zakfo.Unphased.Features.planner.ControlGroup.IsExpandedProperty) == null),
+                    Is.True, "the collapsed start is stated on each group, not saved or bound state");
                 var zonePicker = (System.Windows.Controls.ComboBox)((FrameworkElement)root).FindName("ObservatoryTimeZonePicker");
                 var entry = new System.Windows.Controls.ContentPresenter { ContentTemplate = zonePicker.ItemTemplate };
                 entry.Content = new System.Collections.Generic.KeyValuePair<string, string>("Pacific Standard Time", "Pacific Time");
@@ -197,6 +209,15 @@ namespace Zakfo.Unphased.Tests {
             foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()) {
                 yield return child;
                 foreach (var deeper in Descendants(child)) yield return deeper;
+            }
+        }
+
+        /// <summary>The parents a part sits inside, in the logical tree. Logical rather than visual
+        /// because the page's groups launch closed, and a closed body has no visual children yet -
+        /// while its place in the markup, which is the arrangement being asserted, is already fixed.</summary>
+        private static IEnumerable<DependencyObject> AncestorChain(DependencyObject node) {
+            for (var parent = LogicalTreeHelper.GetParent(node); parent != null; parent = LogicalTreeHelper.GetParent(parent)) {
+                yield return parent;
             }
         }
     }

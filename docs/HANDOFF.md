@@ -2,7 +2,13 @@
 
 ## Baseline
 
-The [Beta installer](../README.md) and assembly version are **0.10.1.2**.
+The assembly version is **0.10.2.0**; the published
+[Beta installer](../README.md) is still **0.10.1.2**, so the README download
+link stays on that release until a 0.10.2.0 release is cut. 0.10.2.0 renames the
+plugin from *Unphased Night Planner* to **Unphased Nights**: the GUID, the
+assembly name and the Night Planner *view* are unchanged, but the name N.I.N.A.
+installs under changes, so a folder left behind under the old title loads a
+second copy of the plugin.
 The imported Desktop and MeLE runs both tested the published **0.10.1.0** binaries.
 The plugin targets **.NET 8 for Windows** and requires
 **N.I.N.A. 3.2.0.9001** or later. Use the **.NET 10 SDK** pinned in

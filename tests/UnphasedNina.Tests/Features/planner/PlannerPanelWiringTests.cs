@@ -68,6 +68,54 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
+        public void ThePanelIsTitledByTheManifestTitle() {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+
+            // This caption is what the panel tab and N.I.N.A.'s panel menu show, and the plugin list, the
+            // caption above its Options and the store page show the same string read from the assembly.
+            // Taking it from Plugin instead of repeating a literal is what keeps a rename down to one edit
+            // in Plugin.props; the layout N.I.N.A. saves per profile keys this panel on its class name, so
+            // the caption can change without moving anybody's docked panel.
+            Assert.That(panel.Title, Is.EqualTo(new Plugin().Name), "the panel is titled with the manifest title");
+            Assert.That(panel.Title, Is.EqualTo("Unphased Nights"), "which is no longer the old name");
+        }
+
+        [Test]
+        public void ThePanelBringsItsOwnMarkToTheImagingTabStrip() {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+
+            // N.I.N.A.'s Imaging tab builds one show/hide button per exported panel and binds the
+            // artwork on it straight to ImageGeometry, which its base class has already filled with a
+            // stock puzzle piece. Here that default is null rather than a jigsaw, so this fails the
+            // moment the assignment goes away - and in the app it would mean the generic piece again.
+            var icon = panel.ImageGeometry;
+            Assert.That(icon, Is.Not.Null, "the panel has to bring its own geometry, or N.I.N.A. draws its default");
+            Assert.Multiple(() => {
+                Assert.That(icon.FillContains(new Point(50, 2)), Is.True, "the badge rim the artwork is built on shows");
+                Assert.That(icon.FillContains(new Point(5, 5)), Is.False, "outside the badge the corner stays clear");
+                Assert.That(icon.FillContains(new Point(33, 34)), Is.True, "the Moon is a full disc, outlined");
+                Assert.That(icon.FillContains(new Point(44, 28)), Is.False, "its left side stays dark");
+                Assert.That(icon.FillContains(new Point(63, 30)), Is.True, "the crescent is lit on the right");
+                Assert.That(icon.FillContains(new Point(50, 34)), Is.True, "the arc crosses the Moon's centre");
+                Assert.That(icon.FillContains(new Point(24, 57.25)), Is.True, "the thin arc rises on the left");
+                Assert.That(icon.FillContains(new Point(76, 57.25)), Is.True, "the thin arc descends on the right");
+                Assert.That(icon.FillContains(new Point(51, 79)), Is.True, "the widened horizon rises in the middle");
+                Assert.That(icon.FillContains(new Point(51, 94)), Is.True, "the reflected horizon extends below it");
+                Assert.That(icon.FillContains(new Point(77, 25)), Is.True, "the star stays to the right of the Moon");
+            });
+
+            // N.I.N.A. composes a plugin's parts on a background thread and paints the button on the
+            // UI thread, so an unfrozen geometry faults in the live app while passing here.
+            Assert.That(icon.IsFrozen, Is.True, "the geometry crosses from the composing thread to the UI thread");
+
+            // The button stretches it uniformly into a 20 DIP square, so a silhouette that is much
+            // taller than it is wide comes out as a stripe instead of a mark.
+            Assert.That(icon.Bounds.Width, Is.GreaterThan(0), "a geometry with no drawing in it draws nothing");
+            Assert.That(icon.Bounds.Width / icon.Bounds.Height, Is.EqualTo(1).Within(.25),
+                "roughly square, so the mark fills the button");
+        }
+
+        [Test]
         public void TheCalendarHandsTheChartTheSelectedNight() {
             var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
             panel.Planner.ShowWindow(new[] {

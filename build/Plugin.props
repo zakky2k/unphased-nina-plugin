@@ -4,16 +4,24 @@
     <PluginId>09572065-E196-4DBA-B954-48F84B351DD1</PluginId>
     <!-- Early beta: the panel works and the chart is through several review
          rounds, but the plugin is not feature complete, so the version stays 0.x.
-         0.10.1.2 is the current GitHub Beta.
+         0.10.1.2 is the published GitHub Beta; 0.10.2.0 carries the renamed title.
          Bump policy (the owner's, so it happens without being asked): once a
          decent batch of features is confirmed and approved in the app, bump the
          third digit and zero the last one - 0.9.2.0 becomes 0.9.3.0. When a whole
          major feature lands, bump the 0.x part and zero the rest - 0.9.x.y
          becomes 0.10.0.0. -->
-    <Version Condition="'$(Version)' == ''">0.10.1.2</Version>
+    <Version Condition="'$(Version)' == ''">0.10.2.0</Version>
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
-    <Title>Unphased Night Planner</Title>
+    <!-- The plugin's display name, and the only place it is written. N.I.N.A. reads it as the
+         manifest Name from AssemblyTitle, shows it in its plugin list and above its own Options
+         caption, and uses it as the install folder name; our DeployPlugin target takes the same
+         string from the built assembly's FileDescription when no destination is given. So renaming
+         it moves the plugin folder, and a folder left behind under the old name loads a second copy
+         of the plugin - delete the old folder on every machine after a rename. Renamed from
+         "Unphased Night Planner" at 0.10.2.0; the Identifier GUID below is unchanged, which is what
+         the catalogue and any saved settings key on. -->
+    <Title>Unphased Nights</Title>
     <AssemblyTitle>$(Title)</AssemblyTitle>
     <Product>$(Title)</Product>
     <Copyright>Copyright © 2026 zakky2k</Copyright>
@@ -27,21 +35,33 @@
           words at the top of the options page, which read as a duplicate of this line, so the page
           now starts with its settings and this line is the plugin's opening sentence everywhere. -->
     <Description>Plan observing nights with interactive altitude charts in Night Planner, and explore the Moon with maps and NASA imagery in Lunar Atlas.</Description>
-    <PluginLongDescription>$(Description)
-
-Unphased Night Planner is a dockable panel for N.I.N.A. with two views. Night Planner helps astrophotographers visualise observing conditions across consecutive nights. Lunar Atlas shows the Moon’s appearance from the selected observatory at a chosen time.
+    <!-- The long description: the plugin's write-up, in markdown, and the only description prose that
+         is not on our Options page. N.I.N.A. draws this one string twice - on the plugin's settings tab
+         under a Description heading of its own, always below everything our own template draws, and in
+         full as the body of the store page, which is where a person who has not installed the plugin
+         reads it (READMEs are never shown, so this is the store page body). A plugin can neither
+         collapse that block, move it above its template, nor take it away, so it is the natural home
+         for the text one reads once: what the two views are for and what each one does, in the same
+         words as the README. The page keeps what only the page can do - the settings, the three
+         perspectives with their drawings, and the ABOUT group.
+         The value is markdown, rendered by the viewer that ships with N.I.N.A. 3.2, so headings,
+         emphasis, lists and links work and images work only as hosted raster pictures. Nothing written
+         here can open and close, bind to a setting, read a local file or follow the display palette,
+         which is why the pillar drawings stay on the page rather than coming here. The schema caps this
+         at 10,000 characters, as recorded in docs/UNPHASED-PUBLISH-RESEARCH.md, and it is now the one
+         place the feature lists are written - PillarIdentityTests checks that they are here and not
+         duplicated on the page. -->
+    <PluginLongDescription># Unphased Nights
+A dockable Imaging panel for N.I.N.A.
+- Night Planner helps astrophotographers visualise observing conditions across consecutive nights while,
+- Lunar Atlas shows the Moon’s appearance from the selected observatory at a chosen time with accurately rendered shadows.
 
 By combining solar altitude, lunar altitude, Moon phase and twilight periods in a single interactive chart, the planner provides a clear and intuitive overview of the astronomical conditions that influence nighttime imaging.
 
-Three perspectives. One view of the night.
+Switch between Night Planner to compare observing nights and Lunar Atlas to explore the Moon at the selected time.
 
-Lunar and planetary phases - Understand the Moon and inner planets. Explore the dynamic phases of the Moon, Mercury and Venus alongside their altitude curves. Identify periods when the Moon is below the horizon, assess potential moonlight interference and discover moon-free imaging opportunities. Use Lunar Atlas to examine the visible lunar surface at its calculated phase, with photorealistic surface detail and high-definition dynamic terrain shadows.
+## Night Planner
 
-Astronomical darkness - Understand the darkness. Visualise the transition from daylight through civil, nautical and astronomical twilight into astronomical darkness. Easily identify when darkness begins, when it ends and how much dark imaging time is available throughout each night.
-
-Multi-night visualisation - Plan the nights ahead. Look beyond tonight and explore how astronomical darkness and the Moon evolve across consecutive nights. Compare upcoming nights and identify favourable windows for future astrophotography sessions.
-
-Night Planner
 - Dynamic altitude chart for combined solar, lunar, planetary and deep-sky paths through the sky.
 - Colour-coded daylight, twilight and astronomical darkness periods.
 - Nighttime duration and astronomical darkness summaries.
@@ -53,23 +73,39 @@ Night Planner
 - Custom horizon clearance along one selected object's path.
 - Experimental lunar occultation alerts for displayed planets and single stars, and optional deep-sky proximity alerts. Find next searches up to 90 days ahead.
 
-Lunar Atlas
-- Switch between a vector map and a NASA photograph with lighting and terrain shadows.
+## Lunar Atlas
+
+- Switch between a vector map and a NASA photograph with lighting and terrain shadows, and between Horizon Up and Moon North Up.
 - Zoom and pan to explore named lunar features, landing sites, and optional detailed crater outlines.
 - Inspect lunar coordinates, illumination, and phase for the selected observing time.
 - Use the bundled maps offline or install higher-resolution photos and elevation maps.
 
-Display and customisation
-Night Planner and Lunar Atlas share the Display Palette control. Night Planner also offers a high-contrast chart and photorealistic glyphs for the Sun, Moon, planets and deep-sky object types. The plugin options provide separate colour controls for Night Planner chart traces and Lunar Atlas map fills and overlays.
+## Display and customisation
 
-Observatory location
-Night Planner and Lunar Atlas use the observatory location from the active N.I.N.A. profile. Set a manual location to plan from another site or view the Moon as it appears from there.
+Night Planner and Lunar Atlas share the Display Palette control.
 
-Astronomical calculations
-Both views calculate solar and lunar positions locally with Astronomy Engine (CosineKitty/AstronomyEngine). Night Planner plots astronomical conditions such as twilight and moonlight. Lunar Atlas uses the observing geometry to show the Moon’s orientation and lighting.
+- N.I.N.A. theme - a consistent appearance with the host application.
+- Night vision - a red-toned display designed for use at the telescope.
+- High contrast - enhanced visual distinction between chart elements.
+- Customise the Sun, Moon, and horizon traces in Night Planner, or the surface, mare, overlay, and grid colours in Lunar Atlas.
+- Night Planner’s glyph style adds 4 types of artwork for the Sun, Moon, planets and deep-sky object types.
 
-Development status
-Unphased Night Planner is under active development, with ongoing improvements to functionality, visualisation and the user experience. The changelog lists what is still rough.</PluginLongDescription>
+## Observatory location
+
+- Night Planner and Lunar Atlas use the observatory location from the active N.I.N.A. profile by default.
+- Set a manual location to plan from another site or view the Moon as it appears from there.
+
+## Astronomical calculations
+
+Solar and lunar ephemerides are calculated locally using the Astronomy Engine (CosineKitty/AstronomyEngine), based on the selected observing location.
+- Night Planner uses those positions to plot observing conditions.
+- Lunar Atlas uses the observing geometry to show the Moon’s orientation and lighting.
+
+## Dock size
+
+Unphased is designed for a larger viewport. Allow at least 640 × 400 logical pixels (DIP) for the dock itself with most groups closed. Use 1,100 × 700 or more to keep several groups open.
+
+Groups you have never toggled collapse automatically below either minimum dock dimension or below 1,080 DIP of effective primary-display height. You can reopen them at any size. Your saved choices take precedence.</PluginLongDescription>
     <RepositoryUrl>https://github.com/zakky2k/unphased-nina-plugin</RepositoryUrl>
     <PluginHomepage>https://github.com/zakky2k/unphased-nina-plugin</PluginHomepage>
     <PluginTags>night planning,planner,sun,moon,twilight,altitude,ephemeris,chart,dockable</PluginTags>
@@ -78,7 +114,7 @@ Unphased Night Planner is under active development, with ongoing improvements to
     <PluginLicenseUrl>https://www.mozilla.org/en-US/MPL/2.0/</PluginLicenseUrl>
     <PluginChangelogUrl>https://raw.githubusercontent.com/zakky2k/unphased-nina-plugin/main/CHANGELOG.md</PluginChangelogUrl>
     <!-- The plugin icon. N.I.N.A. reads this from the DLL (FeaturedImageURL assembly metadata) and shows it
-         at 25 px in the plugin list and 150 px on the plugin's settings page. The Clear Horizon featured PNG
+         at 25 px in the plugin list and 150 px on the plugin's settings page. The featured PNG, drawn from the Clear Horizon artwork,
          includes the terrain profile. The desktop ICO uses the simplified artwork. The URL must stay live because
          a non-empty but unreachable URL renders a blank rather than falling back to the default image. -->
     <PluginFeaturedImageUrl>https://raw.githubusercontent.com/zakky2k/unphased-nina-plugin/main/assets/unphased-256.png</PluginFeaturedImageUrl>

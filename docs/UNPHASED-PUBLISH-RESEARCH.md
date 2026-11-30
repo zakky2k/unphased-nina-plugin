@@ -529,3 +529,27 @@ Ordered; ✔ = already satisfied and verified, ✖ = missing (blocker), ⚠ = re
     own guard, never 65535 which means "deprecated"), keep `AssemblyVersion` == `FileVersion`, publish a new
     GitHub release asset, and let `CreateManifest.ps1` derive the manifest from the built DLL so
     `Identifier`/`Name`/`Version` can never drift from the assembly.
+
+---
+
+## Addendum, 2026-11-30 — the title rename at 0.10.2.0
+
+The report above was written against 0.6.1.0 and the name *Unphased Night Planner*, and is left as it
+was written. Identity moved once since then, so item 7's "keep the GUID and the Name frozen forever"
+should now be read as holding for the GUID only:
+
+* The display **`Name` became "Unphased Nights"** at 0.10.2.0. The `Identifier` is still
+  `09572065-E196-4DBA-B954-48F84B351DD1`, and that is the identity that may never change. §2 line 147
+  (`Name` is also the folder the plugin installs into) and §6 line 366 (`gather.js validateIds()` fails the
+  whole catalogue build when one GUID appears under two different names) are the two consequences of
+  renaming: once a manifest is published, a rename means *moving* `manifests/U/<name>/…`, never adding a
+  second file alongside it.
+* Nothing had been submitted to the catalogue when the rename happened, so there was no manifest to move.
+  Items 10 and 11 now read `manifests/U/Unphased Nights/3.2.0.9001/manifest.json`; `PLUGIN_DLL_NAME` stays
+  `UnphasedNina`.
+* Untouched by the rename, deliberately: the GUID, the assembly name `UnphasedNina.dll`, the
+  `Zakfo.Unphased` namespace, and the *Night Planner* view with its `NightPlannerVM` / `PlannerDockableVM`
+  classes. The last one matters more than it looks: N.I.N.A. persists each profile's dock layout against the
+  VM class name (`ContentId="PlannerDockableVM"` in `<profile>.dock.config`), so the caption was free to
+  change without stranding anybody's panel, whereas renaming the class would not. Saved settings live under
+  `%LOCALAPPDATA%\NINA\PluginSettings\<GUID>\` and survived for the same reason.

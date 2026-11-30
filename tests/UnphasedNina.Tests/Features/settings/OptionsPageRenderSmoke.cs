@@ -21,12 +21,16 @@ namespace Zakfo.Unphased.Tests.Features.settings {
     /// page can be eyeballed without starting N.I.N.A.
     /// <para>
     /// The identity tests say the words are there and in the right order; a picture is the only way to
-    /// see whether the page reads as intended: whether the settings lead and the three pillars close
-    /// the page above About, whether the three drawings are legible at 48 DIP, and whether a wrapped
-    /// paragraph has become a column three words wide. Those are the failures a wiring test cannot see.
+    /// see whether the page reads as intended: whether the settings lead, whether the three perspectives
+    /// stand open between the settings and About, whether the three drawings are legible at 48 DIP, and
+    /// whether a wrapped paragraph has become a column three words wide. Those are the failures a wiring
+    /// test cannot see.
     /// </para>
     /// <para>
-    /// The third picture is the drawings alone at the specification's large size, and it is not only
+    /// The third picture is the page with About open as well: About is a group like the others now, and
+    /// the only way to see the credits, the measurements and the comparison header as a person meets
+    /// them at the bottom of the tab is to lay the page out with it open. The fourth picture is the
+    /// drawings alone at the specification's large size, and it is not only
     /// for looking at: the test counts the pixels they paint, so a drawing that resolves to nothing -
     /// a theme brush the host does not have, a path string the parser rejected - fails here with a
     /// number rather than showing up as quiet blank space in a screenshot.
@@ -43,7 +47,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             worker.Start();
             worker.Join();
 
-            Assert.That(paths, Has.Count.EqualTo(3));
+            Assert.That(paths, Has.Count.EqualTo(4));
             foreach (var path in paths) Assert.That(new FileInfo(path).Length, Is.GreaterThan(2000), path);
             TestContext.Progress.WriteLine(string.Join(Environment.NewLine, paths));
         }
@@ -102,8 +106,27 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 } finally {
                     settings.DeepSkyClearanceArcminutes = clearance;
                 }
+                host.UpdateLayout();
+
+                // First the page exactly as it launches - every group closed - because that is the
+                // height a person meets when they open the Options tab.
+                int launchHeight = (int)Math.Ceiling(host.ActualHeight);
+                TestContext.Progress.WriteLine($"options page as it launches: {width} x {launchHeight} DIP, every group closed");
+                yield return Save(host, width, launchHeight, "options-page-at-860");
+
+                // A closed group is never measured, so its text cannot be selected and the place its
+                // heading reports is not a place anything was drawn. About is the only prose group left on
+                // the page - the feature lists are the manifest's long description now, which N.I.N.A.
+                // renders below this template - so it is the group these pictures open.
+                var groups = Groups(page).ToList();
+                var about = groups.SingleOrDefault(group => (group.Header as string) == "ABOUT");
+                Assert.That(about, Is.Not.Null,
+                    $"the page has an ABOUT group among {string.Join(", ", groups.Select(g => g.Header))}");
+                Assert.That(groups.Any(group => (group.Header as string) == "DESCRIPTION"), Is.False,
+                    "and no DESCRIPTION group, because that write-up belongs to the listing");
+
                 var copyable = FindText(page, t => t.Text.StartsWith("Explore the dynamic phases"));
-                Assert.That(copyable, Is.Not.Null, "the description is displayed in a selectable text box");
+                Assert.That(copyable, Is.Not.Null, "the pillar copy is displayed in a selectable text box");
                 copyable.Select(0, "Explore".Length);
                 string copied = null;
                 DataObject.AddCopyingHandler(copyable, (_, args) => {
@@ -117,19 +140,31 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 copyable.Select(0, 0);
                 host.UpdateLayout();
                 double height = Math.Ceiling(host.ActualHeight);
-                TestContext.Progress.WriteLine($"options page laid out at {width} x {height} DIP");
+                TestContext.Progress.WriteLine(
+                    $"options page laid out at {width} x {height} DIP with the pillars standing open");
 
-                yield return Save(host, width, (int)height, "options-page-at-860");
-
-                // The pillar block on its own: the part the round is about, at the size it is read at.
-                // It sits below the settings now, so this band is cut where the heading actually is
-                // rather than from the top of the page, which would show latitude boxes instead.
+                // The three perspectives on their own: the part of the tab only the page can draw, at the
+                // size it is read at. It sits below the settings now, so this band is cut where the heading
+                // actually is rather than from the top of the page, which would show latitude boxes instead.
                 var heading = FindText(page, t => t.Text != null && t.Text.StartsWith("Three perspectives"));
                 Assert.That(heading, Is.Not.Null, "the pillars heading is on the page");
                 int top = (int)Math.Floor(heading.TransformToVisual(host).Transform(new Point(0, 0)).Y);
                 int band = Math.Min((int)height - top, 520);
                 TestContext.Progress.WriteLine($"pillar band from y={top} for {band} DIP");
                 yield return SaveBand(host, width, (int)height, top, band, "options-page-pillars-at-860");
+
+                // The page's last section, opened. About is a group like the ones above it now, so its
+                // credits, its measurements and the comparison header nested inside it only appear once
+                // it is expanded - and where it starts is the point of the picture, because it has to
+                // sit below everything else the page says about itself.
+                about.IsExpanded = true;
+                host.UpdateLayout();
+                int open = (int)Math.Ceiling(host.ActualHeight);
+                int aboutTop = (int)Math.Floor(about.TransformToVisual(host).Transform(new Point(0, 0)).Y);
+                int aboutBand = Math.Min(open - aboutTop, 900);
+                TestContext.Progress.WriteLine(
+                    $"options page laid out at {width} x {open} DIP with About open; about section from y={aboutTop} for {aboutBand} DIP");
+                yield return SaveBand(host, width, open, aboutTop, aboutBand, "options-page-about-at-860");
             }
 
             // The drawings at the specification's large size, 64 DIP, taken from the markup itself
@@ -222,6 +257,16 @@ namespace Zakfo.Unphased.Tests.Features.settings {
         /// <summary>Depth-first search of the laid-out page for the first text block matching
         /// <paramref name="match"/>, so the picture can be cut relative to something on the page
         /// instead of relative to a guessed pixel offset.</summary>
+        /// <summary>The collapsible groups on the page, in reading order, so the picture can be taken
+        /// of the page open the way the test means to look at it.</summary>
+        private static IEnumerable<Zakfo.Unphased.Features.planner.ControlGroup> Groups(DependencyObject node) {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) {
+                var child = VisualTreeHelper.GetChild(node, i);
+                if (child is Zakfo.Unphased.Features.planner.ControlGroup group) yield return group;
+                foreach (var nested in Groups(child)) yield return nested;
+            }
+        }
+
         private static TextBox FindText(DependencyObject node, Func<TextBox, bool> match) {
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) {
                 var child = VisualTreeHelper.GetChild(node, i);

@@ -40,7 +40,17 @@ namespace Zakfo.Unphased.Features.planner {
             this.settings = PluginSettings.For(profileService);
             this.telescope = telescope;
             this.framingAssistant = framingAssistant;
-            Title = "Unphased Night Planner";
+            // The manifest title, not a literal: N.I.N.A. draws the plugin list, the store page and
+            // the caption above its Options from the same string, so a second copy here could fall
+            // behind it. The title is display text only - the dock layout N.I.N.A. saves per profile
+            // keys the panel on this class's name (ContentId "PlannerDockableVM"), which is why the
+            // class name stays put while this text is free to change.
+            Title = new Plugin().Name;
+            // The same string is what the button's tooltip shows, and N.I.N.A. draws the button's
+            // artwork from ImageGeometry - seeded by its base class with a stock puzzle piece, which
+            // is why plugins that never set one are all but indistinguishable in that strip. Not the
+            // listing image: that one is a bitmap URL, read only by the plugin list and settings page.
+            ImageGeometry = PlannerIcon.Create();
             CanClose = true;
         }
 
