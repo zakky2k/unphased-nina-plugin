@@ -2,13 +2,16 @@
 
 ## Baseline
 
-The unreleased assembly version is **0.10.2.2**. The
-[Beta installer](../README.md) in the README is **0.10.2.1**. That release renames the
-plugin from *Unphased Night Planner* to **Unphased Nights**: the GUID, the
-assembly name and the Night Planner *view* are unchanged, but the name N.I.N.A.
-installs under changes, so a folder left behind under the old title loads a
-second copy of the plugin.
-The Desktop and MeLE machines are deployed with locally built **0.10.2.1** binaries.
+The published GitHub Beta is **0.10.2.2**, and the
+[Beta installer](../README.md) link in the README points at the same release.
+It carries the Lunar Atlas terminator work and the repaired plugin description.
+The previous Beta, **0.10.2.1**, renamed the plugin from *Unphased Night Planner*
+to **Unphased Nights**: the GUID, the assembly name and the Night Planner *view*
+are unchanged, but the name N.I.N.A. installs under changes, so a folder left
+behind under the old title loads a second copy of the plugin.
+The Desktop and MeLE machines are deployed with the **0.10.2.2** binaries, taken
+from the published release ZIP, so each deployed file is byte-identical to the
+asset behind the manifest checksum.
 The plugin targets **.NET 8 for Windows** and requires
 **N.I.N.A. 3.2.0.9001** or later. Use the **.NET 10 SDK** pinned in
 [`global.json`](../global.json) and use N.I.N.A. 3.2 as the host compatibility reference.
