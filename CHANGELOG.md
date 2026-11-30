@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.2.2 Beta (unreleased)
+
+- Lunar Atlas shows sunlit crater rims and ridges up to about 2° beyond the
+  smooth-sphere terminator when **Full-resolution shadows** is enabled. The detailed
+  pass uses the elevation map to check which slopes face the Sun and whether intervening
+  terrain blocks the light. Preview and balanced rendering keep their existing behavior.
+
 ## 0.10.2.1 Beta
 
 - Rename the plugin to **Unphased Nights**. The panel in N.I.N.A.'s Imaging tab, the

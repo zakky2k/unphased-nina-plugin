@@ -634,6 +634,66 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             TestContext.WriteLine("Left to right: 0%, 50%, 100% Shadow.");
         }
 
+        [Test, Explicit("Compares detailed shadow render cost and appearance around Pentland.")]
+        public void ProfileGrazingSunlightAtPentland() {
+            const int width = 900, height = 700;
+            var pentland = LunarProjection.Direction(-64.5699, 11.3425);
+            var site = new Site(50.0755, 14.4378, 250);
+            var (instant, geometry) = Enumerable.Range(0, 241)
+                .Select(step => Utc(26, 4).AddHours(step / 2d - 60))
+                .Select(time => (time, LunarAtlasGeometry.Calculate(time, site)))
+                .MinBy(candidate => Math.Abs(Vector3.Dot(pentland, candidate.Item2.Sun)));
+            var projection = new LunarProjection(geometry, false);
+            Assert.That(projection.TryProject(pentland, out var center), Is.True);
+            var bounds = new Rect(center.X - .09, center.Y - .07, .18, .14);
+
+            BitmapSource RenderMask(bool sunlight) => LunarShadowRelief.Render(projection, bounds, width, height,
+                CancellationToken.None, refineEdges: true, includeSlope: false, grazingSunlight: sunlight);
+            _ = RenderMask(false);
+            _ = RenderMask(true);
+            var before = new double[3];
+            var after = new double[3];
+            BitmapSource original = null, updated = null;
+            for (int i = 0; i < before.Length; i++) {
+                var timer = Stopwatch.StartNew();
+                original = RenderMask(false);
+                before[i] = timer.Elapsed.TotalMilliseconds;
+                timer.Restart();
+                updated = RenderMask(true);
+                after[i] = timer.Elapsed.TotalMilliseconds;
+            }
+            Array.Sort(before);
+            Array.Sort(after);
+            var originalPixels = new byte[width * height * 4];
+            var updatedPixels = new byte[originalPixels.Length];
+            original.CopyPixels(originalPixels, width * 4, 0);
+            updated.CopyPixels(updatedPixels, width * 4, 0);
+            int brighter = 0;
+            for (int i = 3; i < originalPixels.Length; i += 4)
+                if (originalPixels[i] - updatedPixels[i] >= 16) brighter++;
+            TestContext.WriteLine($"Pentland {instant:u}, {width} × {height}, median of three: "
+                + $"{before[1]:F1} ms before, {after[1]:F1} ms after, {brighter:N0} pixels with less shadow.");
+            Assert.That(brighter, Is.GreaterThan(0));
+
+            var photo = LunarAtlasRenderer.RenderWithSlopeLighting(projection, bounds, width, height,
+                CancellationToken.None, false, detail: true);
+            var preview = new DrawingVisual();
+            using (var drawing = preview.RenderOpen()) {
+                foreach (var (mask, x) in new[] { (original, 0), (updated, width + 16) }) {
+                    var panel = new Rect(x, 0, width, height);
+                    drawing.DrawImage(photo.Lit, panel);
+                    drawing.PushOpacity(.7);
+                    drawing.DrawImage(mask, panel);
+                    drawing.Pop();
+                }
+            }
+            var montage = new RenderTargetBitmap(2 * width + 16, height, 96, 96, PixelFormats.Pbgra32);
+            montage.Render(preview);
+            var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "pentland-grazing-sunlight.png");
+            Save(montage, path);
+            TestContext.WriteLine(path);
+        }
+
         [Test, Explicit("Re-measures each atlas render stage on the installed caches, with a 16 ppd elevation comparison.")]
         public void ProfileRenderStages() {
             var geometry = LunarAtlasGeometry.Calculate(Utc(26, 6), new Site(50.0755, 14.4378, 250));

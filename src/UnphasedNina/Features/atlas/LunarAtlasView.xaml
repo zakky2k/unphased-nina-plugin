@@ -78,7 +78,7 @@
                             <TextBlock Text="Full-resolution shadows" VerticalAlignment="Center" Margin="0,0,4,0"/>
                             <CheckBox IsChecked="{Binding AtlasFullShadowResolution, Mode=TwoWay}"
                                       AutomationProperties.Name="Full-resolution shadows"
-                                      ToolTip="Use every viewport pixel for shadow refinement. This can take several seconds and increase CPU and memory use."/>
+                                      ToolTip="Refine shadows at viewport resolution and show sunlit terrain just beyond the terminator. This can take several seconds and increase CPU and memory use."/>
                         </StackPanel>
                         <Button x:Name="ResetAtlasOptions" Click="OnResetOptions" Padding="0,2"
                                 ToolTip="Restore Atlas colours, display behaviour, toggles and sliders. Keep the selected photo and elevation maps.">
