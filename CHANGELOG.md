@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.10.0.0 Beta (in development, unreleased)
+
+- Lunar Atlas keeps its last rendered view while the next preview is prepared. The
+  default shadow refinement is limited to 360,000 pixels and reuses cached coverage
+  during nearby pans. Full-resolution shadows are available on request from the toolbar.
+  Elevation loading uses row buffers, and the dense Robbins layer reuses rendered coverage
+  when panning at the same zoom.
+- Photo contrast preserves the transparency at the lunar limb. Landings have an
+  independent toggle, and hiding the selected site clears the console target.
+- Planner requests cancel superseded calculations and use a bounded rolling window and
+  night cache. A per-profile observatory time zone sets the planner calendar, chart and
+  lunar alerts. It defaults to Windows local time. Atlas date and time controls use UTC.
+- The bundled lunar map is reproducible from pinned source archives and the curated
+  site table. Windows CI validates the bundle, tests and installer. Atlas tests use
+  isolated cache directories and can load explicit fixtures for performance checks.
+
 ## 0.9.3.0 Beta (in development, unreleased)
 
 - **Every block on the panel folds away.** All six header clusters — DATE, ZOOM, TIME SCRUB,

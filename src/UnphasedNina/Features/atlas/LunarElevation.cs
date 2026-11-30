@@ -85,15 +85,15 @@ namespace Zakfo.Unphased.Features.atlas {
             try {
                 if (LunarAtlasAssets.Selected(true) is { } asset)
                     return asset.Tiled
-                        ? LunarRasterCache.ReadPreview(asset.Path, stream => ReadZlib(stream, asset.Cache))
-                        : ReadZlibGrid(asset.Path);
+                        ? LunarRasterCache.ReadPreview(asset.Path, stream => ReadZlib(stream, asset.Cache, asset.Width / 4))
+                        : ReadZlibGrid(asset.Path, asset.Width);
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) {
                 Logger.Error("Unphased could not load the selected lunar elevation cache.", ex);
             }
             using var embedded = typeof(LunarElevation).Assembly
                 .GetManifestResourceStream("LunarAtlas.Elevation.zlib")
                 ?? throw new InvalidDataException("Missing embedded lunar atlas asset LunarAtlas.Elevation.zlib.");
-            return ReadZlib(embedded, "embedded elevation grid");
+            return ReadZlib(embedded, "embedded elevation grid", 1024);
         }
 
         internal static LunarRasterCache.Reader? OpenDetail(double projectedPixelSize) {
@@ -108,50 +108,67 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
-        internal static HeightGrid ReadZlibGrid(string path) {
+        internal static HeightGrid ReadZlibGrid(string path, int width = 0) {
             using var file = File.OpenRead(path);
-            return ReadZlib(file, path);
+            return ReadZlib(file, path, width);
         }
 
-        private static HeightGrid ReadZlib(Stream stream, string name) {
+        private static HeightGrid ReadZlib(Stream stream, string name, int width) {
             using var compressed = new ZLibStream(stream, CompressionMode.Decompress);
-            var lengths = new MemoryStream();
-            compressed.CopyTo(lengths);
-            var raw = lengths.ToArray();
-            if (raw.Length % 4 != 0)
-                throw new InvalidDataException($"Lunar elevation grid {name} has a bad length.");
-            int count = raw.Length / 2;
-            // The stored rows are equirectangular with twice the width as the height.
-            int width = (int)Math.Round(Math.Sqrt(2 * count));
-            if (width * (width / 2) * 2 != raw.Length)
-                throw new InvalidDataException($"Lunar elevation grid {name} has an unexpected shape.");
-            var heights = new float[count];
-            // NASA stores heights in half-metres against a fixed datum; see THIRD-PARTY-NOTICES.txt.
-            for (int i = 0; i < count; i++)
-                heights[i] = (raw[2 * i] | raw[2 * i + 1] << 8) * .0005f;
-            // The high-resolution grid resolves single-kilometre bumps that would alias into
-            // speckle at disk scales, so pre-filter it to several kilometres of detail.
+            float[] heights;
+            if (width > 0) {
+                heights = new float[width * (width / 2)];
+                var row = new byte[width * 2];
+                for (int y = 0; y < width / 2; y++) {
+                    compressed.ReadExactly(row);
+                    Decode(row, heights.AsSpan(y * width, width));
+                }
+                if (compressed.ReadByte() != -1)
+                    throw new InvalidDataException($"Lunar elevation grid {name} has an unexpected length.");
+            } else {
+                using var data = new MemoryStream();
+                compressed.CopyTo(data);
+                int length = checked((int)data.Length);
+                width = (int)Math.Round(Math.Sqrt(length));
+                if (width < 2 || width * (width / 2) * 2 != length)
+                    throw new InvalidDataException($"Lunar elevation grid {name} has an unexpected shape.");
+                heights = new float[length / 2];
+                Decode(data.GetBuffer().AsSpan(0, length), heights);
+            }
+
             if (width >= 2048) {
-                Smooth(heights, width, width / 2);
-                Smooth(heights, width, width / 2);
+                var above = new float[width];
+                var center = new float[width];
+                var below = new float[width];
+                Smooth(heights, width, above, center, below);
+                Smooth(heights, width, above, center, below);
             }
             return new HeightGrid(heights, width, width / 2);
         }
 
-        private static void Smooth(float[] heights, int width, int height) {
-            var work = new float[heights.Length];
-            for (int y = 0; y < height; y++) {
+        private static void Decode(ReadOnlySpan<byte> source, Span<float> destination) {
+            for (int i = 0; i < destination.Length; i++)
+                destination[i] = (source[2 * i] | source[2 * i + 1] << 8) * .0005f;
+        }
+
+        private static void Smooth(float[] heights, int width, float[] above, float[] center, float[] below) {
+            int lastRow = width / 2 - 1;
+            void Horizontal(int y, float[] output) {
                 int row = y * width;
                 for (int x = 0; x < width; x++) {
-                    int left = (x + width - 1) % width, right = (x + 1) % width;
-                    work[row + x] = (heights[row + left] + 2 * heights[row + x] + heights[row + right]) / 4;
+                    int left = x == 0 ? width - 1 : x - 1;
+                    int right = x + 1 == width ? 0 : x + 1;
+                    output[x] = (heights[row + left] + 2 * heights[row + x] + heights[row + right]) / 4;
                 }
             }
-            for (int y = 0; y < height; y++) {
-                int row = y * width;
-                int above = Math.Max(y - 1, 0) * width, below = Math.Min(y + 1, height - 1) * width;
+            Horizontal(0, center);
+            Array.Copy(center, above, width);
+            for (int y = 0; y <= lastRow; y++) {
+                if (y < lastRow) Horizontal(y + 1, below);
+                else Array.Copy(center, below, width);
                 for (int x = 0; x < width; x++)
-                    heights[row + x] = (work[above + x] + 2 * work[row + x] + work[below + x]) / 4;
+                    heights[y * width + x] = (above[x] + 2 * center[x] + below[x]) / 4;
+                (above, center, below) = (center, below, above);
             }
         }
     }

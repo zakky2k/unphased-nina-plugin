@@ -8,18 +8,21 @@ using Zakfo.Unphased.Core;
 namespace Zakfo.Unphased.Features.planner {
     internal sealed record LunarOccultation(OverlayChoice Choice, DateTimeOffset Start, DateTimeOffset Closest,
         DateTimeOffset End, double SeparationDegrees, double? EdgeClearanceArcminutes = null) {
+        internal TimeZoneInfo TimeZone { get; init; } = TimeZoneInfo.Local;
+        private DateTimeOffset ClockTime(DateTimeOffset time) => TimeZoneInfo.ConvertTime(time, TimeZone);
+
         internal string Details => EdgeClearanceArcminutes is { } clearance ? DeepSkyDetails(clearance)
             : $"Lunar occultation · {Choice.Name}\n"
-            + $"Predicted start: {Start.LocalDateTime:ddd HH:mm:ss}\n"
-            + $"Closest: {Closest.LocalDateTime:ddd HH:mm:ss} · {SeparationDegrees * 60:0.##}′ separation\n"
-            + $"Predicted end: {End.LocalDateTime:ddd HH:mm:ss}";
+            + $"Predicted start: {ClockTime(Start):ddd HH:mm:ss}\n"
+            + $"Closest: {ClockTime(Closest):ddd HH:mm:ss} · {SeparationDegrees * 60:0.##}′ separation\n"
+            + $"Predicted end: {ClockTime(End):ddd HH:mm:ss}";
 
         private string DeepSkyDetails(double clearance) {
             var distance = clearance < 0 ? "estimated overlap" : $"{clearance:0.##}′ estimated clearance";
             return $"Moon near deep-sky target · {Choice.Name}\n"
-                + $"Enters range: {Start.LocalDateTime:ddd HH:mm:ss}\n"
-                + $"Closest: {Closest.LocalDateTime:ddd HH:mm:ss} · {distance} ({SeparationDegrees * 60:0.##}′ centre separation)\n"
-                + $"Leaves range: {End.LocalDateTime:ddd HH:mm:ss}";
+                + $"Enters range: {ClockTime(Start):ddd HH:mm:ss}\n"
+                + $"Closest: {ClockTime(Closest):ddd HH:mm:ss} · {distance} ({SeparationDegrees * 60:0.##}′ centre separation)\n"
+                + $"Leaves range: {ClockTime(End):ddd HH:mm:ss}";
         }
     }
 

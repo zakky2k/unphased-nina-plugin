@@ -15,7 +15,6 @@ namespace Zakfo.Unphased.Features.atlas {
         private static readonly object ColorGate = new();
         private static PhotoTexture? color;
         private static readonly byte[] IdentityLut = BuildLut(1, 0);
-        private static byte[] contrastLut = IdentityLut;
 
         // Measured on the installed caches, the raw high byte of the 2025 16-bit samples sits far
         // above the 2019 mosaic: luminance median 190 against 158, darkest 1% 122 against 70 and
@@ -23,8 +22,7 @@ namespace Zakfo.Unphased.Features.atlas {
         // reference so both installed photos match in brightness without re-downloading anything.
         internal static readonly byte[] Bright16BitTone = BuildLut(1.216f, -78.4f);
 
-        internal static void SetContrast(double amount) =>
-            contrastLut = BuildLut((float)Math.Clamp(amount, .5, 1.5),
+        private static byte[] ContrastLut(double amount) => amount == 1 ? IdentityLut : BuildLut((float)Math.Clamp(amount, .5, 1.5),
                 127.5f * (1 - (float)Math.Clamp(amount, .5, 1.5)));
 
         private static byte[] BuildLut(float scale, float offset) {
@@ -61,24 +59,24 @@ namespace Zakfo.Unphased.Features.atlas {
                 token, nightVision, source);
 
         internal static BitmapSource Render(LunarProjection projection, Rect bounds, int width, int height,
-            CancellationToken token, bool nightVision = false, PhotoTexture source = null) =>
-            RenderPhoto(projection, bounds, width, height, token, nightVision, source, null).Unlit;
+            CancellationToken token, bool nightVision = false, PhotoTexture source = null, double contrast = 1) =>
+            RenderPhoto(projection, bounds, width, height, token, nightVision, source, null, contrast: contrast).Unlit;
 
         internal static PhotoFrame RenderWithSlopeLighting(LunarProjection projection, Rect bounds, int width,
-            int height, CancellationToken token, bool nightVision, bool detail = false) {
+            int height, CancellationToken token, bool nightVision, bool detail = false, double contrast = 1) {
             using var terrain = detail
                 ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
                 : null;
             return RenderPhoto(projection, bounds, width, height, token, nightVision, null,
-                terrain == null ? LunarElevation.Current : new LunarElevation.HeightGrid(terrain), detail);
+                terrain == null ? LunarElevation.Current : new LunarElevation.HeightGrid(terrain), detail, contrast);
         }
 
         private static PhotoFrame RenderPhoto(LunarProjection projection, Rect bounds, int width, int height,
             CancellationToken token, bool nightVision, PhotoTexture source, LunarElevation.HeightGrid grid,
-            bool detail = false) {
+            bool detail = false, double contrast = 1) {
             token.ThrowIfCancellationRequested();
             var texture = source ?? Color();
-            var tone = Combine(contrastLut, texture.Tone);
+            var tone = Combine(ContrastLut(contrast), texture.Tone);
             // The overview already contains enough samples until the projection can show
             // more detail than its equatorial texel spacing.
             var asset = detail && Math.Min(bounds.Width / width, bounds.Height / height) < Tau / texture.Width
@@ -160,7 +158,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 var values = texture.Color;
                 float top = values[3 * a + channel] * (1 - x) + values[3 * b + channel] * x;
                 float bottom = values[3 * c + channel] * (1 - x) + values[3 * d + channel] * x;
-                pixels[index + channel] = tone[(byte)((top * (1 - y) + bottom * y) * light)];
+                pixels[index + channel] = (byte)(tone[(byte)(top * (1 - y) + bottom * y)] * light);
             }
         }
 
@@ -193,7 +191,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 int shift = channel * 8;
                 float top = (a >> shift & 255) * (1 - x) + (b >> shift & 255) * x;
                 float bottom = (c >> shift & 255) * (1 - x) + (d >> shift & 255) * x;
-                pixels[index + channel] = tone[(byte)((top * (1 - y) + bottom * y) * light)];
+                pixels[index + channel] = (byte)(tone[(byte)(top * (1 - y) + bottom * y)] * light);
             }
         }
 

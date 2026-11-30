@@ -325,7 +325,7 @@ namespace Zakfo.Unphased.Features.planner {
             }
             for (int min = 0; min < spanMinutes; min += step) {
                 double x = min / spanMinutes * NightChartVM.Width * sx;
-                string clock = $"{(12 + min / 60) % 24:00}:00";
+                string clock = row?.Chart.ScrubTime(min) ?? $"{(12 + min / 60) % 24:00}:00";
                 var s = LabelSize(clock, LabelFs);
                 // A clock label belongs to its gridline, so it is never slid sideways
                 // past the column that owns the edge: where the line runs out of room

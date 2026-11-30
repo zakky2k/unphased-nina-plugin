@@ -164,6 +164,17 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
+        public void ObservatoryClockKeepsLocalNoonAcrossDst() {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+            var before = NightPlannerVM.FrameNoonFor(new DateTime(2026, 3, 8), zone);
+            var after = NightPlannerVM.FrameNoonFor(new DateTime(2026, 3, 9), zone);
+            Assert.That(after - before, Is.EqualTo(TimeSpan.FromHours(23)));
+            Assert.That(TimeZoneInfo.ConvertTime(after, zone).Hour, Is.EqualTo(12));
+            var payload = new Core.NightCalculator(new Core.Site(40.7, -74), zone).Compute(after);
+            Assert.That(payload.ClockTime(payload.FrameNoon).Hour, Is.EqualTo(12));
+        }
+
+        [Test]
         public void AtlasUsesLatestTimeAndFollowsProfileAndOverrideChanges() {
             PluginSettings.Shared?.Dispose();
             var profiles = Mock.Get(ProfilesWithNoSite());
@@ -188,6 +199,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var lit = atlas.SlopeSurface.Source;
             Assert.That(lit, Is.Not.Null);
             var center = new byte[4];
+            WaitForAtlas(() => atlas.Map.ShadowMask != null, atlas);
             var mask = atlas.Map.ShadowMask;
             Assert.That(mask, Is.Not.Null);
             mask.CopyPixels(new Int32Rect(mask.PixelWidth / 2, mask.PixelHeight / 2, 1, 1), center, 4, 0);
@@ -252,8 +264,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(((BitmapSource)atlas.Detail.Source).PixelWidth, Is.LessThan((int)atlas.Viewport.ActualWidth + 2));
             WaitForAtlas(() => atlas.Map.ShadowDetail.HasValue, atlas);
             var shadowDetail = atlas.Map.ShadowDetail.Value;
-            Assert.That(shadowDetail.Mask.PixelWidth, Is.EqualTo(((BitmapSource)atlas.Detail.Source).PixelWidth));
-            Assert.That(shadowDetail.Mask.PixelHeight, Is.EqualTo(((BitmapSource)atlas.Detail.Source).PixelHeight));
+            Assert.That(shadowDetail.Mask.PixelWidth * shadowDetail.Mask.PixelHeight,
+                Is.LessThanOrEqualTo(AtlasRenderCoordinator.BalancedShadowPixels));
+            atlas.FullShadowResolution.IsChecked = true;
+            WaitForAtlas(() => atlas.Map.ShadowDetail is { } full && full.Mask != shadowDetail.Mask, atlas);
+            Assert.That(atlas.Map.ShadowDetail.Value.Mask.PixelWidth, Is.EqualTo(((BitmapSource)atlas.Detail.Source).PixelWidth));
+            Assert.That(atlas.Map.ShadowDetail.Value.Mask.PixelHeight, Is.EqualTo(((BitmapSource)atlas.Detail.Source).PixelHeight));
             Assert.That(atlas.Surface.Source, Is.SameAs(first), "refining shadows does not rebuild the Photo preview");
             var zoom = Group(root, "ZOOM");
             Assert.That(zoom.Status, Is.EqualTo(panel.AtlasZoomLabel));
@@ -362,8 +378,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Is.True, "the human footprint layer starts on too");
             Assert.That(Visual<Button>(console).Single(b => AutomationProperties.GetName(b) == "Copy console text"),
                 Is.Not.Null, "one button copies the whole console, since each box only selects its own words");
-            Assert.That(Visual<CheckBox>(atlas), Is.Empty,
-                "the atlas toolbar keeps no checkboxes: the grid toggle joined its two siblings in the console");
+            Assert.That(Visual<CheckBox>(atlas), Is.EqualTo(new[] { atlas.FullShadowResolution }));
+            Assert.That(atlas.FullShadowResolution.IsChecked, Is.False);
 
             // The alignment complaint from the screenshot: the console's taller readout boxes
             // stretched the header row and left the other groups' status boxes floating above

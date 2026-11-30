@@ -476,6 +476,23 @@ namespace Zakfo.Unphased.Features.settings {
             set => WriteSiteOverride(nameof(SiteLonOverride), value);
         }
 
+        public IReadOnlyList<KeyValuePair<string, string>> ObservatoryTimeZones => TimeZoneChoices;
+        private static readonly IReadOnlyList<KeyValuePair<string, string>> TimeZoneChoices =
+            new[] { new KeyValuePair<string, string>(string.Empty, "Windows local time") }
+                .Concat(TimeZoneInfo.GetSystemTimeZones().Select(zone => new KeyValuePair<string, string>(zone.Id, zone.DisplayName)))
+                .ToArray();
+
+        public string ObservatoryTimeZoneId {
+            get => ReadSiteOverride(nameof(ObservatoryTimeZoneId));
+            set {
+                if (ObservatoryTimeZoneId != value && ObservatoryTimeZones.Any(option => option.Key == value))
+                    WriteSiteOverride(nameof(ObservatoryTimeZoneId), value);
+            }
+        }
+
+        internal TimeZoneInfo ObservatoryTimeZone =>
+            TimeZoneInfo.TryFindSystemTimeZoneById(ObservatoryTimeZoneId, out var zone) ? zone : TimeZoneInfo.Local;
+
         private string ReadSiteOverride(string key) => profiles.ActiveProfile == null ? string.Empty
             : profileOptions.GetValueString(key, string.Empty);
 
@@ -711,7 +728,16 @@ namespace Zakfo.Unphased.Features.settings {
                     groupsExpanded = Groups.Snapshot()
                 });
                 File.WriteAllText(temporaryPath, payload);
-                File.Move(temporaryPath, globalPath, true);
+                // Windows file watchers can briefly open the old file without delete
+                // sharing. Keep the replacement atomic and retry that short window.
+                for (int attempt = 0; ; attempt++) {
+                    try {
+                        File.Move(temporaryPath, globalPath, true);
+                        break;
+                    } catch (Exception ex) when (attempt < 3 && ex is IOException or UnauthorizedAccessException) {
+                        Thread.Sleep(15 << attempt);
+                    }
+                }
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
                 Logger.Error($"Unphased could not save settings at {globalPath}", ex);
                 try {
@@ -726,6 +752,7 @@ namespace Zakfo.Unphased.Features.settings {
             RaisePropertyChanged(nameof(ActiveAstrometry));
             RaisePropertyChanged(nameof(OverlayTargetsJson));
             RaisePropertyChanged(nameof(ActiveHorizon));
+            RaisePropertyChanged(nameof(ObservatoryTimeZoneId));
             RaisePropertyChanged(nameof(SiteLatOverride));
             RaisePropertyChanged(nameof(SiteLonOverride));
             siteLatDraft = siteLonDraft = string.Empty;

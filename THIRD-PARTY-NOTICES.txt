@@ -121,7 +121,7 @@ and Williams, N. R. (2014). Mapping lunar maria extents and lobate scarps using 
 image products. 45th Lunar and Planetary Science Conference, abstract 2861.
 https://www.hou.usra.edu/meetings/lpsc2014/pdf/2861.pdf
 
-Unphased bundles 8,971 IAU-adopted features in the supported descriptor classes, including
+Unphased bundles 8,965 IAU-adopted natural features and 66 curated spacecraft sites. The named natural features include
 small and lettered craters. Crater rings use catalogued centers and diameters. Mare polygons
 are generalized outlines.
 

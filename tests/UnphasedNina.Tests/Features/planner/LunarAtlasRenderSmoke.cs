@@ -20,6 +20,31 @@ namespace Zakfo.Unphased.Tests.Features.planner {
     [NonParallelizable, Apartment(ApartmentState.STA)]
     public class LunarAtlasRenderSmoke {
         [Test]
+        public void BalancedShadowBudgetIncludesOverscanAndFullResolutionIsExplicit() {
+            var bounds = new Rect(-.35, -.55, .7, .35);
+            var balanced = AtlasRenderCoordinator.ShadowCrop(bounds, 4096, 4096, false);
+            Assert.That(balanced.Bounds.Contains(bounds), Is.True);
+            Assert.That(balanced.Bounds.Width, Is.GreaterThan(bounds.Width));
+            Assert.That(balanced.Width * balanced.Height, Is.LessThanOrEqualTo(AtlasRenderCoordinator.BalancedShadowPixels));
+            Assert.That(AtlasRenderCoordinator.ShadowCrop(bounds, 4096, 4096, true), Is.EqualTo((bounds, 4096, 4096)));
+        }
+
+        [Test]
+        public void HighContrastPreservesPremultipliedLimbPixels() {
+            var geometry = LunarAtlasGeometry.Calculate(Utc(31, 18), new Site(50, 14));
+            var frame = new LunarProjection(geometry, false);
+            var texture = new LunarAtlasRenderer.PhotoTexture(Enumerable.Repeat((byte)250, 24).ToArray(), 4, 2);
+            const int width = 192;
+            var bitmap = LunarAtlasRenderer.Render(frame, new Rect(-1, -1, 2, 2), width, width,
+                CancellationToken.None, source: texture, contrast: 1.5);
+            var bytes = new byte[width * width * 4];
+            bitmap.CopyPixels(bytes, width * 4, 0);
+            for (int i = 0; i < bytes.Length; i += 4)
+                if (bytes[i] > bytes[i + 3] || bytes[i + 1] > bytes[i + 3] || bytes[i + 2] > bytes[i + 3])
+                    Assert.Fail($"Pixel {i / 4} is not premultiplied.");
+        }
+
+        [Test]
         public void Bright16BitToneMatchesMeasuredReference() {
             // Calibrated from PhotoCacheToneStats on the installed caches: the 2025 preview
             // percentile anchors (122, 190, 233) must land on the 2019 reference values.
@@ -103,6 +128,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(map.Select(ToPixels(slim, origin))?.Name, Is.EqualTo("SLIM"),
                     "and so is the 2024 landing at Shioli crater, 13.3 S 25.3 E");
 
+                map.SetLevels(0);
+                Render();
+                Assert.That(map.Select(ToPixels(apollo11, origin))?.Name, Is.EqualTo("Apollo 11"));
+
                 // Toggle the layer off: the selection it owned is cleared and the site no longer
                 // answers a click at the very same pixel.
                 map.SetOverlays(false, 0, true, Colors.Black, Colors.Gray, true, false);
@@ -162,6 +191,17 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Render();
                 TestContext.WriteLine($"Rendered zoomed atlas with Robbins outlines: {timer.ElapsedMilliseconds} ms");
                 Save(bitmap, Path.Combine(folder, "robbins-crater-atlas.png"));
+                var pans = new double[25];
+                for (int i = 0; i < pans.Length; i++) {
+                    map.SetViewport(new Point(origin.X + 35 * Math.Sin(i / 4d), origin.Y + 20 * Math.Cos(i / 4d)), radius);
+                    timer.Restart();
+                    Render();
+                    pans[i] = timer.Elapsed.TotalMilliseconds;
+                }
+                Array.Sort(pans);
+                TestContext.WriteLine($"Robbins at All, {area.Width:F0} x {area.Height:F0} software renders: median {pans[12]:F1} ms, p95 {pans[23]:F1} ms");
+                map.SetViewport(origin, radius);
+                Render();
                 Assert.That(map.Select(ToPixels(named, origin))?.Name, Is.EqualTo("Copernicus A"));
 
                 var normalized = new Rect(-origin.X / radius, -origin.Y / radius, area.Width / radius, area.Height / radius);
@@ -211,31 +251,13 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             TestContext.WriteLine($"Bundled texture {bytes.Length} bytes JPEG, decoded {texture.Width}x{texture.Height}");
         }
 
-        [Test, Explicit("One-time local migration of an installed raw BGR24 photo cache to the JPEG cache.")]
-        public void MigrateLegacyRawColorCacheToJpeg() {
-            var legacy = Path.Combine(LunarAtlasAssets.FolderPath, "color-16k.bgr24");
-            if (!File.Exists(legacy)) { TestContext.WriteLine("no legacy raw cache to migrate"); return; }
-            var bytes = File.ReadAllBytes(legacy);
-            Assert.That(bytes.Length, Is.EqualTo(LunarAtlasAssets.ColorWidth * LunarAtlasAssets.ColorHeight * 3));
-            var source = BitmapSource.Create(LunarAtlasAssets.ColorWidth, LunarAtlasAssets.ColorHeight,
-                96, 96, PixelFormats.Bgr24, null, bytes, LunarAtlasAssets.ColorWidth * 3);
-            var encoder = new JpegBitmapEncoder { QualityLevel = 90 };
-            encoder.Frames.Add(BitmapFrame.Create(source));
-            using (var file = File.Create(LunarAtlasAssets.ColorCachePath)) encoder.Save(file);
-            File.Delete(legacy);
-            TestContext.WriteLine($"migrated to JPEG, {new FileInfo(LunarAtlasAssets.ColorCachePath).Length} bytes");
-        }
-
-        [Test, Explicit("Decodes the installed high-resolution photo cache through the production loader and crops it.")]
+        [Test, Explicit("Decodes the isolated 16K JPEG fixture, regardless of the selected photo.")]
         public void InstalledJpegPhotoCacheDecodes() {
-            Assert.That(LunarAtlasAssets.ColorInstalled, Is.True, "this machine has the 16K cache installed");
-            var texture = LunarAtlasAssets.HighColor();
-            Assert.That(texture, Is.Not.Null, "the production loader returns the decoded high-resolution texture");
-            var asset = LunarAtlasAssets.Selected(false);
-            int width = asset == null ? LunarAtlasAssets.ColorWidth : asset.Tiled ? asset.Width / 4 : asset.Width;
-            int height = asset == null ? LunarAtlasAssets.ColorHeight : asset.Tiled ? asset.Height / 4 : asset.Height;
-            Assert.That(texture.Width, Is.EqualTo(width));
-            Assert.That(texture.Height, Is.EqualTo(height));
+            Assert.That(LunarAtlasAssets.ColorInstalled, Is.True, "Supply a 16K cache via UNPHASED_ATLAS_CACHE_FIXTURES.");
+            var texture = LunarAtlasAssets.ReadPhoto(LunarAtlasAssets.PhotoOptions[0]);
+            Assert.That(texture, Is.Not.Null);
+            Assert.That(texture.Width, Is.EqualTo(LunarAtlasAssets.ColorWidth));
+            Assert.That(texture.Height, Is.EqualTo(LunarAtlasAssets.ColorHeight));
             var geometry = LunarAtlasGeometry.Calculate(Utc(27, 12), new Site(50.0755, 14.4378, 250));
             var projection = new LunarProjection(geometry, false);
             var render = LunarAtlasRenderer.Render(projection, new Rect(-.65, -.60, .97, .78), 969, 779,
@@ -623,47 +645,49 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             TestContext.WriteLine($"Selected photo cache: {selectedPhoto?.Cache ?? "embedded 8K"} (16K file present: " +
                 $"{LunarAtlasAssets.ColorInstalled}); selected elevation: {selectedElevation?.Cache ?? "embedded"}, " +
                 $"{(selectedElevation == null ? 0 : LunarAtlasAssets.CacheBytes(selectedElevation.Path) / 1048576)} MiB on disk");
-            var keep = new System.Collections.Generic.List<object>();
             LunarElevation.HeightGrid grid = null;
             Stage("cold elevation load", () => grid = LunarElevation.Current);
             TestContext.WriteLine($"Elevation grid {grid.Width} × {grid.Height}, {grid.CellKm * 1000:F0} m/sample");
             LunarAtlasRenderer.InvalidateColor();
             Stage("cold photo decode + 64x64 projection", () =>
-                keep.Add(LunarAtlasRenderer.Render(projection, new Rect(-1, -1, 2, 2), 64, 64, CancellationToken.None)));
+                GC.KeepAlive(LunarAtlasRenderer.Render(projection, new Rect(-1, -1, 2, 2), 64, 64, CancellationToken.None)));
             Stage($"photo {width}x{height}", () =>
-                keep.Add(LunarAtlasRenderer.Render(projection, bounds, width, height, CancellationToken.None)));
+                GC.KeepAlive(LunarAtlasRenderer.Render(projection, bounds, width, height, CancellationToken.None)));
             Stage($"photo + slopes {width}x{height}", () =>
-                keep.Add(LunarAtlasRenderer.RenderWithSlopeLighting(projection, bounds, width, height, CancellationToken.None, false)));
+                GC.KeepAlive(LunarAtlasRenderer.RenderWithSlopeLighting(projection, bounds, width, height, CancellationToken.None, false)));
+            var balanced = AtlasRenderCoordinator.ShadowCrop(bounds, 2260, 1394, false);
+            Stage($"balanced shadows {balanced.Width}x{balanced.Height} for a 2260x1394 viewport", () =>
+                GC.KeepAlive(LunarShadowRelief.Render(projection, balanced.Bounds, balanced.Width, balanced.Height,
+                    CancellationToken.None, refineEdges: true, includeSlope: false)));
             Stage("photo shadow preview 768", () =>
-                keep.Add(LunarShadowRelief.Render(projection, 768, CancellationToken.None)));
+                GC.KeepAlive(LunarShadowRelief.Render(projection, 768, CancellationToken.None, includeSlope: false)));
             Stage("photo shadow preview 1536", () =>
-                keep.Add(LunarShadowRelief.Render(projection, 1536, CancellationToken.None)));
+                GC.KeepAlive(LunarShadowRelief.Render(projection, 1536, CancellationToken.None, includeSlope: false)));
             Stage($"photo shadow crop {width}x{height} without edge refinement", () =>
-                keep.Add(LunarShadowRelief.Render(projection, bounds, width, height, CancellationToken.None)));
+                GC.KeepAlive(LunarShadowRelief.Render(projection, bounds, width, height, CancellationToken.None, includeSlope: false)));
             Stage($"photo shadow crop {width}x{height} with edge refinement", () =>
-                keep.Add(LunarShadowRelief.Render(projection, bounds, width, height, CancellationToken.None, refineEdges: true)));
+                GC.KeepAlive(LunarShadowRelief.Render(projection, bounds, width, height, CancellationToken.None, refineEdges: true, includeSlope: false)));
             Stage($"atlas shadow crop {width}x{height} with edge refinement", () =>
-                keep.Add(LunarShadowRelief.Render(projection, bounds, width, height, CancellationToken.None,
-                    refineEdges: true, includeSlope: false)));
+                GC.KeepAlive(LunarShadowRelief.Render(projection, bounds, width, height, CancellationToken.None,
+                    refineEdges: true)));
             Stage("photo shadow crop 2260x1394 with edge refinement", () =>
-                keep.Add(LunarShadowRelief.Render(projection, bounds, 2260, 1394, CancellationToken.None, refineEdges: true)));
+                GC.KeepAlive(LunarShadowRelief.Render(projection, bounds, 2260, 1394, CancellationToken.None, refineEdges: true, includeSlope: false)));
             // Compare against the coarser 16 ppd grid on the same geometry, whatever the selection says.
             var grid16Path = Path.Combine(LunarAtlasAssets.FolderPath, "elevation-16.zlib");
             if (File.Exists(grid16Path)) {
                 LunarElevation.HeightGrid grid16 = null;
-                Stage("16 ppd elevation load", () => grid16 = LunarElevation.ReadZlibGrid(grid16Path));
+                Stage("16 ppd elevation load", () => grid16 = LunarElevation.ReadZlibGrid(grid16Path, LunarAtlasAssets.ElevationWidth));
                 TestContext.WriteLine($"16 ppd grid {grid16.Width} × {grid16.Height}, {grid16.CellKm * 1000:F0} m/sample");
                 Stage($"16 ppd photo shadow crop {width}x{height} with edge refinement", () =>
-                    keep.Add(LunarShadowRelief.Render(projection, bounds, width, height, CancellationToken.None, refineEdges: true, grid: grid16)));
+                    GC.KeepAlive(LunarShadowRelief.Render(projection, bounds, width, height, CancellationToken.None, refineEdges: true, grid: grid16, includeSlope: false)));
                 Stage("16 ppd photo shadow crop 2260x1394 with edge refinement", () =>
-                    keep.Add(LunarShadowRelief.Render(projection, bounds, 2260, 1394, CancellationToken.None, refineEdges: true, grid: grid16)));
+                    GC.KeepAlive(LunarShadowRelief.Render(projection, bounds, 2260, 1394, CancellationToken.None, refineEdges: true, grid: grid16, includeSlope: false)));
                 Stage("16 ppd photo shadow preview 1536", () =>
-                    keep.Add(LunarShadowRelief.Render(projection, 1536, CancellationToken.None, grid: grid16)));
+                    GC.KeepAlive(LunarShadowRelief.Render(projection, 1536, CancellationToken.None, grid: grid16, includeSlope: false)));
             }
-            GC.KeepAlive(keep);
-            var memory = Process.GetCurrentProcess();
+            using var memory = Process.GetCurrentProcess();
             TestContext.WriteLine($"Process at the end: working set {memory.WorkingSet64 / 1048576.0:F0} MiB, " +
-                $"private memory {memory.PrivateMemorySize64 / 1048576.0:F0} MiB");
+                $"private memory {memory.PrivateMemorySize64 / 1048576.0:F0} MiB, peak working set {memory.PeakWorkingSet64 / 1048576.0:F0} MiB");
         }
 
         [Test, Explicit("Measures luminance and channel statistics for every installed photo cache, to calibrate tone matching.")]

@@ -83,7 +83,7 @@ namespace Zakfo.Unphased.Features.planner {
                     }
                 }
                 if (!Cancelled()) OnUi(() => {
-                    if (!Cancelled()) PublishLunarOccultations(found.OrderBy(item => item.Closest).ToArray());
+                    if (!Cancelled()) PublishLunarOccultations(found.OrderBy(item => item.Closest).Select(item => item with { TimeZone = row.Payload.TimeZone }).ToArray());
                 });
             });
         }
@@ -130,7 +130,8 @@ namespace Zakfo.Unphased.Features.planner {
                 OccultationSearchNotice = "Set an observing location to search.";
                 return;
             }
-            var after = row?.Chart.TimeAtMinutes(scrubMinutes ?? 0) ?? FrameNoonFor(selectedDate.Date);
+            var zone = row?.Payload.TimeZone ?? settings.ObservatoryTimeZone;
+            var after = row?.Chart.TimeAtMinutes(scrubMinutes ?? 0) ?? FrameNoonFor(selectedDate.Date, zone);
             int revision = Interlocked.Increment(ref forwardOccultationRevision);
             bool Cancelled() => revision != Volatile.Read(ref forwardOccultationRevision);
             SetFindingOccultation(true);
@@ -142,7 +143,7 @@ namespace Zakfo.Unphased.Features.planner {
                 string error = null;
                 try {
                     next = LunarOccultationSearch.FindNext(choices, site, after, after.AddDays(OccultationSearchDays),
-                        Cancelled, item => (day = OccultationChartDay(site, item.Closest)) != null, clearance);
+                        Cancelled, item => (day = OccultationChartDay(site, item.Closest, zone)) != null, clearance);
                 } catch (Exception ex) {
                     error = "Could not search for lunar alerts.";
                     Logger.Error(error, ex);
@@ -152,7 +153,7 @@ namespace Zakfo.Unphased.Features.planner {
                     if (Cancelled()) return;
                     SetFindingOccultation(false);
                     if (next != null && day is { } chartDay) {
-                        OccultationSearchNotice = $"{next.Choice.Name} · {next.Closest.LocalDateTime:ddd d MMM HH:mm}";
+                        OccultationSearchNotice = $"{next.Choice.Name} · {TimeZoneInfo.ConvertTime(next.Closest, zone):ddd d MMM HH:mm}";
                         pendingOccultation = (chartDay, next.Closest);
                         SelectedDate = chartDay;
                         ApplyPendingOccultationScrub();
@@ -164,12 +165,12 @@ namespace Zakfo.Unphased.Features.planner {
             });
         }
 
-        private static DateTime? OccultationChartDay(Site site, DateTimeOffset instant) {
-            var local = instant.LocalDateTime;
+        private static DateTime? OccultationChartDay(Site site, DateTimeOffset instant, TimeZoneInfo zone) {
+            var local = TimeZoneInfo.ConvertTime(instant, zone);
             var morning = local.TimeOfDay < TimeSpan.FromHours(12) ? local.Date : local.Date.AddDays(1);
             try {
-                var payload = new NightCalculator(site).Compute(FrameNoonFor(morning));
-                return payload.NightStart.LocalDateTime.Date.AddDays(1);
+                var payload = new NightCalculator(site, zone).Compute(FrameNoonFor(morning, zone));
+                return payload.ClockTime(payload.NightStart).Date.AddDays(1);
             } catch (NightException) {
                 return null;
             }
