@@ -63,17 +63,18 @@ namespace Zakfo.Unphased.Features.atlas {
             RenderPhoto(projection, bounds, width, height, token, nightVision, source, null, contrast: contrast).Unlit;
 
         internal static PhotoFrame RenderWithSlopeLighting(LunarProjection projection, Rect bounds, int width,
-            int height, CancellationToken token, bool nightVision, bool detail = false, double contrast = 1) {
+            int height, CancellationToken token, bool nightVision, bool detail = false, double contrast = 1,
+            ReliefKernel relief = ReliefKernel.Legacy) {
             using var terrain = detail
                 ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
                 : null;
             return RenderPhoto(projection, bounds, width, height, token, nightVision, null,
-                terrain == null ? LunarElevation.Current : new LunarElevation.HeightGrid(terrain), detail, contrast);
+                terrain == null ? LunarElevation.Current : new LunarElevation.HeightGrid(terrain), detail, contrast, relief);
         }
 
         private static PhotoFrame RenderPhoto(LunarProjection projection, Rect bounds, int width, int height,
             CancellationToken token, bool nightVision, PhotoTexture source, LunarElevation.HeightGrid grid,
-            bool detail = false, double contrast = 1) {
+            bool detail = false, double contrast = 1, ReliefKernel relief = ReliefKernel.Legacy) {
             token.ThrowIfCancellationRequested();
             var texture = source ?? Color();
             var tone = Combine(ContrastLut(contrast), texture.Tone);
@@ -119,7 +120,7 @@ namespace Zakfo.Unphased.Features.atlas {
                         if (incidence > -LunarShadowRelief.TerminatorBlendLimit && emission > .06f) {
                             var east = new Vector3(-MathF.Sin(longitude), MathF.Cos(longitude), 0);
                             var north = Vector3.Cross(normal, east);
-                            var slope = grid.Slopes(u, v, latitude);
+                            var slope = grid.Slopes(u, v, latitude, relief);
                             var terrain = Vector3.Normalize(normal - east * slope.X - north * slope.Y);
                             gain = SlopeLightingGain(incidence, Vector3.Dot(terrain, sun), emission);
                             if (incidence < 0)

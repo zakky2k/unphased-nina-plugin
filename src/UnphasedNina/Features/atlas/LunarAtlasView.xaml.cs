@@ -180,7 +180,16 @@ namespace Zakfo.Unphased.Features.atlas {
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasInstant)) RequestFrame();
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasZoom)) UpdateViewport();
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasFullShadowResolution)) RefreshShadowQuality();
+            if (e.PropertyName == nameof(PlannerDockableVM.AtlasSmoothShadowRelief)) {
+                RefreshShadowQuality();
+                RequestDetail();
+            }
         }
+
+        // The whole-disc preview never resolves one elevation cell per pixel, so only the
+        // zoomed crop and the zoomed photo layer need the smooth relief pass.
+        private ReliefKernel ShadowRelief => dock?.AtlasSmoothShadowRelief == true
+            ? ReliefKernel.Cubic : ReliefKernel.Legacy;
 
         // March the relief at the on-screen disk size, quantized to 256 px buckets so
         // small zoom gestures do not each trigger a re-march.
@@ -320,6 +329,7 @@ namespace Zakfo.Unphased.Features.atlas {
             if (dock == null) return;
             dock.AtlasSettings.ResetAtlasDefaults(resetBehaviour: true);
             dock.AtlasFullShadowResolution = false;
+            dock.AtlasSmoothShadowRelief = true;
             horizonUp = true;
             SetPhotoMode(false);
             FeatureDetail.Value = DefaultOverlayDetail;
@@ -706,10 +716,12 @@ namespace Zakfo.Unphased.Features.atlas {
             bool includeSlope = !IsPhoto;
             try {
                 bool fullResolution = dock?.AtlasFullShadowResolution == true;
+                var relief = ShadowRelief;
                 var renderCrop = request.Detail is { } visible ? AtlasRenderCoordinator.ShadowCrop(visible.Bounds, visible.Width, visible.Height, fullResolution) : default;
                 var mask = await renders.RunAsync(() => request.Detail.HasValue
                     ? LunarShadowRelief.Render(frame, renderCrop.Bounds, renderCrop.Width, renderCrop.Height, job.Token,
-                        refineEdges: true, includeSlope: includeSlope, grazingSunlight: fullResolution)
+                        refineEdges: true, includeSlope: includeSlope, grazingSunlight: fullResolution,
+                        relief: relief, dephaseRelief: relief != ReliefKernel.Legacy)
                     : LunarShadowRelief.Render(frame, request.PreviewSize, job.Token, includeSlope: includeSlope),
                     job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
@@ -808,9 +820,10 @@ namespace Zakfo.Unphased.Features.atlas {
             detailPending = job;
             try {
                 double contrast = ImageContrast.Value;
+                var relief = ShadowRelief;
                 var photo = await renders.RunAsync(() => LunarAtlasRenderer.RenderWithSlopeLighting(frame, crop.Bounds,
-                    crop.Width, crop.Height, job.Token, key.NightVision, detail: true, contrast: contrast),
-                    job.Token).ConfigureAwait(false);
+                    crop.Width, crop.Height, job.Token, key.NightVision, detail: true, contrast: contrast,
+                    relief: relief), job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (detailPending != job || job.IsCancellationRequested || displayed != key) return;
                     PlaceDetail(Detail, photo.Unlit, crop.Display);
