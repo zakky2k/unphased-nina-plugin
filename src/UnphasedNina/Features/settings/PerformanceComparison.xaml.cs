@@ -2,9 +2,7 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.IO;
-using System.Windows;
 using System.Windows.Controls;
-using Microsoft.Win32;
 using Newtonsoft.Json;
 
 namespace Zakfo.Unphased.Features.settings;
@@ -17,27 +15,6 @@ public partial class PerformanceComparison : UserControl {
     public PerformanceComparison() {
         InitializeComponent();
         Refresh();
-    }
-
-    private void ImportResult(object sender, RoutedEventArgs args) {
-        var picker = new OpenFileDialog { Filter = "Unphased benchmark JSON (*.json)|*.json", CheckFileExists = true };
-        if (picker.ShowDialog() != true) return;
-        string staging = null;
-        try {
-            var result = Read(picker.FileName);
-            Directory.CreateDirectory(Folder);
-            staging = Path.Combine(Folder, Guid.NewGuid() + ".tmp");
-            File.WriteAllText(staging, JsonConvert.SerializeObject(result));
-            File.Move(staging, Path.Combine(Folder, result.Computer + ".json"), overwrite: true);
-            Refresh();
-        } catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException) {
-            Status.Text = $"Import failed. {error.Message}";
-        } finally {
-            if (staging != null) {
-                try { File.Delete(staging); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-            }
-        }
     }
 
     private static Result Read(string path) {
@@ -74,7 +51,7 @@ public partial class PerformanceComparison : UserControl {
                 Cell(first.FirstOrDefault(row => row.Scenario == scenario)),
                 Cell(second.FirstOrDefault(row => row.Scenario == scenario))));
         Status.Text = mele == null && desktop == null
-            ? "Import a result from each computer to compare them."
+            ? "No saved benchmark results are available."
             : mele != null && desktop != null && (mele.PluginSha256 != desktop.PluginSha256
                     || mele.CoreSha256 != desktop.CoreSha256 || mele.AstronomySha256 != desktop.AstronomySha256)
                 ? "The results use different Unphased binaries. Use the same build for a hardware comparison."
@@ -82,7 +59,7 @@ public partial class PerformanceComparison : UserControl {
     }
 
     private static string Describe(string label, Result result) => result == null
-        ? $"{label} · awaiting result"
+        ? $"{label} · no saved result"
         : $"{label} · {DescribeHardware(result)} · Unphased {result.Build.Split('+')[0]} · NINA {result.Nina} · {result.TimestampUtc:u}";
 
     private static string DescribeHardware(Result result) => result.Computer switch {

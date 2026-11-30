@@ -6,11 +6,16 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Navigation;
 using NINA.Core.Utility;
+using Zakfo.Unphased.Features.planner;
 
 namespace Zakfo.Unphased.Features.settings {
     [Export(typeof(ResourceDictionary))]
     public partial class Resources : ResourceDictionary {
         public Resources() { InitializeComponent(); this[new Plugin().Name + "_Options"] = this["OptionsTemplate"]; Remove("OptionsTemplate"); }
+
+        private void ResetPerformanceComparisonWhenHidden(object sender, DependencyPropertyChangedEventArgs e) {
+            if (e.NewValue is false) ((ControlGroup)sender).IsExpanded = false;
+        }
 
         private void OpenSource(object sender, RequestNavigateEventArgs e) {
             e.Handled = true;
