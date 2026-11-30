@@ -5,7 +5,8 @@
 - Lunar Atlas shows sunlit crater rims and ridges up to about 2° beyond the
   smooth-sphere terminator when **Full-resolution shadows** is enabled. The detailed
   pass uses the elevation map to check which slopes face the Sun and whether intervening
-  terrain blocks the light. Preview and balanced rendering keep their existing behavior.
+  terrain blocks the light. The detailed shadow mask blends across the geometric
+  terminator, and zoomed Photo mode fades in slope lighting across the same boundary.
 
 ## 0.10.2.1 Beta
 

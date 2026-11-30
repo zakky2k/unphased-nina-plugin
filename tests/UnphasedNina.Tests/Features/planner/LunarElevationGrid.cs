@@ -151,6 +151,23 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
+        public void DetailedShadowsBlendAcrossTheGeometricTerminator() {
+            const int size = 101, center = size / 2;
+            var geometry = new LunarAtlasGeometry(Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ,
+                Vector3.UnitZ, Vector3.UnitZ, 380_000);
+            var mask = LunarShadowRelief.Render(new LunarProjection(geometry, false),
+                new Rect(-.012, -.012, .024, .024), size, size, CancellationToken.None, refineEdges: true,
+                grid: new LunarElevation.HeightGrid(new float[8], 4, 2), includeSlope: false, grazingSunlight: true);
+
+            Assert.Multiple(() => {
+                Assert.That(Alpha(mask, center - 1, center), Is.EqualTo(Alpha(mask, center + 1, center)).Within(3),
+                    "the night-side and day-side samples use the same lighting at the geometric edge");
+                Assert.That(Alpha(mask, center + 16, center), Is.InRange(10, 245), "the edge fades across multiple pixels");
+                Assert.That(Alpha(mask, center + 45, center), Is.Zero, "regular day lighting resumes outside the transition");
+            });
+        }
+
+        [Test]
         public void PhotoSlopeLightingChangesTerrainContrastWithoutDarkeningAFlatDisc() {
             Assert.Multiple(() => {
                 Assert.That(LunarAtlasRenderer.SlopeLightingGain(.01f, .01f, .5f), Is.EqualTo(1));

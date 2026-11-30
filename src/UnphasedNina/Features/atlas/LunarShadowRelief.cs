@@ -13,6 +13,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private const float MaxRayStep = MathF.PI / 720;
         private const float MaxRayArc = .12f; // Approximately 210 km.
         private const float SolarRadiusTangent = .00465f; // Mean solar angular radius, about 0.27°.
+        internal const float TerminatorBlendLimit = 2 * SolarRadiusTangent;
         private const float GrazingIncidenceLimit = .035f; // About 2° into the nominal night side.
         private const float ElevationDatumKm = (float)LunarAtlasGeometry.RadiusKm - 10f;
         // Half the cell of the disk-wide elevation preview, about 950 m. Ray marches use this
@@ -78,17 +79,17 @@ namespace Zakfo.Unphased.Features.atlas {
             float Coverage(float sx, float sy, float footprint) {
                 if (!frame.TryNormalAt(sx, sy, out var normal, out float emission)) return 0;
                 float incidence = Vector3.Dot(normal, sun);
+                float limb = Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) / (pixel * footprint) + .5f, 0, 1);
+                if (grazingSunlight && incidence > -GrazingIncidenceLimit && incidence < TerminatorBlendLimit)
+                    return TerminatorShade(grid, normal, sun, incidence, rayStep, includeSlope, emission) * limb;
+
                 float night = Math.Abs(incidence) <= edgeSearch
                     ? NightPixelCoverage(frame, sx, sy, dx * footprint / 2, dy * footprint / 2, incidence)
                     : incidence < 0 ? 1 : 0;
                 float blocked = incidence > 0 && night < 1
                     ? TerrainShade(grid, normal, sun, incidence, rayStep, includeSlope, emission)
                     : 0;
-                float illuminated = grazingSunlight && incidence <= 0 && incidence > -GrazingIncidenceLimit
-                    ? GrazingSunlight(grid, normal, sun, incidence, rayStep)
-                    : 0;
-                float limb = Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) / (pixel * footprint) + .5f, 0, 1);
-                return (night * (1 - illuminated) + (1 - night) * blocked) * limb;
+                return (night + (1 - night) * blocked) * limb;
             }
         }
 
@@ -112,29 +113,44 @@ namespace Zakfo.Unphased.Features.atlas {
             // Photo lights its slopes directly, so its shared mask only adds cast shadows.
             if (!includeSlope || occlusion >= 1) return occlusion;
             float localIncidence = TerrainIncidence(grid, normal, sun, longitude, latitude, u, v);
-            float slopeShade = Math.Clamp((incidence - localIncidence) * .6f / Math.Max(incidence, .1f), 0, .75f);
-            return Math.Max(slopeShade * Math.Clamp((emission - .06f) * 5, 0, 1), occlusion);
+            return Math.Max(SlopeShade(incidence, localIncidence, emission), occlusion);
         }
 
-        private static float GrazingSunlight(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
-            float incidence, float step) {
+        private static float TerminatorShade(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
+            float incidence, float step, bool includeSlope, float emission) {
             float longitude = MathF.Atan2(normal.Y, normal.X);
             float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
             float u = .5f + longitude / MathF.Tau, v = .5f - latitude / MathF.PI;
             float localIncidence = TerrainIncidence(grid, normal, sun, longitude, latitude, u, v);
-            if (localIncidence <= 0) return 0;
+            if (incidence <= 0 && localIncidence <= 0) return 1;
 
             float localKm = grid.SampleKm(u, v);
             float upperTan = incidence / MathF.Sqrt(1 - incidence * incidence) + SolarRadiusTangent;
             // Elevations are stored above the datum. If the upper edge of the Sun's ray
             // intersects that solid sphere, all of the solar disc is hidden.
             if (upperTan < 0 && ElevationDatumKm + localKm < ElevationDatumKm * MathF.Sqrt(1 + upperTan * upperTan))
-                return 0;
+                return 1;
 
-            float visibleSun = 1 - CastOcclusion(grid, normal, sun, incidence, localKm, step);
-            float fade = Math.Clamp((incidence + GrazingIncidenceLimit) / .008f, 0, 1);
-            return visibleSun * Math.Clamp(localIncidence * 5, 0, 1) * fade;
+            float occlusion = CastOcclusion(grid, normal, sun, incidence, localKm, step, signedHorizon: true);
+            float sunlight = (1 - occlusion) * Math.Clamp(localIncidence * 5, 0, 1);
+            if (incidence <= 0)
+                return 1 - sunlight * SmoothStep((incidence + GrazingIncidenceLimit) / .008f);
+
+            // Use the same lighting rule across the sphere's zero-incidence line, then
+            // blend back to the regular day-side mask as the Sun clears the horizon.
+            float grazingShade = 1 - sunlight;
+            float dayShade = includeSlope ? Math.Max(occlusion, SlopeShade(incidence, localIncidence, emission)) : occlusion;
+            return grazingShade + (dayShade - grazingShade) * SmoothStep(incidence / TerminatorBlendLimit);
         }
+
+        internal static float SmoothStep(float value) {
+            float t = Math.Clamp(value, 0, 1);
+            return t * t * (3 - 2 * t);
+        }
+
+        private static float SlopeShade(float incidence, float localIncidence, float emission) =>
+            Math.Clamp((incidence - localIncidence) * .6f / Math.Max(incidence, .1f), 0, .75f)
+            * Math.Clamp((emission - .06f) * 5, 0, 1);
 
         private static float TerrainIncidence(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
             float longitude, float latitude, float u, float v) {
@@ -146,19 +162,21 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private static float CastOcclusion(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
-            float incidence, float localKm, float step) {
+            float incidence, float localKm, float step, bool signedHorizon = false) {
             float heightRoom = (grid.HighestKm - localKm) / ElevationDatumKm;
             float cosine = MathF.Sqrt(Math.Max(0, 1 - incidence * incidence));
-            if ((heightRoom <= 0 && incidence >= 0) || cosine < 1e-6f) return 0;
-            var sunward = (sun - normal * incidence) / cosine;
+            if (cosine < 1e-6f) return 0;
             float tanElevation = incidence / cosine;
+            float lowerTan = tanElevation - SolarRadiusTangent;
+            if (heightRoom <= 0 && (!signedHorizon || lowerTan >= 0)) return 0;
+            var sunward = (sun - normal * incidence) / cosine;
             // Estimate where the curved surface loses sight of even the highest terrain.
             // Use the lower edge of the solar disk so the bound also covers partial shadows.
-            float lowerTan = tanElevation - SolarRadiusTangent;
             float reach;
-            if (incidence < 0) {
+            if (signedHorizon && lowerTan < 0) {
                 // A below-horizon ray approaches the surface before rising away again.
-                reach = MathF.Sqrt(lowerTan * lowerTan + 2 * Math.Max(0, heightRoom)) - lowerTan;
+                reach = Math.Min(MaxRayArc + Math.Max(0, -2 * tanElevation),
+                    MathF.Sqrt(lowerTan * lowerTan + 2 * Math.Max(0, heightRoom)) - lowerTan);
             } else {
                 lowerTan = Math.Max(0, lowerTan);
                 reach = Math.Min(MaxRayArc, 2 * heightRoom / (MathF.Sqrt(lowerTan * lowerTan + 2 * heightRoom) + lowerTan));
