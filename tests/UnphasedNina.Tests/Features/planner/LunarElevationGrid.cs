@@ -123,6 +123,34 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
+        public void DetailedShadowsRevealASunFacingRimOnlyWhenItsSunwardHorizonIsClear() {
+            const int width = 1024, size = 41;
+            var clearRim = Ridge(width, 510);
+            var blockedRim = Ridge(width, 510);
+            for (int row = 0; row < width / 2; row++)
+                for (int col = 515; col <= 517; col++)
+                    blockedRim[row * width + col] = 6;
+
+            int CenterAlpha(float[] elevations, float sunX, bool grazingSunlight = true) {
+                var geometry = new LunarAtlasGeometry(Vector3.UnitX, Vector3.Normalize(new Vector3(sunX, 1, 0)),
+                    Vector3.UnitZ, Vector3.UnitZ, Vector3.UnitZ, 380_000);
+                var mask = LunarShadowRelief.Render(new LunarProjection(geometry, false),
+                    new Rect(-.025, -.025, .05, .05), size, size, CancellationToken.None, refineEdges: true,
+                    grid: new LunarElevation.HeightGrid(elevations, width, width / 2), includeSlope: false,
+                    grazingSunlight: grazingSunlight);
+                return Alpha(mask, size / 2, size / 2);
+            }
+
+            Assert.Multiple(() => {
+                Assert.That(CenterAlpha(clearRim, -.018f, false), Is.EqualTo(255));
+                Assert.That(CenterAlpha(clearRim, -.018f), Is.LessThan(100), "an exposed night-side rim catches sunlight");
+                Assert.That(CenterAlpha(blockedRim, -.018f), Is.EqualTo(255), "a sunward ridge blocks the light");
+                Assert.That(CenterAlpha(new float[clearRim.Length], -.018f), Is.EqualTo(255), "flat night-side terrain stays dark");
+                Assert.That(CenterAlpha(clearRim, -.06f), Is.EqualTo(255), "terrain farther into the night stays dark");
+            });
+        }
+
+        [Test]
         public void PhotoSlopeLightingChangesTerrainContrastWithoutDarkeningAFlatDisc() {
             Assert.Multiple(() => {
                 Assert.That(LunarAtlasRenderer.SlopeLightingGain(.01f, .01f, .5f), Is.EqualTo(1));

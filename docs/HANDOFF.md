@@ -2,8 +2,8 @@
 
 ## Baseline
 
-The assembly version is **0.10.2.1**, and the
-[Beta installer](../README.md) in the README is that same release. 0.10.2.1 renames the
+The unreleased assembly version is **0.10.2.2**. The
+[Beta installer](../README.md) in the README is **0.10.2.1**. That release renames the
 plugin from *Unphased Night Planner* to **Unphased Nights**: the GUID, the
 assembly name and the Night Planner *view* are unchanged, but the name N.I.N.A.
 installs under changes, so a folder left behind under the old title loads a

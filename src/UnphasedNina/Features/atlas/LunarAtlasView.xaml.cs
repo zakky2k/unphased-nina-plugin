@@ -709,7 +709,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 var renderCrop = request.Detail is { } visible ? AtlasRenderCoordinator.ShadowCrop(visible.Bounds, visible.Width, visible.Height, fullResolution) : default;
                 var mask = await renders.RunAsync(() => request.Detail.HasValue
                     ? LunarShadowRelief.Render(frame, renderCrop.Bounds, renderCrop.Width, renderCrop.Height, job.Token,
-                        refineEdges: true, includeSlope: includeSlope)
+                        refineEdges: true, includeSlope: includeSlope, grazingSunlight: fullResolution)
                     : LunarShadowRelief.Render(frame, request.PreviewSize, job.Token, includeSlope: includeSlope),
                     job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
