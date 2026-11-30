@@ -78,21 +78,23 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
         [TestCase(257)]
         [TestCase(769)]
-        public void PhaseEdgeOnlySoftensOnePixelOnAFlatQuarterMoon(int size) {
+        public void StandardShadowsFeatherAcrossAFewDaySidePixelsOnAFlatQuarterMoon(int size) {
             var black = Mask(size, Vector3.UnitY, new float[8], 4);
             int center = size / 2;
             Assert.Multiple(() => {
                 Assert.That(Alpha(black, center - 8, center), Is.EqualTo(255));
                 Assert.That(Alpha(black, center - 1, center), Is.EqualTo(255));
-                Assert.That(Alpha(black, center, center), Is.InRange(126, 129));
-                Assert.That(Alpha(black, center + 1, center), Is.Zero);
+                Assert.That(Alpha(black, center, center), Is.EqualTo(255));
+                Assert.That(Alpha(black, center + 1, center), Is.InRange(180, 195));
+                Assert.That(Alpha(black, center + 2, center), Is.InRange(60, 75));
+                Assert.That(Alpha(black, center + 3, center), Is.Zero);
                 Assert.That(Alpha(black, center + 8, center), Is.Zero);
             });
         }
 
         [Test]
         public void OnlySunwardTerrainCastsAShadowOntoAnOtherwiseLitPixel() {
-            const int size = 129, width = 1024;
+            const int size = 257, width = 1024;
             var sun = Vector3.Normalize(new Vector3(.035f, 1, 0));
             var elevations = new float[width * (width / 2)];
             var flat = Mask(size, sun, elevations, width);
@@ -117,8 +119,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(crop.PixelWidth, Is.EqualTo(251));
                 Assert.That(crop.PixelHeight, Is.EqualTo(150));
                 Assert.That(Alpha(crop, 124, 75), Is.EqualTo(255));
-                Assert.That(Alpha(crop, 125, 75), Is.InRange(126, 129));
-                Assert.That(Alpha(crop, 126, 75), Is.Zero);
+                Assert.That(Alpha(crop, 125, 75), Is.InRange(250, 255));
+                Assert.That(Alpha(crop, 126, 75), Is.InRange(180, 195));
+                Assert.That(Alpha(crop, 127, 75), Is.InRange(60, 75));
+                Assert.That(Alpha(crop, 129, 75), Is.Zero);
             });
         }
 
