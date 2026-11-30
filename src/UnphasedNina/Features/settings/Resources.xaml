@@ -214,6 +214,7 @@
                 </StackPanel>
             </planner:ControlGroup>
 
+            <local:PerformanceComparison Margin="0,16,0,0" />
             <Border Height="1" Margin="0,16,0,16" Background="{DynamicResource BorderBrush}" />
 
             <!-- The three pillars. N.I.N.A. draws this plugin's own identity above its "Options"
