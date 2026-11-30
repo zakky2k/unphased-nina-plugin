@@ -107,17 +107,13 @@ namespace Zakfo.Unphased.Tests {
                 Assert.That(
                     commands.OrderBy(p => p, StringComparer.Ordinal),
                     Is.EquivalentTo(new[] {
-                        string.Empty,
                         "Settings.ApplySiteCommand", "Settings.DefaultSchemeCommand",
                         "Settings.EnhancedSchemeCommand", "Settings.NightSchemeCommand",
                         "Settings.PickHorizonColorCommand", "Settings.PickMoonColorCommand",
                         "Settings.PickSunColorCommand", "Settings.ResetColorsCommand",
                         "Settings.ResetSiteCommand", "Settings.ResetAtlasColoursCommand",
                     }),
-                    "settings commands and the benchmark file picker");
-                Assert.That(buttons.Where((_, index) => commands[index].Length == 0).Select(button => button.Content),
-                    Is.EqualTo(new[] { "Import benchmark result…" }),
-                    "the benchmark importer uses a file-picker click handler");
+                    "each Options button has a settings command");
                 Assert.That(
                     buttons
                         .Where(b => (b.GetBindingExpression(System.Windows.Controls.Primitives.ButtonBase.CommandProperty)
@@ -128,9 +124,12 @@ namespace Zakfo.Unphased.Tests {
                     control.GetBindingExpression(System.Windows.Controls.ContentControl.ContentProperty)
                         ?.ParentBinding?.Path?.Path == "Settings.ChartDefaults");
                 Assert.That(preset.ContentTemplate, Is.Not.Null, "the default visibility editor uses the chart element controls");
-                var defaultsGroups = all.OfType<Zakfo.Unphased.Features.planner.ControlGroup>().ToList();
-                Assert.That(defaultsGroups.Select(group => group.Header),
-                    Is.EquivalentTo(new[] { "NIGHT PLANNER DEFAULTS", "LUNAR ATLAS DEFAULTS" }));
+                var groups = all.OfType<Zakfo.Unphased.Features.planner.ControlGroup>().ToList();
+                Assert.That(groups.Select(group => group.Header),
+                    Is.EquivalentTo(new[] { "NIGHT PLANNER DEFAULTS", "LUNAR ATLAS DEFAULTS", "PERFORMANCE COMPARISON" }));
+                var comparison = groups.Single(group => Equals(group.Header, "PERFORMANCE COMPARISON"));
+                Assert.That(comparison.IsExpanded, Is.False);
+                Assert.That(comparison.GetBindingExpression(Zakfo.Unphased.Features.planner.ControlGroup.IsExpandedProperty), Is.Null);
                 var zonePicker = (System.Windows.Controls.ComboBox)((FrameworkElement)root).FindName("ObservatoryTimeZonePicker");
                 var entry = new System.Windows.Controls.ContentPresenter { ContentTemplate = zonePicker.ItemTemplate };
                 entry.Content = new System.Collections.Generic.KeyValuePair<string, string>("Pacific Standard Time", "Pacific Time");
