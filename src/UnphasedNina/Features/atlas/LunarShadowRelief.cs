@@ -40,7 +40,7 @@ namespace Zakfo.Unphased.Features.atlas {
         internal static BitmapSource Render(LunarProjection frame, Rect bounds, int width, int height,
             CancellationToken token, bool refineEdges = false, LunarElevation.HeightGrid grid = null,
             bool includeSlope = true, bool grazingSunlight = false, ReliefKernel relief = ReliefKernel.Legacy,
-            bool dephaseRelief = false) {
+            bool dephaseRelief = false, int smoothShadows = 0) {
             token.ThrowIfCancellationRequested();
             using var terrain = grid == null && refineEdges
                 ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
@@ -90,6 +90,8 @@ namespace Zakfo.Unphased.Features.atlas {
                     }
                 }
             }
+            if (smoothShadows > 0) SmoothAcrossShadows(pixels, width, height,
+                StreakAxis(frame, bounds, dx, dy), smoothShadows);
             var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
             bitmap.Freeze();
             return bitmap;
@@ -166,6 +168,45 @@ namespace Zakfo.Unphased.Features.atlas {
         internal static float SmoothStep(float value) {
             float t = Math.Clamp(value, 0, 1);
             return t * t * (3 - 2 * t);
+        }
+
+        /// <summary>
+        /// The axis the parallel streaks inside a long shadow vary along, found from how fast the
+        /// solar incidence changes across the view. Averaging along it smooths the spacing of the
+        /// streaks; averaging along their length would only smear the shadow edges.
+        /// </summary>
+        private static Vector2 StreakAxis(LunarProjection frame, Rect bounds, float dx, float dy) {
+            float left = (float)bounds.X, top = (float)bounds.Y;
+            float Incidence(float x, float y) =>
+                frame.TryNormalAt(x, y, out var normal, out _) ? Vector3.Dot(normal, frame.Geometry.Sun) : 0;
+            float gx = Incidence(left, top) - Incidence(left + dx * 4, top);
+            float gy = Incidence(left, top) - Incidence(left, top + dy * 4);
+            float length = MathF.Sqrt(gx * gx + gy * gy);
+            if (length < 1e-6f) return new Vector2(1, 0);
+            gx /= length; gy /= length;
+            return new Vector2(-gy, gx);
+        }
+
+        private static void SmoothAcrossShadows(byte[] pixels, int width, int height, Vector2 axis, int radius) {
+            var weights = new int[radius * 2 + 1];
+            int total = 0;
+            for (int offset = -radius; offset <= radius; offset++) {
+                int weight = radius + 1 - Math.Abs(offset);
+                weights[offset + radius] = weight;
+                total += weight;
+            }
+            var shade = new byte[width * height];
+            for (int i = 0; i < shade.Length; i++) shade[i] = pixels[i * 4 + 3];
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++) {
+                    int sum = 0;
+                    for (int offset = -radius; offset <= radius; offset++) {
+                        int column = Math.Clamp((int)MathF.Round(x + axis.X * offset), 0, width - 1);
+                        int row = Math.Clamp((int)MathF.Round(y + axis.Y * offset), 0, height - 1);
+                        sum += shade[row * width + column] * weights[offset + radius];
+                    }
+                    pixels[(y * width + x) * 4 + 3] = (byte)(sum / total);
+                }
         }
 
         private static float SlopeShade(float incidence, float localIncidence, float emission) =>

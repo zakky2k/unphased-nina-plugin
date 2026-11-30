@@ -263,6 +263,51 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             });
         }
 
+        [Test]
+        public void ShadowSmoothingEasesTheStreaksWithoutMovingTheShadow() {
+            const int size = 121, width = 1024;
+            var sun = Vector3.Normalize(new Vector3(.035f, 1, 0));
+            var ridge = Ridge(width, 517);
+            var frame = new LunarProjection(new LunarAtlasGeometry(Vector3.UnitX, sun, Vector3.UnitZ,
+                Vector3.UnitZ, Vector3.UnitZ, 380_000), false);
+
+            byte[] MaskWith(int radius) => AlphaMap(LunarShadowRelief.Render(frame,
+                new Rect(-1, -1, 2, 2), size, size, CancellationToken.None,
+                grid: new LunarElevation.HeightGrid(ridge, width, width / 2), includeSlope: false,
+                smoothShadows: radius));
+
+            var plain = MaskWith(0);
+            var smoothed = MaskWith(2);
+            int differing = 0;
+            for (int i = 0; i < plain.Length; i++) if (plain[i] != smoothed[i]) differing++;
+
+            Assert.Multiple(() => {
+                Assert.That(differing, Is.GreaterThan(0), "the pass has to reach the mask");
+                Assert.That(Texture(smoothed, size), Is.LessThan(Texture(plain, size)),
+                    "averaging across the streaks takes their spacing out of the mask");
+                Assert.That(Math.Abs(Mean(plain) - Mean(smoothed)), Is.LessThan(3),
+                    "it eases the inside of a shadow, it does not move the shadow");
+            });
+        }
+
+        private static double Mean(byte[] alpha) {
+            double sum = 0;
+            for (int i = 0; i < alpha.Length; i++) sum += alpha[i];
+            return sum / alpha.Length;
+        }
+
+        private static double Texture(byte[] alpha, int size) {
+            double sum = 0;
+            int count = 0;
+            for (int y = 1; y < size - 1; y++)
+                for (int x = 1; x < size - 1; x++) {
+                    int i = y * size + x;
+                    sum += Math.Abs(alpha[i] * 4 - alpha[i - 1] - alpha[i + 1] - alpha[i - size] - alpha[i + size]);
+                    count++;
+                }
+            return sum / count;
+        }
+
         private static float[] Ridge(int width, int column) {
             var elevations = new float[width * (width / 2)];
             for (int row = 0; row < width / 2; row++)

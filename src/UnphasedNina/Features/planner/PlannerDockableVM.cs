@@ -83,6 +83,7 @@ namespace Zakfo.Unphased.Features.planner {
         private DateTimeOffset atlasInstant;
         private double atlasZoom = 1;
         private bool atlasFullShadowResolution;
+        private int atlasShadowSmoothing;
         // private bool atlasSmoothShadowRelief;
         private IRelayCommand showPlanner, showAtlas;
 
@@ -101,6 +102,22 @@ namespace Zakfo.Unphased.Features.planner {
         }
 
         internal event EventHandler AtlasFitRequested;
+
+        /// <summary>
+        /// How far the shadow mask is averaged across the fine parallel streaks inside long
+        /// shadows, in mask pixels. Zero leaves the mask exactly as the ray march produced it.
+        /// On the installed grid a radius of one took about a third of the fine texture out of
+        /// the mask for no measurable render time, while larger radii begin to soften small
+        /// crater shadows as well, so the radius is offered instead of chosen for the user.
+        /// </summary>
+        public int AtlasShadowSmoothing {
+            get => atlasShadowSmoothing;
+            set {
+                if (atlasShadowSmoothing == value) return;
+                atlasShadowSmoothing = value;
+                RaisePropertyChanged(nameof(AtlasShadowSmoothing));
+            }
+        }
 
         /// <summary>
         /// Offered once as "Smooth shadow relief": average the height field the shading pass
