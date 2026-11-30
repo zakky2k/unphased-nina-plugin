@@ -83,7 +83,15 @@ public partial class PerformanceComparison : UserControl {
 
     private static string Describe(string label, Result result) => result == null
         ? $"{label} · awaiting result"
-        : $"{label} · {result.Cpu} · Unphased {result.Build.Split('+')[0]} · NINA {result.Nina} · {result.TimestampUtc:u}";
+        : $"{label} · {DescribeHardware(result)} · Unphased {result.Build.Split('+')[0]} · NINA {result.Nina} · {result.TimestampUtc:u}";
+
+    private static string DescribeHardware(Result result) => result.Computer switch {
+        "Desktop" when result.Cpu?.Contains("9950X3D", StringComparison.OrdinalIgnoreCase) == true
+            => "Ryzen 9 9950X3D + RTX 4090",
+        "MeLE" when result.Cpu?.Contains("N100", StringComparison.OrdinalIgnoreCase) == true
+            => "MeLE Quieter 4C · Intel N100 · 16 GB RAM",
+        _ => result.Cpu
+    };
 
     private static string Cell(Row row) => row == null ? "—" :
         $"First {row.FirstMs:0.###} / median {row.MedianMs:0.###} / p95 {row.P95Ms:0.###}\n"

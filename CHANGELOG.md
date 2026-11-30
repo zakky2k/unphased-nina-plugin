@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.1.2 Beta
+
+- Performance comparison identifies the Desktop as Ryzen 9 9950X3D + RTX 4090 and
+  the MeLE as a Quieter 4C with an Intel N100 and 16 GB of RAM. Imported measurements
+  and tested build information remain available.
+- Remove the standalone benchmark runner, scripts and packaging assets from this
+  release.
+
 ## 0.10.1.1 Beta
 
 - Package the original 13 Unphased performance workloads as a separate Windows
