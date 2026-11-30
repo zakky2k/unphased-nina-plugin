@@ -12,13 +12,15 @@ namespace Zakfo.Unphased.Features.atlas {
     /// what removing an installed cache gives back, and only proceeds on an explicit press.
     /// </summary>
     internal static class LunarAtlasDetailDialog {
-        internal static bool Confirm(Window? owner, string title, string message, string url, string primaryText) {
-            var window = Build(title, message, url, primaryText);
+        internal static bool Confirm(Window? owner, string title, string message, string url, string primaryText,
+            UIElement? option = null) {
+            var window = Build(title, message, url, primaryText, option);
             window.Owner = owner;
             return window.ShowDialog() == true;
         }
 
-        internal static Window Build(string title, string message, string url, string primaryText) {
+        internal static Window Build(string title, string message, string url, string primaryText,
+            UIElement? option = null) {
             var window = new Window {
                 Title = title, SizeToContent = SizeToContent.WidthAndHeight, MinWidth = 380, MaxWidth = 520,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
@@ -46,6 +48,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 Text = "Local folder: " + LunarAtlasAssets.FolderPath,
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10), Opacity = .75
             });
+
+            if (option != null) body.Children.Add(option);
 
             var buttons = new StackPanel {
                 Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right

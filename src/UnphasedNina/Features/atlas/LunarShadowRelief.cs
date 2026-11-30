@@ -33,8 +33,9 @@ namespace Zakfo.Unphased.Features.atlas {
                 (dephase ? DephaseRatio : 1) / ElevationDatumKm);
 
         internal static BitmapSource Render(LunarProjection frame, int size, CancellationToken token,
-            LunarElevation.HeightGrid grid = null, bool includeSlope = true) =>
-            Render(frame, new Rect(-1, -1, 2, 2), size, size, token, grid: grid, includeSlope: includeSlope);
+            LunarElevation.HeightGrid grid = null, bool includeSlope = true, bool grazingSunlight = false) =>
+            Render(frame, new Rect(-1, -1, 2, 2), size, size, token, grid: grid, includeSlope: includeSlope,
+                grazingSunlight: grazingSunlight);
 
         internal static BitmapSource Render(LunarProjection frame, Rect bounds, int width, int height,
             CancellationToken token, bool refineEdges = false, LunarElevation.HeightGrid grid = null,

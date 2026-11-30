@@ -427,7 +427,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var toggles = Visual<CheckBox>(atlas.OptionsGroup).ToList();
             Assert.That(toggles.Select(AutomationProperties.GetName), Is.SupersetOf(new[] {
                 "Lunar grid", "Names and outlines on the shaded side", "Invert colour on the night side",
-                "Landing and impact sites", "Full-resolution shadows", "Smooth shadow relief" }),
+                "Landing and impact sites", "Full-resolution shadows" }),
                 "the Atlas modifiers live in Options");
             Assert.That(toggles.Single(c => AutomationProperties.GetName(c) == "Invert colour on the night side").IsChecked,
                 Is.True, "invert night starts on, straight from the settings");
@@ -438,10 +438,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(Visual<CheckBox>(console), Is.Empty);
             Assert.That(toggles.Single(c => AutomationProperties.GetName(c) == "Full-resolution shadows").IsChecked,
                 Is.False, "the expensive full-resolution pass stays off until it is asked for");
-            Assert.That(toggles.Single(c => AutomationProperties.GetName(c) == "Smooth shadow relief").IsChecked,
-                Is.False, "smooth relief costs several times the sampling, so it waits to be asked for");
-            Assert.That(toggles.TakeLast(3).Select(AutomationProperties.GetName),
-                Is.EqualTo(new[] { "Landing and impact sites", "Full-resolution shadows", "Smooth shadow relief" }));
+            Assert.That(toggles.Any(c => AutomationProperties.GetName(c) == "Smooth shadow relief"),
+                Is.False, "averaging the relief at sample time cost close to a minute per deep zoom "
+                    + "redraw for no visible gain over the pre-filtered elevation file, so it is not offered");
+            Assert.That(toggles.TakeLast(2).Select(AutomationProperties.GetName),
+                Is.EqualTo(new[] { "Landing and impact sites", "Full-resolution shadows" }));
 
             var headerGroups = Visual<ControlGroup>(root).Where(g => g.IsVisible && g.Status != null).ToList();
             Assert.That(headerGroups, Has.Count.EqualTo(6), "four planner clusters, the colour seat and the console");

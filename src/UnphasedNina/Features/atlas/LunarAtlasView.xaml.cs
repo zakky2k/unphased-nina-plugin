@@ -180,20 +180,18 @@ namespace Zakfo.Unphased.Features.atlas {
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasInstant)) RequestFrame();
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasZoom)) UpdateViewport();
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasFullShadowResolution)) RefreshShadowQuality();
-            if (e.PropertyName == nameof(PlannerDockableVM.AtlasSmoothShadowRelief)) {
-                RefreshShadowQuality();
-                RequestDetail();
-            }
         }
 
-        // The whole-disc preview never resolves one elevation cell per pixel, so only the
-        // zoomed crop and the zoomed photo layer need the smooth relief pass. The pass is a
-        // mild neighbourhood average rather than a smarter interpolation: measurements on the
-        // installed grid showed that the ribbing inside long shadows comes from reading the
-        // cell lattice coherently, which a better interpolation of the same nodes keeps, while
-        // a finer march step only resolves more of it.
-        private ReliefKernel ShadowRelief => dock?.AtlasSmoothShadowRelief == true
-            ? ReliefKernel.Filtered : ReliefKernel.Legacy;
+        // An opt-in "Smooth shadow relief" pass averaged the relief the shadow march samples,
+        // which is the same neighbourhood average the pre-filtered grid bakes into its file. It
+        // measurably calmed the ribbing inside long shadows, but it paid for that average on
+        // every redraw: on a high-end machine a deep-zoom redraw went from seconds to close to a
+        // minute with no visible improvement over the pre-filtered file, which costs nothing per
+        // frame. The pass stays in the renderer and its tests; the option stays here, out of the
+        // interface, so the measurement does not have to be repeated.
+        //
+        // private ReliefKernel ShadowRelief => dock?.AtlasSmoothShadowRelief == true
+        //     ? ReliefKernel.Filtered : ReliefKernel.Legacy;
 
         // March the relief at the on-screen disk size, quantized to 256 px buckets so
         // small zoom gestures do not each trigger a re-march.
@@ -333,7 +331,7 @@ namespace Zakfo.Unphased.Features.atlas {
             if (dock == null) return;
             dock.AtlasSettings.ResetAtlasDefaults(resetBehaviour: true);
             dock.AtlasFullShadowResolution = false;
-            dock.AtlasSmoothShadowRelief = false;
+            // dock.AtlasSmoothShadowRelief = false;
             horizonUp = true;
             SetPhotoMode(false);
             FeatureDetail.Value = DefaultOverlayDetail;
@@ -461,6 +459,10 @@ namespace Zakfo.Unphased.Features.atlas {
                     : "Use this image the next time you view the Moon in Photo mode.", () => ApplyNasaSelection(elevation, asset));
                 use.IsEnabled = asset != selected;
                 entry.Items.Add(use);
+                if (asset.Derived) entry.Items.Add(MenuAction("Rebuild locally",
+                    "Runs the pre-filter over the installed 64 ppd NASA cache again and replaces this copy. "
+                    + "Nothing is downloaded, and the grid is only rebuilt if the source is installed.",
+                    () => ConfirmNasaDownload(button, asset)));
                 entry.Items.Add(MenuAction($"Remove cache ({FormatBytes(installed)})",
                     "Review and confirm deletion of this local cache. If it is selected, Atlas falls back to another installed map or the bundled map.",
                     () => ConfirmNasaRemoval(asset)));
@@ -503,9 +505,11 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private static string DescribeNasaAsset(LunarAtlasAssets.NasaAsset asset) {
             if (asset.Derived)
-                return "A copy of the 64 ppd grid in which every height is replaced by the mean of its neighbourhood. "
-                    + "It removes the difference between sampling a grid node and sampling between two, and with it "
-                    + "relief at that scale, so it is there to compare against the NASA grid.";
+                return "A copy of the 64 ppd grid in which every height is replaced by the mean of its "
+                    + "3 x 3 neighbourhood, a [1 2 1] / 4 average applied once, so relief finer than about "
+                    + "one 0.47 km cell is gone. Measured on a window at Aristarchus the mean cell moved 3.6 m, "
+                    + "the largest moved 122 m, and 60 per cent of cells moved by more than 1 m. Shadow masks "
+                    + "built from it carry about a third less fine texture, at no cost per frame.";
             if (asset.Elevation)
                 return asset.Tiled
                     ? "The 64-samples-per-degree elevation grid resolves finer shadows and slopes in both modes. Close zoom can take longer to render."
@@ -531,11 +535,32 @@ namespace Zakfo.Unphased.Features.atlas {
                     + $"free for the copy. {usage}\n\n{credit}"
                 : $"{asset.MenuText}\n\nDownloads once from NASA and verifies the SHA-256. Allow at least "
                     + $"{FormatBytes(asset.MinimumFreeBytes)} free during installation. {storage} {usage}\n\n{credit}";
+            var also = AlsoBuildCopy(asset);
             if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), asset.Name, ask,
                     asset.Derived ? "No download: the copy is built from the installed cache below." : asset.Url,
-                    asset.Derived ? "Build locally" : $"Download {asset.Size}")) return;
-            StartDownload(button, (progress, token) => LunarAtlasAssets.DownloadAsync(asset, progress, token),
+                    asset.Derived ? "Build locally" : $"Download {asset.Size}", also)) return;
+            StartDownload(button, (progress, token) => LunarAtlasAssets.DownloadAsync(
+                    asset, progress, token, also?.IsChecked != false),
                 () => ApplyNasaSelection(asset.Elevation, asset));
+        }
+
+        /// <summary>
+        /// The pre-filtered copy is offered while the fine grid is still on the mind, because it
+        /// measurably calms the ribbing inside long shadows at deep zoom and costs no render time
+        /// at all, only disk. It is offered ticked, and the entry stays in the map menu either way.
+        /// </summary>
+        private static CheckBox? AlsoBuildCopy(LunarAtlasAssets.NasaAsset asset) {
+            if (asset.Derived || !asset.Elevation || !asset.Tiled) return null;
+            return new CheckBox {
+                IsChecked = true, Margin = new Thickness(0, 0, 0, 10),
+                Content = new TextBlock {
+                    MaxWidth = 400, TextWrapping = TextWrapping.Wrap,
+                    Text = "Also build the pre-filtered elevation copy from it, about "
+                        + $"{FormatBytes(LunarAtlasAssets.Prefiltered?.MinimumFreeBytes ?? 0)} more on disk. "
+                        + "It calms the ribbing inside long shadows at deep zoom and adds no render cost. "
+                        + "It can also be built later from the elevation map menu.",
+                },
+            };
         }
 
         private void ConfirmNasaRemoval(LunarAtlasAssets.NasaAsset asset) {
@@ -739,13 +764,12 @@ namespace Zakfo.Unphased.Features.atlas {
             bool includeSlope = !IsPhoto;
             try {
                 bool fullResolution = dock?.AtlasFullShadowResolution == true;
-                var relief = ShadowRelief;
                 var renderCrop = request.Detail is { } visible ? AtlasRenderCoordinator.ShadowCrop(visible.Bounds, visible.Width, visible.Height, fullResolution) : default;
                 var mask = await renders.RunAsync(() => request.Detail.HasValue
                     ? LunarShadowRelief.Render(frame, renderCrop.Bounds, renderCrop.Width, renderCrop.Height, job.Token,
-                        refineEdges: true, includeSlope: includeSlope, grazingSunlight: fullResolution,
-                        relief: relief, dephaseRelief: relief != ReliefKernel.Legacy)
-                    : LunarShadowRelief.Render(frame, request.PreviewSize, job.Token, includeSlope: includeSlope),
+                        refineEdges: true, includeSlope: includeSlope, grazingSunlight: true)
+                    : LunarShadowRelief.Render(frame, request.PreviewSize, job.Token,
+                        includeSlope: includeSlope, grazingSunlight: true),
                     job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (shadowPending != job || job.IsCancellationRequested || NeededShadow() != request) return;
@@ -843,10 +867,9 @@ namespace Zakfo.Unphased.Features.atlas {
             detailPending = job;
             try {
                 double contrast = ImageContrast.Value;
-                var relief = ShadowRelief;
                 var photo = await renders.RunAsync(() => LunarAtlasRenderer.RenderWithSlopeLighting(frame, crop.Bounds,
-                    crop.Width, crop.Height, job.Token, key.NightVision, detail: true, contrast: contrast,
-                    relief: relief), job.Token).ConfigureAwait(false);
+                    crop.Width, crop.Height, job.Token, key.NightVision, detail: true, contrast: contrast),
+                    job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (detailPending != job || job.IsCancellationRequested || displayed != key) return;
                     PlaceDetail(Detail, photo.Unlit, crop.Display);
