@@ -4,7 +4,8 @@
     <PluginId>09572065-E196-4DBA-B954-48F84B351DD1</PluginId>
     <!-- Early beta: the panel works and the chart is through several review
          rounds, but the plugin is not feature complete, so the version stays 0.x.
-         0.10.2.1 is the published GitHub Beta and introduces the renamed title.
+         0.10.2.1 was the first published GitHub Beta and introduced the renamed title;
+         0.10.2.2 is the one published now.
          Bump policy (the owner's, so it happens without being asked): once a
          decent batch of features is confirmed and approved in the app, bump the
          third digit and zero the last one - 0.9.2.0 becomes 0.9.3.0. When a whole
@@ -50,11 +51,18 @@
          which is why the pillar drawings stay on the page rather than coming here. The schema caps this
          at 10,000 characters, as recorded in docs/UNPHASED-PUBLISH-RESEARCH.md, and it is now the one
          place the feature lists are written - PillarIdentityTests checks that they are here and not
-         duplicated on the page. -->
+         duplicated on the page.
+         The text is kept in 7-bit ASCII on purpose. Unlike every other string in the plugin, this one leaves
+         our hands: MSBuild copies it into the assembly metadata, the release build writes it into the
+         manifest JSON, it is published as a GitHub release asset and reviewed as a diff in somebody else's
+         repository before N.I.N.A. downloads it back. A curly apostrophe or a multiplication sign survives
+         that journey only while every hop agrees on UTF-8, and the plain ones cannot be misread.
+         -->
     <PluginLongDescription># Unphased Nights
 A dockable Imaging panel for N.I.N.A.
-- Night Planner helps astrophotographers visualise observing conditions across consecutive nights while,
-- Lunar Atlas shows the Moon’s appearance from the selected observatory at a chosen time with accurately rendered shadows.
+
+- Night Planner helps astrophotographers visualise observing conditions across consecutive nights.
+- Lunar Atlas shows the Moon's appearance from the selected observatory at a chosen time with accurately rendered shadows.
 
 By combining solar altitude, lunar altitude, Moon phase and twilight periods in a single interactive chart, the planner provides a clear and intuitive overview of the astronomical conditions that influence nighttime imaging.
 
@@ -88,7 +96,7 @@ Night Planner and Lunar Atlas share the Display Palette control.
 - Night vision - a red-toned display designed for use at the telescope.
 - High contrast - enhanced visual distinction between chart elements.
 - Customise the Sun, Moon, and horizon traces in Night Planner, or the surface, mare, overlay, and grid colours in Lunar Atlas.
-- Night Planner’s glyph style adds 4 types of artwork for the Sun, Moon, planets and deep-sky object types.
+- Night Planner's glyph style adds four styles of artwork for the Sun, Moon, planets and deep-sky object types.
 
 ## Observatory location
 
@@ -98,12 +106,13 @@ Night Planner and Lunar Atlas share the Display Palette control.
 ## Astronomical calculations
 
 Solar and lunar ephemerides are calculated locally using the Astronomy Engine (CosineKitty/AstronomyEngine), based on the selected observing location.
+
 - Night Planner uses those positions to plot observing conditions.
-- Lunar Atlas uses the observing geometry to show the Moon’s orientation and lighting.
+- Lunar Atlas uses the observing geometry to show the Moon's orientation and lighting.
 
 ## Dock size
 
-Unphased is designed for a larger viewport. Allow at least 640 × 400 logical pixels (DIP) for the dock itself with most groups closed. Use 1,100 × 700 or more to keep several groups open.
+Unphased Nights is designed for a larger viewport. Allow at least 640 x 400 logical pixels (DIP) for the dock itself with most groups closed. Use 1,100 x 700 or more to keep several groups open.
 
 Groups you have never toggled collapse automatically below either minimum dock dimension or below 1,080 DIP of effective primary-display height. You can reopen them at any size. Your saved choices take precedence.</PluginLongDescription>
     <RepositoryUrl>https://github.com/zakky2k/unphased-nina-plugin</RepositoryUrl>
