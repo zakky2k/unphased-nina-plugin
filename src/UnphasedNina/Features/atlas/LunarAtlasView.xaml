@@ -78,14 +78,16 @@
                             <TextBlock Text="Full-resolution shadows" VerticalAlignment="Center" Margin="0,0,4,0"/>
                             <CheckBox IsChecked="{Binding AtlasFullShadowResolution, Mode=TwoWay}"
                                       AutomationProperties.Name="Full-resolution shadows"
-                                      ToolTip="Refine shadows at viewport resolution and show sunlit terrain just beyond the terminator. This can take several seconds and increase CPU and memory use."/>
+                                      ToolTip="Refine the shadow mask at viewport resolution instead of a smaller budget stretched across the view. Sunlit rims just past the terminator are always drawn. This can take several seconds and increase CPU and memory use."/>
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
-                            <TextBlock Text="Smooth shadow relief" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <CheckBox x:Name="AtlasSmoothRelief" IsChecked="{Binding AtlasSmoothShadowRelief, Mode=TwoWay}"
-                                      AutomationProperties.Name="Smooth shadow relief"
-                                      ToolTip="Interpolate the elevation map smoothly and keep shadow rays off its sample grid. Off, deep zooming shows fine parallel ribs across long cast shadows, one rib per elevation-map cell. Uses about four times the sampling per shadow ray."/>
-                        </StackPanel>
+                        <!--
+                            The "Smooth shadow relief" toggle averaged the relief the shadow march samples on
+                            every redraw. It measured about a third less high frequency in the shadow mask, which
+                            is the same gain the pre-filtered elevation file gives without costing render time, and
+                            on a high end machine a deep zoom redraw took close to a minute with no visible
+                            improvement. Left out of the interface on purpose; the measurement is recorded beside
+                            the commented ShadowRelief selector in LunarAtlasView.
+                        -->
                         <Button x:Name="ResetAtlasOptions" Click="OnResetOptions" Padding="0,2"
                                 ToolTip="Restore Atlas colours, display behaviour, toggles and sliders. Keep the selected photo and elevation maps.">
                             <TextBlock Text="Reset All" Margin="5,0"/>

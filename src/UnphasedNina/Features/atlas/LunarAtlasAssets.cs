@@ -48,11 +48,31 @@ namespace Zakfo.Unphased.Features.atlas {
                 ElevationWidth, ElevationHeight, "31.7 MiB", 33_201_026, 80L << 20, true, false),
             new("NASA LOLA 64 ppd", "ldem_64_uint.tif", "0F40BCE8B42864DEDDB6943A38474879E691D5B20647AA5E54C2612B23106499", "elevation-64.tiles",
                 23040, 11520, "506.3 MiB", 530_934_146, 1600L << 20, true, true),
-            new("LOLA 64 ppd, pre-filtered", "derived", "", SmoothElevationCache,
+            new("LOLA 64 ppd, pre-filtered 3x3", "derived", "", SmoothElevationCache,
                 23040, 11520, "built locally", 0, 500L << 20, true, true) { Derived = true }
         ];
 
-        internal const string SmoothElevationCache = "elevation-64-smooth.tiles";
+        // Named for what the filter actually is, so a different kernel can be installed beside it
+        // and compared: a separable [1 2 1] / 4 neighbourhood average, one pass over a 3 x 3 cell
+        // block of the 0.474 km grid, which removes relief finer than about one cell.
+        internal const string SmoothElevationCache = "elevation-64-pf-3x3-1pass.tiles";
+        private const string LegacySmoothElevationCache = "elevation-64-smooth.tiles";
+
+        /// <summary>
+        /// Renames the pre-filtered copy written by earlier builds, which was named only for its
+        /// purpose. Keeps an installed copy working when the kernel name is added to the file.
+        /// </summary>
+        private static void MigrateSmoothElevationCache() {
+            try {
+                var legacy = System.IO.Path.Combine(FolderPath, LegacySmoothElevationCache);
+                var current = System.IO.Path.Combine(FolderPath, SmoothElevationCache);
+                if (!File.Exists(legacy) || File.Exists(current)) return;
+                File.Move(legacy, current);
+                Logger.Info($"Unphased renamed the pre-filtered elevation cache to {SmoothElevationCache}.");
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                Logger.Error("Unphased could not rename the pre-filtered elevation cache.", ex);
+            }
+        }
 
         /// <summary>The NASA tiled grid the pre-filtered copy is derived from.</summary>
         internal static NasaAsset PrefilterSource =>
@@ -90,12 +110,14 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal static NasaAsset? Selected(bool elevation) {
             var options = elevation ? ElevationOptions : PhotoOptions;
+            if (elevation) MigrateSmoothElevationCache();
             var selection = SelectionPath(elevation);
             try {
                 using var file = File.Open(selection, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                 using var reader = new StreamReader(file);
                 var name = reader.ReadLine();
                 if (name == "bundled") return null;
+                if (name == LegacySmoothElevationCache) name = SmoothElevationCache;
                 var selected = options.FirstOrDefault(option => option.Cache == name && File.Exists(option.Path));
                 if (selected != null) return selected;
             } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) {
@@ -120,7 +142,8 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
-        internal static async Task DownloadAsync(NasaAsset asset, IProgress<double> progress, CancellationToken token) {
+        internal static async Task DownloadAsync(NasaAsset asset, IProgress<double> progress, CancellationToken token,
+            bool buildPrefilteredCopy = true) {
             Directory.CreateDirectory(FolderPath);
             if (asset.Derived) {
                 await BuildPrefilteredAsync(progress, token);
@@ -132,8 +155,9 @@ namespace Zakfo.Unphased.Features.atlas {
             await FetchAndConvertAsync(asset.Url, asset.Path, asset.Bytes, asset.Checksum, progress, token,
                 (stream, path, cancel) => ConvertNasa(stream, path, asset, cancel));
             // Installing the fine grid also offers the comparison copy built from it, so switching
-            // between the two later needs no download. A failure here is never fatal.
-            if (asset.Elevation && asset.Tiled)
+            // between the two later needs no download. The popup asks for it; a failure here is
+            // never fatal, and the entry can be built from the map menu at any time afterwards.
+            if (buildPrefilteredCopy && asset.Elevation && asset.Tiled)
                 try {
                     await BuildPrefilteredAsync(new Progress<double>(), token);
                 } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or

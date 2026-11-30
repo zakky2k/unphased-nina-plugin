@@ -71,5 +71,28 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 .GetAwaiter().GetResult(),
                 Throws.InstanceOf<IOException>().With.Message.Contains("64 ppd"));
         }
+
+        [Test]
+        public void AnOlderPreFilteredCopyIsRenamedRatherThanRebuilt() {
+            var derived = LunarAtlasAssets.Prefiltered!;
+            var legacy = Path.Combine(LunarAtlasAssets.FolderPath, "elevation-64-smooth.tiles");
+            try {
+                Directory.CreateDirectory(LunarAtlasAssets.FolderPath);
+                File.WriteAllText(legacy, "grid");
+                LunarAtlasAssets.Select(true, derived);
+                var selected = LunarAtlasAssets.Selected(true);
+                Assert.Multiple(() => {
+                    Assert.That(selected?.Cache, Is.EqualTo(derived.Cache),
+                        "a copy written before the filter was named in the file name is the same grid");
+                    Assert.That(File.Exists(legacy), Is.False, "one copy is left on disk, not two");
+                    Assert.That(new FileInfo(derived.Path).Length, Is.EqualTo(4),
+                        "it is renamed in place rather than rebuilt, since rebuilding costs the user a minute");
+                });
+            } finally {
+                File.Delete(legacy);
+                File.Delete(derived.Path);
+                LunarAtlasAssets.Select(true, null);
+            }
+        }
     }
 }
