@@ -73,7 +73,7 @@ stay sharp when zoomed in. Both show the Moon's
 apparent topocentric RA/Dec and offer **Overlay Details** and a lunar grid. Hover for lunar coordinates
 or click a feature for its location and size.
 
-The bundled map includes 8,971 named features, including small and lettered craters.
+The bundled map includes 8,965 named natural features and 66 curated landing, crash and impact sites.
 The optional **Robbins crater overlay** downloads a 92 MiB USGS archive after confirmation and
 caches the crater positions and diameters locally (about 16.5 MiB). Zoom in to see additional outlines in Atlas
 or Photo, raise **Overlay Details** for smaller craters, and click an unnamed crater for its
@@ -93,6 +93,8 @@ individual caches from the same menus. The selected elevation map applies to bot
 
 The full-size photos and 64 ppd terrain are converted into local tiles for close zoom.
 The original TIFF is discarded after conversion. Installed maps work offline.
+Shadow refinement uses a bounded pixel budget by default. Enable **Full-resolution shadows**
+to refine every viewport pixel after panning or zooming. This can increase CPU time and memory use.
 
 ### Lunar Atlas sources
 
@@ -118,6 +120,8 @@ See [third-party notices](THIRD-PARTY-NOTICES.txt) for file links, download chec
 **Observatory location** uses the active N.I.N.A. profile by default. To plan for another
 site, enter its coordinates in decimal degrees and select **Apply location**.
 Select **Use N.I.N.A. profile location** to return to the profile location.
+**Observatory time zone** sets the Night Planner calendar, chart times and alerts for the active
+profile. It defaults to Windows local time. The Lunar Atlas date and time controls use UTC.
 
 **Display palette** offers **N.I.N.A. theme**, **Night vision** and **High contrast**.
 N.I.N.A. theme follows the host application, Night vision uses red tones, and High

@@ -1,0 +1,28 @@
+name: Windows checks
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Validate the bundled lunar map
+        run: python tools/prepare-lunar-atlas.py --validate
+      - name: Validate the Beta package and run the test suite
+        shell: pwsh
+        run: |
+          [xml]$props = Get-Content -Raw build/Plugin.props
+          $version = $props.SelectSingleNode('//Version').InnerText
+          ./build/Build-Release.ps1 -Tag "v$version" -Repository "${{ github.repository }}" -Channel Beta

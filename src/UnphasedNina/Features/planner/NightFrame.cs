@@ -79,6 +79,7 @@ namespace Zakfo.Unphased.Features.planner {
 
             return new NightPayload {
                 Location = first.Location,
+                TimeZone = first.TimeZone,
                 FrameNoon = first.FrameNoon,
                 NightStart = first.NightStart,
                 NightEnd = first.NightEnd,

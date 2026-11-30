@@ -54,6 +54,13 @@
                 Text="{Binding Settings.SiteReadout, Mode=OneWay}" />
             <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,2,0,0" TextWrapping="Wrap" FontStyle="Italic"
                 Text="{Binding Settings.SiteNotice, Mode=OneWay}" />
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <TextBlock Text="Observatory time zone" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <ComboBox Width="260" MaxDropDownHeight="330"
+                          ItemsSource="{Binding Settings.ObservatoryTimeZones}" DisplayMemberPath="Value"
+                          SelectedValuePath="Key" SelectedValue="{Binding Settings.ObservatoryTimeZoneId, Mode=TwoWay}"
+                          AutomationProperties.Name="Observatory time zone"/>
+            </StackPanel>
 
             <!-- Which palette the chart paints with. Three buttons because there is one
                  setting behind them and no off for a palette: the night switch this

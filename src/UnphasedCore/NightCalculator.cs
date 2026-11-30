@@ -23,13 +23,15 @@ public sealed class NightCalculator
     public const int MoonGridMin = 10;
 
     private readonly Site site;
+    private readonly TimeZoneInfo timeZone;
     private readonly Observer observer;
 
-    public NightCalculator(Site site)
+    public NightCalculator(Site site, TimeZoneInfo? timeZone = null)
     {
         if (site.Lat is < -90 or > 90) throw new NightException("lat_out_of_range", "latitude must be within [-90, 90]");
         if (site.Lon is < -180 or > 180) throw new NightException("lon_out_of_range", "longitude must be within [-180, 180]");
         this.site = site;
+        this.timeZone = timeZone ?? TimeZoneInfo.Local;
         observer = new Observer(site.Lat, site.Lon, site.Elev);
     }
 
@@ -161,6 +163,7 @@ public sealed class NightCalculator
         return new NightPayload
         {
             Location = site,
+            TimeZone = timeZone,
             FrameNoon = new DateTimeOffset(pivot, TimeSpan.Zero),
             NightStart = new DateTimeOffset(sunset.Value, TimeSpan.Zero),
             NightEnd = new DateTimeOffset(sunrise.Value, TimeSpan.Zero),

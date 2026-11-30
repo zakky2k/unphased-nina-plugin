@@ -105,14 +105,28 @@ grid, the 1,130 × 697 refined mask took about 1.4 seconds on the worker thread.
 Run the atlas smoke tests in a separate `dotnet test` invocation from
 `RenderThePanelAtTwoWidths`, which creates its WPF application on a dedicated thread.
 
-The bundled vector data contains 4,599 named features from the IAU/USGS gazetteer
-and 463 generalized mare polygons from the LROC WAC boundary product. Run
-`tools/prepare-lunar-atlas.py` with the Moon center-point KMZ, the 180° mare
-shapefile ZIP, and the destination `assets/lunar-map.tsv.gz` to regenerate it.
+The original benchmark used 4,599 Gazetteer features. The current bundle contains 8,965 named natural features, 66 curated
+human sites and 463 generalized mare polygons. From the repository root:
+
+```powershell
+python tools/prepare-lunar-atlas.py moon.kmz mares.zip assets/lunar-map.tsv.gz --check
+python tools/prepare-lunar-atlas.py --validate
+```
+
+The first command reproduces the bundle's decompressed contents from the two
+pinned archives and `assets/landing-sites.tsv`. Remove `--check` to write it.
+The second checks the shipped archive without fetching data and runs in Windows CI.
+
+- Moon center-point GIS export SHA-256
+  `1e94aaa2aa7feeece73708609ced2460208eb58f051eecd52f359cdb75285ae5`.
+  [IAU/USGS Moon GIS downloads](https://planetarynames.wr.usgs.gov/GIS_Downloads)
+- LROC mare 180° shapefile ZIP SHA-256
+  `a85073f6fe05a0b9b38db6cb1d2f667e51c134517debcd1f3b40fda9a58cde88`.
+  [LROC mare data](https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_LROC_GLOBAL_MARE)
 The Atlas view uses approximate crater rings and preserves phase and libration.
 
-Photo works offline with the embedded texture. The optional 16K color and elevation
-downloads require an explicit confirmation. The bundled texture source is
+Photo works offline with the embedded texture. Optional NASA maps and the
+Robbins overlay require confirmation before download. The bundled texture source is
 the NASA SVS 4720 `lroc_color_poles_8k.tif`, 50,641,970 bytes with SHA-256
 4AF8B0CD4D50C30851359D98E7E72040240DD8D03256B58B345B5B76E9EDB4EF. It is encoded
 without resampling at JPEG quality 90 with 4:4:4 chroma to `assets/lroc_color_8k.jpg`,
@@ -125,3 +139,24 @@ embedded copy's hash and 8,192 × 4,096 size and exports a Copernicus crop to
 2K texture. Decoded, the texture is one 100.7 MB RGB buffer held by the renderer's
 cache for the process lifetime. Both views use the bundled elevation grid by default
 and refresh their shared shadow mask after a detail map is installed or removed.
+
+## 0.10.0.0 render measurements
+
+On the Ryzen 9 9950X3D with the 2025 photo and 64 ppd elevation cache, the
+2,260 × 1,394 Photo viewport benchmark took **1.41 s** with the balanced
+763 × 471 crop and **9.13 s** at full resolution. The 768 × 768 preview took
+0.27 s. Loading the elevation grid allocated about **64 MiB**, down from
+**286 MiB** in the prior implementation. These are individual render stages.
+The benchmark process also loads test fixtures and multiple modes, so its peak
+working set does not represent a live N.I.N.A. session.
+
+At **All** overlay detail, the 900 × 700 Robbins software capture benchmark
+measured **49.4 ms median and 64.0 ms p95** over 25 nearby pans with cached
+crater coverage, compared with **88.7 ms median and 125.8 ms p95** before caching.
+The first capture that builds the cache took 180 ms. The cache regenerates when
+zoom, geometry, overlay options, or viewport coverage change. Named labels and
+selection markers remain live.
+
+Run `ProfileRenderStages` and `RenderRobbinsCraterOverlay` with the fixtures
+described in [CONTRIBUTING.md](../CONTRIBUTING.md). Measuring live frame pacing
+and memory use on a representative mini PC is still open.

@@ -33,6 +33,9 @@ namespace Zakfo.Unphased.Features.atlas {
         private double nameLevel = .5, outlineLevel = .5;
         private LunarFeature selected;
         private LunarCraterCatalog? robbins;
+        private RobbinsDrawing? robbinsDrawing;
+        private sealed record RobbinsDrawing(double Radius, Point Origin, Rect Coverage,
+            Rect Destination, BitmapSource Image, List<(LunarFeature Feature, Point Point, bool Night)> Hits);
         internal BitmapSource? ShadowMask { get; private set; }
         internal (Rect Bounds, BitmapSource Mask)? ShadowDetail { get; private set; }
 
@@ -40,6 +43,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal void SetCraterCatalog(LunarCraterCatalog? catalog) {
             robbins = catalog;
+            robbinsDrawing = null;
             if (selected?.Kind == RobbinsKind) selected = null;
             hitTargets.RemoveAll(target => target.Feature.Kind == RobbinsKind);
             InvalidateVisual();
@@ -47,6 +51,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal void SetFrame(LunarProjection? frame, bool atlas, bool night) {
             projection = frame;
+            robbinsDrawing = null;
             this.atlas = atlas;
             this.night = night;
             InvalidateVisual();
@@ -84,8 +89,13 @@ namespace Zakfo.Unphased.Features.atlas {
             Color overlayColour, Color gridColour, bool invertNight, bool landings) {
             this.grid = grid;
             this.landings = landings;
-            if (!landings && selected is { } choice && IsHumanSite(choice.Kind)) selected = null;
+            if (!landings) {
+                if (selected is { } choice && IsHumanSite(choice.Kind)) selected = null;
+                hitTargets.RemoveAll(target => IsHumanSite(target.Feature.Kind));
+            }
             this.shadowStrength = Math.Clamp(shadowStrength, 0, 1);
+            if (this.nightFeatures != nightFeatures || this.invertNight != invertNight || this.overlayColour != overlayColour)
+                robbinsDrawing = null;
             this.nightFeatures = nightFeatures;
             this.overlayColour = overlayColour;
             this.gridColour = gridColour;
@@ -94,6 +104,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         internal void SetLevels(double detail) {
+            robbinsDrawing = null;
             nameLevel = outlineLevel = Math.Clamp(detail, 0, 1);
             // The slider's far-left stop hides both layers completely,
             // which is what the old separate on/off checkboxes did.
@@ -102,8 +113,14 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         internal LunarFeature Select(Point point) {
-            selected = hitTargets.Where(target => target.Label.Contains(point) || (target.Point - point).Length <= 10)
-                .OrderBy(target => (target.Point - point).LengthSquared).FirstOrDefault().Feature;
+            double nearest = double.PositiveInfinity;
+            selected = null;
+            foreach (var target in hitTargets) {
+                double distance = (target.Point - point).LengthSquared;
+                if (distance >= nearest || (distance > 100 && !target.Label.Contains(point))) continue;
+                selected = target.Feature;
+                nearest = distance;
+            }
             InvalidateVisual();
             return selected;
         }
@@ -160,16 +177,15 @@ namespace Zakfo.Unphased.Features.atlas {
             padded.Inflate(20, 20);
             double fitRadiusPixels = Math.Min(ActualWidth, ActualHeight) / 2;
             var namedOverlay = new DrawingGroup();
-            var namedRings = new List<LunarFeature>();
             using (var overlay = namedOverlay.Open())
-                DrawNamedFeatures(overlay, frame, ink, nightInk, visible, padded, namedRings);
+                DrawNamedFeatures(overlay, frame, ink, nightInk, visible, padded);
             if (outlines && robbins is { } catalog && radius >= fitRadiusPixels * 2)
-                DrawCatalog(drawing, catalog, frame, ink, nightInk, padded, namedRings);
+                DrawCatalog(drawing, catalog, frame, ink, nightInk, padded, fitRadiusPixels);
             drawing.DrawDrawing(namedOverlay);
         }
 
         private void DrawNamedFeatures(DrawingContext drawing, LunarProjection frame, OverlayPens ink,
-            OverlayPens nightInk, Rect visible, Rect padded, List<LunarFeature> namedRings) {
+            OverlayPens nightInk, Rect visible, Rect padded) {
             var occupied = new List<Rect>();
             double fitRadiusPixels = Math.Min(visible.Width, visible.Height) / 2;
             // Density sliders move the pixel floor for minor features and the label budget;
@@ -179,32 +195,33 @@ namespace Zakfo.Unphased.Features.atlas {
             double ringMin = Math.Max(2, 8 * Math.Max(.15, 2 - 2 * outlineLevel));
             double gate = Math.Min(nameMin, minorFloor * Math.Max(.15, 2 - 2 * outlineLevel));
             int labelBudget = (int)(36 * (1 + Math.Max(0, nameLevel - .5) * 6.4));
+            double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             foreach (var feature in Data.Value.Features) {
-                if (!labels && !outlines && feature != selected) continue;
+                bool isHumanSite = IsHumanSite(feature.Kind);
+                if (isHumanSite && !landings) continue;
+                bool showLandingSite = isHumanSite;
+                if (!labels && !outlines && !showLandingSite && feature != selected) continue;
                 double diameter = radius * feature.Diameter / LunarAtlasGeometry.RadiusKm;
-                bool isLandingSite = IsHumanSite(feature.Kind);
                 // The landing layer follows its own toggle instead of a zoom floor,
                 // so the human footprint stays visible on the whole-disc view.
-                bool showLandingSite = isLandingSite && landings;
                 if (!feature.Major && !showLandingSite && feature != selected && diameter < gate) continue;
                 if (!nightFeatures && feature != selected && Vector3.Dot(feature.Direction, frame.Geometry.Sun) < 0) continue;
                 if (!frame.TryProject(feature.Direction, out var projected)) continue;
                 var point = Map(projected);
                 if (!padded.Contains(point)) continue;
-                bool hasRing = outlines && feature.Kind == "Crater" && diameter >= ringMin;
+                bool hasRing = outlines && feature.Kind == "Crater" && (diameter >= ringMin || (feature.Major && diameter >= 2));
                 var side = IsNightSide(feature.Direction, frame) ? nightInk : ink;
                 if (hasRing) {
                     DrawSplitLine(drawing, frame, CraterRing(feature.Direction, feature.Diameter, 36),
                         ink.Rim, nightInk.Rim);
-                    namedRings.Add(feature);
                 }
-                if (showLandingSite && labels) drawing.DrawEllipse(side.Ink, null, point, 2, 2);
+                if (showLandingSite) drawing.DrawEllipse(side.Ink, null, point, 2, 2);
                 if (feature == selected) drawing.DrawEllipse(null, new Pen(side.Ink, 1.4), point, 6, 6);
                 var labelBounds = Rect.Empty;
-                if (((labels && (feature.Major || showLandingSite || diameter >= nameMin)) || feature == selected)
+                if (((labels && (feature.Major || diameter >= nameMin)) || showLandingSite || feature == selected)
                     && occupied.Count < labelBudget) {
                     var text = new FormattedText(feature.Name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                        LabelTypeface, feature == selected ? 13 : 11, side.Ink, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                        LabelTypeface, feature == selected ? 13 : 11, side.Ink, pixelsPerDip);
                     labelBounds = FindLabel(point, text.Width + 6, text.Height, visible, occupied, feature == selected);
                     if (!labelBounds.IsEmpty) {
                         drawing.DrawRoundedRectangle(side.Pill, null, labelBounds, 2, 2);
@@ -212,38 +229,56 @@ namespace Zakfo.Unphased.Features.atlas {
                         occupied.Add(labelBounds);
                     }
                 }
-                if (hasRing || !labelBounds.IsEmpty || (showLandingSite && labels) || feature == selected)
+                if (hasRing || !labelBounds.IsEmpty || showLandingSite || feature == selected)
                     hitTargets.Add((feature, point, labelBounds));
             }
         }
 
         private void DrawCatalog(DrawingContext drawing, LunarCraterCatalog catalog, LunarProjection frame,
-            OverlayPens ink, OverlayPens nightInk, Rect viewport, List<LunarFeature> namedRings) {
-            // Give named features priority and reserve the extra layer for close inspection.
-            double minPixels = 3 + (1 - outlineLevel) * 22;
-            double minDiameter = minPixels * LunarAtlasGeometry.RadiusKm / radius;
+            OverlayPens ink, OverlayPens nightInk, Rect viewport, double fitRadiusPixels) {
             var normalized = new Rect((viewport.X - center.X) / radius, (viewport.Y - center.Y) / radius,
                 viewport.Width / radius, viewport.Height / radius);
+            if (robbinsDrawing is not { } cached || cached.Radius != radius || !cached.Coverage.Contains(normalized)) {
+                normalized.Inflate(64 / radius, 64 / radius);
+                cached = BuildCatalogDrawing(catalog, frame, normalized, fitRadiusPixels, ink.Rim, nightInk.Rim);
+                robbinsDrawing = cached;
+            }
+            var shift = center - cached.Origin;
+            var destination = cached.Destination;
+            destination.Offset(shift.X, shift.Y);
+            drawing.DrawImage(cached.Image, destination);
+            foreach (var hit in cached.Hits) {
+                var point = hit.Point + shift;
+                if (!viewport.Contains(point)) continue;
+                hitTargets.Add((hit.Feature, point, Rect.Empty));
+                if (hit.Feature == selected)
+                    drawing.DrawEllipse(null, new Pen(hit.Night ? nightInk.Ink : ink.Ink, 1.4), point, 6, 6);
+            }
+        }
+
+        private RobbinsDrawing BuildCatalogDrawing(LunarCraterCatalog catalog, LunarProjection frame,
+            Rect bounds, double fitRadiusPixels, Pen dayRim, Pen nightRim) {
+            double minDiameter = (3 + (1 - outlineLevel) * 22) * LunarAtlasGeometry.RadiusKm / radius;
+            double scale = Math.Max(.15, 2 - 2 * outlineLevel);
+            double namedFloor = Math.Max(Math.Max(2, 8 * scale), (radius <= fitRadiusPixels * 1.2 ? 26 : 12) * scale);
+            var namedRings = Data.Value.Features.Where(named => named.Kind == "Crater" &&
+                named.Diameter * radius / LunarAtlasGeometry.RadiusKm >= (named.Major ? 2 : namedFloor) &&
+                (nightFeatures || !IsNightSide(named.Direction, frame)) &&
+                frame.TryProject(named.Direction, out var projected) && bounds.Contains(projected)).ToArray();
+
             var onDay = new StreamGeometry();
             var onNight = invertNight ? new StreamGeometry() : null;
-            Point? marker = null;
-            Brush markerInk = ink.Ink;
+            var hits = new List<(LunarFeature Feature, Point Point, bool Night)>();
             void AppendCatalogCraters(StreamGeometryContext dayPath, StreamGeometryContext nightPath) {
-                foreach (var crater in catalog.Candidates(frame, normalized, minDiameter)) {
-                    if (!nightFeatures && Vector3.Dot(crater.Direction, frame.Geometry.Sun) < 0) continue;
-                    if (!frame.TryProject(crater.Direction, out var projected) || !normalized.Contains(projected)) continue;
-                    if (namedRings.Any(named => Matches(named, crater))) continue;
+                foreach (var crater in catalog.Candidates(frame, bounds, minDiameter)) {
+                    bool shaded = IsNightSide(crater.Direction, frame);
+                    if (!nightFeatures && shaded) continue;
+                    if (!frame.TryProject(crater.Direction, out var projected) || !bounds.Contains(projected)) continue;
+                    if (Array.Exists(namedRings, named => Matches(named, crater))) continue;
                     int vertices = Math.Clamp((int)(crater.Diameter * radius / LunarAtlasGeometry.RadiusKm), 12, 36);
-                    // Crater rings are small, so the whole ring follows the side of its centre.
-                    AppendLine(IsNightSide(crater.Direction, frame) ? nightPath : dayPath, frame,
-                        CraterRing(crater.Direction, crater.Diameter, vertices));
-                    var point = Map(projected);
-                    var feature = new LunarFeature(crater.Name, RobbinsKind, crater.Latitude, crater.Longitude, crater.Diameter, false);
-                    hitTargets.Add((feature, point, Rect.Empty));
-                    if (feature == selected) {
-                        marker = point;
-                        markerInk = (IsNightSide(crater.Direction, frame) ? nightInk : ink).Ink;
-                    }
+                    AppendLine(shaded ? nightPath : dayPath, frame, CraterRing(crater.Direction, crater.Diameter, vertices));
+                    hits.Add((new LunarFeature(crater.Name, RobbinsKind, crater.Latitude, crater.Longitude, crater.Diameter, false),
+                        Map(projected), shaded));
                 }
             }
             using (var day = onDay.Open()) {
@@ -252,9 +287,28 @@ namespace Zakfo.Unphased.Features.atlas {
                         AppendCatalogCraters(day, night);
                 else AppendCatalogCraters(day, day);
             }
-            drawing.DrawGeometry(null, ink.Rim, onDay);
-            if (onNight != null) drawing.DrawGeometry(null, nightInk.Rim, onNight);
-            if (marker is { } at) drawing.DrawEllipse(null, new Pen(markerInk, 1.4), at, 6, 6);
+            // Rasterize the dense crater overlay once at this zoom. Pan within the
+            // overscan only translates this layer. Labels and selections remain separate.
+            var destination = new Rect(Map(bounds.TopLeft), Map(bounds.BottomRight));
+            var dpi = VisualTreeHelper.GetDpi(this);
+            double nativeWidth = destination.Width * dpi.DpiScaleX;
+            double nativeHeight = destination.Height * dpi.DpiScaleY;
+            const double pixelBudget = 3_000_000;
+            double rasterScale = Math.Min(1, Math.Sqrt(pixelBudget / (nativeWidth * nativeHeight)));
+            int width = Math.Max(1, (int)Math.Floor(nativeWidth * rasterScale));
+            int height = Math.Max(1, (int)Math.Floor(nativeHeight * rasterScale));
+            var layer = new DrawingVisual();
+            using (var dc = layer.RenderOpen()) {
+                dc.PushTransform(new TranslateTransform(-destination.X, -destination.Y));
+                dc.DrawGeometry(null, dayRim, onDay);
+                if (onNight != null) dc.DrawGeometry(null, nightRim, onNight);
+                dc.Pop();
+            }
+            var image = new RenderTargetBitmap(width, height, 96 * width / destination.Width,
+                96 * height / destination.Height, PixelFormats.Pbgra32);
+            image.Render(layer);
+            image.Freeze();
+            return new(radius, center, bounds, destination, image, hits);
         }
 
         private static bool Matches(LunarFeature named, LunarCraterCatalog.Crater crater) {

@@ -26,6 +26,8 @@ public sealed record MoonEvents(IReadOnlyList<DateTimeOffset> Rise, IReadOnlyLis
 /// </summary>
 public sealed class NightPayload
 {
+    public TimeZoneInfo TimeZone { get; init; } = TimeZoneInfo.Local;
+    public DateTimeOffset ClockTime(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, TimeZone);
     public required Site Location { get; init; }
     public required DateTimeOffset FrameNoon { get; init; }
     public required DateTimeOffset NightStart { get; init; }   // sunset

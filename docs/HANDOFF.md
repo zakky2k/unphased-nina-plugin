@@ -3,29 +3,37 @@
 ## Baseline
 
 The published [installer](../README.md) stays **0.9.0 Beta**, with assembly version **0.9.0.0**.
-main carries the working version **0.9.1.1** — not a release — with the Lunar Atlas feature in
+main carries the working version **0.10.0.0** — not a release — with the Lunar Atlas feature in
 progress. The plugin targets **.NET 8 for Windows** and requires
 **N.I.N.A. 3.2.0.9001** or later. Use the **.NET 10 SDK** pinned in
 [`global.json`](../global.json) and use N.I.N.A. 3.2 as the host compatibility reference.
 
-## Lunar Atlas (in progress, 0.9.1.1)
+## Lunar Atlas (in progress, 0.10.0.0)
 
 - The atlas views live in [`Features/atlas/`](../src/UnphasedNina/Features/atlas/); the shared
   maths is [`LunarAtlasGeometry`](../src/UnphasedCore/LunarAtlasGeometry.cs) in UnphasedCore.
 - [LUNAR-ATLAS-VALIDATION.md](LUNAR-ATLAS-VALIDATION.md) records the JPL Horizons comparison,
   the package-size budget and the Windows render measurements for the current state.
 - Regenerate the bundled vector map with [`tools/prepare-lunar-atlas.py`](../tools/prepare-lunar-atlas.py)
-  (IAU/USGS KMZ + mare shapefile → `assets/lunar-map.tsv.gz`).
+  (pinned Gazetteer KMZ and mare shapefile ZIP plus `assets/landing-sites.tsv`).
 - Photo ships an embedded 8K NASA color JPEG (`assets/lroc_color_8k.jpg`). Both views work
-  offline with the bundled maps. The 16K color and elevation upgrades are explicit
-  downloads. Regenerate the embedded texture with
+  offline with the bundled maps. The NASA and Robbins upgrades are explicit downloads. Regenerate the embedded texture with
   [`tools/prepare-lunar-photo.py`](../tools/prepare-lunar-photo.py) (NASA 8K TIFF → JPEG q90 4:4:4).
 - Both views composite the same mask from `LunarShadowRelief`. The Shadow slider changes
   the mask's opacity. The phase edge is antialiased over one mask pixel and the same mask
   carries cast shadows. Photo uses the same slider to fade in directional slope lighting.
+- Atlas renders run through one worker. A new geometry/Photo preview publishes before
+  terrain shadows. Balanced refinement caps each crop at 360,000 pixels and keeps
+  three overlapping crops per frame. Full-resolution refinement is an opt-in.
+  Robbins caches its dense crater layer separately from live labels and selection.
+  Keep the [render benchmarks](LUNAR-ATLAS-VALIDATION.md#01000-render-measurements)
+  separate from live N.I.N.A. performance on a mini PC.
+- Windows CI validates the bundled map and exercises the guarded Beta build. Atlas
+  cache tests use a temporary root. Copy source caches through
+  `UNPHASED_ATLAS_CACHE_FIXTURES` for optional benchmarks.
 - Run the atlas WPF smoke tests in a separate `dotnet test` invocation from
   `RenderThePanelAtTwoWidths`; both create WPF applications and clash in one run.
-- CHANGELOG.md carries an in-development entry for 0.9.1.1; there is no download link or
+- CHANGELOG.md carries an in-development entry for 0.10.0.0; there is no download link or
   catalogue manifest for it until it is released; follow [RELEASING.md](RELEASING.md) when it is.
 
 ## Where to start
@@ -39,6 +47,10 @@ progress. The plugin targets **.NET 8 for Windows** and requires
 
 ## Behaviour to preserve
 
+- **Observatory clock.** Each N.I.N.A. profile can select an observatory time zone.
+  Windows local time is the fallback. Keep UTC instants for astronomy and convert
+  them at night boundaries, chart labels and alert display. The Atlas controls use
+  UTC. The planner worker owns a 96-night cache and a rolling window of up to 51 nights.
 - **Date selection and background work.** The picker identifies a night by its
   morning date, with the frame anchored at the preceding local noon. Keep the
   requested date visible while loading and when no night is available. Background

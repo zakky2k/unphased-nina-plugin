@@ -63,3 +63,15 @@ and either ten stars or ten extended targets.
 ```powershell
 dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~MeasureNinetyDaySearchWithSeventeenEligibleObjects"
 ```
+
+## Atlas asset and performance checks
+
+The standard suite runs with an isolated, initially empty Atlas cache. For
+benchmarks or a cache-specific smoke test, set `UNPHASED_ATLAS_CACHE_FIXTURES`
+to a directory of prepared caches. The harness copies the supplied files before
+use. Supply `UNPHASED_ROBBINS_ARCHIVE` separately for the full-catalog probe.
+
+```powershell
+dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~ProfileRenderStages|FullyQualifiedName~RenderRobbinsCraterOverlay"
+python tools/prepare-lunar-atlas.py --validate
+```

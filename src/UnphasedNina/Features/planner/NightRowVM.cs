@@ -13,15 +13,15 @@ namespace Zakfo.Unphased.Features.planner {
         public NightRowVM(NightPayload payload, double frameMinutes = NightChartVM.FullFrameMinutes) {
             Payload = payload;
             Chart = new NightChartVM(payload, frameMinutes);
-            DateLabel = payload.NightStart.ToLocalTime().ToString("ddd d MMM", CultureInfo.CurrentCulture);
+            DateLabel = payload.ClockTime(payload.NightStart).ToString("ddd d MMM", CultureInfo.CurrentCulture);
             DarkLabel = payload.TrueDarkness ? $"{payload.DarkMinutes} min dark" : "no true darkness";
             MoonLabel = payload.MidnightIllumFraction >= 0.995
                 ? "full moon"
                 : $"{Math.Round(payload.MidnightIllumFraction * 100)}% moon";
             Summary = string.Join("  -  ", new[] { DateLabel, DarkLabel, MoonLabel });
 
-            SunsetChip = $"☉ ↓ {payload.Sunset.ToLocalTime():HH:mm}";
-            SunriseChip = $"☉ ↑ {payload.Sunrise.ToLocalTime():HH:mm}";
+            SunsetChip = $"☉ ↓ {payload.ClockTime(payload.Sunset):HH:mm}";
+            SunriseChip = $"☉ ↑ {payload.ClockTime(payload.Sunrise):HH:mm}";
             DarkIntervals = AstronomicalDarkIntervals(payload);
             DarkChip = payload.TrueDarkness
                 ? $"Total dark · {FormatDuration(payload.DarkMinutes)}"
@@ -102,7 +102,7 @@ namespace Zakfo.Unphased.Features.planner {
                 if (best == null || sample.Altitude > best.Altitude) best = sample;
             }
             if (best == null || best.Altitude <= 0) return "moon down all night";
-            return $"moon highest {Math.Round(best.Altitude)}\u00b0 at {best.Time.ToLocalTime():HH:mm}";
+            return $"moon highest {Math.Round(best.Altitude)}\u00b0 at {payload.ClockTime(best.Time):HH:mm}";
         }
 
         public NightPayload Payload { get; }
@@ -112,7 +112,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// Local calendar day the night starts on (sunset side). This is what
         /// DateLabel shows, so it is also the day a row click is matched on.
         /// </summary>
-        public DateTime EveningDay => Payload.NightStart.ToLocalTime().Date;
+        public DateTime EveningDay => Payload.ClockTime(Payload.NightStart).Date;
 
         /// <summary>
         /// Local calendar day the night ends on (sunrise side). The planner
@@ -122,7 +122,7 @@ namespace Zakfo.Unphased.Features.planner {
 
         /// <summary>Header caption for the selected night, e.g. "Tue 24 Nov -> Wed 25 Nov 2026".</summary>
         public string NightSpanLabel =>
-            $"{Payload.Sunset.ToLocalTime():ddd d MMM} \u2192 {Payload.Sunrise.ToLocalTime():ddd d MMM yyyy}";
+            $"{Payload.ClockTime(Payload.Sunset):ddd d MMM} \u2192 {Payload.ClockTime(Payload.Sunrise):ddd d MMM yyyy}";
         public string DateLabel { get; }
         public string DarkLabel { get; }
         public string MoonLabel { get; }

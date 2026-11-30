@@ -13,17 +13,14 @@ namespace Zakfo.Unphased.Features.planner {
     /// View model behind the planner panel: computes a window of nights around the
     /// selected date for the effective site, mirroring how the Unphased web app
     /// prefetches its night strip. The window starts out reaching further forward than
-    /// back, because a night planner is mostly used to look ahead, and it then grows by
-    /// ten nights on whichever side the selection approaches, so paging the calendar
-    /// sideways never runs out of chart. Computation runs on a background thread so the
+    /// back, then rolls forward or backward in ten-night blocks. Computation runs on a background thread so the
     /// UI never blocks.
     /// </summary>
     public sealed partial class NightPlannerVM : BaseINPC {
         // Nights either side of the selection in the window that is computed first. Forward
         // is deeper on purpose: the panel is a planning tool, and a zoomed-out (multi-night)
         // frame near the end of the window has nothing left to stitch from, which shows up as
-        // empty space at the right edge of the chart. These are the opening reach, not a
-        // limit: paging sideways grows the window, which is what EdgeNights is for. Public so
+        // empty space at the right edge of the chart. These are the opening bounds. Public so
         // the shape of the window is pinned by a test rather than by memory.
         public const int PastNights = 10;
         public const int FutureNights = 20;
@@ -48,7 +45,8 @@ namespace Zakfo.Unphased.Features.planner {
         private string statusText = string.Empty;
         private bool busy;
         private Site? computedSite;
-        private int computeToken;
+        private CancellationTokenSource computeJob;
+        private readonly SemaphoreSlim computeWorker = new(1);
 
         /// <summary>The raw single-night payloads of the window, stitched into rows by RebuildRows.</summary>
         private List<NightPayload> window = new();
@@ -65,18 +63,10 @@ namespace Zakfo.Unphased.Features.planner {
         /// <summary>Whether the current or pending window has known calendar bounds.</summary>
         private bool windowKnown;
 
-        /// <summary>
-        /// Every night computed so far, by its frame noon, kept between window rebuilds so a
-        /// wider window only ever computes the nights that were not there before. Worth having:
-        /// one night is some 289 sun samples, some 290 moon samples and the bisections for
-        /// sunset, sunrise, each twilight depth and moonrise, so rebuilding all 41 nights to
-        /// add ten was the thing to avoid. A night the site cannot produce is remembered as
-        /// absent rather than retried on every pass. Under <see cref="cacheGate"/> because an
-        /// older compute keeps running to the end even after a newer request has replaced it.
-        /// </summary>
-        private readonly Dictionary<long, NightPayload> cache = new();
-        private readonly object cacheGate = new();
-        private Site? cacheSite;
+        private const int CacheNights = 96;
+        private const int MaximumWindowNights = 51;
+        private readonly Dictionary<(Site Site, string Zone, long Noon), NightPayload> cache = new();
+        private readonly Queue<(Site Site, string Zone, long Noon)> cacheOrder = new();
 
         private static bool IsShuttingDown(Dispatcher dispatcher) =>
             dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished;
@@ -104,12 +94,13 @@ namespace Zakfo.Unphased.Features.planner {
             this.settings = settings;
             ui = Dispatcher.CurrentDispatcher;
             this.resolveTargetCatalog = resolveTargetCatalog;
-            selectedDate = DateTimeOffset.Now.Date;
+            selectedDate = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, settings.ObservatoryTimeZone).Date;
             Nights = new ObservableCollection<NightRowVM>();
             InitializeOverlays();
             InitializeChartElements();
             settings.PropertyChanged += (_, e) => {
-                if (e.PropertyName is nameof(PluginSettings.SiteLatOverride) or nameof(PluginSettings.SiteLonOverride))
+                if (e.PropertyName is nameof(PluginSettings.SiteLatOverride) or nameof(PluginSettings.SiteLonOverride)
+                    or nameof(PluginSettings.ObservatoryTimeZoneId))
                     OnUi(() => {
                         pendingOccultation = null;
                         RequestRecompute();
@@ -276,7 +267,7 @@ namespace Zakfo.Unphased.Features.planner {
 
         public void PrevNight() => SelectedDate = selectedDate.AddDays(-1);
         public void NextNight() => SelectedDate = selectedDate.AddDays(1);
-        public void Tonight() => SelectedDate = DateTimeOffset.Now.Date;
+        public void Tonight() => SelectedDate = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, settings.ObservatoryTimeZone).Date;
 
         // ---- Zoom -------------------------------------------------------------------------
         // How many nights the chart spans, 1 (one noon to the next, like the desktop
@@ -313,7 +304,8 @@ namespace Zakfo.Unphased.Features.planner {
             RaisePropertyChanged(nameof(ZoomLabel));
             RaisePropertyChanged(nameof(CanZoomIn));
             RaisePropertyChanged(nameof(CanZoomOut));
-            RebuildRows();
+            if (!Busy && computedSite is { } site && windowKnown) StartCompute(site, window);
+            else if (!Busy) RebuildRows();
             // A wider frame can only keep the marker inside it by re-clamping it.
             if (scrubMinutes != null) MoveScrub(scrubMinutes.Value);
         }
@@ -333,10 +325,11 @@ namespace Zakfo.Unphased.Features.planner {
         /// compute thread makes them: making 31 (and now more) of them inside the interface
         /// thread's callback was the one place a hitch was felt.
         /// </summary>
-        private static List<NightRowVM> Stitch(IReadOnlyList<NightPayload> nights, int zoom) {
+        private static List<NightRowVM> Stitch(IReadOnlyList<NightPayload> nights, int zoom, CancellationToken token = default) {
             var rows = new List<NightRowVM>(nights.Count);
             double frameMinutes = NightChartVM.FrameMinutesAtZoom(zoom);
             for (int i = 0; i < nights.Count; i++) {
+                token.ThrowIfCancellationRequested();
                 int take = System.Math.Min(zoom, nights.Count - i);
                 var slice = new List<NightPayload>(take);
                 for (int d = 0; d < take; d++) slice.Add(nights[i + d]);
@@ -445,7 +438,8 @@ namespace Zakfo.Unphased.Features.planner {
             CancelForwardOccultation();
             var site = EffectiveSiteOrNull();
             if (site == null) {
-                ++computeToken;
+                computeJob?.Cancel();
+                computeJob = null;
                 windowKnown = false;
                 Busy = false;
                 return;
@@ -471,10 +465,14 @@ namespace Zakfo.Unphased.Features.planner {
             bool grew = false;
             if ((day - windowFirstDay).Days <= EdgeNights) {
                 windowFirstDay = windowFirstDay.AddDays(-ExtensionNights);
+                if ((windowLastDay - windowFirstDay).Days >= MaximumWindowNights)
+                    windowLastDay = windowFirstDay.AddDays(MaximumWindowNights - 1);
                 grew = true;
             }
             if ((windowLastDay - day).Days <= EdgeNights) {
                 windowLastDay = windowLastDay.AddDays(ExtensionNights);
+                if ((windowLastDay - windowFirstDay).Days >= MaximumWindowNights)
+                    windowFirstDay = windowLastDay.AddDays(1 - MaximumWindowNights);
                 grew = true;
             }
             if (!grew) return false;
@@ -498,83 +496,83 @@ namespace Zakfo.Unphased.Features.planner {
         /// hand the result over on the interface thread. A newer request supersedes an older
         /// one by token. The selected date is resolved when the result arrives.
         /// </summary>
-        private void StartCompute(Site site, List<NightPayload> existingNights = null) {
+        private async void StartCompute(Site site, List<NightPayload> existingNights = null) {
             var firstDay = windowFirstDay;
             var lastDay = windowLastDay;
             int zoom = zoomNights;
-            int token = ++computeToken;
+            var zone = settings.ObservatoryTimeZone;
+            computeJob?.Cancel();
+            using var job = new CancellationTokenSource();
+            computeJob = job;
             if (!string.IsNullOrEmpty(StatusText)) StatusText = string.Empty;
             Busy = true;
-            Task.Run(() => {
-                List<NightPayload> nights = null;
-                List<NightRowVM> rows = null;
-                string error = null;
+            try {
+                await computeWorker.WaitAsync(job.Token).ConfigureAwait(false);
+                (List<NightPayload> Nights, List<NightRowVM> Rows) result;
                 try {
-                    nights = existingNights ?? NightsFor(site, firstDay, lastDay);
-                    rows = Stitch(nights, zoom);
-                } catch (NightException ex) {
-                    error = ex.Message;
-                } catch (Exception ex) {
-                    Logger.Error("Unphased planner calculation failed", ex);
-                    error = "Planner calculation failed: " + ex.Message;
+                    result = await Task.Run(() => {
+                        var nights = existingNights ?? NightsFor(site, zone, firstDay, lastDay, job.Token);
+                        return (nights, Stitch(nights, zoom, job.Token));
+                    }, job.Token).ConfigureAwait(false);
+                } finally {
+                    computeWorker.Release();
                 }
                 OnUi(() => {
-                    if (token != computeToken) return;
-                    if (rows == null) {
-                        windowKnown = false;
-                        StatusText = error;
-                        Busy = false;
-                        return;
-                    }
+                    if (computeJob != job || job.IsCancellationRequested) return;
                     if (zoom != zoomNights) {
-                        // Stitch the same payloads for the current zoom on the worker.
-                        StartCompute(site, nights);
+                        StartCompute(site, result.Nights);
                         return;
                     }
                     computedSite = site;
-                    ApplyWindow(nights, rows);
+                    ApplyWindow(result.Nights, result.Rows);
                     StatusText = selectedNight == null ? UnavailableNightStatus : string.Empty;
                     RaisePropertyChanged(nameof(SiteDetails));
                     if (selectedNight == null || !TryExtendWindow()) Busy = false;
                 });
-            });
+            } catch (OperationCanceledException) when (job.IsCancellationRequested) {
+            } catch (Exception ex) {
+                OnUi(() => {
+                    if (computeJob != job) return;
+                    windowKnown = false;
+                    Logger.Error("Unphased planner calculation failed", ex);
+                    StatusText = ex is NightException ? ex.Message : "Planner calculation failed: " + ex.Message;
+                    Busy = false;
+                });
+            } finally {
+                OnUi(() => { if (computeJob == job) computeJob = null; });
+            }
         }
 
-        /// <summary>
-        /// The payloads for firstDay..lastDay inclusive, computing only what is not already
-        /// cached. Runs on the compute thread. Nights the site cannot produce drop out, and
-        /// are remembered as absent so a polar window does not re-derive them every pass.
-        /// </summary>
-        private List<NightPayload> NightsFor(Site site, DateTime firstDay, DateTime lastDay) {
-            lock (cacheGate) {
-                if (!cacheSite.HasValue || cacheSite.Value != site) {
-                    cache.Clear();
-                    cacheSite = site;
-                }
-                var calc = new NightCalculator(site);
-                var result = new List<NightPayload>();
-                for (var day = firstDay; day <= lastDay; day = day.AddDays(1)) {
-                    var noon = FrameNoonFor(day);
-                    if (!cache.TryGetValue(noon.UtcTicks, out var payload)) {
-                        try {
-                            payload = calc.Compute(noon);
-                        } catch (NightException) {
-                            payload = null;
-                        }
-                        cache[noon.UtcTicks] = payload;
+        // The single compute worker owns the cache. Repeated dates reuse their payloads
+        // while the rolling window and cache have independent upper limits.
+        private List<NightPayload> NightsFor(Site site, TimeZoneInfo zone, DateTime firstDay, DateTime lastDay,
+            CancellationToken token) {
+            var calc = new NightCalculator(site, zone);
+            var result = new List<NightPayload>();
+            for (var day = firstDay; day <= lastDay; day = day.AddDays(1)) {
+                token.ThrowIfCancellationRequested();
+                var noon = FrameNoonFor(day, zone);
+                var key = (site, zone.Id, noon.UtcTicks);
+                if (!cache.TryGetValue(key, out var payload)) {
+                    try {
+                        payload = calc.Compute(noon);
+                    } catch (NightException) {
+                        payload = null;
                     }
-                    if (payload != null) result.Add(payload);
+                    if (cache.Count >= CacheNights) cache.Remove(cacheOrder.Dequeue());
+                    cache[key] = payload;
+                    cacheOrder.Enqueue(key);
                 }
-                return result;
+                if (payload != null) result.Add(payload);
             }
+            return result;
         }
 
         /// <summary>
         /// The night frame pivot follows the Unphased convention: local noon of (day - 1
         /// day), so the frame covers the night that starts on that day's evening.
         /// </summary>
-        private static DateTimeOffset FrameNoonFor(DateTime day) {
-            var tz = TimeZoneInfo.Local;
+        internal static DateTimeOffset FrameNoonFor(DateTime day, TimeZoneInfo tz) {
             var localNoon = new DateTime(day.Year, day.Month, day.Day, 12, 0, 0) - TimeSpan.FromDays(1);
             return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localNoon, tz), TimeSpan.Zero);
         }

@@ -38,25 +38,17 @@ Rule that came out of this: a site row cites its kind plus a position, and the s
 pass is not optional. The SLIM fix is the poster child - a plausible coordinate is not
 a checked one.
 
-## Rebuilding the map archive from the original base
+## Rebuilding the bundled map
 
-`assets/lunar-map.tsv.gz` is generated, not hand-edited: 66 human-site rows prepended
-to the 9,428-row natural base (with six old IAU "Statio"/landing rows folded into the
-site list, 67 sites total in the shipped archive). The rebuild must start from the
-**pristine base**, not from whatever `lunar-map.tsv` a previous rebuild left in a temp
-folder - one rebuild did exactly that and double-prepended the site rows. The safe
-recipe:
+Use the pinned Gazetteer and mare archives and the curated site table. The generator
+owns the merge and removes the replaced generic Gazetteer landing entries.
 
 ```powershell
-# 1. Decompress the base FROM GIT HEAD, never from a leftover temp copy
-git -C <repo> show HEAD:assets/lunar-map.tsv.gz > $env:TEMP\base.gz
-# decompress base.gz, drop the old 'Landing site' kind rows
-# 2. Prepend the non-comment lines of assets/landing-sites.tsv
-# 3. Join with `n, UTF-8 no BOM, trailing newline; recompress with GZipStream
+python tools/prepare-lunar-atlas.py moon.kmz mares.zip assets/lunar-map.tsv.gz --check
 ```
 
-Verify afterwards: zero duplicate names, zero site names colliding with base features,
-row count = base + sites.
+Use the same command without `--check` to regenerate the bundle. See
+[LUNAR-ATLAS-VALIDATION.md](LUNAR-ATLAS-VALIDATION.md) for source hashes and validation.
 
 ## Build gotchas
 

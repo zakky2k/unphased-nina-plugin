@@ -62,7 +62,7 @@
                                     VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.1"
                                     SmallChange="0.1" LargeChange="0.1" ValueChanged="OnDetailLevelChanged"
                                     AutomationProperties.Name="Overlay Details"
-                                    ToolTip="How much map detail to show: far left hides all names and outlines, far right shows every feature. Names and outlines scale together in 10% steps."/>
+                                    ToolTip="How much map detail to show: Off hides natural feature names and outlines. Landings has its own switch. Higher levels show smaller features."/>
                             <TextBlock x:Name="OverlayDetailValue" VerticalAlignment="Center" Width="30" Margin="0,0,8,0"
                                        Foreground="{DynamicResource PrimaryBrush}">
                                 <TextBlock.Style>
@@ -118,6 +118,12 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
+                <CheckBox x:Name="FullShadowResolution" Margin="8,0,4,0"
+                          AutomationProperties.Name="Full-resolution shadows"
+                          ToolTip="Use every viewport pixel for shadow refinement. This can take several seconds and increase CPU and memory use."
+                          Checked="OnShadowQualityChanged" Unchecked="OnShadowQualityChanged"/>
+                <TextBlock Text="Full-resolution shadows" Margin="0,0,4,0" VerticalAlignment="Center"
+                           Foreground="{DynamicResource PrimaryBrush}"/>
                 <!-- The grid and night-side toggles now live unboxed in the header LUNAR CONSOLE
                      (Resources.xaml), bound straight to the settings they write. -->
             </WrapPanel>

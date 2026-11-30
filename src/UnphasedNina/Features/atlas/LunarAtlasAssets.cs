@@ -56,7 +56,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 27360, 13680, "2.4 GiB", 2_618_490_100, 4L << 30, false, true) { Source16Bit = true }
         ];
 
-        internal static string FolderPath { get; } = System.IO.Path.Combine(
+        internal static string FolderPath { get; set; } = System.IO.Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Unphased", "lunar-atlas");
 
         internal static string ColorCachePath => PhotoOptions[0].Path;
@@ -166,10 +166,12 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         /// <summary>The high-resolution photo texture, or null when it has not been installed.</summary>
-        internal static LunarAtlasRenderer.PhotoTexture? HighColor() {
-            var tone = Selected(false) is { Source16Bit: true } ? LunarAtlasRenderer.Bright16BitTone : null;
+        internal static LunarAtlasRenderer.PhotoTexture? HighColor() => ReadPhoto(Selected(false));
+
+        internal static LunarAtlasRenderer.PhotoTexture? ReadPhoto(NasaAsset? asset) {
+            if (asset == null) return null;
+            var tone = asset.Source16Bit ? LunarAtlasRenderer.Bright16BitTone : null;
             try {
-                if (Selected(false) is not { } asset) return null;
                 if (asset.Tiled) return LunarRasterCache.ReadPreview(asset.Path, stream => {
                     using var jpeg = new MemoryStream();
                     stream.CopyTo(jpeg);
