@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.0.0 Beta (in development, unreleased)
+## 0.10.0.0 Beta
 
 - Lunar Atlas keeps its last rendered view while the next preview is prepared. The
   default shadow refinement is limited to 360,000 pixels and reuses cached coverage
