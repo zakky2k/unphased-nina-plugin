@@ -46,7 +46,7 @@ and the bundled MPL-2.0 licence. Tagging and uploading are manual steps.
    file `manifest.json` in the catalogue. Preserve the published plugin **GUID**
    across releases: the `Identifier` is the plugin's identity to the catalogue and
    to N.I.N.A. The display `Name` may change - it became *Unphased Nights* at
-   0.10.2.0, before anything was submitted - but renaming once a manifest is
+   0.10.2.1, before anything was submitted - but renaming once a manifest is
    published has to *move* `manifests/U/<old name>/…` to the new name rather than
    add a second manifest, because the catalogue build fails when one GUID appears
    under two different names, and the rename should ride a version bump so
