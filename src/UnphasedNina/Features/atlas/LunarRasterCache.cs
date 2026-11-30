@@ -163,14 +163,37 @@ namespace Zakfo.Unphased.Features.atlas {
                 return data[offset] | data[offset + 1] << 8 | data[offset + 2] << 16;
             }
 
+            /// <summary>Copies raw elevation samples, row-major, for a span of whole rows.</summary>
+            internal void ReadBand(int y, int rows, ushort[] target) {
+                if (channels != 2) throw new InvalidOperationException("Band reads need an elevation cache.");
+                for (int row = y / Side; row * Side < y + rows; row++) {
+                    int first = Math.Max(y, row * Side), last = Math.Min(y + rows, (row + 1) * Side);
+                    for (int col = 0; col < columns; col++) {
+                        var data = RawTile(col, row);
+                        int columnsInTile = Math.Min(Side, Width - col * Side);
+                        for (int r = first; r < last; r++)
+                            Buffer.BlockCopy(data, (r - row * Side) * columnsInTile * 2, target,
+                                ((r - y) * Width + col * Side) * 2, columnsInTile * 2);
+                    }
+                }
+            }
+
             private byte[] Pixel(int x, int y, out int offset) {
                 int col = x / Side, row = y / Side;
                 int w = Math.Min(Side, Width - col * Side);
                 offset = ((y % Side) * w + x % Side) * channels;
+                var tile = RawTile(col, row);
+                lastKey = row * columns + col;
+                lastTile = tile;
+                return tile;
+            }
+
+            private byte[] RawTile(int col, int row) {
                 int key = row * columns + col;
                 if (key == lastKey) return lastTile;
                 if (!tiles.TryGetValue(key, out var tile)) {
                     int h = Math.Min(Side, Height - row * Side);
+                    int w = Math.Min(Side, Width - col * Side);
                     tile = new byte[w * h * channels];
                     using var entry = OpenEntry(archive, TileName(col, row));
                     if (channels == 2) {
@@ -189,8 +212,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     tiles.Add(key, tile);
                     order.Enqueue(key);
                 }
-                lastKey = key;
-                return lastTile = tile;
+                return tile;
             }
 
             public void Dispose() => archive.Dispose();
