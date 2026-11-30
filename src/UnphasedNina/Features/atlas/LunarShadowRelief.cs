@@ -14,6 +14,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private const float MaxRayArc = .12f; // Approximately 210 km.
         private const float SolarRadiusTangent = .00465f; // Mean solar angular radius, about 0.27°.
         internal const float TerminatorBlendLimit = 2 * SolarRadiusTangent;
+        private const float StandardTerminatorPixels = 3;
         private const float GrazingIncidenceLimit = .035f; // About 2° into the nominal night side.
         private const float ElevationDatumKm = (float)LunarAtlasGeometry.RadiusKm - 10f;
         // Half the cell of the disk-wide elevation preview, about 950 m. Ray marches use this
@@ -37,7 +38,8 @@ namespace Zakfo.Unphased.Features.atlas {
             var pixels = new byte[width * height * 4];
             float dx = (float)(bounds.Width / width), dy = (float)(bounds.Height / height);
             float left = (float)bounds.X, top = (float)bounds.Y;
-            float pixel = Math.Max(dx, dy), edgeSearch = 2 * MathF.Sqrt(pixel);
+            float pixel = Math.Max(dx, dy), minimumEmission = MathF.Sqrt(pixel);
+            float featherSearch = 2 * StandardTerminatorPixels * (dx + dy);
             float rayStep = Math.Min(MaxRayStep, Math.Max(.5f * grid.CellKm, MarchCellKm) / ElevationDatumKm);
             for (int y = 0; y < height; y++) {
                 token.ThrowIfCancellationRequested();
@@ -83,17 +85,19 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (grazingSunlight && incidence > -GrazingIncidenceLimit && incidence < TerminatorBlendLimit)
                     return TerminatorShade(grid, normal, sun, incidence, rayStep, includeSlope, emission) * limb;
 
-                float night = Math.Abs(incidence) <= edgeSearch
-                    ? NightPixelCoverage(frame, sx, sy, dx * footprint / 2, dy * footprint / 2, incidence)
-                    : incidence < 0 ? 1 : 0;
-                float blocked = incidence > 0 && night < 1
-                    ? TerrainShade(grid, normal, sun, incidence, rayStep, includeSlope, emission)
-                    : 0;
-                return (night + (1 - night) * blocked) * limb;
+                if (incidence <= 0) return limb;
+                // Feather on the day side so the standard pass never lights terrain outside
+                // the geometric terminator. Keep the width fixed during subpixel sampling.
+                // Incidence changes faster per pixel near the limb.
+                float daylight = incidence * Math.Max(emission, minimumEmission) <= featherSearch
+                    ? StandardDaylight(frame, sx, sy, dx / 2, dy / 2, incidence)
+                    : 1;
+                float blocked = TerrainShade(grid, normal, sun, incidence, rayStep, includeSlope, emission);
+                return (1 - daylight * (1 - blocked)) * limb;
             }
         }
 
-        private static float NightPixelCoverage(LunarProjection frame, float x, float y, float halfX, float halfY, float incidence) {
+        private static float StandardDaylight(LunarProjection frame, float x, float y, float halfX, float halfY, float incidence) {
             // Measure the change in signed solar incidence across one projected pixel.
             // The width follows the sampling footprint, including foreshortening at the limb.
             float At(float sx, float sy) => frame.TryNormalAt(sx, sy, out var normal, out _)
@@ -101,7 +105,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 : incidence;
             float width = Math.Abs(At(x + halfX, y) - At(x - halfX, y))
                 + Math.Abs(At(x, y + halfY) - At(x, y - halfY));
-            return width > 1e-7f ? Math.Clamp(.5f - incidence / width, 0, 1) : incidence < 0 ? 1 : 0;
+            return width > 1e-7f ? SmoothStep(incidence / (StandardTerminatorPixels * width)) : 1;
         }
 
         private static float TerrainShade(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
