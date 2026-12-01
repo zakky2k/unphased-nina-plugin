@@ -939,6 +939,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     }
                     Save("atlas-print-before-fit.png", zoomed);
                     Save("atlas-print-after-fit.png", fitted);
+                    var content = (UIElement)popup.Window.Content;
+                    var sheet = new RenderTargetBitmap((int)Math.Ceiling(content.RenderSize.Width),
+                        (int)Math.Ceiling(content.RenderSize.Height), 96, 96, PixelFormats.Pbgra32);
+                    sheet.Render(content);
+                    Save("atlas-print-popup-fit.png", sheet);
                 }
                 Assert.Multiple(() => {
                     Assert.That(Visual<RadioButton>(popup.Window).Single(radio =>
@@ -998,6 +1003,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 // The view change belongs with the preview it changes, so no preview, no button.
                 Assert.That(photo.Fit, Is.Not.Null);
                 Assert.That(planner.Fit, Is.Null, "the planner chart has no live view to fit");
+                // One row under the sheet, and the fit is the leftmost of the three buttons.
+                var buttonRow = VisualTreeHelper.GetParent(photo.Fit) as Panel;
+                Assert.That(buttonRow, Is.Not.Null);
+                Assert.That(VisualTreeHelper.GetParent(photo.Print), Is.SameAs(buttonRow),
+                    "Fit full disk shares the row with Print and Cancel, under the preview");
+                Assert.That(buttonRow.Children.IndexOf(photo.Fit), Is.LessThan(buttonRow.Children.IndexOf(photo.Print)));
                 // The night chart is dark line work on white paper, so it is not offered a lightening
                 // that would only wash it out; it still gets the label size, and one page layout.
                 Assert.That(planner.Brightness.Visibility, Is.EqualTo(Visibility.Collapsed));
