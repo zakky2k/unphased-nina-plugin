@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.11.10.1 Beta
+
+### The near-field march stops at half a mask pixel
+
+0.11.10.0 walked the fine stride at the installed map's own spacing - **60 m** with the finest polar tier -
+which is finer than the picture can draw. Measured over the same Hermite ground, 15 × 10.5 km on the 60 m
+caps, five marches over the same DEM scored against a dense 50 m reference, with the Sun **12° up** so
+almost no ray exits early and the cost is honest:
+
+| Mask pixel | Cost against the old stride: terrain spacing / half a pixel / whole pixel | Shadow crossings recovered, of 187 / 62 / 27 | Error against the reference (old stride) |
+| --- | --- | --- | --- |
+| 150 m | 2.9× / **2.5×** / 1.7× | 186 / **183** / 159 | 0.0006 / **0.0014** / 0.0044 (0.0272) |
+| 270 m | 3.0× / **2.2×** / 1.5× | 61 / **52** / 43 | 0.0005 / **0.0047** / 0.0095 (0.0287) |
+| 400 m | 4.0× / **2.0×** / 1.5× | 27 / **21** / 12 | 0.0001 / **0.0058** / 0.0139 (0.0274) |
+
+**Half a pixel is the default:** it keeps the shadow detail and gives back about a third of the cost. In
+terrain that is mostly in shadow - a polar terminator at a 2° sun - the fine stride is often *cheaper* than
+the coarse one, 0.7 to 1.1×, because it reaches full occlusion and stops several kilometres sooner.
+
+One thing that came out of timing a real session, said plainly because it is easy to misattribute: the near
+field only engages when a shadow-mask pixel is finer than half the march step - about **474 m** with the 64
+samples-per-degree elevation map, since that step comes from the bundled grid's 5,760 columns rather than
+the installed one. A wide crop near the terminator draws its mask nearer **900 m** per pixel, so the near
+field is off there and a redraw that goes from 5 s to 13 s with **Full-resolution shadows** switched on is
+that option's own cost - a mask at viewport resolution plus its subpixel edge pass - which 0.11.9.0 paid in
+the same situation.
+
 ## 0.11.10.0 Beta
 
 ### The full-resolution shadow march walks its near field at the resolution it is reading

@@ -28,13 +28,15 @@
              polar-stereographic grids for 75 to 90 degrees at both poles, 120 m or 60 m per pixel, blended
              into the terrain the Atlas shades so the poles stop being soft, and 0.11.10.0 giving the
              full-resolution shadow march a near field: the first five kilometres of each ray walk at the spacing
-             of the terrain that ray is actually reading, so rims the old stride stepped over now cast their shadow.
+             of the terrain that ray is actually reading, so rims the old stride stepped over now cast their shadow,
+             and 0.11.10.1 holding that fine stride to half a mask pixel, which measured as a third of the cost back
+             for almost all of the shadow detail.
          Bump policy (the owner's, so it happens without being asked): once a
          decent batch of features is confirmed and approved in the app, bump the
          third digit and zero the last one - 0.9.2.0 becomes 0.9.3.0. When a whole
          major feature lands, bump the 0.x part and zero the rest - 0.9.x.y
          becomes 0.10.0.0. -->
-    <Version Condition="'$(Version)' == ''">0.11.10.0</Version>
+    <Version Condition="'$(Version)' == ''">0.11.10.1</Version>
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
     <!-- The plugin's display name, and the only place it is written. N.I.N.A. reads it as the

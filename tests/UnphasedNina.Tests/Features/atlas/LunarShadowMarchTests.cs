@@ -2,6 +2,7 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
 using System.Threading;
@@ -249,6 +250,359 @@ namespace UnphasedNina.Tests.Features.atlas {
                     // The scratch folder goes with the run.
                 }
             }
+        }
+
+        // What follows asks the other question about the near field: not whether a finer stride finds shadow,
+        // but what that stride costs when the picture is deep enough to use it. A full-resolution shadow
+        // redraw over the poles is a few hundred metres per pixel, while over the 60 m caps the near field
+        // walks the first five kilometres of every ray at sixty metres - four or five times the marching the
+        // picture can hold, and on a desktop at Hermite on the equinox that measured 5 s of redraw becoming
+        // 13 s. The change under test floors the fine stride at the mask pixel's own ground size.
+
+        // Only the pitches the renderer can actually reach are measured. LunarShadowRelief.Render turns the
+        // near field on where the mask pixel is no finer than half the coarse stride, and half of the 948 m
+        // stride the installed 64 samples-per-degree map implies is 474 m: a 500 m or 900 m pixel never gets
+        // a near field at all, so timing one says nothing about the app. What is left is 150 m and 270 m, the
+        // depths a polar redraw really draws at, and 400 m, the deepest pitch still inside the envelope.
+
+        // And both suns, because at two degrees up those two fields measured 93 to 96 percent shadowed, and
+        // a ray that hits a full obstruction returns at once - the fine stride barely runs and the near field
+        // looks almost free. The geometry that has to be paid for is a mostly lit field, where every ray
+        // walks out to its reach limit and the first five kilometres are marched at the fine stride. Nothing
+        // here asserts how the lit share splits; it is printed so the expensive rows are visible.
+
+        // The same neighbourhood as MeasureNearFieldAgainstADenseReference, deliberately: the pitches are
+        // views of one field rather than three fields. The area is fixed and the point count follows the
+        // pitch - a whole number of samples of that pitch across it, so 100 by 70, 56 by 39 and 38 by 26.
+        private const double PitchFieldWidthKm = 15, PitchFieldHeightKm = 10.5;
+        private const double PitchCentreLatitude = 88.6, PitchCentreLongitude = 43;
+        private static readonly double[] MaskPitchKilometres = [.15, .27, .40];
+        // Two degrees is the terminator the mask exists for; twelve is the same rectangle in daylight.
+        private static readonly double[] SunElevationsDegrees = [2, 12];
+        // Every variant is timed three times and the fastest kept: over the 988-point 400 m field a whole
+        // march is two or three milliseconds, which is one or two stopwatch ticks of noise. The occlusion
+        // values are the same on every attempt, so only the timing is a statistic here.
+        private const int TimedRepeats = 3;
+
+        /// <summary>
+        /// The 60 m caps over Hermite, marched five ways at three mask pitches and under two suns: the
+        /// production coarse stride alone, the fifty metre reference the others are aiming at, the near field
+        /// at the terrain's own spacing as 0.11.10.0 shipped it, the same stride floored at the mask pitch
+        /// (the change under test), and the same stride floored at half the mask pitch (the softer version of
+        /// it). The table is the output; the assertions only check the ordering the floors claim - every near
+        /// field closer to the reference than the coarse stride, and each floor not far from the uncapped
+        /// near field it stands in for.
+        /// </summary>
+        [Test, Explicit("Converts the published 60 m LOLA caps found in UNPHASED_NASA_FIXTURES and times the near field against three mask pitches under a low and a high sun.")]
+        public void TimesTheNearFieldAgainstTheMaskPitch() {
+            var fixtures = Environment.GetEnvironmentVariable("UNPHASED_NASA_FIXTURES");
+            Assert.That(fixtures, Is.Not.Null.And.Not.Empty,
+                "point UNPHASED_NASA_FIXTURES at the folder holding ldem_75n_60m.img and ldem_75s_60m.img");
+            var tier = LunarAtlasAssets.PolarTiers[1];
+            foreach (var cap in tier.Caps)
+                Assert.That(File.Exists(Path.Combine(fixtures, cap.File)), Is.True,
+                    $"{cap.File} ({cap.Name}) has to be in {fixtures} for this test");
+
+            var scratch = Path.Combine(TestContext.CurrentContext.WorkDirectory, "near-field-pitch",
+                Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(scratch);
+            var previousFolder = LunarAtlasAssets.FolderPath;
+            LunarAtlasAssets.FolderPath = scratch;
+            try {
+                foreach (var asset in tier.Caps)
+                    using (var source = File.OpenRead(Path.Combine(fixtures, asset.File)))
+                        LunarAtlasAssets.ConvertNasa(source, asset.Path, asset, CancellationToken.None);
+                LunarAtlasAssets.SelectPolar(tier);
+                LunarElevation.Invalidate();
+                using var caps = LunarPolarTerrain.TryOpen(tier);
+                Assert.That(caps, Is.Not.Null, "the 60 m caps this test just converted have to open");
+
+                // The dimensions of the elevation map the plugin can install as "NASA LOLA 64 ppd", so the
+                // coarse stride the march picks here is the one production picks rather than a finer or
+                // coarser stand-in: half a cell of a 5760-wide grid, 0.947 km.
+                var grid = new LunarElevation.HeightGrid(
+                    Floats(LunarAtlasAssets.ElevationWidth, LunarAtlasAssets.ElevationHeight),
+                    LunarAtlasAssets.ElevationWidth, LunarAtlasAssets.ElevationHeight);
+                grid.AttachPolar(caps);
+                Assert.That(grid.HighestKm, Is.GreaterThan(BaseKm),
+                    "the caps, not the flat base grid, are what bounds how far a ray is worth walking");
+                float coarse = LunarShadowRelief.RayStep(grid, false);
+                TestContext.WriteLine($"{tier.Name}, {caps.MapScaleKm * 1000:F0} m per sample, highest "
+                    + $"{grid.HighestKm:F3} km; base grid {grid.Width} x {grid.Height} flat at {BaseKm} km, cell "
+                    + $"{grid.CellKm:F3} km, coarse march stride {coarse * ElevationDatumKm:F4} km");
+                Assert.That(coarse * ElevationDatumKm,
+                    Is.EqualTo(LunarAtlasGeometry.RadiusKm * MathF.Tau / LunarAtlasAssets.ElevationWidth * .5f)
+                        .Within(.001f),
+                    "this base grid is the installed 64 samples-per-degree map, so the march has be walking "
+                    + "the stride production walks");
+
+                // The rectangle of ground is built once per pitch and marched under both suns: the lattice,
+                // the projection round-trip and the local heights do not move when the sun does, and a
+                // bilinear sample per point is the cheapest part of this test.
+                var measurements = new List<PitchMeasurement>();
+                foreach (double pitchKm in MaskPitchKilometres) {
+                    var field = BuildPitchField(grid, caps, tier, pitchKm);
+                    foreach (double elevation in SunElevationsDegrees)
+                        measurements.Add(MarchPitchUnderSun(field, grid, caps, coarse, elevation));
+                }
+
+                // Sanity only, and only about ordering: a floor may cost accuracy against the uncapped near
+                // field, it may not throw the accuracy away, and it may never leave the march worse off than
+                // no near field at all. Every pitch here is inside the envelope production enables, so there
+                // is no row where the near field is expected to stand down and match the baseline.
+                foreach (var m in measurements) {
+                    string at = $"at a {m.PitchKm * 1000:F0} m mask pixel with the sun {m.SunElevationDegrees:F0} degrees up";
+                    Assert.That(m.Uncapped.MeanDifference, Is.LessThan(m.Baseline.MeanDifference),
+                        $"{at}: the uncapped near field has to leave the march closer to the reference than no "
+                        + $"near field at all (uncapped {m.Uncapped.MeanDifference:F4}, baseline "
+                        + $"{m.Baseline.MeanDifference:F4})");
+                    Assert.That(m.PitchFloor.MeanDifference, Is.LessThan(m.Baseline.MeanDifference),
+                        $"{at}: the pitch-floored near field has to leave the march closer to the reference "
+                        + $"than no near field at all (floor at {m.PitchKm * 1000:F0} m "
+                        + $"{m.PitchFloor.MeanDifference:F4}, baseline {m.Baseline.MeanDifference:F4})");
+                    Assert.That(m.HalfPitchFloor.MeanDifference, Is.LessThan(m.Baseline.MeanDifference),
+                        $"{at}: the half-pitch-floored near field has to leave the march closer to the "
+                        + $"reference than no near field at all (floor at {m.PitchKm * 500:F0} m "
+                        + $"{m.HalfPitchFloor.MeanDifference:F4}, baseline {m.Baseline.MeanDifference:F4})");
+                    // A regression bound, not a tuned value: the measured cost of the half-pitch floor over
+                    // the uncapped near field grows with the pitch - 0.0006 and 0.0008 at 150 m, 0.0034 and
+                    // 0.0042 at 270 m, 0.0051 and 0.0057 at 400 m, low sun then high sun - because a coarser
+                    // sample lattice carries more of its own error against the fifty metre reference. The
+                    // baseline's own distance from the reference at those same six rows is 0.0172 to 0.0287,
+                    // so this limit still says a half-pitch floor keeps most of what the near field bought.
+                    Assert.That(m.HalfPitchFloor.MeanDifference, Is.AtMost(m.Uncapped.MeanDifference + .008f),
+                        $"{at}: flooring the near field at half the mask pitch must not move it away from the "
+                        + $"reference (half-pitch floor {m.HalfPitchFloor.MeanDifference:F4} against uncapped "
+                        + $"{m.Uncapped.MeanDifference:F4})");
+                    // Same shape for the hard floor: 0.0035, 0.0038, 0.0073, 0.0090, 0.0099 and 0.0138
+                    // measured at the six rows here, so the slack catches a floor that broke and marched
+                    // nothing rather than one that gave up a hair of agreement for a large saving in samples.
+                    Assert.That(m.PitchFloor.MeanDifference, Is.AtMost(m.Uncapped.MeanDifference + .02f),
+                        $"{at}: flooring the near field at the mask pitch must not move it away from the "
+                        + $"reference (pitch floor {m.PitchFloor.MeanDifference:F4} against uncapped "
+                        + $"{m.Uncapped.MeanDifference:F4})");
+                }
+            } finally {
+                LunarElevation.Invalidate();
+                LunarAtlasAssets.FolderPath = previousFolder;
+                try {
+                    Directory.Delete(scratch, true);
+                } catch (IOException) {
+                    // The scratch folder goes with the run.
+                }
+            }
+        }
+
+        private readonly record struct PitchField(double PitchKm, int Columns, int Rows, Vector3[] Normals,
+            float[] Locals, float LowestKm, float HighestKm, float MeanKm);
+
+        private readonly record struct PitchMeasurement(double PitchKm, double SunElevationDegrees,
+            int Columns, int Rows, float CoarseStrideKm, float UncappedStrideKm, float PitchFloorStrideKm,
+            float HalfPitchFloorStrideKm, Pass Baseline, Pass Reference, Pass Uncapped, Pass PitchFloor,
+            Pass HalfPitchFloor, int ReferenceBeyondBaseline, int UncappedBeyondBaseline,
+            int PitchFloorBeyondBaseline, int HalfPitchFloorBeyondBaseline, int ReferenceAgainstBaseline,
+            int UncappedAgainstBaseline, int PitchFloorAgainstBaseline, int HalfPitchFloorAgainstBaseline);
+
+        /// <summary>
+        /// The sample lattice for one mask pitch over the Hermite rectangle, shared by both suns: the same
+        /// inversion of the cap's polar-stereographic axes MeasureField uses, and the same check against the
+        /// product's own geometry - every point has to land back on the pixel its metres imply, or the three
+        /// pitches would be marching three different fields and the two suns different ground.
+        /// </summary>
+        private static PitchField BuildPitchField(LunarElevation.HeightGrid grid, LunarPolarTerrain caps,
+            LunarAtlasAssets.PolarTier tier, double pitchKm) {
+            const double Radians = Math.PI / 180;
+            bool north = PitchCentreLatitude >= 0;
+            int columns = (int)Math.Round(PitchFieldWidthKm / pitchKm);
+            int rows = (int)Math.Round(PitchFieldHeightKm / pitchKm);
+            double rhoCentre = 2 * LunarAtlasGeometry.RadiusKm * Math.Tan((90 - Math.Abs(PitchCentreLatitude)) / 2 * Radians);
+            double xCentre = rhoCentre * Math.Sin(PitchCentreLongitude * Radians);
+            double yCentre = (north ? 1 : -1) * rhoCentre * Math.Cos(PitchCentreLongitude * Radians);
+
+            int points = columns * rows;
+            var normals = new Vector3[points];
+            var locals = new float[points];
+            double heightSum = 0;
+            float lowest = float.MaxValue, highest = float.MinValue;
+            // Same inversion of the cap's polar-stereographic axes as MeasureField, and the same check
+            // against the product's own geometry: every point has to land back on the pixel its metres
+            // imply, or the pitches would be marching different fields.
+            var source = north ? tier.North : tier.South;
+            var capGeometry = new PolarCap(source.Width, caps.MapScaleKm, LunarPolarTerrain.CapLatitudeDegrees, north);
+            double projectionError = 0;
+            for (int row = 0; row < rows; row++)
+                for (int column = 0; column < columns; column++) {
+                    double dx = xCentre + (column + .5 - columns / 2.0) * pitchKm;
+                    double dy = yCentre + (row + .5 - rows / 2.0) * pitchKm;
+                    double rho = Math.Sqrt(dx * dx + dy * dy);
+                    double latitude = (north ? 1 : -1) * (90 - 2 * Math.Atan(rho / (2 * LunarAtlasGeometry.RadiusKm)) / Radians);
+                    double longitude = Math.Atan2(dx, north ? dy : -dy) / Radians;
+                    var (pixelX, pixelY) = capGeometry.Pixel(latitude, longitude);
+                    projectionError = Math.Max(projectionError, Math.Max(Math.Abs(pixelX - (capGeometry.Centre + dx / caps.MapScaleKm)),
+                        Math.Abs(pixelY - (capGeometry.Centre + dy / caps.MapScaleKm))));
+                    int i = row * columns + column;
+                    double cosLatitude = Math.Cos(latitude * Radians), sinLatitude = Math.Sin(latitude * Radians);
+                    normals[i] = new Vector3((float)(cosLatitude * Math.Cos(longitude * Radians)),
+                        (float)(cosLatitude * Math.Sin(longitude * Radians)), (float)sinLatitude);
+                    float u = (float)(.5 + longitude / 360), v = (float)(.5 - latitude / 180);
+                    locals[i] = grid.SampleKm(u, v);
+                    heightSum += locals[i];
+                    lowest = Math.Min(lowest, locals[i]);
+                    highest = Math.Max(highest, locals[i]);
+                }
+
+            Assert.That(projectionError, Is.LessThan(1e-6),
+                $"{pitchKm * 1000:F0} m: the metres to lat/lon inversion has to round-trip through "
+                + $"PolarCap.Pixel, worst error {projectionError:F6} of a cap pixel");
+            return new PitchField(pitchKm, columns, rows, normals, locals, lowest, highest,
+                (float)(heightSum / points));
+        }
+
+        /// <summary>
+        /// Marches one pitch rectangle under one sun five ways and prints one block of the table: the coarse
+        /// stride alone, the fifty metre reference the near fields are aiming at, and the three near fields -
+        /// uncapped, floored at the mask pitch, floored at half the mask pitch.
+        /// </summary>
+        private static PitchMeasurement MarchPitchUnderSun(PitchField field, LunarElevation.HeightGrid grid,
+            LunarPolarTerrain caps, float coarse, double sunElevationDegrees) {
+            const double Radians = Math.PI / 180;
+            var normals = field.Normals;
+            var locals = field.Locals;
+            int points = normals.Length;
+            double elevation = sunElevationDegrees * Radians;
+            var suns = new Vector3[points];
+            var incidences = new float[points];
+            double nearStepSum = 0;
+            // The sun is local east at every point rather than one inertial direction, and the heading is
+            // the sunward tangent resolved onto east and terrain north - which is how NearFieldStep measures
+            // it inside the march.
+            for (int i = 0; i < points; i++) {
+                var normal = normals[i];
+                double latitude = Math.Asin(Math.Clamp(normal.Z, -1f, 1f));
+                double longitude = Math.Atan2(normal.Y, normal.X);
+                var east = new Vector3((float)-Math.Sin(longitude), (float)Math.Cos(longitude), 0);
+                suns[i] = Vector3.Normalize(normal * (float)Math.Sin(elevation)
+                    + east * (float)Math.Cos(elevation));
+                incidences[i] = Vector3.Dot(normal, suns[i]);
+                var tangent = (suns[i] - normal * incidences[i]) / (float)Math.Cos(elevation);
+                Vector3 terrainNorth = Vector3.Cross(normal, east);
+                var heading = new Vector2(Vector3.Dot(tangent, east), Vector3.Dot(tangent, terrainNorth));
+                nearStepSum += grid.NearStepKm((float)latitude, heading);
+            }
+
+            // nearFloorPixel is in the projection plane's own units, which is what the floor inside the march
+            // multiplies back into ground kilometres; a plane unit is about RadiusKm of ground, and the
+            // march uses the elevation datum for the conversion.
+            float pitchPixel = (float)(field.PitchKm / ElevationDatumKm);
+            float halfPitchPixel = (float)(field.PitchKm * .5 / ElevationDatumKm);
+
+            // A couple of dozen untimed rays each way first, so the milliseconds below are marching rather
+            // than the first call into the shadow pass paying for its own compilation.
+            for (int i = 0; i < 32 && i < points; i++) {
+                LunarShadowRelief.CastOcclusion(grid, normals[i], suns[i], incidences[i], locals[i], coarse,
+                    ReliefKernel.Legacy, refineHorizon: true, nearField: true, nearFloorPixel: pitchPixel);
+                LunarShadowRelief.CastOcclusion(grid, normals[i], suns[i], incidences[i], locals[i], coarse,
+                    ReliefKernel.Legacy, refineHorizon: true, nearField: false);
+            }
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            // Three timed passes each, fastest kept: the whole table costs a few hundred milliseconds per
+            // field, so a single timed pass at the 400 m pitch would be a two or three millisecond reading
+            // with a stopwatch tick or two of noise in it. The occlusion values are the same every attempt,
+            // so the values kept are the values reported.
+            (float[] Values, long Milliseconds) March(float stride, bool nearField, float pixel) {
+                float[] kept = null;
+                long fastest = long.MaxValue;
+                for (int attempt = 0; attempt < TimedRepeats; attempt++) {
+                    var values = new float[points];
+                    watch.Restart();
+                    for (int i = 0; i < points; i++)
+                        values[i] = LunarShadowRelief.CastOcclusion(grid, normals[i], suns[i], incidences[i],
+                            locals[i], stride, ReliefKernel.Legacy, refineHorizon: true, nearField: nearField,
+                            nearFloorPixel: pixel);
+                    long elapsed = watch.ElapsedMilliseconds;
+                    if (elapsed < fastest) {
+                        fastest = elapsed;
+                        kept = values;
+                    }
+                }
+                return (kept, fastest);
+            }
+
+            var (baseline, baselineMs) = March(coarse, false, 0);
+            var (dense, denseMs) = March((float)(ReferenceStepKm / ElevationDatumKm), false, 0);
+            var (uncapped, uncappedMs) = March(coarse, true, 0);
+            var (pitchFloored, pitchMs) = March(coarse, true, pitchPixel);
+            var (halfFloored, halfMs) = March(coarse, true, halfPitchPixel);
+
+            var passes = new[] {
+                Summarise("baseline coarse stride", baseline, dense, baselineMs),
+                Summarise("50 m reference", dense, dense, denseMs),
+                Summarise("uncapped near field", uncapped, dense, uncappedMs),
+                Summarise("pitch-floored near field", pitchFloored, dense, pitchMs),
+                Summarise("half-pitch-floored", halfFloored, dense, halfMs)
+            };
+            TestContext.WriteLine($"{field.PitchKm * 1000:F0} m mask pixel, sun {sunElevationDegrees:F0} degrees up "
+                + $"toward local east: {points} points, {field.Columns} by {field.Rows} at "
+                + $"{field.PitchKm * 1000:F0} m steps over the same {PitchFieldWidthKm:F1} by "
+                + $"{PitchFieldHeightKm:F1} km centred {PitchCentreLatitude}, {PitchCentreLongitude}; the ground "
+                + $"there {field.LowestKm:F3} to {field.HighestKm:F3} km, mean {field.MeanKm:F3} km above the datum");
+            foreach (var pass in passes)
+                TestContext.WriteLine($"  {pass.Label,-26} mean occlusion {pass.Mean:F4}, shadowed at or above 0.5 "
+                    + $"{pass.Shadowed} of {points} ({100 * pass.Share:F1} percent), mean absolute difference from "
+                    + $"the reference {pass.MeanDifference:F4}, {pass.Milliseconds} ms");
+
+            // The three near-field strides on this line are arithmetic rather than measurement: at this
+            // latitude the blend weight is one, so the stride the march asks the grid for is the cap's own
+            // pixel, and what each pass walks is that spacing clamped by the private
+            // LunarShadowRelief.NearFieldStep between its floor - thirty metres, or the mask pixel, or half
+            // of it - and the coarse stride it is there to improve on. Reproducing that clamp is what makes
+            // the timings above readable.
+            float ceilingKm = coarse * ElevationDatumKm;
+            float StrideAt(double floorKm) => floorKm >= ceilingKm
+                ? 0f
+                : Math.Clamp(Math.Max(caps.MapScaleKm, (float)floorKm), .03f, ceilingKm);
+            float uncappedStride = StrideAt(.03);
+            float pitchStride = StrideAt(Math.Max(.03, field.PitchKm));
+            float halfStride = StrideAt(Math.Max(.03, field.PitchKm * .5));
+            TestContext.WriteLine($"  near-field stride, uncapped {uncappedStride * 1000:F0} m, pitch-floored "
+                + $"{pitchStride * 1000:F0} m, half-pitch-floored {halfStride * 1000:F0} m; spacing the grid "
+                + $"reports for these rays, mean {nearStepSum / points:F4} km; coarse stride {ceilingKm:F4} km; "
+                + $"reference stride {ReferenceStepKm * 1000:F0} m");
+
+            double against = Math.Max(1, baselineMs);
+            TestContext.WriteLine($"  milliseconds against the baseline pass: reference {(double)denseMs / against:F1}x, "
+                + $"uncapped {(double)uncappedMs / against:F1}x, pitch floor {(double)pitchMs / against:F1}x, "
+                + $"half-pitch floor {(double)halfMs / against:F1}x");
+
+            // Both directions across the 0.5 line, because that - a rim that cast nothing now casting
+            // something, or the reverse - is what an observer sees, and it is the honesty check on "the floor
+            // keeps most of the gain" that a mean absolute difference cannot be. The second number of each
+            // pair is the same helper with its arguments swapped: points the pass leaves lit that the coarse
+            // stride shadowed.
+            int referenceBeyond = BeyondBaseline(dense, baseline), referenceUnshadows = BeyondBaseline(baseline, dense);
+            int uncappedBeyond = BeyondBaseline(uncapped, baseline), uncappedUnshadows = BeyondBaseline(baseline, uncapped);
+            int pitchBeyond = BeyondBaseline(pitchFloored, baseline), pitchUnshadows = BeyondBaseline(baseline, pitchFloored);
+            int halfBeyond = BeyondBaseline(halfFloored, baseline), halfUnshadows = BeyondBaseline(baseline, halfFloored);
+            TestContext.WriteLine($"  points the pass shadows that the baseline leaves lit: reference {referenceBeyond}, "
+                + $"uncapped {uncappedBeyond}, pitch floor {pitchBeyond}, half-pitch floor {halfBeyond}; points it "
+                + $"leaves lit that the baseline shadows: reference {referenceUnshadows}, uncapped "
+                + $"{uncappedUnshadows}, pitch floor {pitchUnshadows}, half-pitch floor {halfUnshadows}");
+            return new PitchMeasurement(field.PitchKm, sunElevationDegrees, field.Columns, field.Rows, ceilingKm,
+                uncappedStride, pitchStride, halfStride, passes[0], passes[1], passes[2], passes[3], passes[4],
+                referenceBeyond, uncappedBeyond, pitchBeyond, halfBeyond, referenceUnshadows, uncappedUnshadows,
+                pitchUnshadows, halfUnshadows);
+        }
+
+        /// <summary>Points this march shadows that the baseline march leaves lit.</summary>
+        /// <remarks>
+        /// Swapping the arguments counts the other crossing of the 0.5 line: what this march gave up.
+        /// </remarks>
+        private static int BeyondBaseline(float[] values, float[] baseline) {
+            int count = 0;
+            for (int i = 0; i < values.Length; i++)
+                if (values[i] >= .5f && baseline[i] < .5f) count++;
+            return count;
         }
 
         /// <summary>
