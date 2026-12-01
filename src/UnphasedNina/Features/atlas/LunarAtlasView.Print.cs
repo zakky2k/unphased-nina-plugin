@@ -55,14 +55,20 @@ namespace Zakfo.Unphased.Features.atlas {
                     shadowStrength, options), bounds);
             });
 
-            var paper = new Rect(0, 0, 1122, 794);
             const double previewScale = .625;
             DrawingGroup pageLayout = null;
             Rect mapBounds = Rect.Empty;
             BitmapSource previewGround = null, previewShadows = null;
+            Size laidOutOn = Size.Empty;
             async Task<BitmapSource> Preview(PrintOptions options, CancellationToken token) {
                 token.ThrowIfCancellationRequested();
-                if (pageLayout == null) {
+                var paper = new Rect(options.Paper);
+                // Turning the paper changes the sheet, the map area inside it and every raster cut to
+                // that area, so the whole preview cache goes with it and is rebuilt in the new shape.
+                if (pageLayout == null || options.Paper != laidOutOn) {
+                    laidOutOn = options.Paper;
+                    previewGround = null;
+                    previewShadows = null;
                     var layout = new ChartPrintPage("Lunar Atlas", details, legend, (_, bounds) => mapBounds = bounds);
                     var printableArea = paper;
                     printableArea.Inflate(-8, -8);

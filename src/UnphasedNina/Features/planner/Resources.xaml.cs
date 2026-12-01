@@ -28,7 +28,7 @@ namespace Zakfo.Unphased.Features.planner {
                 || atlas.CapturePrintJob() is not { } job) return;
             var owner = Window.GetWindow(atlas);
             var options = PrintOptionsDialog.Show(owner, true, atlas.DefaultPrintOptions(), job.Preview);
-            if (options != null) ChartPrint.Show(owner, () => job.Page(options));
+            if (options != null) ChartPrint.Show(owner, () => job.Page(options), options.Orientation);
         }
 
         private void OnPrintPlanner(object sender, RoutedEventArgs e) {

@@ -658,17 +658,52 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(Mean(brighterPreview), Is.GreaterThan(Mean(firstPreview)));
                 Assert.That(Differences(firstPreview, brighterPreview), Is.GreaterThan(100));
                 Assert.That(popup.Chosen(), Is.EqualTo(new PrintOptions(PrintBrighten.Medium, false)));
+                // The first stop is the picture exactly as drawn, so it comes out darker than the +12 %
+                // the dialog opened on, and the preview changes rather than sitting on its first render.
+                popup.AsIs.IsChecked = true;
+                WaitForAtlas(() => preview.Source != brighterPreview, atlas);
+                var asSeenPreview = (BitmapSource)preview.Source;
+                Assert.Multiple(() => {
+                    Assert.That(popup.Chosen().Brighten, Is.EqualTo(PrintBrighten.None));
+                    Assert.That(Mean(asSeenPreview), Is.LessThan(Mean(firstPreview)),
+                        "0% prints the tones as drawn, with no gain at all");
+                });
+                // The page shape is a choice the preview has to honour, because the crop follows the sheet.
+                popup.Portrait.IsChecked = true;
+                WaitForAtlas(() => preview.Source != asSeenPreview, atlas);
+                var portraitPreview = (BitmapSource)preview.Source;
+                Assert.That(portraitPreview.PixelHeight, Is.GreaterThan(portraitPreview.PixelWidth),
+                    "the preview turns with the chosen paper");
+                popup.Landscape.IsChecked = true;
+                WaitForAtlas(() => preview.Source != portraitPreview, atlas);
+                var landscapeAgain = (BitmapSource)preview.Source;
+                Assert.That(landscapeAgain.PixelWidth, Is.GreaterThan(landscapeAgain.PixelHeight),
+                    "the preview rebuilds in the shape asked for instead of keeping the first one");
                 var folder = Environment.GetEnvironmentVariable("UNPHASED_PRINT_PREVIEW_DIR");
                 if (!string.IsNullOrEmpty(folder)) {
                     Directory.CreateDirectory(folder);
-                    var content = (UIElement)popup.Window.Content;
-                    var bitmap = new RenderTargetBitmap((int)Math.Ceiling(content.RenderSize.Width),
-                        (int)Math.Ceiling(content.RenderSize.Height), 96, 96, PixelFormats.Pbgra32);
-                    bitmap.Render(content);
-                    var png = new PngBitmapEncoder();
-                    png.Frames.Add(BitmapFrame.Create(bitmap));
-                    using var stream = File.Create(Path.Combine(folder, "atlas-print-popup.png"));
-                    png.Save(stream);
+                    void SavePopup(string name) {
+                        var content = (UIElement)popup.Window.Content;
+                        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(content.RenderSize.Width),
+                            (int)Math.Ceiling(content.RenderSize.Height), 96, 96, PixelFormats.Pbgra32);
+                        bitmap.Render(content);
+                        var png = new PngBitmapEncoder();
+                        png.Frames.Add(BitmapFrame.Create(bitmap));
+                        using var stream = File.Create(Path.Combine(folder, name));
+                        png.Save(stream);
+                    }
+                    SavePopup("atlas-print-popup.png");
+                    void SavePreview(string name, BitmapSource source) {
+                        var png = new PngBitmapEncoder();
+                        png.Frames.Add(BitmapFrame.Create(source));
+                        using var stream = File.Create(Path.Combine(folder, name));
+                        png.Save(stream);
+                    }
+                    SavePreview("atlas-print-preview-landscape.png", landscapeAgain);
+                    popup.Portrait.IsChecked = true;
+                    WaitForAtlas(() => preview.Source != landscapeAgain, atlas);
+                    SavePreview("atlas-print-preview-portrait.png", (BitmapSource)preview.Source);
+                    SavePopup("atlas-print-popup-portrait.png");
                 }
             } finally {
                 popup.Window.Close();
@@ -849,7 +884,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
         [Test]
         public void PrintOptionsDialogOffersBrightnessForTheAtlasAndLabelsForBothViews() {
-            var photo = PrintOptionsDialog.Build(null, true, new PrintOptions(PrintBrighten.Light, false));
+            var photo = PrintOptionsDialog.Build(null, true, new PrintOptions(PrintBrighten.Light, false),
+                (_, _) => System.Threading.Tasks.Task.FromResult<BitmapSource>(null));
             var planner = PrintOptionsDialog.Build(null, false, PrintOptions.AsSeen);
             Assert.Multiple(() => {
                 // Both atlas modes ask, because a photograph and the flat map's grey fills both print
@@ -858,14 +894,40 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(photo.Plus12.IsChecked, Is.True);
                 Assert.That(Visual<Slider>(photo.Window), Is.Empty);
                 Assert.That(photo.LabelOverride.Visibility, Is.EqualTo(Visibility.Collapsed));
+                // Three brightness stops, and the first one is the picture exactly as it sits on the
+                // screen. +12 % stays the default, because paper that comes out dark is the common case.
+                Assert.That(photo.AsIs.Content, Is.EqualTo("0%"));
+                Assert.That(photo.AsIs.IsChecked, Is.False);
+                Assert.That(photo.Plus12.Content, Is.EqualTo("+12%"));
+                Assert.That(photo.Plus12.IsChecked, Is.True);
+                Assert.That(photo.Plus25.Content, Is.EqualTo("+25%"));
+                // The page shape is offered where a preview proves the crop follows the paper.
+                Assert.That(photo.Paper.Visibility, Is.EqualTo(Visibility.Visible));
+                Assert.That(photo.Landscape.IsChecked, Is.True);
                 // The night chart is dark line work on white paper, so it is not offered a lightening
-                // that would only wash it out; it still gets the label size.
+                // that would only wash it out; it still gets the label size, and one page layout.
                 Assert.That(planner.Brightness.Visibility, Is.EqualTo(Visibility.Collapsed));
+                Assert.That(planner.Paper.Visibility, Is.EqualTo(Visibility.Collapsed));
                 Assert.That(planner.LabelOverride.Content, Is.EqualTo(PrintOptionsDialog.LabelOverrideText));
                 Assert.That(planner.Chosen(), Is.EqualTo(PrintOptions.AsSeen));
             });
             photo.Plus25.IsChecked = true;
             Assert.That(photo.Chosen().Level, Is.EqualTo(.25));
+            photo.AsIs.IsChecked = true;
+            Assert.That(photo.Chosen().Brighten, Is.EqualTo(PrintBrighten.None));
+            Assert.That(photo.Chosen().Level, Is.Zero, "0% leaves the printed tones exactly as drawn");
+            photo.Plus12.IsChecked = true;
+            Assert.That(photo.Chosen().Level, Is.EqualTo(.12));
+            photo.Portrait.IsChecked = true;
+            Assert.Multiple(() => {
+                Assert.That(photo.Chosen().Orientation, Is.EqualTo(PrintOrientation.Portrait));
+                Assert.That(photo.Chosen().Paper, Is.EqualTo(new Size(794, 1122)),
+                    "portrait is the same A4 sheet stood up, not a different sheet");
+                Assert.That(PrintOptionsDialog.PreviewNote(photo.Chosen().Orientation),
+                    Does.StartWith("A4 portrait"), "the caption says which sheet is being previewed");
+            });
+            photo.Landscape.IsChecked = true;
+            Assert.That(photo.Chosen().Paper, Is.EqualTo(new Size(1122, 794)));
             // Stops 2 to 7 are the ladder the map has always drawn; 0 and 1 were added below it,
             // so a deep-zoom view can ask for names smaller than 11 units.
             Assert.That(LunarVectorMap.LabelMetrics(0), Is.EqualTo((8d, 10d, 1d, 0d)));
@@ -878,6 +940,57 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 "every stop draws larger names than the one below it");
             Assert.That(LunarVectorMap.LabelMetrics(PluginSettings.MaxAtlasLabelSize),
                 Is.EqualTo(LunarVectorMap.LabelMetrics(9)), "a size past the last stop clamps, not wraps");
+        }
+
+        [Test]
+        public void LabelAllowanceIsCountedPerSideOfTheTerminator() {
+            // Up to 70 % detail the allowance is what it always was. The crowding is in the last three
+            // stops, so those climb to 150 - and the number now means per side of the terminator, with
+            // the lit half and the unlit half queueing separately.
+            Assert.That(LunarVectorMap.OverlayFloors(1, 12).LabelBudgetPerSide, Is.EqualTo(150), "All gives 150 names to each side");
+            Assert.That(LunarVectorMap.OverlayFloors(.9, 12).LabelBudgetPerSide, Is.EqualTo(130));
+            Assert.That(LunarVectorMap.OverlayFloors(.8, 12).LabelBudgetPerSide, Is.EqualTo(110));
+            Assert.That(LunarVectorMap.OverlayFloors(.7, 12).LabelBudgetPerSide, Is.EqualTo(90));
+            Assert.That(LunarVectorMap.OverlayFloors(.4, 12).LabelBudgetPerSide, Is.EqualTo(59));
+            var allowance = new[] { .1, .4, .7, .8, .9, 1 }
+                .Select(d => LunarVectorMap.OverlayFloors(d, 12).LabelBudgetPerSide).ToList();
+            Assert.That(Enumerable.Range(0, allowance.Count - 1).All(i => allowance[i] < allowance[i + 1]),
+                Is.True, "the allowance only ever grows as the slider rises");
+            // Zoom and viewport area are deliberately not in the count, and the printed page asks for
+            // the same number as the screen: that is what keeps every displayed name on the paper.
+            Assert.That(LunarVectorMap.OverlayFloors(1, 26).LabelBudgetPerSide,
+                Is.EqualTo(LunarVectorMap.OverlayFloors(1, 12).LabelBudgetPerSide),
+                "the allowance ignores how large the map is being drawn");
+            // Which features are eligible does follow the size, and both views ask that question of the
+            // same helper, so a deep-zoom screen and its printout agree about the candidate list.
+            Assert.Multiple(() => {
+                Assert.That(LunarVectorMap.MinorFloor(350, 350), Is.EqualTo(26), "the whole disc on screen");
+                Assert.That(LunarVectorMap.MinorFloor(397, 397), Is.EqualTo(26), "the whole disc on an A4 sheet");
+                Assert.That(LunarVectorMap.MinorFloor(1050, 350), Is.EqualTo(12), "a 3x zoom leaves the whole-disc floor behind");
+            });
+        }
+
+        [Test]
+        public void PageLayoutFollowsThePaperShape() {
+            // The orientation choice has to reach the layout, not only the printer: the preview draws
+            // this page, so a portrait sheet gives the map a taller area rather than a rotated moon.
+            Rect OnPaper(Size paper) {
+                Rect chart = Rect.Empty;
+                var page = new ChartPrintPage("Lunar Atlas", new[] { "a line" },
+                    Array.Empty<PrintLegendItem>(), (_, bounds) => chart = bounds);
+                var area = new Rect(new Point(0, 0), paper);
+                area.Inflate(-8, -8);
+                ChartPrint.PageContent(page, area);
+                return chart;
+            }
+            var landscape = OnPaper(new PrintOptions(PrintBrighten.None, false).Paper);
+            var portrait = OnPaper(new PrintOptions(PrintBrighten.None, false, PrintOrientation.Portrait).Paper);
+            Assert.Multiple(() => {
+                Assert.That(landscape.Width, Is.GreaterThan(landscape.Height));
+                Assert.That(portrait.Height, Is.GreaterThan(portrait.Width));
+                Assert.That(portrait.Height, Is.GreaterThan(landscape.Height),
+                    "portrait gives the map more height on the same A4 sheet");
+            });
         }
 
         [Test]
