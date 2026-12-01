@@ -74,9 +74,12 @@ namespace Zakfo.Unphased.Features.atlas {
             // position of the strongest obstruction matters along a sharp shadow edge.
             bool refineHorizon = refineEdges && pixel <= rayStep * .5f;
             // The fine near field is a full-resolution option only: it multiplies the sample count of
-            // every sunlit pixel it touches, which is a trade worth making when a crop is being printed
-            // or studied and not one the interactive overview should pay.
-            bool nearField = refineEdges;
+            // every sunlit pixel it touches, which is a trade worth making when a mask is being drawn
+            // finer than half a march step - the deep-zoom crop and print - and not one the interactive
+            // overview should pay. It is also the only case where the stride, rather than the mask, is
+            // what limits a shadow edge: at a coarser mask a rim the near field would find cannot be
+            // drawn anyway.
+            bool nearField = refineHorizon;
             for (int y = 0; y < height; y++) {
                 token.ThrowIfCancellationRequested();
                 float sy = top + (y + .5f) * dy;
