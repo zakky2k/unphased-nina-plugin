@@ -19,13 +19,14 @@
            and 0.11.8.3 taking a map back from the cache folder when the observer fetched it themselves,
            and 0.11.8.4 trimming the map tooltips to one line with the detail left to the confirm popup,
            and 0.11.8.5 telling the manual route that the cache folder may need creating and what becomes
-           of the file afterwards.
+           of the file afterwards, and 0.11.8.6 the hand-back row promising what the click does instead of
+           a state that has not happened yet.
          Bump policy (the owner's, so it happens without being asked): once a
          decent batch of features is confirmed and approved in the app, bump the
          third digit and zero the last one - 0.9.2.0 becomes 0.9.3.0. When a whole
          major feature lands, bump the 0.x part and zero the rest - 0.9.x.y
          becomes 0.10.0.0. -->
-    <Version Condition="'$(Version)' == ''">0.11.8.5</Version>
+    <Version Condition="'$(Version)' == ''">0.11.8.6</Version>
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
     <!-- The plugin's display name, and the only place it is written. N.I.N.A. reads it as the

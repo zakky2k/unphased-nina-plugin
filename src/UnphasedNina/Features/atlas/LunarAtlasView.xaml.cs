@@ -452,7 +452,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (installed == 0) {
                     if (LunarAtlasAssets.SourcePresent(asset)) {
                         menu.Items.Add(MenuAction(asset.MenuText,
-                            "A copy of this file is already in the Unphased folder: verified and installed, no download.",
+                            "A copy of this file is already in the Unphased folder. Click to verify and install, no download.",
                             () => ConfirmNasaLocal(button, asset)));
                         continue;
                     }
