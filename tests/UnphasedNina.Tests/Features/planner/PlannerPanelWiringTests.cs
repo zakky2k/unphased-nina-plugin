@@ -598,8 +598,16 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     "a lightened photo still has to survive the trip to the print thread");
                 Assert.That(Mean(lighterPhoto), Is.GreaterThan(Mean(photo) * 1.05),
                     "the lightening never reached the printed photo");
+                // Nothing on the sheet may rise faster than the percentage the dialog offered - that is
+                // what erased the terminator: the curve lifted the shadowed side far harder than the lit
+                // ground beside it, while a gain moves both by the same proportion.
+                Assert.That(Mean(lighterPhoto), Is.LessThanOrEqualTo(Mean(photo) * 1.5 + 1),
+                    "the page rose faster than the percentage it offered");
+                Assert.That(DarkMean(lighterPhoto), Is.LessThanOrEqualTo(DarkMean(photo) * 1.5 + 1),
+                    "the shadowed side of the moon rose faster than the percentage it offered");
             });
             Save(photoPage, "lunar-atlas-photo.png");
+            Save(atlas.CreatePrintPage(PrintOptions.AsSeen), "lunar-atlas-photo-as-seen.png");
             Save(lighterPhotoPage, "lunar-atlas-lighter.png");
             Save(atlas.CreatePrintPage(new PrintOptions(PrintBrighten.Medium, true)), "lunar-atlas-photo-labels.png");
 
@@ -655,6 +663,22 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 return sum / (source.PixelWidth * source.PixelHeight);
             }
 
+            // The mean tone of the darkest tenth of the picture's opaque pixels - the shadowed side of
+            // the moon, which brightening is not meant to touch.
+            static double DarkMean(BitmapSource source) {
+                var bytes = Pixels(source, out int stride);
+                var tones = new List<double>();
+                for (int i = 0; i < bytes.Length; i += stride)
+                    for (int column = 0; column < stride; column += 4)
+                        if (bytes[i + column + 3] > 250)
+                            tones.Add((bytes[i + column] + bytes[i + column + 1] + bytes[i + column + 2]) / 3.0);
+                tones.Sort();
+                int darkest = Math.Max(1, tones.Count / 10);
+                double sum = 0;
+                for (int i = 0; i < darkest; i++) sum += tones[i];
+                return sum / darkest;
+            }
+
             static int Differences(BitmapSource left, BitmapSource right) {
                 Assert.That(right.PixelWidth, Is.EqualTo(left.PixelWidth));
                 Assert.That(right.PixelHeight, Is.EqualTo(left.PixelHeight));
@@ -679,10 +703,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         [Test]
         public void PrintedPhotosAreLightenedWithoutTouchingTransparency() {
             // A printed moon comes off the paper darker than it looked on screen, because paper reflects
-            // light instead of emitting it. A gamma lift raises the mid-tones that carry the craters while
-            // leaving what was already bright where it was, and it leaves alpha alone: the edge of the disc
-            // is transparent, and lifting a channel that already has alpha multiplied into it would darken
-            // that edge rather than lighten it.
+            // light instead of emitting it. The lift is a gain, so the percentage the dialog offers is the
+            // percentage the sheet gets: every tone rises by the same proportion and only the already-white
+            // highlands run out of room. A gamma lift raised the dark end by far more than the bright end,
+            // which flattened the terminator. Alpha is left alone: the edge of the disc is transparent, and
+            // lifting a channel that already has alpha multiplied into it would darken that edge rather
+            // than lighten it.
             var pixels = new byte[] {
                 60, 90, 120, 100,   // a mid-tone with partial alpha
                 60, 90, 255, 255,   // a channel that is already bright
@@ -695,12 +721,24 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var bytes = new byte[stride * lifted.PixelHeight];
             lifted.CopyPixels(bytes, stride, 0);
             Assert.Multiple(() => {
-                Assert.That(bytes[2], Is.GreaterThan(120), "the mid-tones that carry the craters were not lifted");
-                Assert.That(bytes[12], Is.GreaterThan(128), "grey was left where it was");
-                Assert.That(bytes[6], Is.EqualTo(255), "the lightening blew out what was already bright");
+                Assert.That(bytes[0], Is.EqualTo(90), "60 did not go up by half again");
+                Assert.That(bytes[1], Is.EqualTo(135), "90 did not go up by half again");
+                Assert.That(bytes[2], Is.EqualTo(180), "the mid-tones that carry the craters were not lifted");
+                Assert.That(bytes[12], Is.EqualTo(192), "grey was left where it was");
+                Assert.That(bytes[6], Is.EqualTo(255), "the lightening blew past white");
                 Assert.That(bytes[8], Is.Zero, "the lunar night turned into grey haze");
                 Assert.That(bytes[3], Is.EqualTo(100), "the lightening changed how transparent the pixel is");
             });
+
+            // What the gain buys: the shadowed side and the lit side keep the ratio between them, so
+            // brightening the page does not decide how deep the terminator looks.
+            var terminator = new byte[] { 40, 40, 40, 255, 160, 160, 160, 255 };
+            var both = (BitmapSource)PrintPicture.Lighten(
+                BitmapSource.Create(2, 1, 96, 96, PixelFormats.Bgra32, null, terminator, 8), .5);
+            var sides = new byte[8];
+            both.CopyPixels(sides, 8, 0);
+            Assert.That(sides[0] / (double)sides[4], Is.EqualTo(40 / 160.0).Within(.01),
+                "brightening flattened the difference between the dark side and the lit ground");
         }
 
         [Test]

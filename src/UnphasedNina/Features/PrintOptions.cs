@@ -25,16 +25,20 @@ namespace Zakfo.Unphased.Features {
     internal static class PrintPicture {
         /// <summary>
         /// Lighten a bitmap for paper. A photographic moon prints dark because a screen is lit from
-        /// behind and paper is not, so lifting the mid-tones more than the highlights is what reads
-        /// as "lighter" without blowing out the bright terrain: that is a gamma lift, not a gain.
-        /// The letters are deliberately kept out of this pass - the atlas brightens its ground and
-        /// redraws its labels on top at full contrast.
+        /// behind and paper is not. The lift is a plain gain, so the percentage on the dialog is the
+        /// percentage on the sheet: every tone goes up by that much, and only the already-white
+        /// highlands run out of room at the top. A gamma lift was tried first and was too strong where
+        /// it matters least - at "+25 %" it moved a shadow tone by over half again while the lit
+        /// terrain barely moved, which flattened the terminator and the dark side while leaving the
+        /// crater detail alone. A gain keeps the ratio between the shadowed and the lit ground, so the
+        /// difference the shadow slider sets survives the trip to paper. The lettering is kept out of
+        /// this pass: the atlas brightens its ground, shading included, and redraws its outlines, grid
+        /// and labels on top exactly as drawn.
         /// </summary>
         internal static BitmapSource Lighten(BitmapSource source, double level) {
             if (level <= 0) return source;
-            double gamma = 1 / (1 + level);
             var table = new byte[256];
-            for (int i = 0; i < 256; i++) table[i] = (byte)Math.Round(255 * Math.Pow(i / 255.0, gamma));
+            for (int i = 0; i < 256; i++) table[i] = (byte)Math.Min(255, Math.Round(i * (1 + level)));
 
             // Un-premultiply first: the layers are Pbgra32, and lifting a channel that already has
             // alpha multiplied into it darkens the soft edge of the disc instead of lightening it.
