@@ -101,24 +101,20 @@ namespace Zakfo.Unphased.Features {
             };
             body.Children.Add(labels);
 
-            // The preview header carries the one view change worth making here: a page of a zoomed-in
-            // sliver of the moon is rarely what was meant, and the same Fit the zoom group offers is
-            // one press away. It lives in the header row so it reads as acting on the preview.
-            Button fitButton = null;
-            if (preview != null) {
-                var previewHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-                fitButton = new Button {
-                    Content = "Fit full disk", FontSize = 12, Padding = new Thickness(10, 3, 10, 3),
-                    VerticalAlignment = VerticalAlignment.Bottom, IsEnabled = fit != null
-                };
-                AutomationProperties.SetName(fitButton, "Fit full disk for printing");
-                DockPanel.SetDock(fitButton, Dock.Right);
-                previewHeader.Children.Add(fitButton);
-                previewHeader.Children.Add(Header("Print preview"));
-                body.Children.Add(previewHeader);
-            }
+            if (preview != null) body.Children.Add(Header("Print preview"));
 
             var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            // The view change sits under the sheet it redraws, on the same row as the two buttons that
+            // finish the job: fit first, then Print and Cancel.
+            Button fitButton = null;
+            if (preview != null) {
+                fitButton = new Button {
+                    Content = "Fit full disk", Padding = new Thickness(14, 4, 14, 4),
+                    Margin = new Thickness(0, 0, 8, 0), IsEnabled = fit != null
+                };
+                AutomationProperties.SetName(fitButton, "Fit full disk for printing");
+                actions.Children.Add(fitButton);
+            }
             var print = new Button { Content = "Print", IsDefault = true, Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(0, 0, 8, 0) };
             var cancel = new Button { Content = "Cancel", IsCancel = true, Padding = new Thickness(14, 4, 14, 4) };
             print.Click += (_, _) => window.DialogResult = true;
