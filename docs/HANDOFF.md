@@ -150,17 +150,19 @@ The plugin targets **.NET 8 for Windows** and requires
   The march timings are this desktop CPU's. The mostly-lit case is measured as well now - a sun 12 degrees up,
   where the fine stride costs 2.9 to 4.0 times the coarse march and 2.0 to 2.5 times floored at half a pixel -
   and the 60 m tier is active on the desktop, so the numbers in the table above are the worst tier, not the best.
-  The owner's desktop now has 0.11.10.1 timings at three zooms on the Hermite scene with the 60 m caps -
-  7.0 s at 1,116 %, 11.5 s at 2,219 % (5.0 s with the option off), 18.5 s at 4,800 % - and they track the
+  The owner's desktop now has 0.11.10.1 timings on the Hermite scene at three zooms - 7.0 s at 1,116 %,
+  11.5 s at 2,219 % (5.0 s with the option off) and 27.0 s at 4,800 % with the **60 m** caps against
+  **18.5 s** there with the **120 m** caps; the tier for the first two rows was not recorded. They track the
   number of march samples in the first 5 km (22, 45, 83) better than they track pixel count, which does not
-  change with zoom when the option is on. The table and the derived pitch column are in
-  `docs/LUNAR-ATLAS-VALIDATION.md`; the two checks that follow from it, the 120 m caps at a deep zoom and a
-  sun-angle sweep at fixed zoom, have not been run, and neither has any near-field measurement on MeLE.
-  A MeLE reading of the previous version was **26 s** for a full-resolution shadow render with `NASA LOLA 64 ppd` and polar terrain off,
-  and **45 s** with the 120 m caps on and the same elevation map - the version and zoom were not recorded,
-  so keep that as a ratio to beat rather than a benchmark, and note the caps roughly double the slope energy
-  and put far more pixels over the edge-refinement threshold, which is a plausible part of the difference
-  but was not measured as its cause. The zoom readout fixes what pitch the app draws at: 3,474 km divided by
+  change with zoom when the option is on, and the 4,800 % pair is clean because at that pixel the half-pixel
+  floor is inert and only the DEM pitch differs - double the samples for 1.46× the time. Table and derived
+  pitch column in `docs/LUNAR-ATLAS-VALIDATION.md`. The consequence for tuning: at deep zoom the stride is
+  already pinned to the DEM's own pitch, so the lever left is the near field's **5 km reach**, which is still
+  untuned. MeLE has no 0.11.10.1 measurement yet; its previous-version pair - **26 s** with polar terrain off,
+  **45 s** with the caps on, `NASA LOLA 64 ppd` both times - was on the **120 m** tier, and the version and
+  zoom were not recorded, so keep it as a ratio to beat rather than a benchmark. Note the caps roughly double
+  the slope energy and put far more pixels over the edge-refinement threshold, which is a plausible part of
+  that difference but was not measured as its cause. The zoom readout fixes what pitch the app draws at: 3,474 km divided by
   the zoom laid down the panel's smaller side, so 3,333 % is about 104 km of latitude and a roughly **150 m**
   mask pixel, inside the ~474 m gate where the near field engages. At that pitch with the Sun near the
   horizon the near field measured 0.9 to 1.1 times the coarse march, so a slow redraw in a polar scene there
