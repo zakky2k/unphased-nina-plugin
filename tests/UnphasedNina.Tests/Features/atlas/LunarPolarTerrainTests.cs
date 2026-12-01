@@ -631,6 +631,97 @@ public class LunarPolarTerrainTests {
             })));
     }
 
+    /// <summary>
+    /// The same small polar crop three times - caps off, 120 m caps, 60 m caps - sampled on a grid of equal
+    /// ground steps rather than equal degrees, because a lat/lon grid is what the overview is: a full disc
+    /// puts only a narrow band of pixels past 79 degrees and each of them spans kilometres of ground, which
+    /// is why comparing tiers there shows nothing at all. This crop is 300 km across at 300 m per step, so
+    /// the cap pixel size is at the sampling scale and the tiers are allowed to differ.
+    /// </summary>
+    [Test, Explicit("Needs the 120 m and 60 m caps in UNPHASED_NASA_FIXTURES and UNPHASED_PRINT_PREVIEW_DIR; writes one 300 km polar crop for each tier.")]
+    public void RenderPolarCropAtCapResolutionForEveryTier() {
+        var fixtures = Environment.GetEnvironmentVariable("UNPHASED_NASA_FIXTURES");
+        var output = Environment.GetEnvironmentVariable("UNPHASED_PRINT_PREVIEW_DIR");
+        Assert.That(fixtures, Is.Not.Null.And.Not.Empty, "point UNPHASED_NASA_FIXTURES at the LOLA polar caps");
+        Assert.That(output, Is.Not.Null.And.Not.Empty, "point UNPHASED_PRINT_PREVIEW_DIR at the print preview folder");
+        Directory.CreateDirectory(output);
+        var scratch = Path.Combine(TestContext.CurrentContext.WorkDirectory, "polar-zoom",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(scratch);
+        var previousFolder = LunarAtlasAssets.FolderPath;
+        LunarAtlasAssets.FolderPath = scratch;
+        try {
+            foreach (var tier in LunarAtlasAssets.PolarTiers)
+                foreach (var asset in new[] { tier.North, tier.South })
+                    using (var source = File.OpenRead(Path.Combine(fixtures, asset.File)))
+                        LunarAtlasAssets.ConvertNasa(source, asset.Path, asset, CancellationToken.None);
+            foreach (var (label, selection) in new[] {
+                ("off", (LunarAtlasAssets.PolarTier)null),
+                ("120m", LunarAtlasAssets.PolarTiers[0]),
+                ("60m", LunarAtlasAssets.PolarTiers[1])
+            }) {
+                LunarAtlasAssets.SelectPolar(selection);
+                LunarElevation.Invalidate();
+                var (bytes, magnitudes) = ShadeAroundPole(LunarElevation.Current);
+                WritePng(Path.Combine(output, $"polar-300km-{label}.png"), bytes);
+                var sorted = (float[])magnitudes.Clone();
+                Array.Sort(sorted);
+                TestContext.WriteLine($"{label}: mean slope {magnitudes.Average():F4}, median "
+                    + $"{sorted[sorted.Length / 2]:F4}, 95th percentile {sorted[(int)(sorted.Length * .95)]:F4}, "
+                    + $"pixels steeper than 0.05 {100 * magnitudes.Count(value => value > .05f) / magnitudes.Length:F1} percent");
+            }
+        } finally {
+            LunarElevation.Invalidate();
+            LunarAtlasAssets.FolderPath = previousFolder;
+            try {
+                Directory.Delete(scratch, true);
+            } catch (IOException) {
+                // The scratch folder goes with the run.
+            }
+        }
+    }
+
+    private const double ViewAcrossKm = 300;
+    private const int ViewPixels = 1000;
+
+    /// <summary>
+    /// Hillshades a square centred on the north pole whose steps are all the same distance over the ground,
+    /// inverted through the same polar-stereographic relation the caps are stored in, and returns the slopes
+    /// it shaded. This is the sampling a zoomed Atlas view has - a pixel per step on the ground - rather than
+    /// a degree grid that converges at the pole, so the picture and the statistics describe one thing.
+    /// Light from the east at ten degrees up, as in the wider crop above.
+    /// </summary>
+    private static (byte[] Bytes, float[] Magnitudes) ShadeAroundPole(LunarElevation.HeightGrid grid) {
+        double kmPerPixel = ViewAcrossKm / ViewPixels;
+        var bytes = new byte[ViewPixels * ViewPixels];
+        var magnitudes = new float[ViewPixels * ViewPixels];
+        var light = new Vector3(0.985f, 0f, 0.174f);
+        for (int y = 0; y < ViewPixels; y++) {
+            double dy = (y + .5 - ViewPixels / 2.0) * kmPerPixel;
+            for (int x = 0; x < ViewPixels; x++) {
+                double dx = (x + .5 - ViewPixels / 2.0) * kmPerPixel;
+                double rho = Math.Sqrt(dx * dx + dy * dy);
+                double latitude = 90 - 2 * Math.Atan(rho / (2 * LunarAtlasGeometry.RadiusKm)) / Math.PI * 180;
+                double longitude = Math.Atan2(dx, dy) / Math.PI * 180;
+                float u = (float)(.5 + longitude / 360), v = (float)(.5 - latitude / 180);
+                var slope = grid.Slopes(u, v, (float)(latitude * Math.PI / 180));
+                magnitudes[y * ViewPixels + x] = MathF.Sqrt(slope.X * slope.X + slope.Y * slope.Y);
+                var normal = Vector3.Normalize(new Vector3(-slope.X, -slope.Y, 1));
+                bytes[y * ViewPixels + x] = (byte)Math.Round(255 * MathF.Min(1,
+                    .15f + MathF.Max(0, Vector3.Dot(normal, light))));
+            }
+        }
+        return (bytes, magnitudes);
+    }
+
+    private static void WritePng(string path, byte[] bytes) {
+        var bitmap = new WriteableBitmap(ViewPixels, ViewPixels, 96, 96, PixelFormats.Gray8, null);
+        bitmap.WritePixels(new System.Windows.Int32Rect(0, 0, ViewPixels, ViewPixels), bytes, ViewPixels, 0);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using (var file = File.Create(path)) encoder.Save(file);
+    }
+
     private LunarPolarTerrain Open() {
         var terrain = LunarPolarTerrain.TryOpen(tier);
         Assert.That(terrain, Is.Not.Null, "the fixture caps this test just wrote have to open");

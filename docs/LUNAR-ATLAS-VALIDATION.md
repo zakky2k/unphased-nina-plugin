@@ -339,3 +339,32 @@ dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filt
 dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~APolarCapMatchesTheBundledElevationGrid" --logger "console;verbosity=detailed"
 ```
 
+### Why the two tiers look the same from far out
+
+`RenderPolarCropAtCapResolutionForEveryTier` answers the next question an observer asks: 120 m or 60 m,
+and at what zoom does it matter. A 300 km square centred on the north pole, shaded with the plugin's own
+slope sampler and a fixed light, sampled at **300 m per step** - a ground pitch, not a degree grid, which
+converges at the pole and smears radially when the coarse grid is read at that pitch:
+
+| Caps | Mean slope | Median | 95th percentile | Steeper than 0.05 |
+| --- | ---: | ---: | ---: | ---: |
+| Off (bundled grid) | 0.064 | 0.044 | 0.196 | 45% |
+| 120 m | 0.150 | 0.119 | 0.383 | 80% |
+| 60 m | 0.156 | 0.126 | 0.389 | 82% |
+
+So at a pitch of a few hundred metres the 60 m tier is **four percent** more slope energy than the 120 m
+tier: 2.3 times better than no caps, and indistinguishable from 120 m to the eye. Telling the two tiers apart
+means sampling at well under 100 m per pixel - in the app, a polar view a hundred kilometres across.
+
+The same arithmetic explains why neither tier can be seen in a full-disc view. In a north-up orthographic
+view the edge of the disc is 90°, and latitude φ sits at sin φ of the radius, so the whole region the caps
+touch - 75° and above - occupies the outer 3.4% of the radius, about sixteen pixel rows on a thousand-pixel
+disc, of which the fully blended part above 79° is under nine. Each of those rows stands for tens of
+kilometres of latitude, because near the rim one pixel of height is a pixel of latitude divided by cos φ:
+at 85° that is about 42 km. A 20 m difference in relief cannot appear in a pixel that spans 40 km, which is
+why a full-disc screenshot with the 120 m tier and one with the 60 m tier come out identical.
+
+```powershell
+dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~RenderPolarCropAtCapResolution" --logger "console;verbosity=detailed"
+```
+
