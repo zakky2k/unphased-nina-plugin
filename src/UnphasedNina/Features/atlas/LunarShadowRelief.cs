@@ -17,9 +17,8 @@ namespace Zakfo.Unphased.Features.atlas {
         private const float StandardTerminatorPixels = 3;
         private const float GrazingIncidenceLimit = .035f; // About 2° into the nominal night side.
         private const float ElevationDatumKm = (float)LunarAtlasGeometry.RadiusKm - 10f;
-        // Half the cell of the disk-wide elevation preview, about 950 m. Ray marches use this
-        // as their finest step: dense detail tiles raise the height accuracy of each sample,
-        // but the sun's 1.5 km penumbra means shorter steps add cost, not shadow detail.
+        // Half the cell of the disk-wide elevation preview, about 950 m. Keep this floor
+        // for the main march so dense detail tiles do not multiply its sample count.
         private const float MarchCellKm = (float)LunarAtlasGeometry.RadiusKm * MathF.Tau / LunarAtlasAssets.ElevationWidth * .5f;
 
         // The plain march step is an exact whole number of elevation cells at every zoom, so
@@ -52,11 +51,10 @@ namespace Zakfo.Unphased.Features.atlas {
             float left = (float)bounds.X, top = (float)bounds.Y;
             float pixel = Math.Max(dx, dy), minimumEmission = MathF.Sqrt(pixel);
             float featherSearch = 2 * StandardTerminatorPixels * (dx + dy);
-            // The march step is a whole number of elevation cells at every zoom, so every
-            // pixel walks the same subset of grid nodes and the cell pitch shows up as a
-            // comb of parallel ribs inside long shadows. An off-ratio multiple costs the
-            // same number of samples and decorrelates that comb instead.
             float rayStep = RayStep(grid, dephaseRelief);
+            // At deep zoom the march spacing spans several mask pixels, so the exact
+            // position of the strongest obstruction matters along a sharp shadow edge.
+            bool refineHorizon = refineEdges && pixel <= rayStep * .5f;
             for (int y = 0; y < height; y++) {
                 token.ThrowIfCancellationRequested();
                 float sy = top + (y + .5f) * dy;
@@ -101,7 +99,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 float incidence = Vector3.Dot(normal, sun);
                 float limb = Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) / (pixel * footprint) + .5f, 0, 1);
                 if (grazingSunlight && incidence > -GrazingIncidenceLimit && incidence < TerminatorBlendLimit)
-                    return TerminatorShade(grid, normal, sun, incidence, rayStep, includeSlope, emission, relief) * limb;
+                    return TerminatorShade(grid, normal, sun, incidence, rayStep, includeSlope, emission, relief,
+                        refineHorizon) * limb;
 
                 if (incidence <= 0) return limb;
                 // Feather on the day side so the standard pass never lights terrain outside
@@ -110,7 +109,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 float daylight = incidence * Math.Max(emission, minimumEmission) <= featherSearch
                     ? StandardDaylight(frame, sx, sy, dx / 2, dy / 2, incidence)
                     : 1;
-                float blocked = TerrainShade(grid, normal, sun, incidence, rayStep, includeSlope, emission, relief);
+                float blocked = TerrainShade(grid, normal, sun, incidence, rayStep, includeSlope, emission, relief,
+                    refineHorizon);
                 return (1 - daylight * (1 - blocked)) * limb;
             }
         }
@@ -127,11 +127,12 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private static float TerrainShade(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
-            float incidence, float step, bool includeSlope, float emission, ReliefKernel relief) {
+            float incidence, float step, bool includeSlope, float emission, ReliefKernel relief, bool refineHorizon) {
             float longitude = MathF.Atan2(normal.Y, normal.X);
             float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
             float u = .5f + longitude / MathF.Tau, v = .5f - latitude / MathF.PI;
-            float occlusion = CastOcclusion(grid, normal, sun, incidence, grid.SampleKm(u, v, relief), step, relief);
+            float occlusion = CastOcclusion(grid, normal, sun, incidence, grid.SampleKm(u, v, relief), step, relief,
+                refineHorizon);
             // Photo lights its slopes directly, so its shared mask only adds cast shadows.
             if (!includeSlope || occlusion >= 1) return occlusion;
             float localIncidence = TerrainIncidence(grid, normal, sun, longitude, latitude, u, v, relief);
@@ -139,7 +140,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private static float TerminatorShade(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
-            float incidence, float step, bool includeSlope, float emission, ReliefKernel relief) {
+            float incidence, float step, bool includeSlope, float emission, ReliefKernel relief, bool refineHorizon) {
             float longitude = MathF.Atan2(normal.Y, normal.X);
             float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
             float u = .5f + longitude / MathF.Tau, v = .5f - latitude / MathF.PI;
@@ -153,7 +154,8 @@ namespace Zakfo.Unphased.Features.atlas {
             if (upperTan < 0 && ElevationDatumKm + localKm < ElevationDatumKm * MathF.Sqrt(1 + upperTan * upperTan))
                 return 1;
 
-            float occlusion = CastOcclusion(grid, normal, sun, incidence, localKm, step, relief, signedHorizon: true);
+            float occlusion = CastOcclusion(grid, normal, sun, incidence, localKm, step, relief, refineHorizon,
+                signedHorizon: true);
             float sunlight = (1 - occlusion) * Math.Clamp(localIncidence * 5, 0, 1);
             if (incidence <= 0)
                 return 1 - sunlight * SmoothStep((incidence + GrazingIncidenceLimit) / .008f);
@@ -233,7 +235,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private static float CastOcclusion(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
-            float incidence, float localKm, float step, ReliefKernel relief, bool signedHorizon = false) {
+            float incidence, float localKm, float step, ReliefKernel relief, bool refineHorizon, bool signedHorizon = false) {
             float heightRoom = (grid.HighestKm - localKm) / ElevationDatumKm;
             float cosine = MathF.Sqrt(Math.Max(0, 1 - incidence * incidence));
             if (cosine < 1e-6f) return 0;
@@ -252,8 +254,28 @@ namespace Zakfo.Unphased.Features.atlas {
                 lowerTan = Math.Max(0, lowerTan);
                 reach = Math.Min(MaxRayArc, 2 * heightRoom / (MathF.Sqrt(lowerTan * lowerTan + 2 * heightRoom) + lowerTan));
             }
-            float deepest = -1;
+            float deepest = -1, bestArc = 0;
             for (float arc = step; arc <= reach; arc += step) {
+                float obstruction = Obstruction(arc);
+                if (obstruction > deepest) {
+                    if (obstruction >= 1) return 1;
+                    deepest = obstruction;
+                    bestArc = arc;
+                }
+            }
+            // Refine a partially blocked ray around its strongest sample. Keep the
+            // original start and reach of the march, and its early exit in full shadow.
+            if (refineHorizon && bestArc > step) {
+                float halfStep = .5f * step;
+                deepest = Math.Max(deepest, Obstruction(bestArc - halfStep));
+                if (bestArc + halfStep <= reach)
+                    deepest = Math.Max(deepest, Obstruction(bestArc + halfStep));
+                if (deepest >= 1) return 1;
+            }
+            // Fraction of the circular solar disk below the highest sampled obstruction.
+            return deepest == -1 ? 0 : .5f + (MathF.Asin(deepest) + deepest * MathF.Sqrt(1 - deepest * deepest)) / MathF.PI;
+
+            float Obstruction(float arc) {
                 var (sin, cos) = MathF.SinCos(arc);
                 var sample = normal * cos + sunward * sin;
                 float u = .5f + MathF.Atan2(sample.Y, sample.X) / MathF.Tau;
@@ -263,11 +285,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 float horizontal = radius * sin;
                 float sinHalfArc = MathF.Sin(arc * .5f);
                 float margin = sampleKm - localKm - 2 * radius * sinHalfArc * sinHalfArc - horizontal * tanElevation;
-                deepest = Math.Max(deepest, margin / (horizontal * SolarRadiusTangent));
-                if (deepest >= 1) return 1;
+                return margin / (horizontal * SolarRadiusTangent);
             }
-            // Fraction of the circular solar disk below the highest sampled obstruction.
-            return deepest == -1 ? 0 : .5f + (MathF.Asin(deepest) + deepest * MathF.Sqrt(1 - deepest * deepest)) / MathF.PI;
         }
     }
 }

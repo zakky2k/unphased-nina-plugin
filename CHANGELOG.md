@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.0.0 Beta
+
+- Lunar Atlas reduces visible ribbing along long shadows from sharp peaks at deep
+  zoom. Balanced and **Full-resolution shadows** both use the fix once a ray-march
+  step spans at least two shadow-mask pixels. The full-disc preview skips the extra
+  samples. The fix works with the existing prefiltered elevation map.
+- In [`LunarShadowRelief.cs`](src/UnphasedNina/Features/atlas/LunarShadowRelief.cs#L254),
+  `CastOcclusion` uses the normal ray spacing to find the strongest sampled
+  obstruction. For a partially shadowed pixel, it samples up to two half-steps
+  around that obstruction, within the original ray bounds, before computing how
+  much of the Sun is blocked. This reduces the repeated edge error when the
+  strongest obstruction falls between regular samples.
+- Standalone crops of Mons Piton, Mons Pico and Tycho showed weaker ribbing and
+  no measured slowdown on the test machine. Short-period variation along one
+  section of Piton's shadow edge fell by about 67% with the existing prefiltered
+  map. Some fine ribbing remains at extreme zoom.
+
 ## 0.10.3.0 Beta
 
 - Lunar Atlas can build a **pre-filtered copy** of the 64 ppd elevation map on your

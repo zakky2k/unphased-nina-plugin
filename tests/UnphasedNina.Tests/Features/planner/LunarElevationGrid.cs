@@ -134,6 +134,34 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
+        public void DeepShadowCropResolvesAPartialObstructionBetweenMarchSamples() {
+            const int width = 1024, size = 21, peak = 517;
+            var elevations = new float[width * (width / 2)];
+            for (int row = 0; row < width / 2; row++) {
+                elevations[row * width + peak - 1] = 1.8f;
+                elevations[row * width + peak] = 3.16f;
+                elevations[row * width + peak + 1] = 1.8f;
+            }
+            var grid = new LunarElevation.HeightGrid(elevations, width, width / 2);
+            var sun = Vector3.Normalize(new Vector3(.035f, 1, 0));
+            var frame = new LunarProjection(new LunarAtlasGeometry(Vector3.UnitX, sun, Vector3.UnitZ,
+                Vector3.UnitZ, Vector3.UnitZ, 380_000), false);
+            double x = LunarShadowRelief.RayStep(grid, false) / 2;
+            var bounds = new Rect(x - .0002, -.0002, .0004, .0004);
+
+            BitmapSource Render(bool refine) => LunarShadowRelief.Render(frame, bounds, size, size,
+                CancellationToken.None, refineEdges: refine, grid: grid, includeSlope: false);
+
+            var coarse = Render(false);
+            var detailed = Render(true);
+            int coarseCenter = Alpha(coarse, size / 2, size / 2);
+            // The neighboring mask pixels are similar, so screen-space edge sampling
+            // alone will not change the center pixel.
+            Assert.That(coarseCenter, Is.InRange(20, 220));
+            Assert.That(Alpha(detailed, size / 2, size / 2), Is.GreaterThan(coarseCenter + 30));
+        }
+
+        [Test]
         public void RefinedCropKeepsTheGeometricTerminatorAtTheSameSurfaceLocation() {
             var geometry = new LunarAtlasGeometry(Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ,
                 Vector3.UnitZ, Vector3.UnitZ, 380_000);
