@@ -9,23 +9,27 @@ half-steps around the strongest obstruction on partially shadowed rays.
 See [CastOcclusion](../src/UnphasedNina/Features/atlas/LunarShadowRelief.cs#L254)
 and the [changelog](../CHANGELOG.md#01100-beta).
 
-The working tree carries **0.11.4.0**. **0.11.1.0**, the filtered-map removal below, was
+The working tree carries **0.11.5.0**. **0.11.1.0**, the filtered-map removal below, was
 prepared but never published as a release. **0.11.2.0** adds printing to both views:
 [`ChartPrint`](../src/UnphasedNina/Features/ChartPrint.cs) draws the page - title, readouts,
 legend, the chart or atlas crop - and the two `*.Print.cs` partials decide what each view
 hands it. The planner offers a white-paper redraw or the screen colours; the Atlas prints the
 composed layers it is showing. **0.11.3.0** puts one question in front of the printer dialog:
 [`PrintOptionsDialog`](../src/UnphasedNina/Features/PrintOptionsDialog.cs) asks how much lighter
-the printed photograph goes - 25 % or 50 %, and a photo starts at 25 % - and whether the feature
+the printed picture goes - 25 % or 50 %, and it starts at 25 % - and whether the feature
 labels are drawn larger and harder-edged for paper. Two things are worth knowing before changing
 any of this. Both views must hand the print thread a **frozen bitmap** for the picture: a live
 drawing that borrows the brushes the on-screen chart is painting with cannot be frozen or shared,
 the print queue reads the page back on its own worker thread, finds nothing it can use, and the job
 arrives empty - a blank sheet, a zero-byte PDF, no exception anywhere
-(`PrintedChartsReachThePrinterAsFrozenPictures` keeps that true). And lightening must not reach the
-lettering, so the Atlas captures its photo layers alone, lifts them with a gamma curve
-([`PrintPicture`](../src/UnphasedNina/Features/PrintOptions.cs)) and draws the vector map back over
-them through `LunarVectorMap.CapturePrint`, which leaves the live map's hit targets alone.
+(`PrintedChartsReachThePrinterAsFrozenPictures` keeps that true). And lightening must never reach the
+lettering or a line, so the page is built in two halves: the **ground** is captured alone, lifted with
+a gamma curve ([`PrintPicture`](../src/UnphasedNina/Features/PrintOptions.cs)), and the ink is drawn
+back over it. In Photo mode the ground is the photo layers; in Atlas mode there is no photograph, so
+`LunarVectorMap.DrawMap` keeps its fills and its linework separable and the print capture asks for one
+half at a time (`PrintLayer.Terrain` / `PrintLayer.Ink`, 0.11.5.0 - the mare fill is ground, its rim is
+ink). Keep that split intact when touching `DrawMap`, and remember `CapturePrint` never touches the
+live map's hit targets.
 
 **0.11.4.0** retunes the **Overlay details** slider in `LunarVectorMap`, and its schedule is a rule,
 not a preference: `OverlayFloors(detail, minorFloor)` returns the label floor, the outline floor and
@@ -54,8 +58,10 @@ under changes, so a folder left behind under the old title loads a second copy o
 plugin.
 The Desktop and the MeLE Quieter 4C - host `astroq4`, reached from the Desktop over the
 `\\astroq4\Users` share - both ran the **0.10.3.0** binaries taken from the published
-release ZIP, then **0.11.1.0**, the **0.11.2.0** print build and the **0.11.3.0** print-options build
-built from the working tree; both take the **0.11.4.0** overlay-detail build from this deploy. The 0.10.2.2 set that was on the MeLE is kept at
+release ZIP, then **0.11.1.0**, the **0.11.2.0** print build, the **0.11.3.0** print-options build and
+the **0.11.4.0** overlay-detail build, all from the working tree; both take the **0.11.5.0**
+atlas-brightness build from this deploy. The 0.11.3.0 set is kept at
+`Z:\backups\Unphased Nights 0.11.3.0 print options`. The 0.10.2.2 set that was on the MeLE is kept at
 `Z:\backups\Unphased Nights 0.10.2.2`, deliberately outside the Plugins tree: a second
 folder under `Plugins\3.0.0` loads a second copy of the plugin.
 The 0.11.1.0 build removes the optional filtered elevation map and its builder. A saved

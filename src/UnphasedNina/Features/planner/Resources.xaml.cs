@@ -23,11 +23,13 @@ namespace Zakfo.Unphased.Features.planner {
         }
 
         // Both print routes ask what the paper should get before the dialog opens: how much lighter the
-        // photo goes, and whether the labels are drawn larger. Nothing here changes what is on screen.
+        // picture goes, and whether the labels are drawn larger. The atlas offers brightness in either
+        // mode, because its grey fills print dark too; the night chart is line work on white paper and
+        // has nothing to lighten. Nothing here changes what is on screen.
         private void OnPrintAtlas(object sender, RoutedEventArgs e) {
             if (sender is not Button { CommandParameter: LunarAtlasView atlas }) return;
             var owner = Window.GetWindow(atlas);
-            var options = PrintOptionsDialog.Show(owner, atlas.PrintIsPhoto, atlas.DefaultPrintOptions());
+            var options = PrintOptionsDialog.Show(owner, true, atlas.DefaultPrintOptions());
             if (options != null) ChartPrint.Show(owner, () => atlas.CreatePrintPage(options));
         }
 

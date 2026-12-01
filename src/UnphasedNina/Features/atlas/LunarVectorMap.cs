@@ -205,14 +205,18 @@ namespace Zakfo.Unphased.Features.atlas {
         internal const double MaxPrintLabelScale = 1.8;
 
         /// <summary>
-        /// The map again, as its own drawing, with print labels: the printed page composes this over
-        /// its own brightened copy of the photo layers, which is why it must not disturb the live map's
-        /// hit targets or its cached render. A labelScale of one keeps the lettering the size it is
-        /// on screen.
+        /// The map again, as its own drawing, with print labels: the printed page composes this over its
+        /// own brightened copy of the ground the map stands on, which is why it must not disturb the live
+        /// map's hit targets or its cached render. A labelScale of one keeps the lettering the size it is
+        /// on screen. The layer picks which half to draw: <see cref="Terrain"/> is the disc, the maria and
+        /// the shadow - the flat tones that print darker than they look - and <see cref="Ink"/> is the
+        /// rims, grid, markers and names, which have to keep their full contrast.
         /// </summary>
-        internal DrawingGroup CapturePrint(double labelScale) {
+        internal enum PrintLayer { All, Terrain, Ink }
+
+        internal DrawingGroup CapturePrint(double labelScale, PrintLayer layer = PrintLayer.All) {
             var group = new DrawingGroup();
-            using (var dc = group.Open()) DrawMap(dc, true, labelScale > 1 ? labelScale : 1);
+            using (var dc = group.Open()) DrawMap(dc, true, labelScale > 1 ? labelScale : 1, layer);
             return group;
         }
 
@@ -224,7 +228,9 @@ namespace Zakfo.Unphased.Features.atlas {
         // print: this copy is for the printer, so it leaves the live map's hit targets alone.
         // labelScale: the label override, a print choice that never changes the screen; one leaves the
         // lettering the size it is on screen.
-        private void DrawMap(DrawingContext drawing, bool print, double labelScale) {
+        // layer: which half of the map this copy is - see PrintLayer.
+        private void DrawMap(DrawingContext drawing, bool print, double labelScale,
+            PrintLayer layer = PrintLayer.All) {
             if (!print) hitTargets.Clear();
             if (projection is not { } frame || radius <= 0 || ActualWidth <= 0 || ActualHeight <= 0) return;
             var land = surfaceFill ?? PlannerPalette.AtlasSurfaceDefault(night);
@@ -237,13 +243,18 @@ namespace Zakfo.Unphased.Features.atlas {
             var nightInk = invertNight ? PensFor(Invert(overlayColour)) : ink;
             var gridDay = new Pen(Brush(gridColour), .8);
             var gridNight = invertNight ? new Pen(Brush(Invert(gridColour)), .8) : null;
-            drawing.DrawEllipse(atlas ? land : null, null, center, radius, radius);
+            drawing.DrawEllipse(atlas && layer != PrintLayer.Ink ? land : null, null, center, radius, radius);
             if (atlas || outlines) {
-                foreach (var polygon in Data.Value.Maria)
-                    DrawPolygon(drawing, frame, polygon, atlas ? mare : null,
-                        !atlas || outlines ? ink.Rim : null, nightInk.Rim);
+                foreach (var polygon in Data.Value.Maria) {
+                    // The mare fill is ground and takes the brightness; its rim is ink and does not.
+                    if (layer != PrintLayer.Ink)
+                        DrawPolygon(drawing, frame, polygon, atlas ? mare : null, null, null);
+                    if (layer != PrintLayer.Terrain)
+                        DrawPolygon(drawing, frame, polygon, null,
+                            !atlas || outlines ? ink.Rim : null, nightInk.Rim);
+                }
             }
-            if (shadowStrength > 0 && ShadowMask is { } mask) {
+            if (layer != PrintLayer.Ink && shadowStrength > 0 && ShadowMask is { } mask) {
                 var disk = DiskBounds;
                 drawing.PushOpacity(shadowStrength);
                 if (ShadowDetail is { } detail) {
@@ -261,22 +272,24 @@ namespace Zakfo.Unphased.Features.atlas {
                 }
                 drawing.Pop();
             }
-            drawing.DrawEllipse(null, line, center, radius, radius);
+            if (layer != PrintLayer.Terrain) drawing.DrawEllipse(null, line, center, radius, radius);
 
-            if (grid) DrawGrid(drawing, frame, gridDay, gridNight);
+            if (grid && layer != PrintLayer.Terrain) DrawGrid(drawing, frame, gridDay, gridNight);
             var visible = new Rect(0, 0, ActualWidth, ActualHeight);
             var padded = visible;
             padded.Inflate(20, 20);
             double fitRadiusPixels = Math.Min(ActualWidth, ActualHeight) / 2;
-            var namedOverlay = new DrawingGroup();
-            using (var overlay = namedOverlay.Open())
-                DrawNamedFeatures(overlay, frame, ink, nightInk, visible, padded, print, labelScale);
-            // The Robbins catalogue is the last thing to arrive: it is hundreds of rims with no names
-            // attached, so it joins only at the last three stops of the slider, and 100 % takes all of
-            // them. Its own size floor relaxes across those stops.
-            if (outlines && robbins is { } catalog && radius >= fitRadiusPixels * 2 && CatalogueAtDetail(outlineLevel))
-                DrawCatalog(drawing, catalog, frame, ink, nightInk, padded, fitRadiusPixels);
-            drawing.DrawDrawing(namedOverlay);
+            if (layer != PrintLayer.Terrain) {
+                var namedOverlay = new DrawingGroup();
+                using (var overlay = namedOverlay.Open())
+                    DrawNamedFeatures(overlay, frame, ink, nightInk, visible, padded, print, labelScale);
+                // The Robbins catalogue is the last thing to arrive: it is hundreds of rims with no names
+                // attached, so it joins only at the last three stops of the slider, and 100 % takes all of
+                // them. Its own size floor relaxes across those stops.
+                if (outlines && robbins is { } catalog && radius >= fitRadiusPixels * 2 && CatalogueAtDetail(outlineLevel))
+                    DrawCatalog(drawing, catalog, frame, ink, nightInk, padded, fitRadiusPixels);
+                drawing.DrawDrawing(namedOverlay);
+            }
         }
 
         private void DrawNamedFeatures(DrawingContext drawing, LunarProjection frame, OverlayPens ink,

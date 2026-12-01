@@ -23,12 +23,12 @@ namespace Zakfo.Unphased.Features {
         internal const string LabelOverrideText =
             "Label override - increase size and contrast of the feature labels.";
 
-        internal static PrintOptions? Show(Window? owner, bool photo, PrintOptions initial) {
-            var built = Build(owner, photo, initial);
+        internal static PrintOptions? Show(Window? owner, bool offerBrightness, PrintOptions initial) {
+            var built = Build(owner, offerBrightness, initial);
             return built.Window.ShowDialog() == true ? built.Chosen() : null;
         }
 
-        internal static PrintOptionsControls Build(Window? owner, bool photo, PrintOptions initial) {
+        internal static PrintOptionsControls Build(Window? owner, bool offerBrightness, PrintOptions initial) {
             var window = new Window {
                 Title = "Print options", SizeToContent = SizeToContent.WidthAndHeight, MinWidth = 380,
                 MaxWidth = 520, WindowStartupLocation = WindowStartupLocation.CenterOwner,
@@ -41,19 +41,20 @@ namespace Zakfo.Unphased.Features {
 
             var body = new StackPanel { Margin = new Thickness(14) };
             var brightness = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
-            brightness.Children.Add(Header("Photo brightness on paper"));
+            brightness.Children.Add(Header("Brightness on paper"));
             var asScreen = Radio("Print as on screen", PrintBrighten.None == initial.Brighten);
             var plus25 = Radio("Lighten by 25 %", PrintBrighten.Light == initial.Brighten);
             var plus50 = Radio("Lighten by 50 %", PrintBrighten.Medium == initial.Brighten);
             foreach (var radio in new[] { asScreen, plus25, plus50 }) brightness.Children.Add(radio);
             brightness.Children.Add(new TextBlock {
-                Text = "Paper is lit by the room, not from behind, so a photo of the moon prints darker "
-                    + "than it looks. Lightening lifts the shadowed terrain without washing out the bright "
-                    + "highlands. Only the photo is lightened; the labels print at full contrast.",
+                Text = "Paper is lit by the room, not from behind, so the moon prints darker than it "
+                    + "looks - a photograph most of all, but the flat map's grey fills do the same. "
+                    + "Lightening lifts the ground the picture stands on; the outlines, grid and labels "
+                    + "print at full contrast.",
                 TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 6, 0, 0),
                 Opacity = .75
             });
-            brightness.Visibility = photo ? Visibility.Visible : Visibility.Collapsed;
+            brightness.Visibility = offerBrightness ? Visibility.Visible : Visibility.Collapsed;
             body.Children.Add(brightness);
 
             var labels = new CheckBox {

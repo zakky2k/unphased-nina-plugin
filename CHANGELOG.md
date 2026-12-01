@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.5.0 Beta
+
+- **Print options** now offer the brightness choice in **Atlas** mode as well as **Photo**, and the flat
+  map starts at +25 % like the photograph does - test prints came out darker than the screen in both
+  modes. What gets lightened is the ground the picture stands on: the photograph in Photo mode, the
+  disk and mare fills and the terrain shadow in Atlas mode. The crater outlines, grid, markers and
+  lettering are redrawn on top at full contrast, so a lighter page never means a softer line or a
+  muddier label.
+
 ## 0.11.4.0 Beta
 
 - **Overlay details** in the Lunar Atlas now adds names before it adds anonymous outlines. To **70 %**
