@@ -53,13 +53,43 @@ namespace Zakfo.Unphased.Features.atlas {
 
             internal int Width { get; }
             internal int Height { get; }
-            internal float HighestKm { get; }
+            internal float HighestKm { get; private set; }
             internal float CellKm => (float)LunarAtlasGeometry.RadiusKm * MathF.Tau / Width;
 
             // Who owns the caps is the caller's business: Load attaches the pair it owns and Invalidate
             // disposes that pair when the grid is retired, while a deep-zoom grid borrows the pair a render
             // is already holding and never disposes it.
-            internal void AttachPolar(LunarPolarTerrain terrain) => polar = terrain;
+            internal void AttachPolar(LunarPolarTerrain terrain) {
+                polar = terrain;
+                // The ray-reach bound in the shadow pass works from this number, and over the poles the
+                // coarse grid's own maximum is several kilometres below what the caps actually hold, so a
+                // ray would be cut short before the ridge that shadows it.
+                if (terrain != null) HighestKm = Math.Max(HighestKm, terrain.HighestKm);
+            }
+
+            /// <summary>
+            /// The ground spacing, in km, of the samples this grid can actually read along a ray heading
+            /// `heading` (X east, Y north, unit length) at `latitude` radians. An equirectangular grid is
+            /// one cell per degree of latitude but its columns close up by cos(latitude) toward the pole:
+            /// on the 64 samples-per-degree map a ray running east at 85 degrees crosses a new column every
+            /// 41 m while a ray running north crosses one every 474 m, so a single planet-wide march step
+            /// either steps over east-west ridges or wastes samples on north-south ones. The caps hold
+            /// their own spacing in polar stereographic, which is roughly uniform in every direction, so
+            /// wherever a cap carries the terrain that spacing is what must not be stepped over.
+            /// </summary>
+            internal float NearStepKm(float latitude, Vector2 heading) {
+                float parallel = MathF.Cos(latitude);
+                if (parallel < 1e-3f) parallel = 1e-3f;
+                float alongColumns = CellKm * parallel / MathF.Max(Math.Abs(heading.X), 1e-3f);
+                float alongRows = CellKm / MathF.Max(Math.Abs(heading.Y), 1e-3f);
+                float baseStep = Math.Min(alongColumns, alongRows);
+                if (polar == null) return baseStep;
+                float weight = LunarPolarTerrain.BlendWeight(latitude * 180f / MathF.PI);
+                if (weight >= 1f) return polar.MapScaleKm;
+                // Across the blend band either field may be holding the ridge, so the finer of the two
+                // spacings is the one a march has to respect.
+                return weight <= 0f ? baseStep : Math.Min(baseStep, polar.MapScaleKm);
+            }
 
             internal void DetachPolar() {
                 var retired = polar;

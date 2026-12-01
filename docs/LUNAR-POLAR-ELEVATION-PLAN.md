@@ -72,10 +72,11 @@ conversion stays inside the memory envelope the existing tiled converter already
 7. **Tests.** Synthetic polar squares with a known crater prove the projection lands where the mathematics
    say it should, the datum shift is pinned at both ends of the signed range, and a fixture test converts
    the published caps and compares them with the elevation grid the plugin already trusts.
-8. **Still open.** The rendered polar crop with and without the caps, which is the evidence that the gain is
-   visible rather than arithmetic; and the ray-march step floor `LunarShadowRelief.MarchCellKm`, about
-   947 m, which means a 120 m grid buys slope detail and deeper zoom before it buys finer long-range cast
-   shadows.
+8. **Still open.** The ray-march step floor `LunarShadowRelief.MarchCellKm`, about 947 m, no longer caps what
+   a 120 m grid can buy: since 0.11.10.0 the first 5 km of each ray walks at the spacing of the terrain that
+   ray is reading. What is left is the stride beyond 5 km, which would need the conservative per-cell-group
+   maximum elevations to shorten safely, and a MeLE timing for a sun angle where most rays run to their
+   reach limit rather than into full shadow.
 
 ## Licence and citation
 
@@ -123,7 +124,12 @@ What else could become a deep-zoom base map, with sizes read from the publishers
 | LROC NAC polar mosaics (`NAC_POLE_NORTH` / `_SOUTH`) | NAC map-projected on GLD100 | poles | **189.5 GB and 189.3 GB** | The genuine ceiling for the poles, and far past what a plugin should ask anyone to download. |
 | Kaguya TC stereo DTMs (USGS Ready-to-Use, version 2.0 released 2026-08-12) | ~50 m, regional | ±70° mostly | per tile | Regional, not global; and LROC publishes its own comparison showing systematic errors against LOLA, so any use needs the same cross-check we ran on the polar caps. |
 
-The limit that applies to all of them is ours, not theirs: `LunarShadowRelief.MarchCellKm` sets the ray-march
-step, so terrain finer than that step buys slope shading and deeper zoom before it buys finer long-range cast
-shadows. A latitude-aware march floor is a prerequisite for any tier finer than the one shipping now.
+Our own limit used to apply to all of them: `LunarShadowRelief.MarchCellKm` set one ray-march step for the
+whole body, so terrain finer than that step bought slope shading and deeper zoom before it bought finer
+long-range cast shadows. Since 0.11.10.0 the first 5 km of each ray walks at the spacing of the terrain that
+ray is reading - 120 m where the caps carry the terrain - and that is measured, not assumed, against a 50 m
+reference march in
+[lunar atlas validation](LUNAR-ATLAS-VALIDATION.md#what-the-march-stride-costs-the-shadow-mask). What still
+caps finer terrain is the coarse stride beyond that near field, where shortening the step safely needs
+conservative maximum elevations per group of cells rather than a smaller fixed number.
 

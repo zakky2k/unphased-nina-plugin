@@ -71,9 +71,21 @@ namespace Zakfo.Unphased.Features.atlas {
         private readonly Cap north;
         private readonly Cap south;
 
-        private LunarPolarTerrain(Cap north, Cap south) {
+        /// <summary>Ground size of one cap pixel in km: 0.12 for the 120 m tier, 0.06 for the 60 m tier.</summary>
+        internal float MapScaleKm { get; }
+
+        /// <summary>
+        /// The highest point either cap records, in km above the cache datum. The cache writer stores that
+        /// number beside the tiles when the cap is converted, so reading it costs nothing, and a shadow ray
+        /// can then be bounded by the terrain it will actually cross instead of by the coarse grid alone -
+        /// the coarse grid's own maximum is up to eight kilometres lower over the poles than the caps'.
+        /// </summary>
+        internal float HighestKm => Math.Max(north.Reader.HighestKm, south.Reader.HighestKm);
+
+        private LunarPolarTerrain(Cap north, Cap south, double mapScaleKm) {
             this.north = north;
             this.south = south;
+            MapScaleKm = (float)mapScaleKm;
         }
 
         /// <summary>
@@ -89,7 +101,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 double mapScaleKm = tier.PixelMetres / 1000.0;
                 openedNorth = Open(tier.North, mapScaleKm, true);
                 openedSouth = Open(tier.South, mapScaleKm, false);
-                return new LunarPolarTerrain(openedNorth, openedSouth);
+                return new LunarPolarTerrain(openedNorth, openedSouth, mapScaleKm);
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) {
                 Logger.Error("Unphased could not open the selected LOLA polar terrain caches.", ex);
                 openedNorth?.Dispose();

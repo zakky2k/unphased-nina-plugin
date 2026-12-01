@@ -368,3 +368,58 @@ why a full-disc screenshot with the 120 m tier and one with the 60 m tier come o
 dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~RenderPolarCropAtCapResolution" --logger "console;verbosity=detailed"
 ```
 
+### What the march stride costs the shadow mask
+
+Cast shadows come from walking a ray sunward and asking how high the terrain along it rises above the
+Sun's lower limb. The stride was one planet-wide figure - about 950 m for the installed 5,760-cell
+elevation map, and `max(0.5 × cell, 947 m)` for any other - which is coarser than the polar caps installed
+in 0.11.9.0 by a factor of five to twenty. The refinement pass that polishes a shadow edge only searches
+half a stride either side of the strongest sample it already found, so a rim that no sample ever landed on
+is not refined, it is absent.
+
+`MeasureNearFieldAgainstADenseReference` (explicit) measures what that is worth, on the published 120 m
+caps, at a fixed Sun two degrees above the local horizon, 100 × 70 points at 150 m spacing - 15 × 10 km -
+sampled three ways on the same DEM: the production stride, the production stride with a fine near field,
+and a 50 m reference march. Occlusion is the fraction of the solar disk blocked; 0.5 is the middle of a
+shadow edge.
+
+| Field | Mean occlusion: stride / near field / reference | Mean absolute error vs the reference | Reference shadows it did not | Recovered | ms per 7,000 points |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Hermite, 88.6° N 43° E | 0.919 / 0.939 / 0.949 | 0.030 → **0.010** | 154 | **124** | 39 / 45 / 370 |
+| Shackleton, 89.6° S 150° E | 0.969 / 0.987 / 0.989 | 0.020 → **0.002** | 135 | **130** | 11 / 5 / 23 |
+
+Both fields sit mostly in shadow at a two-degree sun - the ground there runs from 7.1 to 11.5 km above the
+caches' 1727.4 km datum, so −2.9 to +1.5 km against the products' own radius, crater floor to rim - and a
+march returns as soon as the disk is fully covered, which is why the finer stride is not the slower one
+here. Sun angles where most rays run to their reach limit have not been timed, and these are this desktop
+CPU's numbers: a MeLE figure needs a render pressed on MeLE.
+
+The masks themselves are written as six 100 × 70 grayscale images (lit to shadowed) into the print-preview
+folder: `shadow-hermite-baseline.png`, `-nearfield.png`, `-dense.png`, and the same three for Shackleton.
+`TheNearFieldCatchesARidgeTheCoarseStrideWalksOver` is the automatic half of the same question: one point
+at 89° N, Sun 0.4° up, a 30 m ridge about 960 m across centred 2.85 km along the ray - between the coarse
+samples at 1.9 and 3.8 km. Occlusion there is **0.000 with the coarse stride and 1.000 with the near
+field**, same DEM, same Sun.
+
+The stride the near field uses is the spacing of the grid the ray is reading, along the ray's own
+direction. `ANorthSouthRayAndAnEastWestRayNeedDifferentMarchSteps` takes a grid whose cell is 85.28 km and
+asks at 85° latitude: **85.28 km along a meridian, 7.43 km along the parallel** - an equirectangular grid
+closes up by cos latitude, so a single floor scaled by latitude oversamples one direction and stays blind
+in the other. The same arithmetic on the 64 samples-per-degree map, 0.474 km per cell, gives 474 m
+north-south and 41 m east-west at 85°. Above 79° a cap carries the terrain and its pixel spacing is used
+in every direction, because polar stereographic does not converge; the mean near-field stride the caps
+report is **0.120 km** against a coarse stride of 0.95 to 1.9 km.
+
+That arithmetic also bounds what the near field can cost, which has not been timed at every latitude: a
+5 km near field at 41 m is 122 samples where the coarse march takes 5, and at the caps' 120 m it is 42.
+Only the first 5 km of the ray is affected, and the step never goes below the 30 m floor, so the worst case
+is a bounded one on the full-resolution path - the 64 samples-per-degree map at high latitude with polar
+terrain switched off - rather than something that grows with zoom.
+
+```powershell
+$env:UNPHASED_NASA_FIXTURES = "C:\path\to\the\LOLA\polar\caps"
+$env:UNPHASED_PRINT_PREVIEW_DIR = "C:\path\to\print-preview"
+dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~MeasureNearFieldAgainstADenseReference" --logger "console;verbosity=detailed"
+dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~LunarShadowMarchTests"
+```
+

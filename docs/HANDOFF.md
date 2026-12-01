@@ -2,7 +2,10 @@
 
 ## Baseline
 
-The GitHub Beta is **0.11.9.0**, whose headline is polar terrain: LOLA's polar caps, 75 to 90° at both
+The GitHub Beta is **0.11.10.0**, whose headline is the shadow march's near field: in full-resolution
+renders the first 5 km of each ray walks at the spacing of the terrain that ray is actually reading, which
+catches rims a few hundred metres wide that the old ~950 m stride stepped straight over. It sits on
+**0.11.9.0** and its polar terrain: LOLA's polar caps, 75 to 90° at both
 poles at 120 m or 60 m per pixel, install beside the elevation map and are blended into the terrain the
 Atlas shades, which more than doubles the slope that shading reads near a pole. Behind it sits
 the packaging batch: the bundled photo texture is the 4K NASA
@@ -134,11 +137,17 @@ The plugin targets **.NET 8 for Windows** and requires
 - **Polar terrain landed at 0.11.9.0 and wants a look in the app.** LOLA's polar stereographic caps
   (75 to 90°, both poles, 120 m or 60 m) install beside the elevation map and are blended into the terrain
   the Atlas shades; the measured gain and the two hillshades are recorded in
-  [lunar atlas validation](LUNAR-ATLAS-VALIDATION.md#polar-terrain-with-and-without-the-caps). Three things
-  are deliberately left: `LunarShadowRelief.MarchCellKm`, about 947 m, caps the ray-march step, so a latitude
-  aware floor is what would turn the finer grid into finer long-range cast shadows; `Invalidate()` closes the
+  [lunar atlas validation](LUNAR-ATLAS-VALIDATION.md#polar-terrain-with-and-without-the-caps). Since 0.11.10.0
+  the shadow march's near field turns that finer grid into finer cast shadows over the first 5 km of each
+  ray, measured against a 50 m reference march in
+  [the same notes](LUNAR-ATLAS-VALIDATION.md#what-the-march-stride-costs-the-shadow-mask). Three things are
+  deliberately left: beyond that near field the stride is still one planet-wide figure, and shortening it
+  safely wants conservative maximum elevations per group of DEM cells rather than a smaller constant;
+  `Invalidate()` closes the
   cap caches while a render may still be reading them, which costs one failed, logged render rather than a
-  crash; and the 60 m tier has never been installed on either machine.
+  crash; and the 60 m tier has never been installed on either machine. The march timings above are this
+  desktop CPU's in terrain that was mostly in shadow at a two-degree sun; a MeLE reading, and a sun angle
+  where most rays run to their reach limit rather than into full shadow, are still outstanding.
 - **The colour upgrade is deliberately deferred, not forgotten.** WAC_EMP carries seven bands at 152 px/degree
   (~200 m/px) and the 643 nm band at 304 px/degree (~100 m/px), each with polar-stereographic tiles for
   60-90°, so the albedo fill past ±70° can be replaced with real data in the projection the plugin already
