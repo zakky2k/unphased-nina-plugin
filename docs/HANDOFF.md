@@ -2,9 +2,15 @@
 
 ## Baseline
 
-The published GitHub Beta is **0.10.3.0**, and the
-[Beta installer](../README.md) link in the README points at the same release.
-It carries the locally built **pre-filtered 64 ppd elevation copy**, the sunlit rim
+The GitHub Beta is **0.11.0.0**, and the
+[Beta installer](../README.md) link points to that release. It reduces deep-zoom
+shadow ribbing in Balanced and **Full-resolution shadows** by sampling up to two
+half-steps around the strongest obstruction on partially shadowed rays.
+See [CastOcclusion](../src/UnphasedNina/Features/atlas/LunarShadowRelief.cs#L254)
+and the [changelog](../CHANGELOG.md#01100-beta).
+
+The **0.10.3.0** Beta introduced the locally built **pre-filtered 64 ppd elevation
+copy**, the sunlit rim
 light that now comes with the standard shadow path, and the Atlas settings rework: the
 Options page holds the values **Reset All** restores, and the Atlas keeps the settings
 it was left at. Two things were measured and withdrawn rather than shipped, because the
