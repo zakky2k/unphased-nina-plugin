@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.10.3.0 Beta
+
+- Lunar Atlas can build a **pre-filtered copy** of the 64 ppd elevation map on your
+  machine, in which every height is replaced by the mean of its 3 x 3 neighbourhood, a
+  [1 2 1] / 4 average applied once. Deep zooming carries far less of the fine parallel
+  ribbing inside long cast shadows with it selected, and it costs nothing per frame
+  because the work happens once, when the file is built. The download prompt offers to
+  build it, ticked, and **Elevation map** can rebuild it at any time; the file name says
+  what the filter is, so a different kernel can sit beside it. A copy written by an
+  earlier build is renamed rather than rebuilt.
+- Sunlit crater rims and ridges just past the terminator are drawn whether or not
+  **Full-resolution shadows** is on. The grazing pass turned out to cost nothing: 2915 ms
+  against 2685 ms for a 512 crop mask, and 8365 against 8272 at 1024, so it is no longer
+  tied to that option.
+- **Options → Lunar Atlas Defaults** now holds the values that **Reset All** restores, as
+  three sliders and five switches instead of a paragraph describing them. The Atlas also
+  keeps the settings you left it at, across reopening the dock and across restarting
+  N.I.N.A.; only the button moves them, and it leaves the mode, the orientation, the
+  overlay layers and the maps you chose alone.
+- Fix: the **Glyph style** and **Observatory time zone** dropdowns wrote their entries in
+  black, so the text sat invisible on the dark chrome.
+
 ## 0.10.2.2 Beta
 
 - Lunar Atlas shows sunlit crater rims and ridges up to about 2° beyond the
