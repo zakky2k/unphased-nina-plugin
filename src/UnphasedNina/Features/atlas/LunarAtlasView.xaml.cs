@@ -473,7 +473,48 @@ namespace Zakfo.Unphased.Features.atlas {
                     () => ConfirmNasaRemoval(asset)));
                 menu.Items.Add(entry);
             }
+            // Polar terrain is its own group rather than another row in the elevation list, because it is
+            // not an alternative to the elevation grid: it replaces the coarse rows the grid has between
+            // 75 and 90 degrees, and stays chosen independently of which grid is active everywhere else.
+            if (elevation) AddPolarRows(menu, button);
             OpenMenu(button, menu);
+        }
+
+        private void AddPolarRows(ContextMenu menu, Button button) {
+            menu.Items.Add(new Separator());
+            var heading = MenuEntry("Polar terrain",
+                "LOLA grids for 75 to 90 degrees at both poles, chosen separately from the elevation grid.");
+            heading.IsEnabled = false;
+            menu.Items.Add(heading);
+            var selected = LunarAtlasAssets.SelectedPolar();
+            foreach (var tier in LunarAtlasAssets.PolarTiers) {
+                if (!tier.Installed) {
+                    if (tier.SourcesPresent) {
+                        menu.Items.Add(MenuAction(tier.MenuText,
+                            "Copies of both cap files are already in the Unphased folder. Click to verify and install, no download.",
+                            () => ConfirmPolarLocal(button, tier)));
+                        continue;
+                    }
+                    menu.Items.Add(MenuAction(tier.MenuText,
+                        "Downloads both caps once from NASA. Select to see the source, free space and what they are used for.",
+                        () => ConfirmPolarDownload(button, tier)));
+                    continue;
+                }
+                var entry = MenuEntry(tier.MenuText + (Equals(tier, selected) ? " (active)" : " (installed)"),
+                    $"Offline caches, both caps · {FormatBytes(tier.CacheBytes)}.");
+                var use = MenuAction("Use at the poles", Equals(tier, selected) ? "Already selected."
+                    : "Terrain shading uses these caps between 75 and 90 degrees, and the selected grid elsewhere.",
+                    () => ApplyPolarSelection(tier));
+                use.IsEnabled = !Equals(tier, selected);
+                entry.Items.Add(use);
+                if (selected != null) entry.Items.Add(MenuAction("Use the elevation grid at the poles too",
+                    "Turn the polar caps off and keep their caches for offline use.",
+                    () => ApplyPolarSelection(null)));
+                entry.Items.Add(MenuAction($"Remove caches ({FormatBytes(tier.CacheBytes)})",
+                    "Delete both cap caches. Select to review.",
+                    () => ConfirmPolarRemoval(tier)));
+                menu.Items.Add(entry);
+            }
         }
 
         private static void OpenMenu(Button button, ContextMenu menu) {
@@ -596,6 +637,66 @@ namespace Zakfo.Unphased.Features.atlas {
         private void ApplyNasaSelection(bool elevation, LunarAtlasAssets.NasaAsset asset) {
             LunarAtlasAssets.Select(elevation, asset);
             RefreshNasaMaps(elevation);
+        }
+
+        // The LOLA credit is deliberately not the SVS one: these grids are the LOLA team's own gridded
+        // altimetry through the PDS Geosciences Node, not a NASA render of somebody else's mosaic.
+        private const string LolaCredit =
+            "NASA/GSFC and the LRO LOLA team (PI David E. Smith). Lunar Orbiter Laser Altimeter "
+            + "Data Record, PDS Geosciences Node.";
+
+        // One popup for both caps, because that is the decision being made: a machine with one cap
+        // installed shades one pole in fine detail and the other in coarse, which reads as a rendering
+        // fault rather than a half-finished install.
+        private void ConfirmPolarDownload(Button button, LunarAtlasAssets.PolarTier tier) {
+            var ask = $"{tier.MenuText}\n\n{DescribePolarTier(tier)}\n\n"
+                + "Downloads both caps once from NASA and verifies each SHA-256. Allow at least "
+                + $"{FormatBytes(tier.DownloadFreeBytes)} free during installation. Converted locally to tiled "
+                + "offline caches; the original grids are discarded after conversion.\n\n{LolaCredit}";
+            if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), tier.Name, ask,
+                    LunarAtlasAssets.PolarDirectoryUrl, $"Download {tier.Size}", true, ManualFolderNote)) return;
+            StartDownload(button, (progress, token) => LunarAtlasAssets.DownloadPolarAsync(tier, progress, token),
+                () => ApplyPolarSelection(tier));
+        }
+
+        private void ConfirmPolarLocal(Button button, LunarAtlasAssets.PolarTier tier) {
+            var ask = $"{tier.MenuText}\n\nCopies of both cap files are already in this folder:\n"
+                + $"{LunarAtlasAssets.SourcePath(tier.North)}\n{LunarAtlasAssets.SourcePath(tier.South)}\n\n"
+                + "Unphased reads those files instead of downloading. The conversion writes a "
+                + $"{FormatBytes(tier.ConvertedBytes)} cache between them, so allow at least "
+                + $"{FormatBytes(tier.LocalFreeBytes)} free on this drive. The source files are already "
+                + "counted, so they are not asked for again. It checks the SHA-256 of each file against "
+                + "NASA's before converting, then deletes both itself once both conversions succeed, so "
+                + "there is nothing to remove by hand.\n\n{LolaCredit}";
+            if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), tier.Name, ask,
+                    LunarAtlasAssets.PolarDirectoryUrl, "Verify and install", showSource: false)) return;
+            StartDownload(button, (progress, token) => LunarAtlasAssets.InstallLocalPolarAsync(tier, progress, token),
+                () => ApplyPolarSelection(tier), "Those files did not match");
+        }
+
+        // The comparison the row is actually offering: the elevation grid in use is coarse near the poles
+        // because an equirectangular grid spends most of its samples on the equator.
+        internal static string DescribePolarTier(LunarAtlasAssets.PolarTier tier) {
+            double gridMetres = LunarAtlasGeometry.RadiusKm * Math.PI / 180
+                / LunarAtlasAssets.ElevationWidth * 1000;
+            return $"LOLA's polar grids sample the surface every {tier.PixelMetres} m between 75 and 90 degrees, "
+                + $"against about {gridMetres:F0} m where the 64 ppd elevation grid reaches the same latitude. "
+                + "They sharpen terrain shading and slope light near the poles; they do not change the photo.";
+        }
+
+        private void ApplyPolarSelection(LunarAtlasAssets.PolarTier tier) {
+            LunarAtlasAssets.SelectPolar(tier);
+            RefreshNasaMaps(true);
+        }
+
+        private void ConfirmPolarRemoval(LunarAtlasAssets.PolarTier tier) {
+            var size = FormatBytes(tier.CacheBytes);
+            if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), tier.Name,
+                    $"Remove both cap caches ({size})? Terrain between 75 and 90 degrees falls back to the "
+                    + "selected elevation grid.", LunarAtlasAssets.PolarDirectoryUrl, "Remove")) return;
+            foreach (var cap in tier.Caps) File.Delete(cap.Path);
+            if (Equals(LunarAtlasAssets.SelectedPolar(), tier)) LunarAtlasAssets.SelectPolar(null);
+            RefreshNasaMaps(true);
         }
 
         private void RefreshNasaMaps(bool elevation) {

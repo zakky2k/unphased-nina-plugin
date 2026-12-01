@@ -20,6 +20,10 @@ namespace Zakfo.Unphased.Features.atlas {
     /// </summary>
     internal static class LunarAtlasAssets {
         private const string SvsBase = "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/";
+        // The polar elevation grids are not an SVS render: they come straight from the PDS Geosciences
+        // Node, which is where the LOLA team's own gridded products live.
+        private const string LolaBase =
+            "https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/polar/img/";
         internal const string Full2025Photo = "lroc_color_16bit_srgb.tif";
 
         internal const string ElevationFile = "ldem_16_uint.tif";
@@ -42,7 +46,12 @@ namespace Zakfo.Unphased.Features.atlas {
             // Set for mosaics whose samples are 16-bit and whose raw high byte is noticeably
             // brighter than the 2019 reference; the renderer balances them with a tone curve.
             internal bool Source16Bit { get; init; }
-            internal string Url => SvsBase + File;
+            // A polar cap is the same kind of asset with a different home and a different reading of its
+            // Width and Height: they are the sides of a square in polar stereographic projection, not the
+            // edges of an equirectangular map.
+            internal bool Polar { get; init; }
+            internal string Base { get; init; }
+            internal string Url => (Base ?? SvsBase) + File;
             internal string Path => System.IO.Path.Combine(FolderPath, Cache);
             internal string MenuText => $"{Name} · {Width:N0} × {Height:N0} · {Size}";
 
@@ -66,6 +75,57 @@ namespace Zakfo.Unphased.Features.atlas {
                 ElevationWidth, ElevationHeight, "31.7 MiB", 33_201_026, 29_586_733, true, false),
             new("NASA LOLA 64 ppd", "ldem_64_uint.tif", "0F40BCE8B42864DEDDB6943A38474879E691D5B20647AA5E54C2612B23106499", "elevation-64.tiles",
                 23040, 11520, "506.3 MiB", 530_934_146, 460_742_653, true, true)
+        ];
+
+        // LOLA's polar grids are signed half-metre heights against a reference radius of 1737.4 km, while
+        // the elevation caches this plugin already holds are unsigned half-metres against 1727.4 km - see
+        // LunarElevation.Decode and LunarShadowRelief.ElevationDatumKm. The two datums are exactly 10 km
+        // apart, so the ingest shifts every sample by 20,000 half-metres. Without that shift the caps would
+        // sit 10 km above the rest of the Moon and every polar shadow would be wrong.
+        internal const int PolarDatumHalfMetres = 20_000;
+
+        // Sizes and fingerprints measured on the published files on 2026-12-01, not from a product page.
+        // ConvertedBytes is the cache each conversion actually produced, measured the same way every other
+        // map's figure was: 110.9 MiB of signed samples becomes 92 to 96 MiB of 120 m tiles, and 443 MiB
+        // becomes 336 to 352 MiB at 60 m.
+        internal static readonly NasaAsset PolarNorth120 = new("LOLA polar 120 m north", "ldem_75n_120m.img",
+            "75C4F50576E763761DBCC73638D1EB65A3C3C73A54127FC8B5E1672829CF7FB1", "polar-120n.tiles",
+            7624, 7624, "110.9 MiB", 116_250_752, 96_929_538, true, true) { Polar = true, Base = LolaBase };
+        internal static readonly NasaAsset PolarSouth120 = new("LOLA polar 120 m south", "ldem_75s_120m.img",
+            "AE3AFC3C75C33D43666CA06C83CA08F0B12EF03B7D36D2D791D972730794391B", "polar-120s.tiles",
+            7624, 7624, "110.9 MiB", 116_250_752, 100_900_471, true, true) { Polar = true, Base = LolaBase };
+        internal static readonly NasaAsset PolarNorth60 = new("LOLA polar 60 m north", "ldem_75n_60m.img",
+            "16412A3729955825284306010BFCB015F0D3BC716C34160EB2D6EFC134162776", "polar-60n.tiles",
+            15248, 15248, "443.4 MiB", 465_003_008, 352_171_797, true, true) { Polar = true, Base = LolaBase };
+        internal static readonly NasaAsset PolarSouth60 = new("LOLA polar 60 m south", "ldem_75s_60m.img",
+            "D6D65D69C81AF3936CC667CED1C0BB1DCD2486F8BBB6215EDE0645177DAC6CE2", "polar-60s.tiles",
+            15248, 15248, "443.4 MiB", 465_003_008, 368_692_023, true, true) { Polar = true, Base = LolaBase };
+
+        /// <summary>
+        /// A polar upgrade is always both caps: one pole alone would leave the atlas blending fine
+        /// terrain on one side of the disc and coarse terrain on the other, and an observer would read
+        /// that as a rendering fault rather than a half-installed map.
+        /// </summary>
+        internal sealed record PolarTier(string Name, string Key, string Size, int PixelMetres,
+            NasaAsset North, NasaAsset South) {
+            internal string MenuText => $"{Name} · 75 to 90° both caps · {Size}";
+            internal NasaAsset[] Caps => [North, South];
+            internal bool Installed => File.Exists(North.Path) && File.Exists(South.Path);
+            internal bool SourcesPresent => File.Exists(SourcePath(North)) && File.Exists(SourcePath(South));
+            internal long CacheBytes => CacheBytes(North.Path) + CacheBytes(South.Path);
+            internal long ConvertedBytes => Caps.Sum(cap => cap.ConvertedBytes);
+            internal long DownloadFreeBytes => Caps.Sum(cap => cap.MinimumFreeBytes);
+            internal long LocalFreeBytes => Caps.Sum(cap => cap.LocalFreeBytes);
+        }
+
+        // The popup hands over the directory rather than one file, because the decision covers two files
+        // and the listing shows both names, both sizes and the label beside them.
+        internal const string PolarDirectoryUrl =
+            "https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/polar/img/";
+
+        internal static readonly PolarTier[] PolarTiers = [
+            new("LOLA polar 120 m", "polar-120", "221.7 MiB", 120, PolarNorth120, PolarSouth120),
+            new("LOLA polar 60 m", "polar-60", "886.9 MiB", 60, PolarNorth60, PolarSouth60)
         ];
 
         internal static readonly NasaAsset[] PhotoOptions = [
@@ -146,6 +206,61 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
+        // The polar overlay is chosen independently of the base elevation grid, so it has its own
+        // selection file: a machine can hold the 60 m caps and still run the 16 ppd overview everywhere
+        // else, and turning the caps off must not forget which base grid was in use.
+        private static string PolarSelectionPath => System.IO.Path.Combine(FolderPath, "polar-selected.txt");
+
+        internal static PolarTier? SelectedPolar() {
+            try {
+                using var file = File.Open(PolarSelectionPath, FileMode.Open, FileAccess.Read,
+                    FileShare.Read | FileShare.Delete);
+                using var reader = new StreamReader(file);
+                var key = reader.ReadLine();
+                if (key == "off") return null;
+                var tier = PolarTiers.FirstOrDefault(option => option.Key == key && option.Installed);
+                if (tier != null) return tier;
+            } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) {
+                // No polar terrain has been chosen on this machine yet.
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                Logger.Error("Unphased could not read the polar terrain selection.", ex);
+            }
+            return PolarTiers.LastOrDefault(option => option.Installed);
+        }
+
+        internal static void SelectPolar(PolarTier? tier) {
+            Directory.CreateDirectory(FolderPath);
+            var pending = PolarSelectionPath + "." + Guid.NewGuid().ToString("N") + ".part";
+            try {
+                File.WriteAllText(pending, tier?.Key ?? "off");
+                File.Move(pending, PolarSelectionPath, true);
+            } finally {
+                File.Delete(pending);
+            }
+        }
+
+        internal static async Task DownloadPolarAsync(PolarTier tier, IProgress<double> progress,
+            CancellationToken token) {
+            foreach (var (cap, part) in tier.Caps.Select((cap, index) => (cap, index * .5)))
+                await DownloadAsync(cap, new HalfProgress(progress, part, .5), token);
+        }
+
+        internal static async Task InstallLocalPolarAsync(PolarTier tier, IProgress<double> progress,
+            CancellationToken token) {
+            var missing = tier.Caps.FirstOrDefault(cap => !File.Exists(SourcePath(cap)));
+            if (missing != null)
+                throw new FileNotFoundException(
+                    $"Both caps have to be in the folder. {missing.File} is not there.", SourcePath(missing));
+            foreach (var (cap, part) in tier.Caps.Select((cap, index) => (cap, index * .5)))
+                await InstallLocalAsync(cap, new HalfProgress(progress, part, .5), token);
+        }
+
+        // One bar across two files: each cap reports 0 to 1 and the pair reports 0 to 1, so the progress
+        // the observer watches does not jump back half way when the second cap starts.
+        private sealed class HalfProgress(IProgress<double> outer, double from, double span) : IProgress<double> {
+            public void Report(double value) => outer.Report(from + Math.Clamp(value, 0, 1) * span);
+        }
+
         internal static async Task DownloadAsync(NasaAsset asset, IProgress<double> progress, CancellationToken token) {
             Directory.CreateDirectory(FolderPath);
             var drive = new DriveInfo(System.IO.Path.GetPathRoot(FolderPath));
@@ -218,6 +333,16 @@ namespace Zakfo.Unphased.Features.atlas {
                 progress, token, LunarCraterCatalog.ConvertArchive);
 
         internal static void ConvertNasa(Stream tif, string path, NasaAsset asset, CancellationToken token) {
+            if (asset.Polar) {
+                // Stored in its own projection rather than resampled into an equirectangular band: an
+                // equirect strip at 120 m would have to be sampled at 120 m per degree of longitude at the
+                // cap edge and at the pole, which is a factor of nearly four in width for nothing. The
+                // shading pass projects the few points it needs instead.
+                var cap = new LolaPolarGrid(tif, asset.Width);
+                LunarRasterCache.Convert(asset.Width, asset.Height, path, true, token,
+                    (y, rows, band) => cap.ReadCacheBand(y, rows, band, PolarDatumHalfMetres, token));
+                return;
+            }
             if (asset.File == Full2025Photo) {
                 var rgb = new LunarRgb48Tiff(tif, asset.Width, asset.Height);
                 LunarRasterCache.Convert(asset.Width, asset.Height, path, false, token,

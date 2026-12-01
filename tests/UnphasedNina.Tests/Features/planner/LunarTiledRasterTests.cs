@@ -285,6 +285,58 @@ public sealed class LunarTiledRasterTests {
     }
 
     /// <summary>
+    /// The polar caps are offered as a pair and their free-space figures are read from the same
+    /// ConvertedBytes as every other map, so each one has to carry a measured cache size rather than the
+    /// zero it ships with before anything has been converted.
+    /// </summary>
+    [Test]
+    public void EachPolarCapCarriesAMeasuredCacheSizeAndAFingerprint() {
+        Assert.That(LunarAtlasAssets.PolarTiers, Has.Length.EqualTo(2));
+        foreach (var tier in LunarAtlasAssets.PolarTiers) {
+            Assert.That(tier.North.Width, Is.EqualTo(tier.South.Width), tier.Name);
+            Assert.That(tier.North.Polar && tier.South.Polar, Is.True, tier.Name);
+            foreach (var cap in tier.Caps) {
+                Assert.That(cap.ConvertedBytes, Is.GreaterThan(0).And.LessThan(cap.Bytes), cap.Name);
+                Assert.That(cap.Checksum, Has.Length.EqualTo(64), cap.Name);
+                Assert.That(cap.LocalFreeBytes, Is.GreaterThan(cap.ConvertedBytes).And.LessThan(cap.MinimumFreeBytes), cap.Name);
+            }
+            Assert.That(tier.LocalFreeBytes, Is.LessThan(tier.DownloadFreeBytes), tier.Name);
+        }
+    }
+
+    /// <summary>
+    /// Converts a published LOLA polar cap and measures the cache it produces, in the same way every
+    /// other map's figure was measured, and reads back the pole's own sample so a datum shift in the
+    /// wrong direction shows up as a height nobody has rather than as a map that looks plausible.
+    /// </summary>
+    [TestCase("ldem_75n_120m.img"), TestCase("ldem_75s_120m.img"), TestCase("ldem_75n_60m.img"), TestCase("ldem_75s_60m.img")]
+    [Explicit("Converts a LOLA polar cap in UNPHASED_NASA_FIXTURES and measures its cache.")]
+    public void ConvertsPublishedPolarCap(string file) {
+        var folder = Environment.GetEnvironmentVariable("UNPHASED_NASA_FIXTURES");
+        Assert.That(folder, Is.Not.Null.And.Not.Empty, "point UNPHASED_NASA_FIXTURES at the LOLA polar caps");
+        var asset = LunarAtlasAssets.PolarTiers.SelectMany(tier => tier.Caps).First(item => item.File == file);
+        var path = Path.Combine(folder, file + ".test-cache");
+        using var source = File.OpenRead(Path.Combine(folder, file));
+        Assert.That(source.Length, Is.EqualTo(asset.Bytes));
+        Assert.That(Convert.ToHexString(SHA256.HashData(source)), Is.EqualTo(asset.Checksum));
+        source.Position = 0;
+        try {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            LunarAtlasAssets.ConvertNasa(source, path, asset, CancellationToken.None);
+            using var reader = new LunarRasterCache.Reader(path, asset.Width, asset.Height, true);
+            // The pole is the middle sample of the square (index size/2 - 1), and a height of a few
+            // kilometres is what the LOLA polar region actually reports on either datum.
+            var pole = reader.HeightAt(asset.Width / 2 - 1, asset.Height / 2 - 1);
+            Assert.That(pole, Is.InRange(0, reader.HighestKm));
+            Assert.That(pole, Is.LessThan(12f).And.GreaterThan(-12f), "the pole's height looks like a datum slip");
+            TestContext.WriteLine($"{file}: {source.Length} bytes source, {new FileInfo(path).Length} bytes cache, "
+                + $"pole {pole * 1000:F0} m above the cache datum, {timer.Elapsed.TotalSeconds:F1} s");
+        } finally {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
     /// Reads the two full-size colour mosaics by sampled scanlines and reports colour spread and
     /// horizontal detail per latitude band, so a claim that one is sharper near the poles or that the
     /// other carries more colour can be settled with numbers instead of by eye.
