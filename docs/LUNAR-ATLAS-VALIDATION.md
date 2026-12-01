@@ -418,27 +418,34 @@ are worth in milliseconds. Only the first 5 km of the ray is affected, and the s
 ### What the owner's desktop timings say about zoom
 
 Reported from a real session on **0.11.10.1**, desktop, centred on the Hermite scene, `NASA LOLA 64 ppd`,
-wall-clock from the render label, all on **2027-03-18** except where a date is given. Pitch and stride columns
-are derived, not measured: the crop down the panel's smaller side is 3,474/z km at zoom *z*, and the pixel is
-that divided by the panel's short side, taken as ~700 px here. The cap tier for the three zoom rows was not
-recorded at the time; the 4,800 % point is recorded twice on purpose, once per tier.
+wall-clock from the render label, all on the **120 m** caps on **2027-03-18** except where stated. Pitch and
+stride columns are derived, not measured: the crop down the panel's smaller side is 3,474/z km at zoom *z*,
+and the pixel is that divided by the panel's short side, taken as ~700 px here.
 
-| Zoom | Crop down the short side | Mask pixel | Caps | Near stride = min(terrain spacing, half a pixel) | Samples in the first 5 km | Hires shadows on |
+| Zoom | Crop down the short side | Mask pixel | Caps | Near stride | Samples in the first 5 km | Hires shadows on |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1,116 % | 311 km | ~444 m | not recorded | 222 m (60 m caps) | 22 | 7.0 s, and 4.0 s on 2027-04-01 |
-| 2,219 % | 157 km | ~224 m | not recorded | 112 m (60 m caps) | 45 | 11.5 s (5.0 s with the option off) |
-| 4,800 % | 72 km | ~103 m | **120 m** | 120 m, pinned to the DEM | 42 | 18.5 s |
-| 4,800 % | 72 km | ~103 m | **60 m** | 60 m, pinned to the DEM | 83 | **27.0 s** |
+| 1,116 % | 311 km | ~444 m | 120 m | **222 m**, half a pixel - the floor binds | 22 | 7.0 s, and 4.0 s on 2027-04-01 |
+| 2,219 % | 157 km | ~224 m | 120 m | **120 m**, the DEM - the floor of 112 m is below it | 42 | 11.5 s (5.0 s with the option off) |
+| 4,800 % | 72 km | ~103 m | 120 m | **120 m**, the DEM | 42 | 18.5 s |
+| 4,800 % | 72 km | ~103 m | **60 m** | **60 m**, the DEM | 83 | **27.0 s** |
 
-Two things come out of this. First, with the option on the mask is viewport resolution at every zoom, so pixel
-count cannot explain 7 s to 27 s; the march sample count tracks it far better - 22, 45, 83 samples, 2.0× then
-1.8×, against measured 1.64× then 1.61×, the compression being the parts of a render that do not march.
-Second, the 4,800 % pair is a clean tier comparison because at that pixel both tiers are past the point where
-half a pixel equals the terrain spacing, so the floor is inert and only the DEM pitch changes: doubling the
-samples from 42 to 83 cost **1.46×**. Fitting those two points puts roughly 9.8 s of fixed work and 0.21 s per
-thousand near-field samples at that zoom. Treat that split as a two-point estimate, not a measurement: the
-shading pass samples the same terrain at roughly the pixel pitch too, so the finer tier also touches more
-cache tiles, and some of the 8.5 s belongs to that rather than to the march.
+The march sample count **saturates** at the DEM's own pitch, and that fact rules the march out as the driver
+of the zoom curve. Between 2,219 % and 4,800 % the near-field stride is 120 m in both cases and every shadow
+pixel takes the same 42 samples in the near field, yet the render went from 11.5 s to 18.5 s. An earlier draft
+of this note attributed the sweep to sample count - 22, 45, 83 - which was wrong: it assumed the shallower
+rows were on the 60 m tier, and they were not. What does grow with zoom while the pixel count stays fixed is
+how much relief one pixel resolves, and that feeds two other costs: the subpixel edge pass, which re-renders
+pixels that sit on a shadow boundary and whose trigger rate should climb as the pixel gets finer relative to
+the terrain, and the cost of reading finer terrain, since consecutive samples 103 m apart touch more cache
+tiles than samples 224 m apart. The 4,800 % tier pair does isolate the DEM pitch - 42 samples against 83 for
+1.46× the wall clock - but part of that 8.5 s belongs to tile reads in the shading pass as well as to marching.
+
+The floor is still what it was meant to be, a bound on how finely the near field strides: past the zoom where
+half a pixel equals the terrain's own spacing - about **2,050 %** with the 120 m caps on a ~700 px panel,
+about **4,100 %** with the 60 m caps - the stride is pinned to the DEM and cannot go finer, which is why the
+60 m tier costs so much more at 4,800 %. Whether the zoom curve is the edge pass or the tile reads is being
+measured; until it is, the near field's **reach**, the first 5 km, remains the only march knob that still has
+range at deep zoom.
 
 The same shape shows on MeLE, on the **120 m** tier: **26 s** with polar terrain off, **45 s** with the caps on
 and the same `64 ppd` elevation map. That pair was not recorded with zoom or version, so keep it as a ratio to
