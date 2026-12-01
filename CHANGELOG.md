@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.6.1 Beta
+
+### The label switch got its label
+
+- **Lunar Atlas → Options** now reads **High contrast labels** beside the switch, next to
+  **Label size**. The toggle style draws only `ON` or `OFF` and ignores text set on the
+  control itself, so the choice arrived as a bare switch with nothing to say what it
+  switches. It is named the way every other option in that row is: words beside the
+  control, not on it.
+
 ## 0.11.6.0 Beta
 
 ### Reworked print pipeline

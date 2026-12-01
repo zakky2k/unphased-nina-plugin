@@ -2,7 +2,7 @@
 
 ## Baseline
 
-The GitHub Beta is **0.11.6.0**. The [Beta installer](../README.md) points to the
+The GitHub Beta is **0.11.6.1**. The [Beta installer](../README.md) points to the
 release ZIP. See the [changelog](../CHANGELOG.md#01160-beta) for the reworked print
 pipeline. The deep-zoom shadow fix uses targeted samples in
 [CastOcclusion](../src/UnphasedNina/Features/atlas/LunarShadowRelief.cs#L254).
@@ -100,6 +100,11 @@ The plugin targets **.NET 8 for Windows** and requires
 
 ## Behaviour to preserve
 
+- **Option rows carry their own words.** The plugin's toggle switch shows only ON or OFF
+  and ignores `Content`, so an option whose only label is text on the control itself
+  reaches the screen as a bare switch. Name every `CheckBox` with a sibling `TextBlock`,
+  as the Atlas Options rows do; the wiring tests assert both the wording and that no
+  switch stands unlabelled.
 - **Observatory clock.** Each N.I.N.A. profile can select an observatory time zone.
   Windows local time is the fallback. Keep UTC instants for astronomy and convert
   them at night boundaries, chart labels and alert display. The Atlas controls use
