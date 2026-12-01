@@ -72,6 +72,7 @@ The header wraps onto additional rows as needed.
 - **Overlays** start with the Moon enabled. Use **All** or **Reset** in each group. **Targets → All** preserves enabled targets and fills open slots in list order, up to 10. You can keep additional targets saved.
 - **Glyph style** offers photorealistic artwork for the Sun, Moon, planets and deep-sky object types. The Moon's shading follows the observing site and time, with simulated warming near the horizon in Photorealistic mode.
 - **Lunar occultations** is experimental and starts off each session. Enable it to mark predicted events for displayed planets and single stars. **Deep-sky proximity** estimates close passes for displayed targets with a catalogue size. **Find next** searches enabled alerts up to 90 days ahead and jumps to the event. Hover over a marker for timing details.
+- **Print** offers the chart on a white background or in the colours you see on screen. Either page carries the chart window, the site, sunset and sunrise, darkness and moonless figures, the Moon's illumination at midnight, the time marker when one is set, and a legend below the chart.
 
 ## Lunar Atlas
 
@@ -82,6 +83,8 @@ both to the current instant. Use the zoom buttons or scroll over the disk to zoo
 **Fit** restores the centered view. The **Options** group after **Lunar Console** holds the
 display mode, orientation, map menus, sliders and toggles. The night palette gives the Moon
 a red tint. The surface, lighting and relief work offline.
+**Print**, beside **Copy** in the console, puts the view as displayed on paper with the console
+readouts and a legend, trimming the empty space beside the disk instead of printing it as margin.
 
 Atlas defaults to **Horizon Up**, **20%** overlay detail, **70%** shadow intensity,
 and **Invert night** on. In Lunar Atlas, open **Display Palette → Atlas Colours** to

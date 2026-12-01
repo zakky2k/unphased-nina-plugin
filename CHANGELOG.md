@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.11.2.0 Beta
+
+- **Night Planner** and **Lunar Atlas** print. In the planner, **Print** offers the chart on a
+  white background or in the colours you see on screen; either page carries the chart window, the
+  observatory, sunset and sunrise, the darkness and moonless figures, the Moon's illumination at
+  midnight, and the time marker when one is set. The legend moves off the chart and sits below it.
+  The white page re-draws for paper - white canvas, black text, a dark Moon, twilight bands as
+  light grey steps, overlay tracks from the light palette - while the chart on screen keeps the
+  colours you picked.
+- In the Atlas, **Print** sits beside **Copy** in the console and puts the view as displayed on
+  paper: the photo or map surface, the relief layer, the crater and landing overlay, your pan and
+  zoom, the console readouts and a legend. Empty space beside the disk is trimmed rather than
+  printed as margin.
+- When the drawing does not fit the chosen paper, the message says so instead of blaming the
+  printer, and a printer that will not report its paper no longer takes the plugin down with it.
+
 ## 0.11.1.0 Beta
 
 - Removed the optional 3 × 3 filtered elevation map, its local builder, and its Atlas

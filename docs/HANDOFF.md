@@ -9,8 +9,15 @@ half-steps around the strongest obstruction on partially shadowed rays.
 See [CastOcclusion](../src/UnphasedNina/Features/atlas/LunarShadowRelief.cs#L254)
 and the [changelog](../CHANGELOG.md#01100-beta).
 
-The **0.10.3.0** Beta introduced the locally built **pre-filtered 64 ppd elevation
-copy**, the sunlit rim
+The working tree carries **0.11.2.0**. **0.11.1.0**, the filtered-map removal below, was
+prepared but never published as a release. **0.11.2.0** adds printing to both views:
+[`ChartPrint`](../src/UnphasedNina/Features/ChartPrint.cs) draws the page - title, readouts,
+legend, the chart or atlas crop - and the two `*.Print.cs` partials decide what each view
+hands it. The planner offers a white-paper redraw or the screen colours; the Atlas prints the
+composed layers it is showing.
+
+The **0.10.3.0** Beta introduced a locally built **pre-filtered 64 ppd elevation
+copy**, retired at 0.11.1.0, the sunlit rim
 light that now comes with the standard shadow path, and the Atlas settings rework: the
 Options page holds the values **Reset All** restores, and the Atlas keeps the settings
 it was left at. Two things were measured and withdrawn rather than shipped, because the
@@ -23,9 +30,9 @@ assembly name and the Night Planner *view* are unchanged, but the name N.I.N.A. 
 under changes, so a folder left behind under the old title loads a second copy of the
 plugin.
 The Desktop and the MeLE Quieter 4C - host `astroq4`, reached from the Desktop over the
-`\\astroq4\Users` share - both hold the **0.10.3.0** binaries taken from the published
-release ZIP, so each deployed file on either machine is byte-identical to the asset behind
-the manifest checksum. The 0.10.2.2 set that was on the MeLE is kept at
+`\\astroq4\Users` share - both ran the **0.10.3.0** binaries taken from the published
+release ZIP, and both are now on **0.11.1.0** built from the working tree; the Desktop takes
+the **0.11.2.0** print build from this deploy. The 0.10.2.2 set that was on the MeLE is kept at
 `Z:\backups\Unphased Nights 0.10.2.2`, deliberately outside the Plugins tree: a second
 folder under `Plugins\3.0.0` loads a second copy of the plugin.
 The 0.11.1.0 build removes the optional filtered elevation map and its builder. A saved
