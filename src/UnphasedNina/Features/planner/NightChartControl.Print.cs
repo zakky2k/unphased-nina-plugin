@@ -9,14 +9,23 @@ namespace Zakfo.Unphased.Features.planner {
     public partial class NightChartControl {
         private static readonly Size PrintChartSize = new(1000, 400);
         private const double PrintPictureScale = 3;
+        private const double PrintLabelEnlarge = 1.3;
 
-        internal ChartPrintPage CreatePrintPage(bool paper) {
+        internal ChartPrintPage CreatePrintPage(bool paper) => CreatePrintPage(paper, PrintOptions.AsSeen);
+
+        /// <summary>Where the print dialog starts: the chart prints as it looks.</summary>
+        internal PrintOptions DefaultPrintOptions() => PrintOptions.AsSeen;
+
+        internal ChartPrintPage CreatePrintPage(bool paper, PrintOptions options) {
             if (row == null) return null;
             // Draw the same frame and overlays at paper size. The detached control keeps
             // print hit boxes and label placement away from the interactive chart.
             var snapshot = new NightChartControl {
                 row = row, scheme = paper ? ChartScheme.Default : scheme, chartElements = chartElements,
-                hookedPlanner = hookedPlanner, scrubMinutes = scrubMinutes, printing = true
+                hookedPlanner = hookedPlanner, scrubMinutes = scrubMinutes, printing = true,
+                // A printed chart is fitted to the page, so lettering that reads well on a monitor is a
+                // little small on paper. The label override asks for it slightly larger, everywhere.
+                printLabelScale = options.LabelOverride ? PrintLabelEnlarge : 1
             };
             snapshot.palette.Paper = paper;
             if (!paper) snapshot.ApplyChartColors();

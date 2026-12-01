@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.3.0 Beta
+
+- Both views now ask what the paper should get before the printer dialog opens.
+- **Photo brightness on paper** offers *Print as on screen*, *Lighten by 25 %* or *Lighten by 50 %*.
+  A photograph under the lunar overlays starts at 25 %, because paper is lit by the room rather than
+  from behind and a printed moon was coming out darker than the one on screen. Only the photograph is
+  lightened: the grid, outlines, relief shadow and labels are drawn again on top at full contrast, so
+  the terrain opens up without the lettering going grey. The atlas map mode and the night chart have
+  no photograph to lighten, so they are not offered it.
+- **Label override - increase size and contrast of the feature labels** draws the atlas feature
+  labels, and the night chart's labels, slightly larger, with the padding, hair-thin border and solid
+  background the chart chips use, sitting above the crater outlines rather than sinking into the
+  picture. On the atlas the enlargement follows the squeeze from the screen to the page, so a
+  zoomed-in view - where labels really do come out too small - gets larger ones, while a fit view
+  that already prints them big enough gets none.
+- Nothing about either view changes on screen: there is no new brightness slider, and the print
+  choices apply to the picture the printer is handed.
+
 ## 0.11.2.0 Beta
 
 - **Night Planner** and **Lunar Atlas** print. In the planner, **Print** offers the chart on a

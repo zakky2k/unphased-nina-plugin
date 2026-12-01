@@ -22,21 +22,32 @@ namespace Zakfo.Unphased.Features.planner {
             OpenMenu(button, button.ContextMenu);
         }
 
+        // Both print routes ask what the paper should get before the dialog opens: how much lighter the
+        // photo goes, and whether the labels are drawn larger. Nothing here changes what is on screen.
         private void OnPrintAtlas(object sender, RoutedEventArgs e) {
-            if (sender is Button { CommandParameter: LunarAtlasView atlas })
-                ChartPrint.Show(Window.GetWindow(atlas), atlas.CreatePrintPage);
+            if (sender is not Button { CommandParameter: LunarAtlasView atlas }) return;
+            var owner = Window.GetWindow(atlas);
+            var options = PrintOptionsDialog.Show(owner, atlas.PrintIsPhoto, atlas.DefaultPrintOptions());
+            if (options != null) ChartPrint.Show(owner, () => atlas.CreatePrintPage(options));
         }
 
         private void OnPrintPlanner(object sender, RoutedEventArgs e) {
             if (sender is not Button { CommandParameter: NightChartControl chart } button || chart.Row == null) return;
+            var owner = Window.GetWindow(chart);
             var menu = new ContextMenu();
             var paper = new MenuItem { Header = "Print on white background…" };
             var screen = new MenuItem { Header = "Print with screen colors…" };
-            paper.Click += (_, _) => ChartPrint.Show(Window.GetWindow(chart), () => chart.CreatePrintPage(paper: true));
-            screen.Click += (_, _) => ChartPrint.Show(Window.GetWindow(chart), () => chart.CreatePrintPage(paper: false));
+            paper.Click += (_, _) => PrintPlanner(owner, chart, true);
+            screen.Click += (_, _) => PrintPlanner(owner, chart, false);
             menu.Items.Add(paper);
             menu.Items.Add(screen);
             OpenMenu(button, menu);
+        }
+
+        // The planner has no photo to lighten, so its dialog offers the label size only.
+        private static void PrintPlanner(Window owner, NightChartControl chart, bool paper) {
+            var options = PrintOptionsDialog.Show(owner, false, chart.DefaultPrintOptions());
+            if (options != null) ChartPrint.Show(owner, () => chart.CreatePrintPage(paper, options));
         }
 
         private static void OpenMenu(Button button, ContextMenu menu) {

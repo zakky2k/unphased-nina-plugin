@@ -46,6 +46,9 @@ namespace Zakfo.Unphased.Features.planner {
 
         private const double ChipPadX = 3, ChipPadY = 2;
 
+        // Larger lettering for a printout that asked for it; 1 while the chart is on screen.
+        private double printLabelScale = 1;
+
         private readonly PlannerPalette palette = new();
         private readonly ResizePreview resizePreview = new();
         private readonly DispatcherTimer resizeTimer;
@@ -754,7 +757,7 @@ namespace Zakfo.Unphased.Features.planner {
                 CultureInfo.CurrentCulture,
                 FlowDirection.LeftToRight,
                 new Typeface("Segoe UI"),
-                size,
+                size * printLabelScale,
                 brush,
                 VisualTreeHelper.GetDpi(this).PixelsPerDip);
 

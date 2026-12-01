@@ -7,7 +7,16 @@ using System.Windows.Media.Imaging;
 
 namespace Zakfo.Unphased.Features.atlas {
     public partial class LunarAtlasView {
-        internal ChartPrintPage CreatePrintPage() {
+        /// <summary>A photo is what prints dark; the flat atlas drawing is not helped by lightening.</summary>
+        internal bool PrintIsPhoto => displayed is { Photo: true };
+
+        /// <summary>Where the print dialog starts for this view.</summary>
+        internal PrintOptions DefaultPrintOptions() =>
+            new(PrintIsPhoto ? PrintBrighten.Light : PrintBrighten.None, false);
+
+        internal ChartPrintPage CreatePrintPage() => CreatePrintPage(PrintOptions.AsSeen);
+
+        internal ChartPrintPage CreatePrintPage(PrintOptions options) {
             if (dock == null || displayed is not { } frame || VisibleRaster() is not { } viewport) return null;
 
             var crop = viewport.Display;
@@ -17,8 +26,10 @@ namespace Zakfo.Unphased.Features.atlas {
             // trim the empty space outside the disc's bounds and leave the page white.
             double scale = Math.Min(2, 4096 / Math.Max(size.Width, size.Height));
             int width = (int)Math.Ceiling(size.Width * scale), height = (int)Math.Ceiling(size.Height * scale);
-            var bitmap = new RenderTargetBitmap(width, height, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
-            bitmap.Render(MapSurface);
+            var surface = new RenderTargetBitmap(width, height, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            BitmapSource bitmap = surface;
+            if (!options.ChangesAnything) surface.Render(MapSurface);
+            else bitmap = PrintedSurface(options, size, crop.Width, width, height, scale);
             bitmap.Freeze();
             int left = (int)Math.Floor(crop.Left * scale), top = (int)Math.Floor(crop.Top * scale);
             int right = Math.Min(width, (int)Math.Ceiling(crop.Right * scale));
@@ -38,5 +49,38 @@ namespace Zakfo.Unphased.Features.atlas {
             return new ChartPrintPage("Lunar Atlas", details, Map.PrintLegend(), (dc, bounds) =>
                 dc.DrawImage(image, ChartPrint.Fit(new Size(image.PixelWidth, image.PixelHeight), bounds)));
         }
+
+        // The print choices redraw the picture instead of the screen. Lightening belongs to the photo
+        // layers alone - a lightened label is a worse label - so the ground is captured on its own,
+        // lightened, and the map is drawn afresh on top with print-sized labels. Everything still
+        // becomes one frozen bitmap before the printer sees it.
+        private BitmapSource PrintedSurface(PrintOptions options, Size size, double cropWidth,
+            int width, int height, double scale) {
+            var ground = new RenderTargetBitmap(width, height, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            if (DiskLayer.Visibility == Visibility.Visible) ground.Render(DiskLayer);
+            ground.Render(DetailLayer);
+            ground.Freeze();
+            var page = new DrawingVisual();
+            using (var dc = page.RenderOpen()) {
+                dc.DrawImage(PrintPicture.Lighten(ground, options.Level), new Rect(0, 0, size.Width, size.Height));
+                // The map comes back on top whether or not the labels were asked for: it is the outlines,
+                // grid and shadow, not just lettering, and lightening it along with the ground it stands on
+                // is what made the labels muddy. Drawn again, it keeps its full contrast.
+                dc.DrawDrawing(Map.CapturePrint(options.LabelOverride ? PrintLabelScale(cropWidth) : 1));
+            }
+            var printed = new RenderTargetBitmap(width, height, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            printed.Render(page);
+            return printed;
+        }
+
+        // Roughly how wide the picture gets once the page has taken its title, readout lines and legend -
+        // measured from printed pages rather than calculated. The squeeze from the screen down to that
+        // width is what shrinks the lettering, so it is also the correction: a zoomed-in crop spans the
+        // whole viewport and needs larger labels, while a fit view already prints larger than the page
+        // asks for and needs none.
+        private const double PrintedPictureWidth = 600;
+
+        internal static double PrintLabelScale(double cropWidth) =>
+            Math.Clamp(cropWidth / PrintedPictureWidth, 1, LunarVectorMap.MaxPrintLabelScale);
     }
 }
