@@ -283,4 +283,62 @@ public sealed class LunarTiledRasterTests {
             File.Delete(path);
         }
     }
+
+    /// <summary>
+    /// Reads the two full-size colour mosaics by sampled scanlines and reports colour spread and
+    /// horizontal detail per latitude band, so a claim that one is sharper near the poles or that the
+    /// other carries more colour can be settled with numbers instead of by eye.
+    /// </summary>
+    [Test, Explicit("Needs both full-size colour mosaics in UNPHASED_NASA_FIXTURES; reads about a gigabyte per file.")]
+    public void ComparesTheTwoFullSizeColourMosaics() {
+        var folder = Environment.GetEnvironmentVariable("UNPHASED_NASA_FIXTURES");
+        Assert.That(folder, Is.Not.Null.And.Not.Empty, "point UNPHASED_NASA_FIXTURES at the two full-size mosaics");
+        foreach (var file in new[] { "lroc_color_poles.tif", LunarAtlasAssets.Full2025Photo }) {
+            var asset = Array.Find(LunarAtlasAssets.PhotoOptions, item => item.File == file);
+            Assert.That(asset, Is.Not.Null);
+            using var source = File.OpenRead(Path.Combine(folder, file));
+            Assert.That(source.Length, Is.EqualTo(asset.Bytes), file);
+            var buffer = new byte[asset.Width * 3];
+            Func<int, byte[]> row;
+            if (file == LunarAtlasAssets.Full2025Photo) {
+                var rgb = new LunarRgb48Tiff(source, asset.Width, asset.Height);
+                row = y => { rgb.ReadBand(y, 1, buffer, CancellationToken.None); return buffer; };
+            } else {
+                var decoder = new TiffBitmapDecoder(source, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnDemand);
+                var frame = new FormatConvertedBitmap(decoder.Frames[0], PixelFormats.Bgr24, null, 0);
+                Assert.That(frame.PixelWidth, Is.EqualTo(asset.Width));
+                row = y => {
+                    frame.CopyPixels(new System.Windows.Int32Rect(0, y, asset.Width, 1), buffer, asset.Width * 3, 0);
+                    return buffer;
+                };
+            }
+            var chroma = new double[18];
+            var luma = new double[18];
+            var gradient = new double[18];
+            var clipped = new long[18];
+            var pixels = new long[18];
+            for (int y = 0; y < asset.Height; y += 16) {
+                var bgr = row(y);
+                double latitude = 90 - (y + .5) * 180.0 / asset.Height;
+                int band = (int)Math.Floor((latitude + 90) / 10);
+                double previous = 0;
+                for (int x = 0; x < asset.Width; x++) {
+                    int i = x * 3;
+                    int blue = bgr[i], green = bgr[i + 1], red = bgr[i + 2];
+                    chroma[band] += Math.Max(red, Math.Max(green, blue)) - Math.Min(red, Math.Min(green, blue));
+                    double light = .299 * red + .587 * green + .114 * blue;
+                    luma[band] += light;
+                    if (x > 0) gradient[band] += Math.Abs(light - previous);
+                    previous = light;
+                    if (red >= 250 && green >= 250 && blue >= 250) clipped[band]++;
+                    pixels[band]++;
+                }
+            }
+            for (int band = 0; band < 18; band++)
+                TestContext.WriteLine($"{file,-26} lat {band * 10 - 90,4} to {band * 10 - 80,4}"
+                    + $"  chroma {chroma[band] / pixels[band],6:F2}"
+                    + $"  luma {luma[band] / pixels[band],6:F1}  gradient {gradient[band] / pixels[band],7:F3}"
+                    + $"  white {100.0 * clipped[band] / pixels[band],5:F1}%");
+        }
+    }
 }
