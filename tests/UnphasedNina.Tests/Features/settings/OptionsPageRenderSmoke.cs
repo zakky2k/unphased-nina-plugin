@@ -110,21 +110,14 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 // say where Lunar Atlas Reset All comes back to, so they have to write through to
                 // the same settings object the panel reads, and not merely display a number.
                 var defaultDetail = (Slider)page.FindName("DefaultOverlayDetail");
-                var defaultSmoothing = (Slider)page.FindName("DefaultShadowSmoothing");
                 double detailWas = settings.AtlasDefaultOverlayDetail;
-                int smoothingWas = settings.AtlasDefaultShadowSmoothing;
                 try {
                     defaultDetail.SetCurrentValue(Slider.ValueProperty, 0.6);
                     defaultDetail.GetBindingExpression(Slider.ValueProperty).UpdateSource();
-                    defaultSmoothing.SetCurrentValue(Slider.ValueProperty, 3);
-                    defaultSmoothing.GetBindingExpression(Slider.ValueProperty).UpdateSource();
-                    Assert.Multiple(() => {
-                        Assert.That(settings.AtlasDefaultOverlayDetail, Is.EqualTo(0.6));
-                        Assert.That(settings.AtlasDefaultShadowSmoothing, Is.EqualTo(3));
-                    });
+                    Assert.That(settings.AtlasDefaultOverlayDetail, Is.EqualTo(0.6),
+                        "the slider writes through to the settings the panel reads");
                 } finally {
                     settings.AtlasDefaultOverlayDetail = detailWas;
-                    settings.AtlasDefaultShadowSmoothing = smoothingWas;
                 }
                 host.UpdateLayout();
 

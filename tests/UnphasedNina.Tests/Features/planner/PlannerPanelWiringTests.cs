@@ -448,18 +448,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     + "redraw for no visible gain over the pre-filtered elevation file, so it is not offered");
             Assert.That(toggles.TakeLast(2).Select(AutomationProperties.GetName),
                 Is.EqualTo(new[] { "Landing and impact sites", "Full-resolution shadows" }));
-            var smoothing = Visual<ComboBox>(atlas.OptionsGroup)
-                .Single(c => AutomationProperties.GetName(c) == "Shadow smoothing");
-            Assert.Multiple(() => {
-                Assert.That(smoothing.Items.Cast<ComboBoxItem>().Select(i => i.Content),
-                    Is.EqualTo(new[] { "Off", "1", "2", "3", "4" }),
-                    "the radius is a choice the user can A/B, not a fixed number");
-                Assert.That(smoothing.SelectedIndex, Is.Zero,
-                    "the mask starts exactly as the shadows were cast");
-            });
-            smoothing.SelectedIndex = 2;
-            Assert.That(panel.AtlasShadowSmoothing, Is.EqualTo(2), "the radius is kept, not merely drawn");
-            smoothing.SelectedIndex = 0;
+            Assert.That(Visual<ComboBox>(atlas.OptionsGroup), Is.Empty,
+                "a shadow smoothing radius was offered and withdrawn: it cost under ten milliseconds "
+                    + "and halved the mask texture figure, but did not read as removing the ribbing");
 
             var headerGroups = Visual<ControlGroup>(root).Where(g => g.IsVisible && g.Status != null).ToList();
             Assert.That(headerGroups, Has.Count.EqualTo(6), "four planner clusters, the colour seat and the console");

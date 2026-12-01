@@ -87,18 +87,15 @@ namespace Zakfo.Unphased.Features.settings {
         // before anyone has changed them cannot drift apart.
         public const double DefaultOverlayDetail = .2, DefaultShadowIntensity = .7, DefaultPhotoContrast = 1;
         public const double MinPhotoContrast = .5, MaxPhotoContrast = 1.5;
-        public const int MaxShadowSmoothing = 4;
         private double atlasOverlayDetail = DefaultOverlayDetail, atlasShadowIntensity = DefaultShadowIntensity,
             atlasPhotoContrast = DefaultPhotoContrast;
         private bool atlasFullShadowResolution;
-        private int atlasShadowSmoothing;
         // What Reset All restores, until the person sets their own on the Options page.
         private bool atlasDefaultNightInvert = true, atlasDefaultNightLabels, atlasDefaultGrid,
             atlasDefaultLandings = true, atlasDefaultFullShadowResolution;
         private double atlasDefaultOverlayDetail = DefaultOverlayDetail,
             atlasDefaultShadowIntensity = DefaultShadowIntensity,
             atlasDefaultPhotoContrast = DefaultPhotoContrast;
-        private int atlasDefaultShadowSmoothing;
         private int deepSkyClearanceArcminutes = 10;
         public ChartElementPreset ChartDefaults { get; } = new();
 
@@ -185,23 +182,18 @@ namespace Zakfo.Unphased.Features.settings {
                 double Number(string key, double fallback, double low, double high) =>
                     root.TryGetProperty(key, out var token) && token.ValueKind == JsonValueKind.Number
                         ? Math.Clamp(token.GetDouble(), low, high) : fallback;
-                int Whole(string key, int fallback, int low, int high) =>
-                    root.TryGetProperty(key, out var token) && token.ValueKind == JsonValueKind.Number
-                        && token.TryGetInt32(out int whole) ? Math.Clamp(whole, low, high) : fallback;
                 bool Flag(string key, bool fallback) =>
                     root.TryGetProperty(key, out var token) ? token.ValueKind == JsonValueKind.True : fallback;
                 atlasOverlayDetail = Number("atlasOverlayDetail", atlasOverlayDetail, 0, 1);
                 atlasShadowIntensity = Number("atlasShadowIntensity", atlasShadowIntensity, 0, 1);
                 atlasPhotoContrast = Number("atlasPhotoContrast", atlasPhotoContrast, MinPhotoContrast, MaxPhotoContrast);
                 atlasFullShadowResolution = Flag("atlasFullShadowResolution", atlasFullShadowResolution);
-                atlasShadowSmoothing = Whole("atlasShadowSmoothing", atlasShadowSmoothing, 0, MaxShadowSmoothing);
                 atlasDefaultOverlayDetail = Number("atlasDefaultOverlayDetail", atlasDefaultOverlayDetail, 0, 1);
                 atlasDefaultShadowIntensity = Number("atlasDefaultShadowIntensity", atlasDefaultShadowIntensity, 0, 1);
                 atlasDefaultPhotoContrast = Number("atlasDefaultPhotoContrast", atlasDefaultPhotoContrast,
                     MinPhotoContrast, MaxPhotoContrast);
-                atlasDefaultFullShadowResolution = Flag("atlasDefaultFullShadowResolution", atlasDefaultFullShadowResolution);
-                atlasDefaultShadowSmoothing = Whole("atlasDefaultShadowSmoothing", atlasDefaultShadowSmoothing,
-                    0, MaxShadowSmoothing);
+                atlasDefaultFullShadowResolution = Flag("atlasDefaultFullShadowResolution",
+                    atlasDefaultFullShadowResolution);
                 atlasDefaultNightInvert = Flag("atlasDefaultNightInvert", atlasDefaultNightInvert);
                 atlasDefaultNightLabels = Flag("atlasDefaultNightLabels", atlasDefaultNightLabels);
                 atlasDefaultGrid = Flag("atlasDefaultGrid", atlasDefaultGrid);
@@ -494,17 +486,6 @@ namespace Zakfo.Unphased.Features.settings {
             }
         }
 
-        public int AtlasShadowSmoothing {
-            get => atlasShadowSmoothing;
-            set {
-                int clamped = Math.Clamp(value, 0, MaxShadowSmoothing);
-                if (atlasShadowSmoothing == clamped) return;
-                atlasShadowSmoothing = clamped;
-                SaveGlobal();
-                RaisePropertyChanged(nameof(AtlasShadowSmoothing));
-            }
-        }
-
         /// <summary>
         /// What the Atlas Options button "Reset All" restores, set on the Options page. Kept apart
         /// from the working values above on purpose: those are what you left the panel in and are
@@ -594,17 +575,6 @@ namespace Zakfo.Unphased.Features.settings {
             }
         }
 
-        public int AtlasDefaultShadowSmoothing {
-            get => atlasDefaultShadowSmoothing;
-            set {
-                int clamped = Math.Clamp(value, 0, MaxShadowSmoothing);
-                if (atlasDefaultShadowSmoothing == clamped) return;
-                atlasDefaultShadowSmoothing = clamped;
-                SaveGlobal();
-                RaisePropertyChanged(nameof(AtlasDefaultShadowSmoothing));
-            }
-        }
-
         /// <summary>
         /// Put the recorded defaults onto the working values. This is what Reset All asks for;
         /// the Atlas colours keep their own button and their own shipped defaults.
@@ -618,12 +588,11 @@ namespace Zakfo.Unphased.Features.settings {
             atlasShadowIntensity = atlasDefaultShadowIntensity;
             atlasPhotoContrast = atlasDefaultPhotoContrast;
             atlasFullShadowResolution = atlasDefaultFullShadowResolution;
-            atlasShadowSmoothing = atlasDefaultShadowSmoothing;
             SaveGlobal();
             foreach (string name in new[] {
                 nameof(AtlasNightInvert), nameof(AtlasNightLabels), nameof(AtlasGrid), nameof(AtlasLandings),
                 nameof(AtlasOverlayDetail), nameof(AtlasShadowIntensity), nameof(AtlasPhotoContrast),
-                nameof(AtlasFullShadowResolution), nameof(AtlasShadowSmoothing),
+                nameof(AtlasFullShadowResolution),
             }) RaisePropertyChanged(name);
         }
 
@@ -999,9 +968,9 @@ namespace Zakfo.Unphased.Features.settings {
                     atlasOverlayColor, atlasGridColor, atlasSurfaceColor, atlasMareColor, atlasColoursReadout,
                     atlasNightInvert, atlasNightLabels, atlasGrid, atlasLandings,
                     atlasOverlayDetail, atlasShadowIntensity, atlasPhotoContrast,
-                    atlasFullShadowResolution, atlasShadowSmoothing,
+                    atlasFullShadowResolution,
                     atlasDefaultOverlayDetail, atlasDefaultShadowIntensity, atlasDefaultPhotoContrast,
-                    atlasDefaultFullShadowResolution, atlasDefaultShadowSmoothing,
+                    atlasDefaultFullShadowResolution,
                     atlasDefaultNightInvert, atlasDefaultNightLabels, atlasDefaultGrid, atlasDefaultLandings,
                     chartDefaults = (int)(ChartDefaults.Value & ~ChartElements.LunarOccultations),
                     groupsExpanded = Groups.Snapshot()

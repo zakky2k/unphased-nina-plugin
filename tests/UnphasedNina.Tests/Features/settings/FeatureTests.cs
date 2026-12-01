@@ -438,15 +438,12 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                         Assert.That(settings.AtlasDefaultGrid, Is.False);
                         Assert.That(settings.AtlasDefaultNightInvert, Is.True);
                         Assert.That(settings.AtlasDefaultLandings, Is.True);
-                        Assert.That(settings.AtlasDefaultShadowSmoothing, Is.Zero);
                     });
                     // Working in the Atlas moves the working values and leaves the defaults alone.
                     settings.AtlasOverlayDetail = .8;
-                    settings.AtlasShadowSmoothing = 2;
                     settings.AtlasGrid = true;
                     // Choosing your own landing point is a separate act on the Options page.
                     settings.AtlasDefaultOverlayDetail = .4;
-                    settings.AtlasDefaultShadowSmoothing = 1;
                     settings.AtlasDefaultFullShadowResolution = true;
                 }
                 using (var reopened = new PluginSettings(profiles)) {
@@ -454,16 +451,13 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                     Assert.Multiple(() => {
                         Assert.That(reopened.AtlasOverlayDetail, Is.EqualTo(.8),
                             "the panel reopens the way it was left, not at the shipped numbers");
-                        Assert.That(reopened.AtlasShadowSmoothing, Is.EqualTo(2));
                         Assert.That(reopened.AtlasGrid, Is.True);
                         Assert.That(reopened.AtlasDefaultOverlayDetail, Is.EqualTo(.4));
-                        Assert.That(reopened.AtlasDefaultShadowSmoothing, Is.EqualTo(1));
                         Assert.That(reopened.AtlasDefaultFullShadowResolution, Is.True);
                     });
                     reopened.ResetAtlasDefaults(resetBehaviour: true);
                     Assert.Multiple(() => {
                         Assert.That(reopened.AtlasOverlayDetail, Is.EqualTo(.4));
-                        Assert.That(reopened.AtlasShadowSmoothing, Is.EqualTo(1));
                         Assert.That(reopened.AtlasGrid, Is.False);
                         Assert.That(reopened.AtlasFullShadowResolution, Is.True);
                         Assert.That(reopened.AtlasNightInvert, Is.True);
