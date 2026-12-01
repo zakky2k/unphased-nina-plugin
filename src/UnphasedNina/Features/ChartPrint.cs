@@ -72,13 +72,24 @@ namespace Zakfo.Unphased.Features {
         }
 
         internal static DrawingVisual DrawPage(ChartPrintPage page, Rect printableArea) {
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen()) dc.DrawDrawing(PageContent(page, printableArea));
+            return visual;
+        }
+
+        // The page - title, readouts, legend and the picture each view supplies - is drawn here, on
+        // the UI thread, and the print queue reads it back on its own worker thread. Whatever the
+        // views hand in has to survive that trip, which is why both of them hand over a frozen bitmap
+        // for the picture itself rather than a live drawing (see NightChartControl.CreatePrintPage and
+        // LunarAtlasView.CreatePrintPage).
+        internal static DrawingGroup PageContent(ChartPrintPage page, Rect printableArea) {
             if (printableArea.Width < 280 || printableArea.Height < 240)
                 throw new InvalidOperationException("The selected paper is too small for a chart.");
 
             var inner = printableArea;
             inner.Inflate(-18, -18);
-            var visual = new DrawingVisual();
-            using var dc = visual.RenderOpen();
+            var content = new DrawingGroup();
+            using var dc = content.Open();
             dc.PushClip(new RectangleGeometry(printableArea));
             var title = Text(page.Title, 23, heading: true);
             dc.DrawText(title, inner.TopLeft);
@@ -130,7 +141,7 @@ namespace Zakfo.Unphased.Features {
                 }
             }
             dc.Pop();
-            return visual;
+            return content;
         }
 
         internal static FormattedText Text(string text, double size, bool heading = false) =>

@@ -8,6 +8,7 @@ using NINA.Astrometry;
 namespace Zakfo.Unphased.Features.planner {
     public partial class NightChartControl {
         private static readonly Size PrintChartSize = new(1000, 400);
+        private const double PrintPictureScale = 3;
 
         internal ChartPrintPage CreatePrintPage(bool paper) {
             if (row == null) return null;
@@ -22,6 +23,19 @@ namespace Zakfo.Unphased.Features.planner {
             var drawing = new DrawingGroup();
             using (var dc = drawing.Open())
                 snapshot.RenderChart(dc, PrintChartSize.Width, PrintChartSize.Height);
+            // The chart crosses to the printer as one frozen picture, exactly as the atlas chart does.
+            // It cannot cross as the drawing above: that drawing borrows the brushes the live chart is
+            // painting with, and WPF will not freeze or share a brush that is in use on this thread -
+            // the print queue reads the page back on its own thread, finds nothing it can use, and the
+            // job arrives with nothing on it: a blank sheet, a zero-byte file, no error anywhere.
+            // Rendering it here, at three times the chart size, puts it on paper near 300 dpi.
+            var picture = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                (int)(PrintChartSize.Width * PrintPictureScale), (int)(PrintChartSize.Height * PrintPictureScale),
+                96 * PrintPictureScale, 96 * PrintPictureScale, PixelFormats.Pbgra32);
+            var frame = new DrawingVisual();
+            using (var dc = frame.RenderOpen()) dc.DrawDrawing(drawing);
+            picture.Render(frame);
+            picture.Freeze();
 
             var payload = row.Payload;
             var start = payload.ClockTime(payload.FrameNoon);
@@ -38,12 +52,8 @@ namespace Zakfo.Unphased.Features.planner {
 
             return new ChartPrintPage("Night Planner", details, snapshot.PrintLegend(), (dc, bounds) => {
                 var chart = ChartPrint.Fit(PrintChartSize, bounds);
-                dc.PushTransform(new TranslateTransform(chart.X, chart.Y));
-                dc.PushTransform(new ScaleTransform(chart.Width / PrintChartSize.Width, chart.Height / PrintChartSize.Height));
-                dc.DrawDrawing(drawing);
-                dc.DrawRectangle(null, new Pen(Brushes.Gray, .7), new Rect(PrintChartSize));
-                dc.Pop();
-                dc.Pop();
+                dc.DrawImage(picture, chart);
+                dc.DrawRectangle(null, new Pen(Brushes.Gray, .7), chart);
             });
         }
 
