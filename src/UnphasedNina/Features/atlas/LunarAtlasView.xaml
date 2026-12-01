@@ -197,11 +197,11 @@
                     <WrapPanel Margin="0,0,0,4" TextElement.Foreground="{DynamicResource PrimaryBrush}">
                         <StackPanel Orientation="Horizontal" Margin="0,0,10,0" VerticalAlignment="Center">
                             <TextBlock Text="Label size" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                            <Slider x:Name="AtlasLabelSize" Width="90" Minimum="0" Maximum="5"
+                            <Slider x:Name="AtlasLabelSize" Width="90" Minimum="0" Maximum="7"
                                     Value="{Binding AtlasSettings.AtlasLabelSize, Mode=TwoWay}"
                                     VerticalAlignment="Center" TickFrequency="1" IsSnapToTickEnabled="True"
                                     SmallChange="1" LargeChange="1" AutomationProperties.Name="Atlas label size"
-                                    ToolTip="Size 0 is standard. Each step increases the text size by 10%."/>
+                                    ToolTip="Eight sizes, smallest at the left. The first two are small names, which suit a crowded deep-zoom view. From the third, each step increases the text by 10%; the third is what the map used before the two small sizes were added."/>
                             <TextBlock Text="{Binding AtlasSettings.AtlasLabelSize}" VerticalAlignment="Center"
                                        Width="18" Margin="5,0,0,0"/>
                         </StackPanel>

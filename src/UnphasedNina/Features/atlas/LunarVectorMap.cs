@@ -159,8 +159,21 @@ namespace Zakfo.Unphased.Features.atlas {
             InvalidateVisual();
         }
 
-        internal static (double Scale, double PadX, double PadY) LabelMetrics(int size) =>
-            (1 + .10 * size, 3 + .25 * size, .20 * size);
+        /// <summary>
+        /// What each label-size stop draws: the ordinary and the selected name, in WPF units, and the
+        /// padding around the text inside its chip. Stops 2 to 7 are the ladder the map has always had -
+        /// 10 % per step on 11 and 13 units, with the padding that grew with it. Stops 0 and 1 sit below
+        /// it, added because 11 units is crowded on a deep-zoom view and there was nothing smaller.
+        /// </summary>
+        internal static (double Normal, double Emphasis, double PadX, double PadY) LabelMetrics(int size) {
+            size = Math.Clamp(size, 0, PluginSettings.MaxAtlasLabelSize);
+            return size switch {
+                0 => (8, 10, 1, 0),
+                1 => (9, 12, 2, .1),
+                _ => (11 * (1 + .10 * (size - 2)), 13 * (1 + .10 * (size - 2)),
+                    3 + .25 * (size - 2), .20 * (size - 2))
+            };
+        }
 
         /// <summary>
         /// Where the overlay-detail slider puts the two floors and the label allowance, in pixels on
@@ -314,7 +327,7 @@ namespace Zakfo.Unphased.Features.atlas {
             // slider rises: a crater the slider once let in must not disappear at the next stop.
             double gate = ringMin;
             double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            var (scale, padX, padY) = LabelMetrics(labelSize);
+            var (normal, emphasis, padX, padY) = LabelMetrics(labelSize);
             var marked = new List<(LunarFeature Feature, Point Point, OverlayPens Side, bool Ring,
                 bool Landing, FormattedText Text, Rect Chip)>();
             foreach (var feature in Data.Value.Features) {
@@ -337,7 +350,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (((labels && (feature.Major || diameter >= nameMin)) || showLandingSite || feature == selected)
                     && occupied.Count < labelBudget) {
                     text = new FormattedText(feature.Name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                        LabelTypeface, (feature == selected ? 13 : 11) * scale,
+                        LabelTypeface, feature == selected ? emphasis : normal,
                         highContrastLabels ? Brushes.Black : side.Ink, pixelsPerDip);
                     chip = FindLabel(point, text.Width + 2 * padX, text.Height + 2 * padY,
                         visible, occupied, feature == selected);

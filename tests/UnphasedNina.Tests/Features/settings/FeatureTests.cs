@@ -444,6 +444,9 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                     // Working in the Atlas moves the working values and leaves the defaults alone.
                     settings.AtlasOverlayDetail = .8;
                     settings.AtlasGrid = true;
+                    settings.AtlasLabelSize = PluginSettings.MaxAtlasLabelSize + 2;
+                    Assert.That(settings.AtlasLabelSize, Is.EqualTo(PluginSettings.MaxAtlasLabelSize),
+                        "a size past the last stop lands on the last stop instead of being kept as it stands");
                     settings.AtlasLabelSize = 4;
                     settings.AtlasHighContrastLabels = true;
                     // Choosing your own landing point is a separate act on the Options page.

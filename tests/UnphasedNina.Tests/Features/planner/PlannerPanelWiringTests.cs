@@ -567,6 +567,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 "at size zero the checkbox changes colors without moving or resizing label boxes");
             atlas.AtlasLabelSize.Value = 2;
             Assert.That(settings.AtlasLabelSize, Is.EqualTo(2));
+            Assert.That(atlas.AtlasLabelSize.Maximum, Is.EqualTo(PluginSettings.MaxAtlasLabelSize),
+                "the slider reaches every size the settings will remember, including the two small ones");
             var labelledPage = atlas.CreatePrintPage();
             var asSeen = PageImage(asSeenPage).ImageSource as BitmapSource;
             var lighter = PageImage(lighterPage).ImageSource as BitmapSource;
@@ -864,8 +866,18 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             });
             photo.Plus25.IsChecked = true;
             Assert.That(photo.Chosen().Level, Is.EqualTo(.25));
-            Assert.That(LunarVectorMap.LabelMetrics(0), Is.EqualTo((1d, 3d, 0d)));
-            Assert.That(LunarVectorMap.LabelMetrics(5), Is.EqualTo((1.5, 4.25, 1d)));
+            // Stops 2 to 7 are the ladder the map has always drawn; 0 and 1 were added below it,
+            // so a deep-zoom view can ask for names smaller than 11 units.
+            Assert.That(LunarVectorMap.LabelMetrics(0), Is.EqualTo((8d, 10d, 1d, 0d)));
+            Assert.That(LunarVectorMap.LabelMetrics(1), Is.EqualTo((9d, 12d, 2d, .1d)));
+            Assert.That(LunarVectorMap.LabelMetrics(2), Is.EqualTo((11d, 13d, 3d, 0d)));
+            Assert.That(LunarVectorMap.LabelMetrics(7), Is.EqualTo((16.5, 19.5, 4.25, 1d)));
+            var ladder = Enumerable.Range(0, PluginSettings.MaxAtlasLabelSize + 1)
+                .Select(LunarVectorMap.LabelMetrics).ToList();
+            Assert.That(ladder.Select(m => m.Normal), Is.Ordered,
+                "every stop draws larger names than the one below it");
+            Assert.That(LunarVectorMap.LabelMetrics(PluginSettings.MaxAtlasLabelSize),
+                Is.EqualTo(LunarVectorMap.LabelMetrics(9)), "a size past the last stop clamps, not wraps");
         }
 
         [Test]

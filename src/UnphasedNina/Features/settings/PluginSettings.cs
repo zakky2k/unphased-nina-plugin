@@ -189,7 +189,19 @@ namespace Zakfo.Unphased.Features.settings {
                 atlasOverlayDetail = Number("atlasOverlayDetail", atlasOverlayDetail, 0, 1);
                 atlasShadowIntensity = Number("atlasShadowIntensity", atlasShadowIntensity, 0, 1);
                 atlasPhotoContrast = Number("atlasPhotoContrast", atlasPhotoContrast, MinPhotoContrast, MaxPhotoContrast);
-                atlasLabelSize = (int)Number("atlasLabelSize", 0, 0, MaxAtlasLabelSize);
+                // Two smaller label stops were added below the ladder, so the six stops an existing
+                // profile chose move up two and draw the size they drew before. A profile that never
+                // chose a size keeps the new default, which is the smallest. The flag is written back
+                // so this happens once, not every time the app starts.
+                bool labelSizesShifted = false;
+                int savedLabelSize = (int)Number("atlasLabelSize", 0, 0, MaxAtlasLabelSize);
+                if (root.TryGetProperty("atlasLabelSize", out var savedLabelToken)
+                    && savedLabelToken.ValueKind == JsonValueKind.Number
+                    && !Flag("atlasLabelSizesShifted", false)) {
+                    savedLabelSize = Math.Clamp(savedLabelSize + 2, 0, MaxAtlasLabelSize);
+                    labelSizesShifted = true;
+                }
+                atlasLabelSize = savedLabelSize;
                 atlasHighContrastLabels = root.TryGetProperty("atlasHighContrastLabels", out var highContrast)
                     && highContrast.ValueKind == JsonValueKind.True;
                 atlasFullShadowResolution = Flag("atlasFullShadowResolution", atlasFullShadowResolution);
@@ -211,7 +223,7 @@ namespace Zakfo.Unphased.Features.settings {
                     ChartDefaults.Value = (ChartElements)flags & ~ChartElements.LunarOccultations;
                 if (root.TryGetProperty("groupsExpanded", out var groupsToken))
                     Groups.LoadFrom(groupsToken);
-                return carriedNightFlag;
+                return carriedNightFlag || labelSizesShifted;
             } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) {
                 return false;
             } catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) {
@@ -448,7 +460,10 @@ namespace Zakfo.Unphased.Features.settings {
         /// The Atlas controls as the panel left them. Saved as they change, so a panel reopened
         /// tomorrow is the way it was shut, and nothing else moves them.
         /// </summary>
-        public const int MaxAtlasLabelSize = 5;
+        // Eight label sizes, 0 to 7. The two smallest were added under the ladder the map has
+        // always used, so the old stop 0 is now stop 2 and old 5 is 7: 11 unit names crowded a
+        // deep-zoom view, and there was nothing smaller to ask for.
+        public const int MaxAtlasLabelSize = 7;
 
         public int AtlasLabelSize {
             get => atlasLabelSize;
@@ -1000,6 +1015,9 @@ namespace Zakfo.Unphased.Features.settings {
                     atlasNightInvert, atlasNightLabels, atlasGrid, atlasLandings,
                     atlasOverlayDetail, atlasShadowIntensity, atlasPhotoContrast,
                     atlasLabelSize, atlasHighContrastLabels,
+                    // Tells the next load that the saved stop is already counted across eight stops
+                    // rather than the old six, so the shift is not applied twice.
+                    atlasLabelSizesShifted = true,
                     atlasFullShadowResolution,
                     atlasDefaultOverlayDetail, atlasDefaultShadowIntensity, atlasDefaultPhotoContrast,
                     atlasDefaultFullShadowResolution,
