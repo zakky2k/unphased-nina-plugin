@@ -11,14 +11,11 @@ using NINA.Core.Utility;
 
 namespace Zakfo.Unphased.Features {
     internal sealed record PrintOptionsControls(Window Window, StackPanel Brightness,
-        RadioButton AsScreen, RadioButton Plus25, RadioButton Plus50, CheckBox LabelOverride, Slider LabelSize, Button Print) {
+        RadioButton Plus12, RadioButton Plus25, CheckBox LabelOverride, Button Print) {
         internal PrintOptions Chosen() {
             var brighten = Brightness.Visibility != Visibility.Visible ? PrintBrighten.None
-                : Plus50.IsChecked == true ? PrintBrighten.Medium
-                : Plus25.IsChecked == true ? PrintBrighten.Light : PrintBrighten.None;
-            int labels = LabelSize.Visibility == Visibility.Visible ? (int)LabelSize.Value
-                : LabelOverride.IsChecked == true ? 1 : 0;
-            return new PrintOptions(brighten, labels);
+                : Plus25.IsChecked == true ? PrintBrighten.Medium : PrintBrighten.Light;
+            return new PrintOptions(brighten, LabelOverride.Visibility == Visibility.Visible && LabelOverride.IsChecked == true);
         }
     }
 
@@ -54,11 +51,10 @@ namespace Zakfo.Unphased.Features {
             var body = new StackPanel { Margin = new Thickness(14) };
             var brightness = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
             brightness.Children.Add(Header("Brightness on paper"));
-            var asScreen = Radio("As on screen", PrintBrighten.None == initial.Brighten);
-            var plus25 = Radio("+25%", PrintBrighten.Light == initial.Brighten);
-            var plus50 = Radio("+50%", PrintBrighten.Medium == initial.Brighten);
+            var plus12 = Radio("+12%", initial.Brighten != PrintBrighten.Medium);
+            var plus25 = Radio("+25%", initial.Brighten == PrintBrighten.Medium);
             var brightnessChoices = new StackPanel { Orientation = Orientation.Horizontal };
-            foreach (var radio in new[] { asScreen, plus25, plus50 }) {
+            foreach (var radio in new[] { plus12, plus25 }) {
                 radio.Margin = new Thickness(0, 2, 20, 2);
                 radio.Foreground = foreground;
                 brightnessChoices.Children.Add(radio);
@@ -73,33 +69,6 @@ namespace Zakfo.Unphased.Features {
                 Visibility = offerBrightness ? Visibility.Collapsed : Visibility.Visible
             };
             body.Children.Add(labels);
-            var labelSize = new Slider {
-                Minimum = 0, Maximum = PrintOptions.MaxLabelSize, TickFrequency = 1, IsSnapToTickEnabled = true,
-                SmallChange = 1, LargeChange = 1, TickPlacement = System.Windows.Controls.Primitives.TickPlacement.BottomRight,
-                Value = initial.LabelSize, MinWidth = 135,
-                Visibility = offerBrightness ? Visibility.Visible : Visibility.Collapsed
-            };
-            AutomationProperties.SetName(labelSize, "Printed label size, zero to five");
-            if (offerBrightness) {
-                var heading = Header("Label size");
-                var readout = new TextBlock { FontSize = 11, Opacity = .85 };
-                void UpdateReadout() {
-                    int level = (int)labelSize.Value;
-                    readout.Text = level == 0 ? "0 · As on screen"
-                        : $"{level} · +{level * PrintOptions.AtlasLabelStep:P0} · High contrast";
-                }
-                UpdateReadout();
-                labelSize.ValueChanged += (_, _) => UpdateReadout();
-                var labelRow = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
-                readout.Width = 155;
-                readout.Margin = new Thickness(14, 0, 0, 0);
-                readout.VerticalAlignment = VerticalAlignment.Center;
-                DockPanel.SetDock(readout, Dock.Right);
-                labelRow.Children.Add(readout);
-                labelRow.Children.Add(labelSize);
-                body.Children.Add(heading);
-                body.Children.Add(labelRow);
-            }
 
             var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             var print = new Button { Content = "Print", IsDefault = true, Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(0, 0, 8, 0) };
@@ -114,7 +83,7 @@ namespace Zakfo.Unphased.Features {
             layout.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 
             window.Content = layout;
-            var controls = new PrintOptionsControls(window, brightness, asScreen, plus25, plus50, labels, labelSize, print);
+            var controls = new PrintOptionsControls(window, brightness, plus12, plus25, labels, print);
             if (preview != null) AddPreview(body, controls, preview);
             return controls;
         }
@@ -135,7 +104,7 @@ namespace Zakfo.Unphased.Features {
                 Child = sheet, Width = 516, Height = 365, BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1)
             });
             body.Children.Add(new TextBlock {
-                Text = "A4 landscape preview. The final crop follows the paper selected in the printer dialog.",
+                Text = "A4 landscape preview. Labels follow Atlas Options. The final crop follows the selected paper.",
                 TextWrapping = TextWrapping.Wrap, FontSize = 11, Opacity = .75, Margin = new Thickness(0, 6, 0, 0)
             });
 
@@ -179,8 +148,7 @@ namespace Zakfo.Unphased.Features {
                 timer.Stop();
                 lifetime.Dispose();
             };
-            controls.LabelSize.ValueChanged += (_, _) => Schedule();
-            foreach (var radio in new[] { controls.AsScreen, controls.Plus25, controls.Plus50 })
+            foreach (var radio in new[] { controls.Plus12, controls.Plus25 })
                 radio.Checked += (_, _) => Schedule();
         }
 

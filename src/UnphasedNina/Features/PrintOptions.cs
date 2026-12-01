@@ -10,19 +10,12 @@ namespace Zakfo.Unphased.Features {
     internal enum PrintBrighten { None, Light, Medium }
 
     /// <summary>What the printer gets, as chosen in the print dialog.</summary>
-    internal sealed record PrintOptions(PrintBrighten Brighten, int LabelSize) {
-        internal const int MaxLabelSize = 5;
-        internal const double AtlasLabelStep = .10;
-
-        internal PrintOptions(PrintBrighten brighten, bool labelOverride) : this(brighten, labelOverride ? 1 : 0) { }
-
+    internal sealed record PrintOptions(PrintBrighten Brighten, bool LabelOverride) {
         internal static readonly PrintOptions AsSeen = new(PrintBrighten.None, false);
-        internal bool LabelOverride => LabelSize > 0;
-        internal double AtlasLabelScale => 1 + AtlasLabelStep * Math.Clamp(LabelSize, 0, MaxLabelSize);
 
         internal double Level => Brighten switch {
-            PrintBrighten.Light => .25,
-            PrintBrighten.Medium => .5,
+            PrintBrighten.Light => .12,
+            PrintBrighten.Medium => .25,
             _ => 0
         };
     }

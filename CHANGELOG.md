@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.6.0 Beta
+
+### Reworked print pipeline
+
+- Print the **Night Planner** chart in an ink-saving white-paper style by default or
+  use the screen colors. Both views include a legend and the relevant timestamps
+  and observing details.
+- **Lunar Atlas** re-renders for the selected paper, keeping the view center and scale
+  while revealing more terrain where the page has room. The print popup previews the
+  page in A4 landscape with **+12%** (default) or **+25%** brightness. The selected
+  shadow intensity is applied after brightening to preserve the night side and cast
+  shadows.
+- Set **Label size** and **High-contrast labels** in **Lunar Atlas → Options**. The map,
+  preview and print use the same style. Level 0 keeps the standard text and box
+  dimensions. Levels 1–5 add 10% text size per step with compact padding. High
+  contrast is optional at every size and uses black text on solid white.
+
 ## 0.11.5.3 Beta
 
 - Lunar Atlas print options show a live A4 landscape preview for the current view.

@@ -32,6 +32,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     Viewport.ActualWidth / radius, Viewport.ActualHeight / radius);
             }
             var printMap = Map.CopyForPrint();
+            printMap.SetLabelStyle(dock.AtlasSettings.AtlasLabelSize, dock.AtlasSettings.AtlasHighContrastLabels);
             double shadowStrength = ShadowLevel.Value, contrast = ImageContrast.Value;
             bool fullShadows = dock.AtlasFullShadowResolution;
             var details = new List<string> {
@@ -133,7 +134,7 @@ namespace Zakfo.Unphased.Features.atlas {
             var ground = new DrawingVisual();
             using (var dc = ground.RenderOpen()) {
                 if (rasters.Photo == null) {
-                    dc.DrawDrawing(map.CapturePrint(1, LunarVectorMap.PrintLayer.Terrain));
+                    dc.DrawDrawing(map.CapturePrint(LunarVectorMap.PrintLayer.Terrain));
                 } else {
                     dc.DrawImage(rasters.Photo, target);
                     if (rasters.Slopes != null) {
@@ -160,7 +161,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     dc.DrawImage(shadows, target);
                     dc.Pop();
                 }
-                dc.DrawDrawing(map.CapturePrint(options.AtlasLabelScale, LunarVectorMap.PrintLayer.Ink));
+                dc.DrawDrawing(map.CapturePrint(LunarVectorMap.PrintLayer.Ink));
                 dc.Pop();
             }
             return Rasterize(printed, paper, scale);

@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Zakfo.Unphased.Core;
 using Zakfo.Unphased.Features.planner;
+using Zakfo.Unphased.Features.settings;
 
 namespace Zakfo.Unphased.Features.atlas {
     internal sealed record LunarFeature(string Name, string Kind, double Latitude, double Longitude, double Diameter, bool Major) {
@@ -35,6 +36,8 @@ namespace Zakfo.Unphased.Features.atlas {
         private Brush surfaceFill, mareFill;
         private bool invertNight = true;
         private double nameLevel = .5, outlineLevel = .5;
+        private int labelSize;
+        private bool highContrastLabels;
         private LunarFeature selected;
         private LunarCraterCatalog? robbins;
         private RobbinsDrawing? robbinsDrawing;
@@ -147,6 +150,18 @@ namespace Zakfo.Unphased.Features.atlas {
             InvalidateVisual();
         }
 
+        internal void SetLabelStyle(int size, bool highContrast) {
+            size = Math.Clamp(size, 0, PluginSettings.MaxAtlasLabelSize);
+            if (labelSize == size && highContrastLabels == highContrast) return;
+            labelSize = size;
+            highContrastLabels = highContrast;
+            resizePreview.Clear();
+            InvalidateVisual();
+        }
+
+        internal static (double Scale, double PadX, double PadY) LabelMetrics(int size) =>
+            (1 + .10 * size, 3 + .25 * size, .20 * size);
+
         /// <summary>
         /// Where the overlay-detail slider puts the two floors and the label allowance, in pixels on
         /// screen. A name is the scarce thing on a crowded view, so for the first seven stops the
@@ -204,27 +219,23 @@ namespace Zakfo.Unphased.Features.atlas {
             projection = projection, atlas = atlas, night = night, labels = labels, outlines = outlines,
             grid = grid, landings = landings, nightFeatures = nightFeatures, overlayColour = overlayColour,
             gridColour = gridColour, surfaceFill = surfaceFill, mareFill = mareFill, invertNight = invertNight,
-            nameLevel = nameLevel, outlineLevel = outlineLevel, selected = selected, robbins = robbins
+            nameLevel = nameLevel, outlineLevel = outlineLevel, selected = selected, robbins = robbins,
+            labelSize = labelSize, highContrastLabels = highContrastLabels
         };
 
         internal enum PrintLayer { All, Terrain, Ink }
 
-        internal DrawingGroup CapturePrint(double labelScale, PrintLayer layer = PrintLayer.All) {
+        internal DrawingGroup CapturePrint(PrintLayer layer) {
             var group = new DrawingGroup();
-            using (var dc = group.Open()) DrawMap(dc, true, labelScale > 1 ? labelScale : 1, layer);
+            using (var dc = group.Open()) DrawMap(dc, true, layer);
             return group;
         }
 
-        private static readonly Pen PrintLabelBorder = (Pen)new Pen(Brushes.Black, .6).GetAsFrozen();
-
-        private void DrawMap(DrawingContext drawing) => DrawMap(drawing, false, 1);
+        private void DrawMap(DrawingContext drawing) => DrawMap(drawing, false);
 
         // print: this copy is for the printer, so it leaves the live map's hit targets alone.
-        // labelScale: the label override, a print choice that never changes the screen; one leaves the
-        // lettering the size it is on screen.
         // layer: which half of the map this copy is - see PrintLayer.
-        private void DrawMap(DrawingContext drawing, bool print, double labelScale,
-            PrintLayer layer = PrintLayer.All) {
+        private void DrawMap(DrawingContext drawing, bool print, PrintLayer layer = PrintLayer.All) {
             if (!print) hitTargets.Clear();
             if (projection is not { } frame || radius <= 0 || ActualWidth <= 0 || ActualHeight <= 0) return;
             var land = surfaceFill ?? PlannerPalette.AtlasSurfaceDefault(night);
@@ -277,7 +288,7 @@ namespace Zakfo.Unphased.Features.atlas {
             if (layer != PrintLayer.Terrain) {
                 var namedOverlay = new DrawingGroup();
                 using (var overlay = namedOverlay.Open())
-                    DrawNamedFeatures(overlay, frame, ink, nightInk, visible, padded, print, labelScale);
+                    DrawNamedFeatures(overlay, frame, ink, nightInk, visible, padded, print);
                 // The Robbins catalogue is the last thing to arrive: it is hundreds of rims with no names
                 // attached, so it joins only at the last three stops of the slider, and 100 % takes all of
                 // them. Its own size floor relaxes across those stops.
@@ -288,7 +299,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void DrawNamedFeatures(DrawingContext drawing, LunarProjection frame, OverlayPens ink,
-            OverlayPens nightInk, Rect visible, Rect padded, bool print, double labelScale) {
+            OverlayPens nightInk, Rect visible, Rect padded, bool print) {
             var occupied = new List<Rect>();
             double fitRadiusPixels = Math.Min(visible.Width, visible.Height) / 2;
             double minorFloor = radius <= fitRadiusPixels * 1.2 ? 26 : 12;
@@ -303,12 +314,7 @@ namespace Zakfo.Unphased.Features.atlas {
             // slider rises: a crater the slider once let in must not disappear at the next stop.
             double gate = ringMin;
             double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            // Printed labels follow the night chart's chips: larger letters, padding on all four
-            // sides, a hair-thin border and a more solid background. The printed picture is scaled
-            // down to the page, and letters sized for a monitor come out too small to read.
-            bool bigger = labelScale > 1;
-            double scale = bigger ? labelScale : 1;
-            double padX = 3 * scale, padY = bigger ? 2.5 * scale : 0;
+            var (scale, padX, padY) = LabelMetrics(labelSize);
             var marked = new List<(LunarFeature Feature, Point Point, OverlayPens Side, bool Ring,
                 bool Landing, FormattedText Text, Rect Chip)>();
             foreach (var feature in Data.Value.Features) {
@@ -331,7 +337,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (((labels && (feature.Major || diameter >= nameMin)) || showLandingSite || feature == selected)
                     && occupied.Count < labelBudget) {
                     text = new FormattedText(feature.Name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                        LabelTypeface, (feature == selected ? 13 : 11) * scale, bigger ? Brushes.Black : side.Ink, pixelsPerDip);
+                        LabelTypeface, (feature == selected ? 13 : 11) * scale,
+                        highContrastLabels ? Brushes.Black : side.Ink, pixelsPerDip);
                     chip = FindLabel(point, text.Width + 2 * padX, text.Height + 2 * padY,
                         visible, occupied, feature == selected);
                     if (chip.IsEmpty) text = null;
@@ -356,8 +363,7 @@ namespace Zakfo.Unphased.Features.atlas {
             }
             foreach (var mark in marked) {
                 if (mark.Chip.IsEmpty) continue;
-                drawing.DrawRoundedRectangle(bigger ? Brushes.White : mark.Side.Pill,
-                    bigger ? PrintLabelBorder : null, mark.Chip, bigger ? 2.5 : 2, bigger ? 2.5 : 2);
+                drawing.DrawRoundedRectangle(highContrastLabels ? Brushes.White : mark.Side.Pill, null, mark.Chip, 2, 2);
                 drawing.DrawText(mark.Text, new Point(mark.Chip.X + padX, mark.Chip.Y + padY));
             }
             if (!print) foreach (var mark in marked)

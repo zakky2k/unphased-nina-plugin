@@ -94,7 +94,7 @@
                             still in LunarShadowRelief with the measurement beside it.
                         -->
                         <Button x:Name="ResetAtlasOptions" Click="OnResetOptions" Padding="0,2"
-                                ToolTip="Put the sliders and toggles back to the values recorded under Options, Lunar Atlas Defaults, and clear any Atlas colours you picked. The mode, the orientation, the overlay layers, and the photo and elevation maps you chose stay as they are.">
+                                ToolTip="Restore the saved Lunar Atlas defaults, standard label size and contrast, and default Atlas colours.">
                             <TextBlock Text="Reset All" Margin="5,0"/>
                         </Button>
                     </WrapPanel>
@@ -193,6 +193,22 @@
                                 </StackPanel>
                             </WrapPanel>
                         </Border>
+                    </WrapPanel>
+                    <WrapPanel Margin="0,0,0,4" TextElement.Foreground="{DynamicResource PrimaryBrush}">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,10,0" VerticalAlignment="Center">
+                            <TextBlock Text="Label size" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                            <Slider x:Name="AtlasLabelSize" Width="90" Minimum="0" Maximum="5"
+                                    Value="{Binding AtlasSettings.AtlasLabelSize, Mode=TwoWay}"
+                                    VerticalAlignment="Center" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    SmallChange="1" LargeChange="1" AutomationProperties.Name="Atlas label size"
+                                    ToolTip="Size 0 is standard. Each step increases the text size by 10%."/>
+                            <TextBlock Text="{Binding AtlasSettings.AtlasLabelSize}" VerticalAlignment="Center"
+                                       Width="18" Margin="5,0,0,0"/>
+                        </StackPanel>
+                        <CheckBox x:Name="HighContrastLabels" Content="High-contrast labels"
+                                  IsChecked="{Binding AtlasSettings.AtlasHighContrastLabels, Mode=TwoWay}"
+                                  VerticalAlignment="Center" AutomationProperties.Name="High-contrast Atlas labels"
+                                  ToolTip="Use black text on solid white labels at any size."/>
                     </WrapPanel>
                 </StackPanel>
             </ScrollViewer>

@@ -438,10 +438,14 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                         Assert.That(settings.AtlasDefaultGrid, Is.False);
                         Assert.That(settings.AtlasDefaultNightInvert, Is.True);
                         Assert.That(settings.AtlasDefaultLandings, Is.True);
+                        Assert.That(settings.AtlasLabelSize, Is.Zero);
+                        Assert.That(settings.AtlasHighContrastLabels, Is.False);
                     });
                     // Working in the Atlas moves the working values and leaves the defaults alone.
                     settings.AtlasOverlayDetail = .8;
                     settings.AtlasGrid = true;
+                    settings.AtlasLabelSize = 4;
+                    settings.AtlasHighContrastLabels = true;
                     // Choosing your own landing point is a separate act on the Options page.
                     settings.AtlasDefaultOverlayDetail = .4;
                     settings.AtlasDefaultFullShadowResolution = true;
@@ -454,6 +458,8 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                         Assert.That(reopened.AtlasGrid, Is.True);
                         Assert.That(reopened.AtlasDefaultOverlayDetail, Is.EqualTo(.4));
                         Assert.That(reopened.AtlasDefaultFullShadowResolution, Is.True);
+                        Assert.That(reopened.AtlasLabelSize, Is.EqualTo(4));
+                        Assert.That(reopened.AtlasHighContrastLabels, Is.True);
                     });
                     reopened.ResetAtlasDefaults(resetBehaviour: true);
                     Assert.Multiple(() => {
@@ -462,6 +468,8 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                         Assert.That(reopened.AtlasFullShadowResolution, Is.True);
                         Assert.That(reopened.AtlasNightInvert, Is.True);
                         Assert.That(reopened.AtlasLandings, Is.True);
+                        Assert.That(reopened.AtlasLabelSize, Is.Zero);
+                        Assert.That(reopened.AtlasHighContrastLabels, Is.False);
                     });
                 }
                 using var nextRun = new PluginSettings(profiles);
