@@ -158,6 +158,15 @@ latitude, so near either pole every colour map shows a low-resolution albedo fil
 detail. See [lunar atlas validation](docs/LUNAR-ATLAS-VALIDATION.md#what-the-two-full-size-colour-maps-actually-carry)
 for the measurements.
 
+**Polar terrain** is a separate choice under the elevation menu: NASA's LOLA polar grids, 75 to 90° at
+both poles, at 120 m or 60 m per pixel. Any equirectangular elevation map is stretched at high latitude -
+at 85° its samples sit tens of kilometres apart along a parallel however fine the map is - so the caps are
+the only way crater rims near a pole become visible at all. Over a crop from 72 to 90° north the mean
+slope the shading reads goes from 0.057 to 0.116 once they are installed. Both caps install and remove
+together, about 189 MiB of cache at 120 m and 688 MiB at 60 m, they are independent of the selected
+elevation map, and they can be switched off again. They change no colour: past ±70° the photo maps still
+show an albedo fill.
+
 The full-size photos and 64 ppd terrain are converted into local tiles for close zoom.
 The original TIFF is discarded after conversion. Installed maps work offline.
 Shadow refinement uses a bounded pixel budget by default. Enable **Full-resolution shadows**
@@ -176,6 +185,10 @@ to refine every viewport pixel after panning or zooming. This can increase CPU t
 - **Photo and elevation** come from NASA's Scientific Visualization Studio *CGI Moon Kit*
   (Ernie Wright and Noah Petro), using LRO LROC WAC imagery and LRO LOLA elevation.
   [NASA CGI Moon Kit and original files](https://svs.gsfc.nasa.gov/4720/)
+- **Polar terrain** uses the *Lunar Orbiter Laser Altimeter Data Record*, NASA's LRO LOLA investigation
+  (PI David E. Smith), published as polar-stereographic grids by the PDS Geosciences Node at Washington
+  University in St. Louis.
+  [LOLA polar elevation archive](https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/polar/img/)
 - **Mare outlines** use NASA/LROC's `LROC_GLOBAL_MARE_180` dataset, credited to the Lunar
   Reconnaissance Orbiter Camera team and Nelson et al. (2014).
   [LROC data](https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_LROC_GLOBAL_MARE) · [Nelson et al.](https://www.hou.usra.edu/meetings/lpsc2014/pdf/2861.pdf)

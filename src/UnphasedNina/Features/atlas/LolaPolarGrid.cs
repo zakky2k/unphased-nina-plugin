@@ -141,8 +141,11 @@ namespace Zakfo.Unphased.Features.atlas {
         /// <summary>
         /// Stereographic distance from the pole in kilometres. The label's latitudes are already
         /// planetocentric on the same sphere the plugin uses, so no reduction is needed.
+        /// Internal rather than private because the shading pass needs the same radius to choose an
+        /// east-west probe that is one cap pixel apart in the product, not one degree apart on the
+        /// ground - see LunarPolarTerrain.Slopes.
         /// </summary>
-        private static double Rho(double latitude) =>
+        internal static double Rho(double latitude) =>
             2 * LunarAtlasGeometry.RadiusKm * Math.Tan((90 - Math.Abs(latitude)) / 2 * Radians);
     }
 }

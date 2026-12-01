@@ -31,16 +31,41 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         internal static void Invalidate() {
-            lock (Gate) current = null;
+            lock (Gate) {
+                var retired = current;
+                current = null;
+                // The polar caps are two open tile caches, so dropping the grid has to close them;
+                // the observer changes the selection or removes the files and the next Load opens
+                // whatever is there now.
+                retired?.DetachPolar();
+            }
         }
 
         internal sealed class HeightGrid {
             private readonly float[] heights;
             private readonly LunarRasterCache.Reader? tiles;
+
+            // The LOLA polar caps, or null when no tier is selected or its caches would not open.
+            // Assigned once, while the grid is still behind LunarElevation's lock, and read by the
+            // shading pass on whatever worker thread a render runs on. (Plain rather than annotated:
+            // this project builds with nullable disabled.)
+            private LunarPolarTerrain polar;
+
             internal int Width { get; }
             internal int Height { get; }
             internal float HighestKm { get; }
             internal float CellKm => (float)LunarAtlasGeometry.RadiusKm * MathF.Tau / Width;
+
+            // Who owns the caps is the caller's business: Load attaches the pair it owns and Invalidate
+            // disposes that pair when the grid is retired, while a deep-zoom grid borrows the pair a render
+            // is already holding and never disposes it.
+            internal void AttachPolar(LunarPolarTerrain terrain) => polar = terrain;
+
+            internal void DetachPolar() {
+                var retired = polar;
+                polar = null;
+                retired?.Dispose();
+            }
 
             internal HeightGrid(float[] heights, int width, int height) {
                 this.heights = heights;
@@ -63,6 +88,18 @@ namespace Zakfo.Unphased.Features.atlas {
             internal float SampleKm(float u, float v, ReliefKernel kernel) => Sample(u, v, kernel);
 
             private float Sample(float u, float v, ReliefKernel kernel) {
+                float baseKm = BaseSample(u, v, kernel);
+                if (polar == null) return baseKm;
+                float latitude = (0.5f - v) * 180f;
+                float weight = LunarPolarTerrain.BlendWeight(latitude);
+                if (weight <= 0f) return baseKm;
+                // A lerp rather than an offset, so at full weight the answer is the cap's own sample
+                // to the bit; below the band the two lines above return the coarse grid untouched.
+                return baseKm * (1 - weight) + polar.SampleKm(u, v) * weight;
+            }
+
+            /// <summary>The coarse equirectangular grid on its own, exactly as before the caps existed.</summary>
+            private float BaseSample(float u, float v, ReliefKernel kernel) {
                 float col = u * Width - .5f;
                 float row = Math.Clamp(v * Height - .5f, 0, Height - 1);
                 int left = (int)MathF.Floor(col);
@@ -135,11 +172,32 @@ namespace Zakfo.Unphased.Features.atlas {
                 float east = (SampleKm(u + half, v, kernel) - SampleKm(u - half, v, kernel)) / (CellKm * parallel);
                 float northHalf = .5f / Height;
                 float north = (SampleKm(u, v - northHalf, kernel) - SampleKm(u, v + northHalf, kernel)) / CellKm;
+                // The coarse grid's east term divides by a clamped cosine, which is the only way a
+                // 12 km cell can speak of longitude at 88 degrees. The cap measures the same slope
+                // over a hundred metres of ground instead, so the two vectors are mixed before the
+                // shading model's clamp rather than switched, and no circle of hard terrain appears.
+                if (polar != null) {
+                    float weight = LunarPolarTerrain.BlendWeight((0.5f - v) * 180f);
+                    if (weight > 0f) {
+                        var cap = polar.Slopes(u, v);
+                        east = east * (1 - weight) + cap.X * weight;
+                        north = north * (1 - weight) + cap.Y * weight;
+                    }
+                }
                 return new(Math.Clamp(east, -.75f, .75f), Math.Clamp(north, -.75f, .75f));
             }
         }
 
         private static HeightGrid Load() {
+            var grid = BaseGrid();
+            // The caps are chosen independently of the base map, and opening them once here is what
+            // keeps the sampling path free of file work: a tier that is not installed, or a cache that
+            // will not open, simply leaves the grid with no polar terrain.
+            grid.AttachPolar(LunarPolarTerrain.TryOpen(LunarAtlasAssets.SelectedPolar()));
+            return grid;
+        }
+
+        private static HeightGrid BaseGrid() {
             try {
                 if (LunarAtlasAssets.Selected(true) is { } asset)
                     return asset.Tiled
@@ -153,6 +211,20 @@ namespace Zakfo.Unphased.Features.atlas {
                 .GetManifestResourceStream("LunarAtlas.Elevation.zlib")
                 ?? throw new InvalidDataException("Missing embedded lunar atlas asset LunarAtlas.Elevation.zlib.");
             return ReadZlib(embedded, "embedded elevation grid", 1024);
+        }
+
+        /// <summary>
+        /// A deep-zoom grid over a finer tile cache, reading through caps the caller owns. This is where a
+        /// 120 m cap earns its keep: at that zoom the base grid's samples are hundreds of metres apart along
+        /// a meridian and a kilometre or more apart in longitude, so a polar view without the caps stays as
+        /// soft as the overview. The caps are borrowed, not owned: the render closes them when it returns,
+        /// and Invalidate only ever disposes the pair the static grid owns, so a menu change in the middle
+        /// of a render cannot pull the pair out from under it.
+        /// </summary>
+        internal static HeightGrid DetailGrid(LunarRasterCache.Reader tiles, LunarPolarTerrain caps) {
+            var grid = new HeightGrid(tiles);
+            grid.AttachPolar(caps);
+            return grid;
         }
 
         internal static LunarRasterCache.Reader? OpenDetail(double projectedPixelSize) {
