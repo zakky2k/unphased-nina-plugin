@@ -20,7 +20,7 @@ namespace Zakfo.Unphased.Features.atlas {
     /// </summary>
     internal static class LunarAtlasAssets {
         private const string SvsBase = "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/";
-        private const string Full2025Photo = "lroc_color_16bit_srgb.tif";
+        internal const string Full2025Photo = "lroc_color_16bit_srgb.tif";
 
         internal const string ElevationFile = "ldem_16_uint.tif";
         internal const string ElevationSha256 = "45A2B32D56E81ED30DB07FEAD8ABC842B249B6511219D9CA2C53F81BC2DC5D62";
@@ -38,31 +38,47 @@ namespace Zakfo.Unphased.Features.atlas {
         internal const string HighColorCache = "color-16k.jpg";
 
         internal sealed record NasaAsset(string Name, string File, string Checksum, string Cache, int Width,
-            int Height, string Size, long Bytes, long MinimumFreeBytes, bool Elevation, bool Tiled) {
+            int Height, string Size, long Bytes, long ConvertedBytes, bool Elevation, bool Tiled) {
             // Set for mosaics whose samples are 16-bit and whose raw high byte is noticeably
             // brighter than the 2019 reference; the renderer balances them with a tone curve.
             internal bool Source16Bit { get; init; }
             internal string Url => SvsBase + File;
             internal string Path => System.IO.Path.Combine(FolderPath, Cache);
             internal string MenuText => $"{Name} · {Width:N0} × {Height:N0} · {Size}";
+
+            // ConvertedBytes is what the installed cache actually measures, taken from copies installed
+            // on a real machine rather than estimated - see the table in
+            // docs/LUNAR-ATLAS-VALIDATION.md. The 2025 mosaic is the reason it is worth recording: 2.4 GiB
+            // of source becomes 60 MB of cache, so a single figure covering both routes overstates what
+            // is needed by gigabytes.
+            //
+            // A download holds the fetched source and the converted cache on disk at the same time, so
+            // it must fit both plus a quarter extra for the scratch copies. A hand-fetched file is
+            // already on the drive, so only the cache still has to fit. The 64 MiB floor keeps room for
+            // the scratch files whatever the map turns out to be.
+            private long Margin(long needed) => Math.Max(64L << 20, (long)(needed * .25));
+            internal long MinimumFreeBytes => Bytes + ConvertedBytes + Margin(Bytes + ConvertedBytes);
+            internal long LocalFreeBytes => ConvertedBytes + Margin(ConvertedBytes);
         }
 
         internal static readonly NasaAsset[] ElevationOptions = [
             new("NASA LOLA 16 ppd", ElevationFile, ElevationSha256, "elevation-16.zlib",
-                ElevationWidth, ElevationHeight, "31.7 MiB", 33_201_026, 80L << 20, true, false),
+                ElevationWidth, ElevationHeight, "31.7 MiB", 33_201_026, 29_586_733, true, false),
             new("NASA LOLA 64 ppd", "ldem_64_uint.tif", "0F40BCE8B42864DEDDB6943A38474879E691D5B20647AA5E54C2612B23106499", "elevation-64.tiles",
-                23040, 11520, "506.3 MiB", 530_934_146, 1600L << 20, true, true)
+                23040, 11520, "506.3 MiB", 530_934_146, 460_742_653, true, true)
         ];
 
         internal static readonly NasaAsset[] PhotoOptions = [
             new("NASA 2019 8K", Color8kFile, Color8kSha256, "color-8k.jpg",
-                Color8kWidth, Color8kHeight, "48.3 MiB", 50_641_970, 160L << 20, false, false),
+                Color8kWidth, Color8kHeight, "48.3 MiB", 50_641_970, 7_612_126, false, false),
+            // 27 MiB observed in an installed cache; the source itself is no longer kept here to
+            // re-measure it, so this one is rounded up rather than pinned to the byte.
             new("NASA 2019 16K", ColorFile, ColorSha256, "color-16k.jpg",
-                ColorWidth, ColorHeight, "178.3 MiB", 187_004_094, 512L << 20, false, false),
+                ColorWidth, ColorHeight, "178.3 MiB", 187_004_094, 31_457_280, false, false),
             new("NASA 2019 RGB 8-bit TIFF", "lroc_color_poles.tif", "15A6B44B26DC963123EA6E14C4E1E193DAA00162D8B40AC36BF3CC0E0740D287", "color-2019-full.tiles",
-                27360, 13680, "494.1 MiB", 518_090_428, 2L << 30, false, true),
+                27360, 13680, "494.1 MiB", 518_090_428, 78_812_781, false, true),
             new("NASA 2025 RGB 16-bit TIFF", Full2025Photo, "4BE1ED002F72C2A96AB245AF64CF8A84C560D5498A2A7E7E3B568D38E2833752", "color-2025-full.tiles",
-                27360, 13680, "2.4 GiB", 2_618_490_100, 4L << 30, false, true) { Source16Bit = true }
+                27360, 13680, "2.4 GiB", 2_618_490_100, 62_738_936, false, true) { Source16Bit = true }
         ];
 
         internal static string FolderPath { get; set; } = System.IO.Path.Combine(
@@ -153,7 +169,9 @@ namespace Zakfo.Unphased.Features.atlas {
             if (!File.Exists(source))
                 throw new FileNotFoundException("The local copy of the lunar map is no longer in the folder.", source);
             var drive = new DriveInfo(System.IO.Path.GetPathRoot(FolderPath));
-            if (drive.AvailableFreeSpace < asset.MinimumFreeBytes)
+            // The source is already on this drive, so it is not asked for again: only the converted
+            // cache and the scratch copies still have to fit.
+            if (drive.AvailableFreeSpace < asset.LocalFreeBytes)
                 throw new IOException("The lunar atlas cache drive does not have enough free space.");
             var cachePart = asset.Path + "." + Guid.NewGuid().ToString("N") + ".part";
             try {

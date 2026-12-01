@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.11.8.7 Beta
+
+### Free space is asked for by route, not per map
+
+Installing the 2025 mosaic from a file already placed in the cache folder asked for **4.0 GiB** free - the
+figure tuned for downloading it, where the 2.4 GiB source still has to arrive. That was not measured, and
+it read as if the source had to appear twice.
+
+Each map now carries the size its converted cache actually reached, and the two thresholds are computed
+from it: a download needs source plus cache plus a quarter again (the 2025 map asks for 3.1 GiB instead of
+4.0), while a hand-fetched file is already on the drive, so it only asks for the cache and its scratch
+room - **124 MiB** for the 2025 map. The popup says so in the same breath: the conversion writes a 60 MiB
+cache beside your file, so allow at least 124 MiB free.
+
+The figures come from caches installed on a real machine, except the 16K one, which is budgeted from an
+earlier 27 MiB observation; all are tabled in [lunar atlas validation](docs/LUNAR-ATLAS-VALIDATION.md#source-and-cache-sizes).
+The explicit conversion test could not report the 8K and 16K caches at all, because it checked a plain JPEG
+cache with the tile reader and failed before printing the size; that check now decodes the JPEG instead.
+
 ## 0.11.8.6 Beta
 
 ### The hand-back row says what the click will do

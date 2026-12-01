@@ -890,6 +890,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var url = "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_16bit_srgb.tif";
             var credit = "\n\nNASA Scientific Visualization Studio, CGI Moon Kit (Ernie Wright and Noah Petro).";
             var heading = "NASA 2025 RGB 16-bit TIFF - 27,360 x 13,680 - 2.4 GiB\n\n";
+            // The sizes in these pictures come from the asset table itself, so a render cannot quietly
+            // show a figure the shipped popup no longer states.
+            var mosaic = Array.Find(LunarAtlasAssets.PhotoOptions, item => item.File == LunarAtlasAssets.Full2025Photo);
+            Assert.That(mosaic, Is.Not.Null);
+            string Size(long bytes) => bytes >= 1L << 30
+                ? $"{bytes / 1073741824.0:F1} GiB" : $"{bytes / 1048576.0:F0} MiB";
             var previousFolder = LunarAtlasAssets.FolderPath;
             // These pictures are read by a person, not by the suite, so they show the folder their own
             // install would use instead of this run's redirected cache folder.
@@ -899,16 +905,18 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 var before = LunarAtlasDetailDialog.Build("NASA 2025 RGB 16-bit TIFF",
                     heading + "The full-resolution 2025 RGB mosaic comes from a 16-bit-per-channel source and is "
                     + "tiled locally for close zoom in Photo mode.\n\nDownloads once from NASA and verifies the "
-                    + "SHA-256. Allow at least 4.0 GiB free during installation. Converted locally to a tiled "
-                    + "offline cache. The original TIFF is discarded after conversion." + credit,
+                    + $"SHA-256. Allow at least {Size(mosaic.MinimumFreeBytes)} free during installation. Converted "
+                    + "locally to a tiled offline cache. The original TIFF is discarded after conversion." + credit,
                     url, "Download 2.4 GiB", true, LunarAtlasView.ManualFolderNote);
                 RenderDialog(before, Path.Combine(folder, "atlas-download-popup.png"));
                 var after = LunarAtlasDetailDialog.Build("NASA 2025 RGB 16-bit TIFF",
                     heading + "A file named lroc_color_16bit_srgb.tif is already in this folder:\n"
                     + Path.Combine(LunarAtlasAssets.FolderPath, "lroc_color_16bit_srgb.tif") + "\n\n"
-                    + "Unphased reads that file instead of downloading. Allow at least 4.0 GiB free during "
-                    + "installation. It checks the SHA-256 against NASA's before converting, then deletes that "
-                    + "file itself once the conversion succeeds, so there is nothing to remove by hand. If the "
+                    + "Unphased reads that file instead of downloading. The conversion writes a "
+                    + $"{Size(mosaic.ConvertedBytes)} offline cache beside it, so allow at least "
+                    + $"{Size(mosaic.LocalFreeBytes)} free on this drive. The source file is already counted, so it "
+                    + "is not asked for again. It checks the SHA-256 against NASA's before converting, then deletes "
+                    + "that file itself once the conversion succeeds, so there is nothing to remove by hand. If the "
                     + "check fails, nothing is installed and the file stays where it is." + credit,
                     url, "Verify and install", showSource: false);
                 RenderDialog(after, Path.Combine(folder, "atlas-handback-popup.png"));

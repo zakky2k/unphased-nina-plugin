@@ -557,11 +557,13 @@ namespace Zakfo.Unphased.Features.atlas {
         private void ConfirmNasaLocal(Button button, LunarAtlasAssets.NasaAsset asset) {
             var source = LunarAtlasAssets.SourcePath(asset);
             var ask = $"{asset.MenuText}\n\nA file named {asset.File} is already in this folder:\n{source}\n\n"
-                + "Unphased reads that file instead of downloading. Allow at least "
-                + $"{FormatBytes(asset.MinimumFreeBytes)} free during installation. It checks the SHA-256 "
-                + "against NASA's before converting, then deletes that file itself once the conversion "
-                + "succeeds, so there is nothing to remove by hand. If the check fails, nothing is "
-                + $"installed and the file stays where it is.\n\n{NasaCredit}";
+                + "Unphased reads that file instead of downloading. The conversion writes a "
+                + $"{FormatBytes(asset.ConvertedBytes)} offline cache beside it, so allow at least "
+                + $"{FormatBytes(asset.LocalFreeBytes)} free on this drive. The source file is already "
+                + "counted, so it is not asked for again. It checks the SHA-256 against NASA's before "
+                + "converting, then deletes that file itself once the conversion succeeds, so there is "
+                + "nothing to remove by hand. If the check fails, nothing is installed and the file stays "
+                + $"where it is.\n\n{NasaCredit}";
             if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), asset.Name, ask,
                     asset.Url, "Verify and install", showSource: false)) return;
             StartDownload(button, (progress, token) => LunarAtlasAssets.InstallLocalAsync(asset, progress, token),
