@@ -150,8 +150,13 @@ The plugin targets **.NET 8 for Windows** and requires
   The march timings are this desktop CPU's. The mostly-lit case is measured as well now - a sun 12 degrees up,
   where the fine stride costs 2.9 to 4.0 times the coarse march and 2.0 to 2.5 times floored at half a pixel -
   and the 60 m tier is active on the desktop, so the numbers in the table above are the worst tier, not the best.
-  A MeLE reading of the near field itself is still outstanding. The owner's MeLE timings on the previous
-  version were **26 s** for a full-resolution shadow render with `NASA LOLA 64 ppd` and polar terrain off,
+  The owner's desktop now has 0.11.10.1 timings at three zooms on the Hermite scene with the 60 m caps -
+  7.0 s at 1,116 %, 11.5 s at 2,219 % (5.0 s with the option off), 18.5 s at 4,800 % - and they track the
+  number of march samples in the first 5 km (22, 45, 83) better than they track pixel count, which does not
+  change with zoom when the option is on. The table and the derived pitch column are in
+  `docs/LUNAR-ATLAS-VALIDATION.md`; the two checks that follow from it, the 120 m caps at a deep zoom and a
+  sun-angle sweep at fixed zoom, have not been run, and neither has any near-field measurement on MeLE.
+  A MeLE reading of the previous version was **26 s** for a full-resolution shadow render with `NASA LOLA 64 ppd` and polar terrain off,
   and **45 s** with the 120 m caps on and the same elevation map - the version and zoom were not recorded,
   so keep that as a ratio to beat rather than a benchmark, and note the caps roughly double the slope energy
   and put far more pixels over the edge-refinement threshold, which is a plausible part of the difference

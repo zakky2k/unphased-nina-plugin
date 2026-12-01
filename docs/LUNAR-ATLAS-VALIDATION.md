@@ -415,6 +415,35 @@ where the coarse march takes 5, and at the caps' 120 m it is 42 - and the timing
 are worth in milliseconds. Only the first 5 km of the ray is affected, and the step never goes below the
 30 m floor, so it is a bounded cost on the full-resolution path rather than something that grows with zoom.
 
+### What the owner's desktop timings say about zoom
+
+Reported from a real session on **0.11.10.1**, desktop, centred on the Hermite scene, `NASA LOLA 64 ppd`
+plus the **60 m** caps, wall-clock from the render label. Pitch and stride columns are derived, not measured:
+the crop down the panel's smaller side is 3,474/z km at zoom *z*, and the pixel is that divided by the panel's
+short side, taken as ~700 px here.
+
+| Zoom | Crop down the short side | Mask pixel | Near stride = min(terrain 60 m, half a pixel) | Samples in the first 5 km | Hires shadows on |
+| --- | --- | --- | --- | --- | --- |
+| 1,116 % | 311 km | ~444 m | 222 m | 22 | 7.0 s (2027-03-18), 4.0 s (2027-04-01) |
+| 2,219 % | 157 km | ~224 m | 112 m | 45 | 11.5 s (5.0 s with the option off) |
+| 4,800 % | 72 km | ~103 m | 60 m, the DEM's own spacing | 83 | 18.5 s |
+
+The march explains those three numbers better than pixel count does, because with the option on the mask is
+viewport resolution at every zoom - the pixel count does not change. The sample count does: 22, 45, 83, i.e.
+2.0× then 1.8×, against measured 1.64× then 1.61×, which is the right direction and slightly compressed by
+the parts of a render that do not march. The floor is what bends that curve: past the zoom where half a pixel
+equals the terrain's own spacing - about **4,100 %** with the 60 m caps on a ~700 px panel, about **2,050 %**
+with the 120 m caps - the stride is pinned to the DEM and marching cost stops tracking zoom.
+
+Two checks follow from that, neither run yet. Switching to the **120 m** caps at 4,800 % should drop the near
+stride from 60 m to 120 m and the samples from 83 to 42, so it should get clearly cheaper if marching rather
+than pixel work dominates there. And the one datum the march does *not* explain is the same zoom and pitch
+going from 7.0 s on 2027-03-18 to 4.0 s on 2027-04-01: the sample count is identical, so the difference is
+sun angle acting on the rest of the render - how many pixels sit on a shadow edge and therefore get the
+subpixel pass, and how many rays exit early. The march benchmark says a *lit* field is the dearer one to
+march, so this is the other mechanisms winning, which is a guess until it is measured.
+
+
 ### What each floor under the fine stride costs
 
 The renderer only turns the near field on when a mask pixel is finer than half the march step, which with the
