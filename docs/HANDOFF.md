@@ -111,6 +111,21 @@ The plugin targets **.NET 8 for Windows** and requires
   per step. A size saved under the old six stops moves up two on load, once, marked by
   `atlasLabelSizesShifted` in the settings file, so an existing panel keeps the lettering it
   had instead of shrinking on upgrade.
+- **The label allowance is per side of the terminator.** `OverlayFloors(...).LabelBudgetPerSide`
+  is what one half of the disc may name - 150 each at All, 90 up to the 70 % stop. The lit and
+  unlit halves queue separately (`litNames` / `nightNames` in `DrawNamedFeatures`), which is the
+  only reason switching the night overlay on cannot take the lit side's names away. Keep it a flat
+  count: it ignores zoom and viewport area, and the printed page asks for the same number as the
+  screen, so everything displayed is printed. `MinorFloor(radius, fitRadiusPixels)` decides which
+  features are eligible and is shared by both paths for the same reason. The outline floors stay
+  unlinked from the allowance on purpose, so unnamed rims keep arriving as the user zooms.
+  `FindLabel` still drops a name when its four slots are taken and there is no text caching, so
+  raising the number past 150 per side means revisiting both.
+- **Print options carry paper shape as well as gain.** `PrintOptions.Orientation` reaches
+  `ChartPrint.Show` (the print ticket) and `PrintOptions.Paper` (the preview sheet), and the Atlas
+  preview cache rebuilds whenever the shape changes. The orientation row appears only where a
+  preview exists, because that is where the crop follows the paper; the planner keeps one layout.
+  Brightness has three stops, 0% / +12% / +25%, and 0% means no gain at all.
 - **Observatory clock.** Each N.I.N.A. profile can select an observatory time zone.
   Windows local time is the fallback. Keep UTC instants for astronomy and convert
   them at night boundaries, chart labels and alert display. The Atlas controls use

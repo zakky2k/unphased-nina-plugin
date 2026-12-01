@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.7.1 Beta
+
+### Names on both sides of the terminator, and the print page can turn
+
+- **The label allowance is counted per side.** At **All** overlay detail the lit half of the disc and
+  the unlit half each get **150 names**, instead of both halves sharing one allowance of 130. On a
+  half-lit disc the map now draws 150 lit names whether or not the night-side names are switched on,
+  and the night side adds its own on top. Up to the 70 % stop the allowance is what it always was;
+  it stays a flat count that does not follow zoom, and the unnamed rims still come from the outline
+  floor, so they keep populating as you zoom in.
+- **Paper orientation in the print options.** The Atlas print popup now offers **Landscape** or
+  **Portrait**. The preview turns with the choice, and because the crop follows the sheet, portrait
+  shows more moon above and below rather than a rotated moon. The planner print keeps its single
+  layout.
+- **0 % is back in the brightness choice.** The popup reads **0% / +12% / +25%**, and **+12%** is
+  still what a photograph opens on. 0% prints the tones exactly as drawn.
+
 ## 0.11.7.0 Beta
 
 ### Two smaller label sizes in the Lunar Atlas
