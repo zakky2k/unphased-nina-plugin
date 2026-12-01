@@ -71,10 +71,8 @@ namespace Zakfo.Unphased.Features.atlas {
         internal static readonly NasaAsset[] PhotoOptions = [
             new("NASA 2019 8K", Color8kFile, Color8kSha256, "color-8k.jpg",
                 Color8kWidth, Color8kHeight, "48.3 MiB", 50_641_970, 7_612_126, false, false),
-            // 27 MiB observed in an installed cache; the source itself is no longer kept here to
-            // re-measure it, so this one is rounded up rather than pinned to the byte.
             new("NASA 2019 16K", ColorFile, ColorSha256, "color-16k.jpg",
-                ColorWidth, ColorHeight, "178.3 MiB", 187_004_094, 31_457_280, false, false),
+                ColorWidth, ColorHeight, "178.3 MiB", 187_004_094, 27_083_230, false, false),
             new("NASA 2019 RGB 8-bit TIFF", "lroc_color_poles.tif", "15A6B44B26DC963123EA6E14C4E1E193DAA00162D8B40AC36BF3CC0E0740D287", "color-2019-full.tiles",
                 27360, 13680, "494.1 MiB", 518_090_428, 78_812_781, false, true),
             new("NASA 2025 RGB 16-bit TIFF", Full2025Photo, "4BE1ED002F72C2A96AB245AF64CF8A84C560D5498A2A7E7E3B568D38E2833752", "color-2025-full.tiles",

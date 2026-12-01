@@ -246,7 +246,7 @@ public sealed class LunarTiledRasterTests {
         }
     }
 
-    [TestCase("lroc_color_poles.tif"), TestCase("lroc_color_poles_8k.tif"), TestCase("lroc_color_16bit_srgb.tif"), TestCase("ldem_64_uint.tif")]
+    [TestCase("lroc_color_poles.tif"), TestCase("lroc_color_poles_8k.tif"), TestCase("lroc_color_poles_16k.tif"), TestCase("lroc_color_16bit_srgb.tif"), TestCase("ldem_64_uint.tif")]
     [Explicit("Converts a full-size NASA TIFF in UNPHASED_NASA_FIXTURES and measures the cache.")]
     public void ConvertsPublishedNasaSource(string file) {
         var folder = Environment.GetEnvironmentVariable("UNPHASED_NASA_FIXTURES");

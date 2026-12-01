@@ -136,7 +136,7 @@ file you placed once the conversion succeeds.
 | --- | --- | --- | --- | --- |
 | Base photo | Bundled photo | 4,096 × 2,048 | ships with the plugin | – |
 | Base photo | NASA 2019 8K | 8,192 × 4,096 | 48.3 MiB | 7.3 MiB |
-| Base photo | NASA 2019 16K | 16,384 × 8,192 | 178.3 MiB | about 27 MiB |
+| Base photo | NASA 2019 16K | 16,384 × 8,192 | 178.3 MiB | 25.8 MiB |
 | Base photo | NASA 2019 RGB 8-bit TIFF | 27,360 × 13,680 | 494.1 MiB | 75.2 MiB |
 | Base photo | NASA 2025 RGB 16-bit TIFF | 27,360 × 13,680 | 2.4 GiB | 59.8 MiB |
 | Elevation map | Bundled elevation | 1,024 × 512 | ships with the plugin | – |
