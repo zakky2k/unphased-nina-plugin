@@ -882,6 +882,39 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             }
         }
 
+        [Test, Explicit("Renders the NASA download confirmation dialog, copy buttons included.")]
+        public void RenderAtlasDownloadDialog() {
+            var folder = Environment.GetEnvironmentVariable("UNPHASED_PRINT_PREVIEW_DIR");
+            if (string.IsNullOrWhiteSpace(folder)) return;
+            Directory.CreateDirectory(folder);
+            var window = LunarAtlasDetailDialog.Build("NASA 2025 RGB 16-bit TIFF",
+                "NASA 2025 RGB 16-bit TIFF - 27,360 x 13,680 - 2.4 GiB\n\nDownloads once from NASA and verifies the "
+                + "SHA-256. Allow at least 4.0 GiB free during installation. Converted locally to a tiled offline "
+                + "cache. The original TIFF is discarded after conversion.",
+                "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_16bit_srgb.tif", "Download 2.4 GiB");
+            var body = (System.Windows.Controls.StackPanel)window.Content;
+            // Outside N.I.N.A. the theme brushes are absent, so the render names its own colours and the
+            // copy glyph falls back to its neutral ink.
+            body.SetValue(System.Windows.Documents.TextElement.ForegroundProperty,
+                System.Windows.Media.Brushes.Gainsboro);
+            body.Background = System.Windows.Media.Brushes.Black;
+            // Shapes only paint inside a connected, laid-out tree, so the window is shown rather than
+            // measured by hand; an unshown window renders text but silently drops the glyph.
+            window.Show();
+            try {
+                window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Render);
+                var bitmap = new RenderTargetBitmap((int)body.ActualWidth, (int)body.ActualHeight, 96, 96,
+                    System.Windows.Media.PixelFormats.Pbgra32);
+                bitmap.Render(body);
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                using var stream = File.Create(Path.Combine(folder, "atlas-download-dialog.png"));
+                encoder.Save(stream);
+            } finally {
+                window.Close();
+            }
+        }
+
         [Test]
         public void PrintPreviewOffersFitFullDiskAndThePageFollowsTheView() {
             PluginSettings.Shared?.Dispose();
@@ -1103,15 +1136,46 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var window = LunarAtlasDetailDialog.Build("Optional NASA elevation detail",
                 "Downloads NASA's elevation map once.", LunarAtlasAssets.ElevationOptions[0].Url, "Download ~33 MB");
             var body = (System.Windows.Controls.StackPanel)window.Content;
-            var link = (System.Windows.Controls.TextBox)body.Children[2];
-            Assert.That(link.IsReadOnly, Is.True, "the source link is selectable text, not a bare label");
-            Assert.That(link.Text, Is.EqualTo(LunarAtlasAssets.ElevationOptions[0].Url));
-            var buttons = (System.Windows.Controls.StackPanel)body.Children[4];
+            var linkRow = (System.Windows.Controls.DockPanel)body.Children[2];
+            var folderRow = (System.Windows.Controls.DockPanel)body.Children[4];
+            var link = linkRow.Children.OfType<System.Windows.Controls.TextBox>().Single();
+            var folder = folderRow.Children.OfType<System.Windows.Controls.TextBox>().Single();
+            var copyLink = linkRow.Children.OfType<System.Windows.Controls.Button>().Single();
+            var copyFolder = folderRow.Children.OfType<System.Windows.Controls.Button>().Single();
+            Assert.Multiple(() => {
+                // Both values used to be painted into labels. A label cannot be selected, so the manual
+                // route - fetch the file in a browser, put it where Unphased looks - asked for retyping.
+                Assert.That(link.Text, Is.EqualTo(LunarAtlasAssets.ElevationOptions[0].Url));
+                Assert.That(folder.Text, Is.EqualTo(LunarAtlasAssets.FolderPath));
+                Assert.That(link.IsReadOnlyCaretVisible, Is.True);
+                Assert.That(folder.IsReadOnlyCaretVisible, Is.True,
+                    "the folder is read-only but still selectable text, not a label");
+                Assert.That(copyLink.Tag, Is.EqualTo(LunarAtlasAssets.ElevationOptions[0].Url));
+                Assert.That(copyFolder.Tag, Is.EqualTo(LunarAtlasAssets.FolderPath),
+                    "each copy button carries the value beside it, not the other way round");
+                Assert.That(((System.Windows.Controls.TextBlock)copyLink.ToolTip).Text, Does.Contain("browser"));
+                Assert.That(((System.Windows.Controls.TextBlock)copyFolder.ToolTip).Text, Does.Contain("File Explorer"));
+            });
+            var buttons = (System.Windows.Controls.StackPanel)body.Children[5];
             var primary = (System.Windows.Controls.Button)buttons.Children[0];
             var cancel = (System.Windows.Controls.Button)buttons.Children[1];
             Assert.That(ContentOf(primary), Is.EqualTo("Download ~33 MB"));
             Assert.That(primary.IsDefault, Is.True);
             Assert.That(cancel.IsCancel, Is.True);
+            copyFolder.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            // The clipboard belongs to the desktop, not to us: another process can be holding it, and a
+            // headless session may not be able to open it at all. The button survives that by selecting
+            // the text, so the press is proven by either outcome rather than by demanding the clipboard.
+            bool onClipboard = false;
+            try {
+                onClipboard = System.Windows.Clipboard.ContainsText()
+                    && System.Windows.Clipboard.GetText() == LunarAtlasAssets.FolderPath;
+            } catch (System.Runtime.InteropServices.ExternalException) {
+                // No clipboard in this session; the fallback below is the observable result.
+            }
+            Assert.That(onClipboard
+                    || (folder.SelectionStart == 0 && folder.SelectionLength == folder.Text.Length),
+                Is.True, "the press either copied the folder or selected it so Ctrl+C still works");
         }
 
         private static void WaitForAtlas(Func<bool> condition, LunarAtlasView atlas) {
