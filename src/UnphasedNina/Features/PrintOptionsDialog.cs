@@ -49,8 +49,10 @@ namespace Zakfo.Unphased.Features {
             brightness.Children.Add(new TextBlock {
                 Text = "Paper is lit by the room, not from behind, so the moon prints darker than it "
                     + "looks - a photograph most of all, but the flat map's grey fills do the same. "
-                    + "Lightening lifts the ground the picture stands on; the outlines, grid and labels "
-                    + "print at full contrast.",
+                    + "Lightening lifts the ground the picture stands on by exactly that much: every "
+                    + "tone rises by the same proportion, so the day/night difference stays as deep as "
+                    + "the shadow slider sets it. The outlines, grid and labels are drawn back on top "
+                    + "exactly as they are.",
                 TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 6, 0, 0),
                 Opacity = .75
             });

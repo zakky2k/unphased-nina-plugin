@@ -208,9 +208,9 @@ namespace Zakfo.Unphased.Features.atlas {
         /// The map again, as its own drawing, with print labels: the printed page composes this over its
         /// own brightened copy of the ground the map stands on, which is why it must not disturb the live
         /// map's hit targets or its cached render. A labelScale of one keeps the lettering the size it is
-        /// on screen. The layer picks which half to draw: <see cref="Terrain"/> is the disc, the maria and
-        /// the shadow - the flat tones that print darker than they look - and <see cref="Ink"/> is the
-        /// rims, grid, markers and names, which have to keep their full contrast.
+        /// on screen. The layer picks which half to draw: <see cref="Terrain"/> is the disc, the mare fills
+        /// and the terminator shading - the tones a brightened page lifts together, so their relationship
+        /// survives - and <see cref="Ink"/> is the rims, grid, markers and names, which print as drawn.
         /// </summary>
         internal enum PrintLayer { All, Terrain, Ink }
 
@@ -254,6 +254,10 @@ namespace Zakfo.Unphased.Features.atlas {
                             !atlas || outlines ? ink.Rim : null, nightInk.Rim);
                 }
             }
+            // The shading is part of the ground, so a brightened page lifts it along with the terrain it
+            // sits on: the day/night difference keeps the proportion the shadow slider set. What flattened
+            // the terminator on paper was lifting the ground with a curve, which raises that dark side far
+            // more than the lit ground next to it.
             if (layer != PrintLayer.Ink && shadowStrength > 0 && ShadowMask is { } mask) {
                 var disk = DiskBounds;
                 drawing.PushOpacity(shadowStrength);

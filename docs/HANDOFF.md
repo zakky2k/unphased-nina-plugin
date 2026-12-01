@@ -9,7 +9,7 @@ half-steps around the strongest obstruction on partially shadowed rays.
 See [CastOcclusion](../src/UnphasedNina/Features/atlas/LunarShadowRelief.cs#L254)
 and the [changelog](../CHANGELOG.md#01100-beta).
 
-The working tree carries **0.11.5.0**. **0.11.1.0**, the filtered-map removal below, was
+The working tree carries **0.11.5.1**. **0.11.1.0**, the filtered-map removal below, was
 prepared but never published as a release. **0.11.2.0** adds printing to both views:
 [`ChartPrint`](../src/UnphasedNina/Features/ChartPrint.cs) draws the page - title, readouts,
 legend, the chart or atlas crop - and the two `*.Print.cs` partials decide what each view
@@ -23,13 +23,17 @@ drawing that borrows the brushes the on-screen chart is painting with cannot be 
 the print queue reads the page back on its own worker thread, finds nothing it can use, and the job
 arrives empty - a blank sheet, a zero-byte PDF, no exception anywhere
 (`PrintedChartsReachThePrinterAsFrozenPictures` keeps that true). And lightening must never reach the
-lettering or a line, so the page is built in two halves: the **ground** is captured alone, lifted with
-a gamma curve ([`PrintPicture`](../src/UnphasedNina/Features/PrintOptions.cs)), and the ink is drawn
+lettering or a line, so the page is built in two halves: the **ground** is captured alone, lifted by
+[`PrintPicture`](../src/UnphasedNina/Features/PrintOptions.cs), and the ink is drawn
 back over it. In Photo mode the ground is the photo layers; in Atlas mode there is no photograph, so
 `LunarVectorMap.DrawMap` keeps its fills and its linework separable and the print capture asks for one
 half at a time (`PrintLayer.Terrain` / `PrintLayer.Ink`, 0.11.5.0 - the mare fill is ground, its rim is
-ink). Keep that split intact when touching `DrawMap`, and remember `CapturePrint` never touches the
-live map's hit targets.
+ink, and so is the terminator shading part of the ground). Keep that split intact when touching
+`DrawMap`, and remember `CapturePrint` never touches the live map's hit targets. The lift itself is a
+**gain, not a curve** (0.11.5.1): the dialog promises 25 % or 50 % and the sheet has to get exactly
+that, every tone rising by the same proportion so the day/night difference keeps the depth the shadow
+slider set. A gamma curve looked fine on a lit-side crop and ruined the terminator - at "+25 %" it
+moved a shadowed tone by over half again while the bright terrain beside it hardly moved.
 
 **0.11.4.0** retunes the **Overlay details** slider in `LunarVectorMap`, and its schedule is a rule,
 not a preference: `OverlayFloors(detail, minorFloor)` returns the label floor, the outline floor and
@@ -59,8 +63,9 @@ plugin.
 The Desktop and the MeLE Quieter 4C - host `astroq4`, reached from the Desktop over the
 `\\astroq4\Users` share - both ran the **0.10.3.0** binaries taken from the published
 release ZIP, then **0.11.1.0**, the **0.11.2.0** print build, the **0.11.3.0** print-options build and
-the **0.11.4.0** overlay-detail build, all from the working tree; both take the **0.11.5.0**
-atlas-brightness build from this deploy. The 0.11.3.0 set is kept at
+the **0.11.4.0** overlay-detail build and the **0.11.5.0**
+atlas-brightness build, all from the working tree; both take the **0.11.5.1** brightness-is-a-gain
+build from this deploy. The 0.11.3.0 set is kept at
 `Z:\backups\Unphased Nights 0.11.3.0 print options`. The 0.10.2.2 set that was on the MeLE is kept at
 `Z:\backups\Unphased Nights 0.10.2.2`, deliberately outside the Plugins tree: a second
 folder under `Plugins\3.0.0` loads a second copy of the plugin.

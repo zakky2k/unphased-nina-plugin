@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.5.1 Beta
+
+- The print lightening is now a **gain that matches the percentage it offers**. The curve it used
+  before lifted the dark end of the picture far more than the bright end - a "+25 %" printout moved a
+  shadowed tone by over half again while the lit terrain next to it barely moved - which is what made
+  the terminator and the dark side of the moon print flat. Now every tone on the ground, the shading
+  included, rises by exactly the chosen amount, so the day/night difference keeps the proportion the
+  shadow slider set and only the already-white highlands run out of room at the top.
+- The lettering, outlines and grid are still drawn back on top untouched, so brightening the page
+  never softens a line or a label. Both **Photo** and **Atlas** keep the choice: the photograph was the
+  original request in 0.11.3.0, and 0.11.5.0 added the flat map, whose grey fills print dark the same
+  way.
+
 ## 0.11.5.0 Beta
 
 - **Print options** now offer the brightness choice in **Atlas** mode as well as **Photo**, and the flat
