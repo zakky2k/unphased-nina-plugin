@@ -450,6 +450,12 @@ namespace Zakfo.Unphased.Features.atlas {
                 long installed = LunarAtlasAssets.CacheBytes(asset.Path);
                 string description = DescribeNasaAsset(asset);
                 if (installed == 0) {
+                    if (LunarAtlasAssets.SourcePresent(asset)) {
+                        menu.Items.Add(MenuAction(asset.MenuText,
+                            $"{description} A file named {asset.File} is already in the Unphased folder, so this checks its SHA-256 against NASA's and converts it with no download. Select to review and confirm.",
+                            () => ConfirmNasaLocal(button, asset)));
+                        continue;
+                    }
                     menu.Items.Add(MenuAction(asset.MenuText,
                         $"{description} Download size is {asset.Size}. Allow {FormatBytes(asset.MinimumFreeBytes)} of free space to install. Select to review and confirm.",
                         () => ConfirmNasaDownload(button, asset)));
@@ -516,8 +522,10 @@ namespace Zakfo.Unphased.Features.atlas {
                 : "The 16K 2019 NASA mosaic offers more image detail than the bundled photo and uses a smaller JPEG cache than the full-resolution maps.";
         }
 
+        private const string NasaCredit =
+            "NASA Scientific Visualization Studio, CGI Moon Kit (Ernie Wright and Noah Petro).";
+
         private void ConfirmNasaDownload(Button button, LunarAtlasAssets.NasaAsset asset) {
-            const string credit = "NASA Scientific Visualization Studio, CGI Moon Kit (Ernie Wright and Noah Petro).";
             var usage = asset.Elevation
                 ? "Used for terrain slopes and shadows in Atlas and Photo. The 64 ppd map may take longer to render at close zoom."
                 : "Used in the Photo view for more detail at close zoom.";
@@ -525,11 +533,30 @@ namespace Zakfo.Unphased.Features.atlas {
                 ? "Converted locally to a tiled offline cache. The original TIFF is discarded after conversion."
                 : "Converted locally to a compressed offline cache. The original TIFF is discarded after conversion.";
             var ask = $"{asset.MenuText}\n\nDownloads once from NASA and verifies the SHA-256. Allow at least "
-                + $"{FormatBytes(asset.MinimumFreeBytes)} free during installation. {storage} {usage}\n\n{credit}";
+                + $"{FormatBytes(asset.MinimumFreeBytes)} free during installation. {storage} {usage}\n\n{NasaCredit}";
             if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), asset.Name, ask,
                     asset.Url, $"Download {asset.Size}")) return;
             StartDownload(button, (progress, token) => LunarAtlasAssets.DownloadAsync(asset, progress, token),
                 () => ApplyNasaSelection(asset.Elevation, asset));
+        }
+
+        /// <summary>
+        /// Offer the copy that is already in the folder, so someone who fetched a 2.4 GiB file in a
+        /// browser is not asked to download it again. The confirm text carries the folder, because the
+        /// observer needs to know which copy will be read, and says the source is discarded afterwards,
+        /// which is the one part of this that removes something they put there themselves.
+        /// </summary>
+        private void ConfirmNasaLocal(Button button, LunarAtlasAssets.NasaAsset asset) {
+            var source = LunarAtlasAssets.SourcePath(asset);
+            var ask = $"{asset.MenuText}\n\nA file named {asset.File} is already in this folder:\n{source}\n\n"
+                + "Unphased reads that file instead of downloading, and verifies its SHA-256 against NASA's "
+                + $"before converting it. Allow at least {FormatBytes(asset.MinimumFreeBytes)} free during "
+                + "installation. The file is discarded once the conversion succeeds, as a download would be. "
+                + $"If the fingerprint does not match, nothing is installed and the file is left where it is.\n\n{NasaCredit}";
+            if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), asset.Name, ask,
+                    asset.Url, "Verify and install")) return;
+            StartDownload(button, (progress, token) => LunarAtlasAssets.InstallLocalAsync(asset, progress, token),
+                () => ApplyNasaSelection(asset.Elevation, asset), "That file did not match");
         }
 
         private void ConfirmNasaRemoval(LunarAtlasAssets.NasaAsset asset) {
@@ -616,7 +643,8 @@ namespace Zakfo.Unphased.Features.atlas {
             bytes >= 1L << 30 ? $"{bytes / 1073741824.0:F1} GiB" : $"{bytes / 1048576.0:F0} MiB";
 
         private async void StartDownload(Button active,
-            Func<IProgress<double>, CancellationToken, Task> run, Action apply) {
+            Func<IProgress<double>, CancellationToken, Task> run, Action apply,
+            string failure = "Download failed") {
             var label = (TextBlock)active.Content;
             var menuLabel = label.Text;
             using var job = new CancellationTokenSource();
@@ -634,8 +662,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 apply();
             } catch (OperationCanceledException) when (job.IsCancellationRequested) {
             } catch (Exception ex) {
-                Status.Text = "Download failed";
-                Logger.Error("Unphased could not download the optional lunar detail file.", ex);
+                Status.Text = failure;
+                Logger.Error("Unphased could not install the optional lunar detail file.", ex);
             } finally {
                 downloadJob = null;
                 label.Text = menuLabel;

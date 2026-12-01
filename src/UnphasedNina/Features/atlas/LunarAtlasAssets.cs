@@ -83,6 +83,22 @@ namespace Zakfo.Unphased.Features.atlas {
             return info.Exists ? info.Length : 0;
         }
 
+        /// <summary>
+        /// Where a source file the observer fetched by hand would sit: the published NASA file name,
+        /// in the same folder as the converted caches. Existence is only a hint - nothing is converted
+        /// from it until the pinned fingerprint has been checked over the whole file.
+        /// </summary>
+        internal static string SourcePath(NasaAsset asset) => System.IO.Path.Combine(FolderPath, asset.File);
+
+        internal static bool SourcePresent(NasaAsset asset) {
+            try {
+                return File.Exists(SourcePath(asset));
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                Logger.Error("Unphased could not look for a hand-fetched lunar map.", ex);
+                return false;
+            }
+        }
+
         private static string SelectionPath(bool elevation) =>
             System.IO.Path.Combine(FolderPath, elevation ? "elevation-selected.txt" : "photo-selected.txt");
 
@@ -123,6 +139,62 @@ namespace Zakfo.Unphased.Features.atlas {
                 throw new IOException("The lunar atlas cache drive does not have enough free space.");
             await FetchAndConvertAsync(asset.Url, asset.Path, asset.Bytes, asset.Checksum, progress, token,
                 (stream, path, cancel) => ConvertNasa(stream, path, asset, cancel));
+        }
+
+        /// <summary>
+        /// Install from a copy the observer already put in the cache folder, instead of fetching it
+        /// again: verify the pinned SHA-256 across the whole file, convert it locally, then discard the
+        /// source exactly as a download would. A matching file name is never enough on its own, and a
+        /// file that fails the hash leaves no cache behind.
+        /// </summary>
+        internal static async Task InstallLocalAsync(NasaAsset asset, IProgress<double> progress,
+            CancellationToken token) {
+            var source = SourcePath(asset);
+            if (!File.Exists(source))
+                throw new FileNotFoundException("The local copy of the lunar map is no longer in the folder.", source);
+            var drive = new DriveInfo(System.IO.Path.GetPathRoot(FolderPath));
+            if (drive.AvailableFreeSpace < asset.MinimumFreeBytes)
+                throw new IOException("The lunar atlas cache drive does not have enough free space.");
+            var cachePart = asset.Path + "." + Guid.NewGuid().ToString("N") + ".part";
+            try {
+                await VerifyLocalAsync(source, asset.Bytes, asset.Checksum, progress, token);
+                progress.Report(1);
+                using (var input = File.OpenRead(source))
+                    ConvertNasa(input, cachePart, asset, token);
+                token.ThrowIfCancellationRequested();
+                File.Move(cachePart, asset.Path, true);
+                Logger.Info($"Unphased installed {asset.Cache} from the local copy of {asset.File}.");
+                try {
+                    File.Delete(source);
+                } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                    // The map is installed; a source file Explorer or antivirus still holds open is a
+                    // cleanup note, not a failed install, and must not be reported as a bad fingerprint.
+                    Logger.Error($"Unphased installed {asset.Cache} but could not discard {source}.", ex);
+                }
+            } finally {
+                File.Delete(cachePart);
+            }
+        }
+
+        private static async Task VerifyLocalAsync(string path, long bytes, string checksum,
+            IProgress<double> progress, CancellationToken token) {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length != bytes)
+                throw new InvalidDataException(
+                    $"The local file is {info.Length:N0} bytes; NASA publishes {bytes:N0} for it.");
+            await using var input = File.OpenRead(path);
+            using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[1 << 16];
+            long done = 0;
+            int read;
+            while ((read = await input.ReadAsync(buffer, token)) > 0) {
+                token.ThrowIfCancellationRequested();
+                hasher.AppendData(buffer, 0, read);
+                done += read;
+                progress.Report(Math.Min(.9, (double)done / bytes));
+            }
+            if (Convert.ToHexString(hasher.GetHashAndReset()) != checksum)
+                throw new InvalidDataException("The local file did not match the SHA-256 NASA publishes for it.");
         }
 
         internal static Task DownloadRobbinsAsync(IProgress<double> progress, CancellationToken token) =>

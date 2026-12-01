@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.8.3 Beta
+
+### A map you fetched yourself can be handed back
+
+The download popup has always offered the source link for the larger NASA maps, but nothing ever read a
+file you placed in that folder: existence was judged only on the converted cache, and pressing Download
+re-fetched the whole thing. That made the 2.4 GiB mosaic awkward on a slow link.
+
+- If the published file name is already sitting in the cache folder, the map's menu row changes: instead
+  of a download it offers to **verify and install** what is there, and its tooltip says so.
+- The popup names the exact file it found, and warns that it is discarded once the conversion succeeds -
+  the one part of this that removes something you put there yourself.
+- Nothing is trusted on its file name. The pinned **SHA-256** is checked across the whole file first, and
+  a mismatch installs nothing, leaves the file alone and says "That file did not match". The byte-length
+  check runs before hashing, so a placeholder is rejected immediately rather than after a minute.
+- Conversion reuses the existing local pipeline, so the tiled mosaics and the JPEG caches come out
+  identical to a downloaded install.
+
 ## 0.11.8.2 Beta
 
 ### The download popup hands over its two values properly

@@ -5,6 +5,7 @@ using System;
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using NUnit.Framework;
@@ -156,6 +157,68 @@ public sealed class LunarTiledRasterTests {
             File.Delete(selection);
             File.Delete(retired);
             Directory.Delete(folder);
+        }
+    }
+
+    [Test]
+    public async Task AHandPlacedMapIsRejectedUnlessItMatchesThePinnedHash() {
+        var previous = LunarAtlasAssets.FolderPath;
+        var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "handfetch", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        LunarAtlasAssets.FolderPath = folder;
+        try {
+            var asset = Array.Find(LunarAtlasAssets.PhotoOptions, item => item.File == LunarAtlasAssets.Color8kFile);
+            Assert.That(asset, Is.Not.Null);
+            var source = LunarAtlasAssets.SourcePath(asset);
+            Assert.That(Path.GetDirectoryName(source), Is.EqualTo(folder),
+                "a hand-fetched copy is looked for beside the caches, under the published NASA file name");
+            Assert.That(LunarAtlasAssets.SourcePresent(asset), Is.False, "nothing is offered until a file is there");
+            File.WriteAllBytes(source, new byte[] { 1, 2, 3 });
+            Assert.That(LunarAtlasAssets.SourcePresent(asset), Is.True);
+            Exception error = null;
+            try {
+                await LunarAtlasAssets.InstallLocalAsync(asset, new Progress<double>(_ => { }), CancellationToken.None);
+            } catch (InvalidDataException caught) {
+                error = caught;
+            }
+            Assert.That(error, Is.Not.Null, "a file named like the published one is not the published one");
+            Assert.That(error.Message, Does.Contain("NASA publishes"));
+            Assert.That(LunarAtlasAssets.CacheBytes(asset.Path), Is.Zero,
+                "a rejected file leaves no cache behind");
+            Assert.That(File.Exists(source), Is.True,
+                "a rejected copy stays where it is so the observer can see which file was wrong");
+        } finally {
+            LunarAtlasAssets.FolderPath = previous;
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Test, Explicit("Installs the real 8K source from UNPHASED_NASA_FIXTURES as if the observer had fetched it by hand.")]
+    public async Task InstallsAHandFetchedMapWithoutDownloading() {
+        var fixtures = Environment.GetEnvironmentVariable("UNPHASED_NASA_FIXTURES");
+        Assert.That(fixtures, Is.Not.Null);
+        var asset = Array.Find(LunarAtlasAssets.PhotoOptions, item => item.File == LunarAtlasAssets.Color8kFile);
+        Assert.That(asset, Is.Not.Null);
+        var previous = LunarAtlasAssets.FolderPath;
+        var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "handfetch", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        LunarAtlasAssets.FolderPath = folder;
+        try {
+            File.Copy(Path.Combine(fixtures, asset.File), LunarAtlasAssets.SourcePath(asset));
+            Assert.That(LunarAtlasAssets.SourcePresent(asset), Is.True);
+            await LunarAtlasAssets.InstallLocalAsync(asset, new Progress<double>(_ => { }), CancellationToken.None);
+            Assert.That(LunarAtlasAssets.CacheBytes(asset.Path), Is.GreaterThan(100_000),
+                "the cache came from the copy in the folder");
+            Assert.That(File.Exists(LunarAtlasAssets.SourcePath(asset)), Is.False,
+                "the source is discarded once the cache exists, as a download would be");
+            using (var stream = File.OpenRead(asset.Path)) {
+                var frame = BitmapFrame.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+                Assert.That(frame.PixelWidth, Is.EqualTo(asset.Width),
+                    "the installed cache carries the resolution the menu advertises");
+            }
+        } finally {
+            LunarAtlasAssets.FolderPath = previous;
+            Directory.Delete(folder, true);
         }
     }
 
