@@ -150,9 +150,17 @@ The plugin targets **.NET 8 for Windows** and requires
   The march timings are this desktop CPU's. The mostly-lit case is measured as well now - a sun 12 degrees up,
   where the fine stride costs 2.9 to 4.0 times the coarse march and 2.0 to 2.5 times floored at half a pixel -
   and the 60 m tier is active on the desktop, so the numbers in the table above are the worst tier, not the best.
-  A MeLE reading is still outstanding, and so is any measurement at the mask pitch a wide crop produces: near
-  900 m per pixel there, which is above the roughly 474 m gate, so the near field is off and a slow redraw in
-  that view is the Full-resolution shadows option's own cost rather than this change's.
+  A MeLE reading of the near field itself is still outstanding. The owner's MeLE timings on the previous
+  version were **26 s** for a full-resolution shadow render with `NASA LOLA 64 ppd` and polar terrain off,
+  and **45 s** with the 120 m caps on and the same elevation map - the version and zoom were not recorded,
+  so keep that as a ratio to beat rather than a benchmark, and note the caps roughly double the slope energy
+  and put far more pixels over the edge-refinement threshold, which is a plausible part of the difference
+  but was not measured as its cause. The zoom readout fixes what pitch the app draws at: 3,474 km divided by
+  the zoom laid down the panel's smaller side, so 3,333 % is about 104 km of latitude and a roughly **150 m**
+  mask pixel, inside the ~474 m gate where the near field engages. At that pitch with the Sun near the
+  horizon the near field measured 0.9 to 1.1 times the coarse march, so a slow redraw in a polar scene there
+  is mostly the option's own viewport-resolution mask and edge pass; the 2.0 to 4.0 times figure belongs to
+  a lit field.
 - **The colour upgrade is deliberately deferred, not forgotten.** WAC_EMP carries seven bands at 152 px/degree
   (~200 m/px) and the 643 nm band at 304 px/degree (~100 m/px), each with polar-stereographic tiles for
   60-90°, so the albedo fill past ±70° can be replaced with real data in the projection the plugin already

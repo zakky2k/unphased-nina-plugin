@@ -443,9 +443,16 @@ sampling the mask already commits to, since the edge pass evaluates each sharp p
 offsets.
 
 The 400 m rows march in 2 to 8 ms, so their ratios carry about a millisecond of granularity; the 150 m and
-270 m ratios moved by less than 0.3× between single-shot and best-of-three. Nothing was measured at the
-mask pitch a wide crop produces (nearer 900 m per pixel), because the renderer does not use the near field
-there at all.
+270 m ratios moved by less than 0.3× between single-shot and best-of-three.
+
+The zoom readout says which of these pitches the app is actually at: the fitted disc is 3,474 km across the
+panel's smaller side (`FitDiameter` in `LunarAtlasView`), so a zoom of *z* lays 3,474/z km of latitude down
+that side. At **3,333 %** that is about **104 km**, which over a ~700 DIP panel is a **150 m** mask pixel; a
+300 km crop - zoom about **1,160 %** - is about **430 m**. Both sit inside the 474 m gate, so these three
+pitches are the ones the Atlas really draws at, and the low-sun rows are the ones that describe a polar
+terminator scene: at 150 m the near field costs 0.9 to 1.1 times the coarse march there, which is why a
+redraw that gets several times slower when **Full-resolution shadows** is switched on is mostly the option's
+own viewport-resolution mask and edge pass rather than the fine stride.
 
 ```powershell
 $env:UNPHASED_NASA_FIXTURES = "C:\path\to\the\LOLA\polar\caps"
