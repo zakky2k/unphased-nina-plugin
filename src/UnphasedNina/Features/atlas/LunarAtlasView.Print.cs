@@ -7,14 +7,30 @@ using System.Windows.Media.Imaging;
 
 namespace Zakfo.Unphased.Features.atlas {
     public partial class LunarAtlasView {
-        internal sealed record AtlasPrintJob(Func<PrintOptions, ChartPrintPage> Page,
+        // The page and the preview both draw from Reference, the patch of the map the view was showing
+        // when the job was captured - in the map's own units, where the disc runs from -1 to 1.
+        internal sealed record AtlasPrintJob(Rect Reference, Func<PrintOptions, ChartPrintPage> Page,
             Func<PrintOptions, CancellationToken, Task<BitmapSource>> Preview);
 
         private readonly record struct PrintRasters(BitmapSource Photo, BitmapSource Slopes, BitmapSource Shadows);
 
         internal bool PrintIsPhoto => displayed is { Photo: true };
 
-        internal PrintOptions DefaultPrintOptions() => new(PrintBrighten.Light, false);
+        // A photograph prints darker than a glowing screen, so a photo opens on +12 %. The flat Atlas is
+        // already the tone it prints in, so it opens on 0 % and goes to paper exactly as drawn.
+        internal PrintOptions DefaultPrintOptions() =>
+            new(PrintIsPhoto ? PrintBrighten.Light : PrintBrighten.None, false);
+
+        /// <summary>
+        /// The zoom group's Fit, offered to the print popup as "Fit full disk": zoom back to one and
+        /// centring reset, then the print job captured again so the preview and the page follow the
+        /// view. If the view cannot be captured at that moment the previous job comes back, which keeps
+        /// the preview on an older crop instead of blanking the popup.
+        /// </summary>
+        internal AtlasPrintJob FitForPrint(AtlasPrintJob previous) {
+            dock?.ResetZoomCommand.Execute(null);
+            return CapturePrintJob() ?? previous;
+        }
 
         internal ChartPrintPage CreatePrintPage() => CreatePrintPage(PrintOptions.AsSeen);
 
@@ -93,7 +109,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 return Rasterize(visual, paper.Size, previewScale);
             }
 
-            return new AtlasPrintJob(Page, Preview);
+            return new AtlasPrintJob(reference, Page, Preview);
         }
 
         // Fit the reference view uniformly, then expand the shorter dimension around

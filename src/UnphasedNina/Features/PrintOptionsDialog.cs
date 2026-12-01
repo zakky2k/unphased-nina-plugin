@@ -13,7 +13,7 @@ namespace Zakfo.Unphased.Features {
     internal sealed record PrintOptionsControls(Window Window, StackPanel Brightness,
         RadioButton AsIs, RadioButton Plus12, RadioButton Plus25,
         StackPanel Paper, RadioButton Landscape, RadioButton Portrait,
-        CheckBox LabelOverride, Button Print) {
+        CheckBox LabelOverride, Button Fit, Button Print) {
         internal PrintOptions Chosen() {
             var brighten = Brightness.Visibility != Visibility.Visible ? PrintBrighten.None
                 : Plus25.IsChecked == true ? PrintBrighten.Medium
@@ -40,13 +40,13 @@ namespace Zakfo.Unphased.Features {
             "The final crop follows the selected paper.";
 
         internal static PrintOptions? Show(Window? owner, bool offerBrightness, PrintOptions initial,
-            Func<PrintOptions, CancellationToken, Task<BitmapSource>> preview = null) {
-            var built = Build(owner, offerBrightness, initial, preview);
+            Func<PrintOptions, CancellationToken, Task<BitmapSource>> preview = null, Action fit = null) {
+            var built = Build(owner, offerBrightness, initial, preview, fit);
             return built.Window.ShowDialog() == true ? built.Chosen() : null;
         }
 
         internal static PrintOptionsControls Build(Window? owner, bool offerBrightness, PrintOptions initial,
-            Func<PrintOptions, CancellationToken, Task<BitmapSource>> preview = null) {
+            Func<PrintOptions, CancellationToken, Task<BitmapSource>> preview = null, Action fit = null) {
             var window = new Window {
                 Title = "Print options", SizeToContent = SizeToContent.WidthAndHeight, MinWidth = 380,
                 MaxWidth = preview == null ? 520 : 570, MaxHeight = SystemParameters.WorkArea.Height,
@@ -101,6 +101,23 @@ namespace Zakfo.Unphased.Features {
             };
             body.Children.Add(labels);
 
+            // The preview header carries the one view change worth making here: a page of a zoomed-in
+            // sliver of the moon is rarely what was meant, and the same Fit the zoom group offers is
+            // one press away. It lives in the header row so it reads as acting on the preview.
+            Button fitButton = null;
+            if (preview != null) {
+                var previewHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+                fitButton = new Button {
+                    Content = "Fit full disk", FontSize = 12, Padding = new Thickness(10, 3, 10, 3),
+                    VerticalAlignment = VerticalAlignment.Bottom, IsEnabled = fit != null
+                };
+                AutomationProperties.SetName(fitButton, "Fit full disk for printing");
+                DockPanel.SetDock(fitButton, Dock.Right);
+                previewHeader.Children.Add(fitButton);
+                previewHeader.Children.Add(Header("Print preview"));
+                body.Children.Add(previewHeader);
+            }
+
             var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             var print = new Button { Content = "Print", IsDefault = true, Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(0, 0, 8, 0) };
             var cancel = new Button { Content = "Cancel", IsCancel = true, Padding = new Thickness(14, 4, 14, 4) };
@@ -115,14 +132,13 @@ namespace Zakfo.Unphased.Features {
 
             window.Content = layout;
             var controls = new PrintOptionsControls(window, brightness, asIs, plus12, plus25,
-                paper, landscape, portrait, labels, print);
-            if (preview != null) AddPreview(body, controls, preview);
+                paper, landscape, portrait, labels, fitButton, print);
+            if (preview != null) AddPreview(body, controls, preview, fit);
             return controls;
         }
 
         private static void AddPreview(Panel body, PrintOptionsControls controls,
-            Func<PrintOptions, CancellationToken, Task<BitmapSource>> render) {
-            body.Children.Add(Header("Print preview"));
+            Func<PrintOptions, CancellationToken, Task<BitmapSource>> render, Action fit) {
             var image = new Image { Stretch = Stretch.Uniform };
             AutomationProperties.SetName(image, "Lunar Atlas print preview");
             var status = new TextBlock {
@@ -198,6 +214,12 @@ namespace Zakfo.Unphased.Features {
                     ShapeForPage();
                     Schedule();
                 };
+            // Fitting is a view change, not a page option: the callback moves the map behind the popup
+            // and hands back whatever it needs to draw, so the preview simply renders again.
+            if (controls.Fit != null && fit != null) controls.Fit.Click += (_, _) => {
+                fit();
+                Schedule();
+            };
         }
 
         private static TextBlock Header(string text) => new() {

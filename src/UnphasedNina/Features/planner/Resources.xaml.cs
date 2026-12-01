@@ -22,13 +22,18 @@ namespace Zakfo.Unphased.Features.planner {
             OpenMenu(button, button.ContextMenu);
         }
 
-        // Atlas printing inherits the on-screen labels and previews the selected brightness.
+        // Atlas printing inherits the on-screen labels and previews the selected brightness. The page
+        // and the preview capture the view when they are asked for it, so the popup's Fit full disk can
+        // reset the zoom and centring and have the next render follow the whole disk.
         private void OnPrintAtlas(object sender, RoutedEventArgs e) {
             if (sender is not Button { CommandParameter: LunarAtlasView atlas }
-                || atlas.CapturePrintJob() is not { } job) return;
+                || atlas.CapturePrintJob() is not { } initial) return;
             var owner = Window.GetWindow(atlas);
-            var options = PrintOptionsDialog.Show(owner, true, atlas.DefaultPrintOptions(), job.Preview);
-            if (options != null) ChartPrint.Show(owner, () => job.Page(options), options.Orientation);
+            var current = initial;
+            var options = PrintOptionsDialog.Show(owner, true, atlas.DefaultPrintOptions(),
+                (chosen, token) => current.Preview(chosen, token),
+                () => current = atlas.FitForPrint(current));
+            if (options != null) ChartPrint.Show(owner, () => current.Page(options), options.Orientation);
         }
 
         private void OnPrintPlanner(object sender, RoutedEventArgs e) {

@@ -581,8 +581,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     "the flat atlas has grey fills of its own, and they are what the paper was missing");
                 // The lightening itself, checked where it can be measured exactly.
                 Assert.That(atlas.PrintIsPhoto, Is.False);
-                Assert.That(atlas.DefaultPrintOptions().Brighten, Is.EqualTo(PrintBrighten.Light),
-                    "both Atlas modes default to the gentler +12% gain");
+                Assert.That(atlas.DefaultPrintOptions().Brighten, Is.EqualTo(PrintBrighten.None),
+                    "the flat Atlas goes to paper as drawn; only a photograph opens on a gain");
                 // Lightening happens to the ground alone - the photograph, or the disc and mare fills and
                 // the shadow - so the map's ink: grid, outlines, markers and labels, comes back on top at
                 // full contrast. With the override off its marks land where they were; with it on, the
@@ -883,6 +883,97 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
+        public void PrintPreviewOffersFitFullDiskAndThePageFollowsTheView() {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            settings.SiteLatOverride = "50.0755";
+            settings.SiteLonOverride = "14.4378";
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            host.Width = 1024;   // wide enough that the header stays on one row and the disc keeps its height
+            var root = Panel(panel);
+            var atlas = Only<LunarAtlasView>(root);
+            panel.ShowAtlasCommand.Execute(null);
+            OpenGroups(root, "ZOOM");
+            panel.AtlasInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
+            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0 && atlas.Map.Targets.Count(mark => !mark.Label.IsEmpty) > 20, atlas);
+
+            // The state that prompted the button: deep in, printing a patch smaller than the disc. That
+            // patch is measured in the map's own units, where the disc runs from -1 to 1, so whether the
+            // page holds the whole disc is a number rather than an impression.
+            panel.SetAtlasZoom(3.45);
+            atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            var current = atlas.CapturePrintJob();
+            Assert.That(current, Is.Not.Null, "a zoomed Atlas view still hands over a print job");
+            Assert.That(HoldsTheDisc(current.Reference), Is.False,
+                "zoomed in, the page really was cut to a patch of the disc");
+            var options = atlas.DefaultPrintOptions();
+            var popup = PrintOptionsDialog.Build(host, true, options,
+                (chosen, token) => current.Preview(chosen, token),
+                () => current = atlas.FitForPrint(current));
+            popup.Window.WindowStartupLocation = WindowStartupLocation.Manual;
+            popup.Window.Left = -32000;
+            popup.Window.Top = -32000;
+            popup.Window.ShowActivated = false;
+            popup.Window.Show();
+            try {
+                var preview = Visual<Image>(popup.Window).Single(image =>
+                    AutomationProperties.GetName(image) == "Lunar Atlas print preview");
+                WaitForAtlas(() => preview.Source != null, atlas);
+                var zoomed = (BitmapSource)preview.Source;
+                var fit = Visual<Button>(popup.Window).Single(button =>
+                    AutomationProperties.GetName(button) == "Fit full disk for printing");
+                Assert.That(ContentOf(fit), Is.EqualTo("Fit full disk"),
+                    "the zoom group's Fit appears here under the name that says what it does for a page");
+                fit.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                WaitForAtlas(() => preview.Source != zoomed, atlas);
+                var fitted = (BitmapSource)preview.Source;
+                var folder = Environment.GetEnvironmentVariable("UNPHASED_PRINT_PREVIEW_DIR");
+                if (!string.IsNullOrEmpty(folder)) {
+                    Directory.CreateDirectory(folder);
+                    void Save(string name, BitmapSource source) {
+                        var png = new PngBitmapEncoder();
+                        png.Frames.Add(BitmapFrame.Create(source));
+                        using var stream = File.Create(Path.Combine(folder, name));
+                        png.Save(stream);
+                    }
+                    Save("atlas-print-before-fit.png", zoomed);
+                    Save("atlas-print-after-fit.png", fitted);
+                }
+                Assert.Multiple(() => {
+                    Assert.That(Visual<RadioButton>(popup.Window).Single(radio =>
+                        (string)radio.Content == "0%").IsChecked, Is.True,
+                        "the flat Atlas popup opens asking for no gain at all");
+                    Assert.That(panel.AtlasZoom, Is.EqualTo(1),
+                        "Fit full disk is the zoom group's button, so the live view goes back to one as well");
+                    Assert.That(((BitmapSource)preview.Source).PixelWidth, Is.EqualTo(zoomed.PixelWidth),
+                        "the sheet did not change shape");
+                    Assert.That(HoldsTheDisc(current.Reference), Is.True,
+                        "the popup refits the view and recaptures the job, so preview and page follow the disc");
+                });
+            } finally {
+                popup.Window.Close();
+            }
+
+            // And the same thing without the popup: the print crop is the live view, so the zoom
+            // group's own Fit is what re-centres a page for printing.
+            panel.SetAtlasZoom(4);
+            atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.That(HoldsTheDisc(atlas.CapturePrintJob().Reference), Is.False);
+            panel.ResetZoomCommand.Execute(null);
+            atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.Multiple(() => {
+                Assert.That(panel.AtlasZoom, Is.EqualTo(1));
+                Assert.That(HoldsTheDisc(atlas.CapturePrintJob().Reference), Is.True,
+                    "the zoom group's Fit re-centres what the printer is handed");
+            });
+
+            static bool HoldsTheDisc(Rect crop) =>
+                crop.X <= -1 + 1e-6 && crop.Y <= -1 + 1e-6 &&
+                crop.Right >= 1 - 1e-6 && crop.Bottom >= 1 - 1e-6;
+        }
+
+        [Test]
         public void PrintOptionsDialogOffersBrightnessForTheAtlasAndLabelsForBothViews() {
             var photo = PrintOptionsDialog.Build(null, true, new PrintOptions(PrintBrighten.Light, false),
                 (_, _) => System.Threading.Tasks.Task.FromResult<BitmapSource>(null));
@@ -904,6 +995,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 // The page shape is offered where a preview proves the crop follows the paper.
                 Assert.That(photo.Paper.Visibility, Is.EqualTo(Visibility.Visible));
                 Assert.That(photo.Landscape.IsChecked, Is.True);
+                // The view change belongs with the preview it changes, so no preview, no button.
+                Assert.That(photo.Fit, Is.Not.Null);
+                Assert.That(planner.Fit, Is.Null, "the planner chart has no live view to fit");
                 // The night chart is dark line work on white paper, so it is not offered a lightening
                 // that would only wash it out; it still gets the label size, and one page layout.
                 Assert.That(planner.Brightness.Visibility, Is.EqualTo(Visibility.Collapsed));
