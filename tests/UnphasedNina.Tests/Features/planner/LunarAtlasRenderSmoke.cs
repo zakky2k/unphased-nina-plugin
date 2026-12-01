@@ -214,6 +214,47 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             });
         }
 
+        [Test, Explicit("Writes a contact sheet of one crop at every label-size stop.")]
+        public void LabelSizeContactSheet() {
+            var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
+            Directory.CreateDirectory(folder);
+            var frame = new LunarProjection(LunarAtlasGeometry.Calculate(Utc(31, 18), new Site(50.0755, 14.4378, 250)), false);
+            const int side = 470, columns = 4;
+            int stops = Zakfo.Unphased.Features.settings.PluginSettings.MaxAtlasLabelSize + 1;
+            var sheet = new DrawingVisual();
+            using (var dc = sheet.RenderOpen()) {
+                dc.DrawRectangle(Brushes.Black, null,
+                    new Rect(0, 0, columns * (side + 4) + 8, 2 * (side + 26)));
+                for (int size = 0; size < stops; size++) {
+                    var map = new LunarVectorMap();
+                    map.SetFrame(frame, true, false);
+                    map.SetOverlays(true, 0, true);
+                    map.SetLevels(1);
+                    map.SetLabelStyle(size, false);
+                    map.Measure(new Size(side, side));
+                    map.Arrange(new Rect(0, 0, side, side));
+                    map.SetViewport(new Point(side / 2, side / 2), side * 1.6);
+                    map.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+                    var full = new RenderTargetBitmap(side, side, 96, 96, PixelFormats.Pbgra32);
+                    full.Render(map);
+                    int x = 4 + (size % columns) * (side + 4), y = 4 + (size / columns) * (side + 26);
+                    dc.DrawImage(full, new Rect(x, y, side, side));
+                    var (normal, emphasis, _, _) = LunarVectorMap.LabelMetrics(size);
+                    dc.DrawText(new FormattedText($"size {size}  {normal:0.#} / {emphasis:0.#}",
+                            System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                            new Typeface("Segoe UI"), 16, Brushes.White, 1),
+                        new Point(x + 6, y + side + 2));
+                }
+            }
+            var bitmap = new RenderTargetBitmap(columns * (side + 4) + 8, 2 * (side + 26), 96, 96,
+                PixelFormats.Pbgra32);
+            bitmap.Render(sheet);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bitmap));
+            using (var stream = File.Create(Path.Combine(folder, "label-size-stops.png")))
+                png.Save(stream);
+        }
+
         [Test, Explicit("Writes a contact sheet of the same crop at every overlay-detail stop.")]
         public void OverlayDetailContactSheet() {
             var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
