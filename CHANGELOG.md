@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.7.3 Beta
+
+### Fit full disk moved down to the buttons
+
+The button now sits under the preview, in the same row as **Print** and **Cancel**, on the left of
+them - where a press is easy to find after looking at the sheet, rather than in the preview's caption
+line. It does exactly what it did before.
+
 ## 0.11.7.2 Beta
 
 ### The print preview can fit the whole disk, and the flat Atlas prints as drawn
