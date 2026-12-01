@@ -2,16 +2,23 @@
 
 ## Baseline
 
-The published GitHub Beta is **0.10.2.2**, and the
+The published GitHub Beta is **0.10.3.0**, and the
 [Beta installer](../README.md) link in the README points at the same release.
-It carries the Lunar Atlas terminator work and the repaired plugin description.
-The previous Beta, **0.10.2.1**, renamed the plugin from *Unphased Night Planner*
-to **Unphased Nights**: the GUID, the assembly name and the Night Planner *view*
-are unchanged, but the name N.I.N.A. installs under changes, so a folder left
-behind under the old title loads a second copy of the plugin.
-The Desktop and MeLE machines are deployed with the **0.10.2.2** binaries, taken
-from the published release ZIP, so each deployed file is byte-identical to the
-asset behind the manifest checksum.
+It carries the locally built **pre-filtered 64 ppd elevation copy**, the sunlit rim
+light that now comes with the standard shadow path, and the Atlas settings rework: the
+Options page holds the values **Reset All** restores, and the Atlas keeps the settings
+it was left at. Two things were measured and withdrawn rather than shipped, because the
+numbers moved and the picture did not: a per-frame relief average
+(`LunarShadowRelief`, kept commented in the planner view model with the timing) and the
+shadow mask smoothing pass (kept in `LunarShadowRelief.SmoothAcrossShadows` with its
+measurements). The previous Beta, **0.10.2.2**, carried the terminator work; **0.10.2.1**
+renamed the plugin from *Unphased Night Planner* to **Unphased Nights**: the GUID, the
+assembly name and the Night Planner *view* are unchanged, but the name N.I.N.A. installs
+under changes, so a folder left behind under the old title loads a second copy of the
+plugin.
+The Desktop machine is deployed from the working tree with `-t:DeployPlugin`; installing
+the release ZIP over it makes each file byte-identical to the asset behind the manifest
+checksum again.
 The plugin targets **.NET 8 for Windows** and requires
 **N.I.N.A. 3.2.0.9001** or later. Use the **.NET 10 SDK** pinned in
 [`global.json`](../global.json) and use N.I.N.A. 3.2 as the host compatibility reference.
