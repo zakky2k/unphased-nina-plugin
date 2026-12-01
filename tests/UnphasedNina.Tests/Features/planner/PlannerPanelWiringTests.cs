@@ -903,10 +903,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Unphased", "lunar-atlas");
             try {
                 var before = LunarAtlasDetailDialog.Build("NASA 2025 RGB 16-bit TIFF",
-                    heading + "The full-resolution 2025 RGB mosaic comes from a 16-bit-per-channel source and is "
-                    + "tiled locally for close zoom in Photo mode.\n\nDownloads once from NASA and verifies the "
+                    heading + "The 2025 mosaic is that same map rebuilt in 16-bit colour: more colour and a "
+                    + "wider tonal range, but measurably softer than the 2019 map wherever the source has data."
+                    + "\n\nDownloads once from NASA and verifies the "
                     + $"SHA-256. Allow at least {Size(mosaic.MinimumFreeBytes)} free during installation. Converted "
-                    + "locally to a tiled offline cache. The original TIFF is discarded after conversion." + credit,
+                    + "locally to a tiled offline cache. The original TIFF is discarded after conversion.\n\n"
+                    + LunarAtlasView.ColourSourceNote + credit,
                     url, "Download 2.4 GiB", true, LunarAtlasView.ManualFolderNote);
                 RenderDialog(before, Path.Combine(folder, "atlas-download-popup.png"));
                 var after = LunarAtlasDetailDialog.Build("NASA 2025 RGB 16-bit TIFF",
@@ -1255,6 +1257,24 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 "the 8K map says what it buys - twice the bundled photo, visible in a deep zoom print - "
                 + "instead of repeating the 16K row's copy");
             Assert.That(LunarAtlasView.DescribeNasaAsset(sixteenK), Does.Contain("16K"));
+            var mosaic2019 = Array.Find(LunarAtlasAssets.PhotoOptions,
+                item => item.Cache == "color-2019-full.tiles");
+            var mosaic2025 = Array.Find(LunarAtlasAssets.PhotoOptions,
+                item => item.File == LunarAtlasAssets.Full2025Photo);
+            Assert.That(mosaic2019, Is.Not.Null);
+            Assert.That(mosaic2025, Is.Not.Null);
+            Assert.Multiple(() => {
+                Assert.That(LunarAtlasView.DescribeNasaAsset(mosaic2019), Does.Contain("crisper"),
+                    "both full-size maps are the same source at the same resolution, so the row that is "
+                    + "actually sharper has to say so instead of naming its bit depth");
+                Assert.That(LunarAtlasView.DescribeNasaAsset(mosaic2025),
+                    Does.Contain("16-bit").And.Contain("softer"),
+                    "and the 2025 row's advantage is colour depth and tonal range, not detail");
+                Assert.That(LunarAtlasView.ColourSourceNote,
+                    Does.Contain("399 m").And.Contain("±70°").And.Contain("albedo fill"),
+                    "neither full-size map carries mosaic data past ±70°, which no one would guess from "
+                    + "the menu and which changes how a polar comparison should be read");
+            });
             foreach (var asset in LunarAtlasAssets.PhotoOptions.Concat(LunarAtlasAssets.ElevationOptions))
                 Assert.That(LunarAtlasView.DescribeNasaAsset(asset), Has.Length.LessThan(190), asset.Name);
         }

@@ -510,20 +510,32 @@ namespace Zakfo.Unphased.Features.atlas {
 
         // One line per map, now shown in the confirm dialog rather than the menu tooltip. The 8K sentence
         // matters most: it used to claim the same thing as the 16K row and once carried the bundled map's
-        // resolution, which made the 8K download look pointless when it is not.
+        // resolution, which made the 8K download look pointless when it is not. The two full-size rows used
+        // to be told apart by their bit depth alone, which left the actual difference - one is measurably
+        // crisper, the other holds more colour - unstated.
         internal static string DescribeNasaAsset(LunarAtlasAssets.NasaAsset asset) {
             if (asset.Elevation)
                 return asset.Tiled
                     ? "The 64-samples-per-degree elevation grid resolves finer shadows and slopes in both modes. Close zoom can take longer to render."
                     : "The 16-samples-per-degree elevation grid adds terrain detail over the bundled map with a smaller download than the 64 ppd grid.";
             if (asset.Source16Bit)
-                return "The full-resolution 2025 RGB mosaic comes from a 16-bit-per-channel source and is tiled locally for close zoom in Photo mode.";
+                return "The 2025 mosaic is that same map rebuilt in 16-bit colour: more colour and a wider tonal "
+                    + "range, but measurably softer than the 2019 map wherever the source has data.";
             if (asset.Tiled)
-                return "The full-resolution 2019 RGB mosaic comes from an 8-bit-per-channel source and is tiled locally for close zoom in Photo mode.";
+                return "The 2019 mosaic is the same map in 8-bit colour: measurably crisper than the 2025 map, "
+                    + "with subtler colour that a stretch brings out.";
             return asset.Width == LunarAtlasAssets.Color8kWidth
                 ? "The 8K 2019 NASA mosaic holds twice the detail of the bundled photo; the gain shows in deep zoom on paper rather than on screen."
                 : "The 16K 2019 NASA mosaic offers more image detail than the bundled photo and uses a smaller JPEG cache than the full-resolution maps.";
         }
+
+        // Every colour map here is one rendering or another of the same LROC mosaic, and that mosaic stops
+        // at ±70°. An observer comparing the two full-size maps near a pole is comparing two albedo fills,
+        // which is not a difference anyone would guess from a menu, so it goes in the popup once.
+        internal const string ColourSourceNote =
+            "All four colour maps are renderings of the same LROC mosaic, 399 m per pixel at the equator. "
+            + "That mosaic stops at ±70° latitude, so near either pole every one of them shows a low-resolution "
+            + "albedo fill rather than surface detail.";
 
         private const string NasaCredit =
             "NASA Scientific Visualization Studio, CGI Moon Kit (Ernie Wright and Noah Petro).";
@@ -539,9 +551,11 @@ namespace Zakfo.Unphased.Features.atlas {
             var storage = asset.Tiled
                 ? "Converted locally to a tiled offline cache. The original TIFF is discarded after conversion."
                 : "Converted locally to a compressed offline cache. The original TIFF is discarded after conversion.";
+            var note = asset.Elevation ? string.Empty : $"\n\n{ColourSourceNote}";
             var ask = $"{asset.MenuText}\n\n{DescribeNasaAsset(asset)}\n\n"
                 + "Downloads once from NASA and verifies the SHA-256. Allow at least "
-                + $"{FormatBytes(asset.MinimumFreeBytes)} free during installation. {storage}\n\n{NasaCredit}";
+                + $"{FormatBytes(asset.MinimumFreeBytes)} free during installation. {storage}"
+                + $"{note}\n\n{NasaCredit}";
             if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), asset.Name, ask,
                     asset.Url, $"Download {asset.Size}", true, ManualFolderNote)) return;
             StartDownload(button, (progress, token) => LunarAtlasAssets.DownloadAsync(asset, progress, token),

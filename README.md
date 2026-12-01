@@ -151,6 +151,13 @@ download asks for.
 The bundled photo already carries more than the screen or a whole-disc print samples; the 8K map
 doubles it, and that gain shows in deep zoom on paper.
 
+The four NASA colour maps are all renderings of the same LROC mosaic, 399 m per pixel at the equator, so
+they differ in processing rather than resolution: the 2019 maps are measurably crisper wherever the mosaic
+has data, and the 2025 map carries deeper colour and a wider tonal range. That mosaic stops at ±70°
+latitude, so near either pole every colour map shows a low-resolution albedo fill rather than surface
+detail. See [lunar atlas validation](docs/LUNAR-ATLAS-VALIDATION.md#what-the-two-full-size-colour-maps-actually-carry)
+for the measurements.
+
 The full-size photos and 64 ppd terrain are converted into local tiles for close zoom.
 The original TIFF is discarded after conversion. Installed maps work offline.
 Shadow refinement uses a bounded pixel budget by default. Enable **Full-resolution shadows**
