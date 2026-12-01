@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.8.6 Beta
+
+### The hand-back row says what the click will do
+
+Its tooltip read "already in the Unphased folder: verified and installed, no download", which described a
+finished state to someone who had not clicked yet. It now says "A copy of this file is already in the
+Unphased folder. Click to verify and install, no download."
+
 ## 0.11.8.5 Beta
 
 ### The manual route says where the file goes, and what happens to it after

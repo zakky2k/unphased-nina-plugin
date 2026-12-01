@@ -1270,8 +1270,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 var row = atlas.DownloadColor.ContextMenu.Items.OfType<MenuItem>()
                     .Single(item => item.Header.ToString().Contains("8,192 × 4,096"));
                 Assert.That(((TextBlock)row.ToolTip).Text,
-                    Does.Contain("already in the Unphased folder").And.Contain("no download"),
-                    "a copy in the folder is offered as the way in, rather than asking for the download again");
+                    Does.Contain("already in the Unphased folder")
+                        .And.Contain("Click to verify and install").And.Contain("no download"),
+                    "a copy in the folder is offered as the way in, and says what the click does rather "
+                    + "describing a state that has not happened yet");
                 atlas.DownloadColor.ContextMenu.IsOpen = false;
             } finally {
                 File.Delete(placed);
