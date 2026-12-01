@@ -882,16 +882,42 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             }
         }
 
-        [Test, Explicit("Renders the NASA download confirmation dialog, copy buttons included.")]
+        [Test, Explicit("Renders both halves of the manual route: the offer while no file exists, and the hand-back once one does.")]
         public void RenderAtlasDownloadDialog() {
             var folder = Environment.GetEnvironmentVariable("UNPHASED_PRINT_PREVIEW_DIR");
             if (string.IsNullOrWhiteSpace(folder)) return;
             Directory.CreateDirectory(folder);
-            var window = LunarAtlasDetailDialog.Build("NASA 2025 RGB 16-bit TIFF",
-                "NASA 2025 RGB 16-bit TIFF - 27,360 x 13,680 - 2.4 GiB\n\nDownloads once from NASA and verifies the "
-                + "SHA-256. Allow at least 4.0 GiB free during installation. Converted locally to a tiled offline "
-                + "cache. The original TIFF is discarded after conversion.",
-                "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_16bit_srgb.tif", "Download 2.4 GiB");
+            var url = "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_16bit_srgb.tif";
+            var credit = "\n\nNASA Scientific Visualization Studio, CGI Moon Kit (Ernie Wright and Noah Petro).";
+            var heading = "NASA 2025 RGB 16-bit TIFF - 27,360 x 13,680 - 2.4 GiB\n\n";
+            var previousFolder = LunarAtlasAssets.FolderPath;
+            // These pictures are read by a person, not by the suite, so they show the folder their own
+            // install would use instead of this run's redirected cache folder.
+            LunarAtlasAssets.FolderPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Unphased", "lunar-atlas");
+            try {
+                var before = LunarAtlasDetailDialog.Build("NASA 2025 RGB 16-bit TIFF",
+                    heading + "The full-resolution 2025 RGB mosaic comes from a 16-bit-per-channel source and is "
+                    + "tiled locally for close zoom in Photo mode.\n\nDownloads once from NASA and verifies the "
+                    + "SHA-256. Allow at least 4.0 GiB free during installation. Converted locally to a tiled "
+                    + "offline cache. The original TIFF is discarded after conversion." + credit,
+                    url, "Download 2.4 GiB", true, LunarAtlasView.ManualFolderNote);
+                RenderDialog(before, Path.Combine(folder, "atlas-download-popup.png"));
+                var after = LunarAtlasDetailDialog.Build("NASA 2025 RGB 16-bit TIFF",
+                    heading + "A file named lroc_color_16bit_srgb.tif is already in this folder:\n"
+                    + Path.Combine(LunarAtlasAssets.FolderPath, "lroc_color_16bit_srgb.tif") + "\n\n"
+                    + "Unphased reads that file instead of downloading. Allow at least 4.0 GiB free during "
+                    + "installation. It checks the SHA-256 against NASA's before converting, then deletes that "
+                    + "file itself once the conversion succeeds, so there is nothing to remove by hand. If the "
+                    + "check fails, nothing is installed and the file stays where it is." + credit,
+                    url, "Verify and install", showSource: false);
+                RenderDialog(after, Path.Combine(folder, "atlas-handback-popup.png"));
+            } finally {
+                LunarAtlasAssets.FolderPath = previousFolder;
+            }
+        }
+
+        private static void RenderDialog(Window window, string path) {
             var body = (System.Windows.Controls.StackPanel)window.Content;
             // Outside N.I.N.A. the theme brushes are absent, so the render names its own colours and the
             // copy glyph falls back to its neutral ink.
@@ -908,7 +934,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 bitmap.Render(body);
                 var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
                 encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-                using var stream = File.Create(Path.Combine(folder, "atlas-download-dialog.png"));
+                using var stream = File.Create(path);
                 encoder.Save(stream);
             } finally {
                 window.Close();
@@ -1134,7 +1160,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         [Test]
         public void DetailDialogCarriesCopyableLinkAndConfirmButtons() {
             var window = LunarAtlasDetailDialog.Build("Optional NASA elevation detail",
-                "Downloads NASA's elevation map once.", LunarAtlasAssets.ElevationOptions[0].Url, "Download ~33 MB");
+                "Downloads NASA's elevation map once.", LunarAtlasAssets.ElevationOptions[0].Url, "Download ~33 MB",
+                true, LunarAtlasView.ManualFolderNote);
             var body = (System.Windows.Controls.StackPanel)window.Content;
             var linkRow = (System.Windows.Controls.DockPanel)body.Children[2];
             var folderRow = (System.Windows.Controls.DockPanel)body.Children[4];
@@ -1155,6 +1182,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     "each copy button carries the value beside it, not the other way round");
                 Assert.That(((System.Windows.Controls.TextBlock)copyLink.ToolTip).Text, Does.Contain("browser"));
                 Assert.That(((System.Windows.Controls.TextBlock)copyFolder.ToolTip).Text, Does.Contain("File Explorer"));
+                // The cache folder only appears once a map has been installed, so the manual route hands
+                // the observer a path that does not exist yet. The note above it has to say what to do.
+                Assert.That(((System.Windows.Controls.TextBlock)body.Children[3]).Text,
+                    Does.Contain("create it yourself").And.Contain("choose this map again"),
+                    "the popup states the folder may need creating and how to come back once the file is there");
             });
             var buttons = (System.Windows.Controls.StackPanel)body.Children[5];
             var primary = (System.Windows.Controls.Button)buttons.Children[0];
@@ -1176,6 +1208,31 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(onClipboard
                     || (folder.SelectionStart == 0 && folder.SelectionLength == folder.Text.Length),
                 Is.True, "the press either copied the folder or selected it so Ctrl+C still works");
+        }
+
+        [Test]
+        public void TheHandedBackFilePopupAsksNothingOfSomeoneWhoAlreadyPlacedIt() {
+            var asset = Array.Find(LunarAtlasAssets.PhotoOptions, item => item.File == LunarAtlasAssets.Color8kFile);
+            Assert.That(asset, Is.Not.Null);
+            var source = LunarAtlasAssets.SourcePath(asset);
+            // ConfirmNasaLocal builds this message and passes showSource: false; the modal itself cannot
+            // be opened from a test, so the variant is built the same way and read from its own children.
+            var window = LunarAtlasDetailDialog.Build(asset.Name,
+                $"NASA 2019 8K\n\nA file named {asset.File} is already in this folder:\n{source}\n\n"
+                + "Unphased reads that file instead of downloading.", asset.Url, "Verify and install",
+                showSource: false);
+            var body = (System.Windows.Controls.StackPanel)window.Content;
+            Assert.Multiple(() => {
+                Assert.That(body.Children.OfType<System.Windows.Controls.DockPanel>(), Is.Empty,
+                    "no link to fetch the file again, and no folder box, once the file is already there");
+                Assert.That(body.Children.OfType<System.Windows.Controls.TextBox>(), Is.Empty);
+                Assert.That(((System.Windows.Controls.TextBlock)body.Children[0]).Text, Does.Contain(source),
+                    "the body names the exact file that will be read, which is what the removed rows used to imply");
+                var buttons = (System.Windows.Controls.StackPanel)body.Children[1];
+                Assert.That(ContentOf((System.Windows.Controls.Button)buttons.Children[0]),
+                    Is.EqualTo("Verify and install"));
+                Assert.That(((System.Windows.Controls.Button)buttons.Children[1]).IsCancel, Is.True);
+            });
         }
 
         [Test]

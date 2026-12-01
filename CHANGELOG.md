@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.8.5 Beta
+
+### The manual route says where the file goes, and what happens to it after
+
+The folder the download popup hands over for manual fetching does not exist on a fresh install: it is
+created by the first installed map, so the copy asked people to paste a path into File Explorer that was
+not there.
+
+- Above the folder box the popup now states the folder may need creating, that the downloaded file goes
+  into it, and that the way back is to cancel this window and choose the same map again.
+- Once the file is in place the popup changes shape. It drops the source link, the folder box and the
+  description paragraph, because someone who put the file there has already done all of that: what is
+  left is the exact file that will be read, the free space needed, and the check that runs first.
+- The delete question is answered in that text rather than left to the observer. The plugin deletes the
+  file you placed as soon as the conversion succeeds, so nothing has to be removed by hand; if the
+  fingerprint does not match, nothing is installed and your file stays where it is.
+
 ## 0.11.8.4 Beta
 
 ### Tooltips name the row; the popup carries the detail
