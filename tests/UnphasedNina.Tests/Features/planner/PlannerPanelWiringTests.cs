@@ -419,15 +419,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(zoomed.Details, Has.Some.Contains(panel.AtlasZoom.ToString("P0")));
             var fullDisc = PageMap(fit);
             var crop = PageMap(zoomed);
-            double viewportAspect = atlas.Viewport.ActualWidth / atlas.Viewport.ActualHeight;
             Assert.Multiple(() => {
-                Assert.That(fullDisc.PixelWidth / (double)fullDisc.PixelHeight, Is.EqualTo(1).Within(.02));
-                // At this width the viewport is far wider than the disc even at 3x, so the printed
-                // picture is the part of the square disc that is on screen: wider than the disc,
-                // never wider than the viewport, because empty space beside the disc is trimmed
-                // rather than printed as a white margin.
-                Assert.That(crop.PixelWidth / (double)crop.PixelHeight,
-                    Is.GreaterThanOrEqualTo(1).And.AtMost(viewportAspect + .02));
+                Assert.That(fullDisc.PixelWidth / (double)fullDisc.PixelHeight, Is.EqualTo(1.5).Within(.01));
+                Assert.That(crop.PixelWidth / (double)crop.PixelHeight, Is.EqualTo(1.5).Within(.01));
             });
             SavePage(fit, "lunar-atlas-fit.png");
             SavePage(zoomed, "lunar-atlas-crop.png");
@@ -518,6 +512,23 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
+        public void AtlasPrintExtendsTheViewAroundItsCenterAtTheSameScale() {
+            var reference = new Rect(-.1, .2, .8, .4);
+            var tall = LunarAtlasView.ExpandPrintBounds(reference, new Size(800, 600));
+            var wide = LunarAtlasView.ExpandPrintBounds(reference, new Size(1200, 400));
+            Assert.Multiple(() => {
+                Assert.That(tall.X, Is.EqualTo(reference.X).Within(1e-10));
+                Assert.That(tall.Width, Is.EqualTo(reference.Width).Within(1e-10));
+                Assert.That(tall.Y, Is.EqualTo(.1).Within(1e-10));
+                Assert.That(tall.Height, Is.EqualTo(.6).Within(1e-10));
+                Assert.That(wide.Y, Is.EqualTo(reference.Y).Within(1e-10));
+                Assert.That(wide.Height, Is.EqualTo(reference.Height).Within(1e-10));
+                Assert.That(wide.X, Is.EqualTo(-.3).Within(1e-10));
+                Assert.That(wide.Width, Is.EqualTo(1.2).Within(1e-10));
+            });
+        }
+
+        [Test]
         public void PrintOptionsLightenThePictureAndEnlargeTheLabels() {
             // Paper is lit by the room rather than from behind, so the moon comes off the printer darker
             // than it looked - a photograph most of all, but the flat map's grey fills do the same - and
@@ -569,20 +580,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(Differences(asSeen, labelled),
                     Is.GreaterThan(asSeen.PixelWidth * asSeen.PixelHeight * .005),
                     "the label override left the printed labels the size they are on screen");
-                // The enlargement follows the squeeze from the screen to the page, so it does not blow
-                // up labels that were already printed large enough to read.
-                Assert.That(LunarAtlasView.PrintLabelScale(500), Is.EqualTo(1),
-                    "a fit view already prints its labels big enough to need no help");
-                Assert.That(LunarAtlasView.PrintLabelScale(1080), Is.EqualTo(1.8),
-                    "a zoomed crop gets the correction its squeeze asks for");
-                Assert.That(LunarAtlasView.PrintLabelScale(4000), Is.EqualTo(LunarVectorMap.MaxPrintLabelScale),
-                    "labels are never enlarged past the point where they cover the features they name");
             });
 
             // The case that was actually printed: a photograph under the overlays. The lightening has to
             // reach the ground it stands on while the map above it keeps its contrast.
             SelectDisplayMode(atlas, "Photo");
-            WaitForAtlas(() => atlas.Surface.Source != null, atlas);
+            panel.AtlasInstant = new DateTimeOffset(2026, 12, 1, 13, 24, 4, TimeSpan.Zero);
+            WaitForAtlas(() => atlas.Surface.Source != null && panel.AtlasConsolePhase.Contains("Last Quarter"), atlas);
+            atlas.ShadowLevel.Value = .7;
             Assert.Multiple(() => {
                 Assert.That(atlas.PrintIsPhoto, Is.True);
                 Assert.That(atlas.DefaultPrintOptions().Brighten, Is.EqualTo(PrintBrighten.Light),
@@ -592,6 +597,15 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var lighterPhotoPage = atlas.CreatePrintPage(new PrintOptions(PrintBrighten.Medium, false));
             var photo = PageImage(photoPage).ImageSource as BitmapSource;
             var lighterPhoto = PageImage(lighterPhotoPage).ImageSource as BitmapSource;
+            var labelledPhotoPage = atlas.CreatePrintPage(new PrintOptions(PrintBrighten.Light, true));
+            var labelledPhoto = (BitmapSource)PageImage(labelledPhotoPage).ImageSource;
+            double shadowStrength = atlas.ShadowLevel.Value;
+            atlas.ShadowLevel.Value = 0;
+            var unshadedPage = atlas.CreatePrintPage(new PrintOptions(PrintBrighten.Light, true));
+            var unshaded = (BitmapSource)PageImage(unshadedPage).ImageSource;
+            atlas.ShadowLevel.Value = shadowStrength;
+            Save(labelledPhotoPage, "lunar-atlas-photo-25-percent.png");
+            Save(unshadedPage, "lunar-atlas-photo-unshaded.png");
             Assert.Multiple(() => {
                 Assert.That(lighterPhoto.PixelWidth, Is.EqualTo(photo.PixelWidth));
                 Assert.That(lighterPhoto.IsFrozen, Is.True,
@@ -605,11 +619,50 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     "the page rose faster than the percentage it offered");
                 Assert.That(DarkMean(lighterPhoto), Is.LessThanOrEqualTo(DarkMean(photo) * 1.5 + 1),
                     "the shadowed side of the moon rose faster than the percentage it offered");
+                Assert.That(StronglyShadedFraction(labelledPhoto, unshaded), Is.GreaterThan(.15),
+                    "the night-side mask stays in the photo when both print overrides are enabled");
             });
             Save(photoPage, "lunar-atlas-photo.png");
             Save(atlas.CreatePrintPage(PrintOptions.AsSeen), "lunar-atlas-photo-as-seen.png");
             Save(lighterPhotoPage, "lunar-atlas-lighter.png");
             Save(atlas.CreatePrintPage(new PrintOptions(PrintBrighten.Medium, true)), "lunar-atlas-photo-labels.png");
+
+            var job = atlas.CapturePrintJob();
+            var popup = PrintOptionsDialog.Build(host, true, atlas.DefaultPrintOptions(), job.Preview);
+            popup.Window.WindowStartupLocation = WindowStartupLocation.Manual;
+            popup.Window.Left = -32000;
+            popup.Window.Top = -32000;
+            popup.Window.ShowActivated = false;
+            popup.Window.Show();
+            try {
+                var preview = Visual<Image>(popup.Window).Single(image =>
+                    AutomationProperties.GetName(image) == "Lunar Atlas print preview");
+                WaitForAtlas(() => preview.Source != null, atlas);
+                var firstPreview = (BitmapSource)preview.Source;
+                popup.Plus50.IsChecked = true;
+                WaitForAtlas(() => preview.Source != firstPreview, atlas);
+                var brighterPreview = (BitmapSource)preview.Source;
+                popup.LabelSize.Value = 5;
+                WaitForAtlas(() => preview.Source != brighterPreview, atlas);
+                var largerPreview = (BitmapSource)preview.Source;
+                Assert.That(Mean(brighterPreview), Is.GreaterThan(Mean(firstPreview)));
+                Assert.That(Differences(brighterPreview, largerPreview), Is.GreaterThan(100));
+                Assert.That(popup.Chosen(), Is.EqualTo(new PrintOptions(PrintBrighten.Medium, 5)));
+                var folder = Environment.GetEnvironmentVariable("UNPHASED_PRINT_PREVIEW_DIR");
+                if (!string.IsNullOrEmpty(folder)) {
+                    Directory.CreateDirectory(folder);
+                    var content = (UIElement)popup.Window.Content;
+                    var bitmap = new RenderTargetBitmap((int)Math.Ceiling(content.RenderSize.Width),
+                        (int)Math.Ceiling(content.RenderSize.Height), 96, 96, PixelFormats.Pbgra32);
+                    bitmap.Render(content);
+                    var png = new PngBitmapEncoder();
+                    png.Frames.Add(BitmapFrame.Create(bitmap));
+                    using var stream = File.Create(Path.Combine(folder, "atlas-print-popup.png"));
+                    png.Save(stream);
+                }
+            } finally {
+                popup.Window.Close();
+            }
 
             var plainChart = PageImage(chart.CreatePrintPage(true)).ImageSource as BitmapSource;
             var enlargedChart = PageImage(chart.CreatePrintPage(true, new PrintOptions(PrintBrighten.None, true)))
@@ -663,8 +716,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 return sum / (source.PixelWidth * source.PixelHeight);
             }
 
-            // The mean tone of the darkest tenth of the picture's opaque pixels - the shadowed side of
-            // the moon, which brightening is not meant to touch.
+            // The darkest tenth of the opaque pixels captures the shadowed side in the quarter-moon case.
             static double DarkMean(BitmapSource source) {
                 var bytes = Pixels(source, out int stride);
                 var tones = new List<double>();
@@ -687,6 +739,18 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 int different = 0;
                 for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) different++;
                 return different / 4;
+            }
+
+            static double StronglyShadedFraction(BitmapSource shaded, BitmapSource unshaded) {
+                var dark = Pixels(shaded, out _);
+                var bright = Pixels(unshaded, out _);
+                int opaque = 0, darkened = 0;
+                for (int i = 0; i < dark.Length; i += 4) {
+                    if (dark[i + 3] < 250 || bright[i + 3] < 250) continue;
+                    opaque++;
+                    if (bright[i + 1] - dark[i + 1] >= 45) darkened++;
+                }
+                return darkened / (double)opaque;
             }
 
             static byte[] Pixels(BitmapSource source, out int stride) {
@@ -751,16 +815,24 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(photo.Brightness.Visibility, Is.EqualTo(Visibility.Visible));
                 Assert.That(photo.Plus25.IsChecked, Is.True,
                     "the atlas starts a quarter lighter, because that is what the printer was getting wrong");
-                Assert.That(photo.LabelOverride.IsChecked, Is.False);
-                Assert.That(photo.LabelOverride.Content, Is.EqualTo(PrintOptionsDialog.LabelOverrideText));
+                Assert.That(photo.LabelSize.Visibility, Is.EqualTo(Visibility.Visible));
+                Assert.That(photo.LabelSize.Value, Is.Zero);
+                Assert.That(photo.LabelSize.Maximum, Is.EqualTo(5));
+                Assert.That(photo.LabelSize.IsSnapToTickEnabled, Is.True);
+                Assert.That(photo.LabelOverride.Visibility, Is.EqualTo(Visibility.Collapsed));
                 // The night chart is dark line work on white paper, so it is not offered a lightening
                 // that would only wash it out; it still gets the label size.
                 Assert.That(planner.Brightness.Visibility, Is.EqualTo(Visibility.Collapsed));
+                Assert.That(planner.LabelSize.Visibility, Is.EqualTo(Visibility.Collapsed));
+                Assert.That(planner.LabelOverride.Content, Is.EqualTo(PrintOptionsDialog.LabelOverrideText));
                 Assert.That(planner.Chosen(), Is.EqualTo(PrintOptions.AsSeen));
             });
             photo.Plus50.IsChecked = true;
-            photo.LabelOverride.IsChecked = true;
-            Assert.That(photo.Chosen(), Is.EqualTo(new PrintOptions(PrintBrighten.Medium, true)));
+            photo.LabelSize.Value = 5;
+            Assert.That(photo.Chosen(), Is.EqualTo(new PrintOptions(PrintBrighten.Medium, 5)));
+            double[] labelScales = Enumerable.Range(0, 6)
+                .Select(level => new PrintOptions(PrintBrighten.None, level).AtlasLabelScale).ToArray();
+            Assert.That(labelScales, Is.EqualTo(new[] { 1.0, 1.1, 1.2, 1.3, 1.4, 1.5 }).Within(1e-8));
         }
 
         [Test]

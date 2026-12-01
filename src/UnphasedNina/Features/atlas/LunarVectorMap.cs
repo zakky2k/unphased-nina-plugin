@@ -51,7 +51,7 @@ namespace Zakfo.Unphased.Features.atlas {
         /// </summary>
         internal IReadOnlyList<(LunarFeature Feature, Point Point, Rect Label)> Targets => hitTargets;
 
-        internal IReadOnlyList<PrintLegendItem> PrintLegend() {
+        internal IReadOnlyList<PrintLegendItem> PrintLegend(bool hasShadows) {
             var key = new List<PrintLegendItem>();
             if (outlines) key.Add(PrintLegendItem.Symbol("Crater rim", "◯"));
             if (landings) key.Add(PrintLegendItem.Symbol("Landing or impact site", "•"));
@@ -59,7 +59,7 @@ namespace Zakfo.Unphased.Features.atlas {
             if (grid) key.Add(PrintLegendItem.Symbol("Latitude and longitude", "┼"));
             if (atlas) key.Add(PrintLegendItem.Patch("Lunar mare", mareFill ?? PlannerPalette.AtlasMareDefault(night)));
             else if (outlines) key.Add(PrintLegendItem.Line("Mare outline", Brushes.Gray));
-            if (shadowStrength > 0 && ShadowMask != null)
+            if (hasShadows)
                 key.Add(PrintLegendItem.Patch("Night side and terrain shadow", Brushes.DimGray));
             return key;
         }
@@ -198,20 +198,15 @@ namespace Zakfo.Unphased.Features.atlas {
             resizePreview.SaveAndDraw(drawing, DiskBounds, DrawMap, RenderSize);
         }
 
-        // A printed picture is scaled down to fit the page, and whatever that squeeze is is exactly what
-        // makes lettering sized for a monitor come out too small to read, so the override scales the
-        // labels by it. One and a half to two times is the useful range; past that the chips would
-        // cover the features they name.
-        internal const double MaxPrintLabelScale = 1.8;
+        // The detached map reuses the visible styles and selection, with its own cropped
+        // layout and catalog drawing. Print shades the rendered ground before adding ink.
+        internal LunarVectorMap CopyForPrint() => new() {
+            projection = projection, atlas = atlas, night = night, labels = labels, outlines = outlines,
+            grid = grid, landings = landings, nightFeatures = nightFeatures, overlayColour = overlayColour,
+            gridColour = gridColour, surfaceFill = surfaceFill, mareFill = mareFill, invertNight = invertNight,
+            nameLevel = nameLevel, outlineLevel = outlineLevel, selected = selected, robbins = robbins
+        };
 
-        /// <summary>
-        /// The map again, as its own drawing, with print labels: the printed page composes this over its
-        /// own brightened copy of the ground the map stands on, which is why it must not disturb the live
-        /// map's hit targets or its cached render. A labelScale of one keeps the lettering the size it is
-        /// on screen. The layer picks which half to draw: <see cref="Terrain"/> is the disc, the mare fills
-        /// and the terminator shading - the tones a brightened page lifts together, so their relationship
-        /// survives - and <see cref="Ink"/> is the rims, grid, markers and names, which print as drawn.
-        /// </summary>
         internal enum PrintLayer { All, Terrain, Ink }
 
         internal DrawingGroup CapturePrint(double labelScale, PrintLayer layer = PrintLayer.All) {
@@ -220,8 +215,7 @@ namespace Zakfo.Unphased.Features.atlas {
             return group;
         }
 
-        private static Brush SolidPill(Brush pill) => pill is not SolidColorBrush fill ? pill
-            : new SolidColorBrush(Color.FromArgb(0xf5, fill.Color.R, fill.Color.G, fill.Color.B));
+        private static readonly Pen PrintLabelBorder = (Pen)new Pen(Brushes.Black, .6).GetAsFrozen();
 
         private void DrawMap(DrawingContext drawing) => DrawMap(drawing, false, 1);
 
@@ -254,11 +248,8 @@ namespace Zakfo.Unphased.Features.atlas {
                             !atlas || outlines ? ink.Rim : null, nightInk.Rim);
                 }
             }
-            // The shading is part of the ground, so a brightened page lifts it along with the terrain it
-            // sits on: the day/night difference keeps the proportion the shadow slider set. What flattened
-            // the terminator on paper was lifting the ground with a curve, which raises that dark side far
-            // more than the lit ground next to it.
-            if (layer != PrintLayer.Ink && shadowStrength > 0 && ShadowMask is { } mask) {
+            // The on-screen pass uses the cached mask. Printing supplies a fresh mask for the paper's crop.
+            if (layer == PrintLayer.All && shadowStrength > 0 && ShadowMask is { } mask) {
                 var disk = DiskBounds;
                 drawing.PushOpacity(shadowStrength);
                 if (ShadowDetail is { } detail) {
@@ -340,7 +331,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (((labels && (feature.Major || diameter >= nameMin)) || showLandingSite || feature == selected)
                     && occupied.Count < labelBudget) {
                     text = new FormattedText(feature.Name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                        LabelTypeface, (feature == selected ? 13 : 11) * scale, side.Ink, pixelsPerDip);
+                        LabelTypeface, (feature == selected ? 13 : 11) * scale, bigger ? Brushes.Black : side.Ink, pixelsPerDip);
                     chip = FindLabel(point, text.Width + 2 * padX, text.Height + 2 * padY,
                         visible, occupied, feature == selected);
                     if (chip.IsEmpty) text = null;
@@ -365,8 +356,8 @@ namespace Zakfo.Unphased.Features.atlas {
             }
             foreach (var mark in marked) {
                 if (mark.Chip.IsEmpty) continue;
-                drawing.DrawRoundedRectangle(bigger ? SolidPill(mark.Side.Pill) : mark.Side.Pill,
-                    bigger ? new Pen(mark.Side.Ink, .6) : null, mark.Chip, bigger ? 2.5 : 2, bigger ? 2.5 : 2);
+                drawing.DrawRoundedRectangle(bigger ? Brushes.White : mark.Side.Pill,
+                    bigger ? PrintLabelBorder : null, mark.Chip, bigger ? 2.5 : 2, bigger ? 2.5 : 2);
                 drawing.DrawText(mark.Text, new Point(mark.Chip.X + padX, mark.Chip.Y + padY));
             }
             if (!print) foreach (var mark in marked)

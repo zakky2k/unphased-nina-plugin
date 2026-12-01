@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.11.5.3 Beta
+
+- Lunar Atlas print options show a live A4 landscape preview for the current view.
+  The preview updates with the brightness choice and the six-stop label slider.
+  Level 0 uses the map's usual labels. Levels 1–5 add 10% per step and use black
+  text on white labels for monochrome printing.
+
+## 0.11.5.2 Beta
+
+- Lunar Atlas prints apply the selected **Shadow intensity** after brightening the ground.
+  The night side and terrain cast shadows remain visible at +25% and +50%, including
+  when larger labels are selected.
+- The Atlas renders to the printable map area. It preserves the view's center and
+  scale and extends the framing where the paper has room for more terrain.
+
 ## 0.11.5.1 Beta
 
 - The print lightening is now a **gain that matches the percentage it offers**. The curve it used
