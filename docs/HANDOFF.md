@@ -114,10 +114,10 @@ The plugin targets **.NET 8 for Windows** and requires
 
 ## Still open
 
-- **Tooltips are too wordy and repeat what the popup already says.** The owner wants a pass over the
-  file and map tooltips: the tooltip names the thing, the dialog or popup carries the detail. Start
-  with `DescribeNasaAsset` and the entries in `OpenNasaMenu`, which currently carry download size,
-  free-space, and usage text that the confirm dialog repeats.
+- **A virgin first run has never been seen on a real machine.** Both N.I.N.A. installs have long had
+  `LocalAppData\Unphased\lunar-atlas` caches and `NINA\PluginSettings\09572065-...` settings in place.
+  Renaming both aside for one launch - the only way to see what a new observer actually meets - has been
+  offered more than once and never taken up.
 
 ## Behaviour to preserve
 
@@ -126,6 +126,11 @@ The plugin targets **.NET 8 for Windows** and requires
   name beside it (`SourcePath`/`SourcePresent`, then `InstallLocalAsync`). Nothing reads that file until
   the length and SHA-256 have been checked, so a lookalike installs nothing, is not deleted, and the
   status line says "That file did not match" rather than "Download failed".
+- **A menu tooltip names the row; the dialog carries the detail.** The map and cache row headers already
+  print the name, resolution and download size, so their tooltips stay to one line and the confirm popup
+  carries source, free space, conversion and usage. `AssertBriefTooltips` guards the length, and
+  `DescribeNasaAsset` is internal precisely so the per-map wording - including that the 8K gain shows in a
+  deep zoom print - remains pinned after moving out of the tooltip.
 - **Option rows carry their own words.** The plugin's toggle switch shows only ON or OFF
   and ignores `Content`, so an option whose only label is text on the control itself
   reaches the screen as a bare switch. Name every `CheckBox` with a sibling `TextBlock`,

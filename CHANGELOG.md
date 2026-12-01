@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.8.4 Beta
+
+### Tooltips name the row; the popup carries the detail
+
+Every map and cache tooltip had grown into a paragraph: name, resolution, download size, free space, what
+the cache is converted to and how it is used. Hovering a menu row was reading the confirm dialog twice, and
+the one line that mattered got buried.
+
+- Each row tooltip is now a single line: where it comes from, whether a copy is already on disk, or how
+  much space an installed cache uses.
+- The rows already carry the size in their header (`NASA 2019 8K · 8,192 × 4,096 · 48.3 MiB`), so repeating
+  "Download size is 48.3 MiB" underneath said nothing new.
+- Source, free space, conversion and usage stay in the confirm popup, which now also opens with the map's
+  one-line description - the 8K entry still explains that its gain shows in a deep zoom print, so the
+  distinction that stopped being obvious in 0.11.8.0 has not been edited away.
+- The Robbins overlay rows were trimmed on the same rule; its download and removal popups already carried
+  every number.
+
 ## 0.11.8.3 Beta
 
 ### A map you fetched yourself can be handed back

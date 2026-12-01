@@ -402,15 +402,15 @@ namespace Zakfo.Unphased.Features.atlas {
                     () => settings.AtlasLandings = !settings.AtlasLandings));
             }
             menu.Items.Add(new Separator());
-            const string robbinsDescription = "Adds unnamed crater outlines and catalogue IDs when zoomed in. Works in Atlas and Photo.";
+            const string robbinsDescription = "Adds unnamed crater outlines and catalogue IDs at close zoom.";
             if (!File.Exists(LunarAtlasAssets.RobbinsCachePath)) {
                 menu.Items.Add(MenuAction("Robbins crater overlay (available)",
-                    $"{robbinsDescription} Requires a one-time 92 MiB USGS download and about 110 MiB of free space to install. Select to review and confirm.",
+                    $"{robbinsDescription} One-time 92 MiB USGS download.",
                     DownloadRobbins));
             } else {
                 var active = showRobbins && craterCatalog != null && FeatureDetail.Value > 0;
                 var robbins = MenuEntry(active ? "Robbins crater overlay (active)" : "Robbins crater overlay (installed)",
-                    $"{robbinsDescription} The local cache works offline. Use the submenu to show, hide, or remove this layer.");
+                    $"{robbinsDescription} The cache works offline.");
                 var toggleDescription = craterCatalog == null ? "Available once the installed cache has loaded."
                     : showRobbins ? "Hide the Robbins layer and keep its cache for offline use."
                     : "Show the Robbins layer at close zoom when Overlay Details is above Off.";
@@ -421,7 +421,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 toggle.IsEnabled = craterCatalog != null;
                 robbins.Items.Add(toggle);
                 robbins.Items.Add(MenuAction("Remove cache",
-                    "Review how much disk space can be recovered and confirm removal of the Robbins cache. Built-in named features remain available.",
+                    "Frees the crater cache. Select to review.",
                     RemoveRobbins));
                 menu.Items.Add(robbins);
             }
@@ -437,39 +437,39 @@ namespace Zakfo.Unphased.Features.atlas {
             // redundant. The bundled elevation row stays literal until something else owns that number.
             var bundled = elevation ? "Bundled elevation · 1,024 × 512"
                 : $"Bundled photo · {LunarAtlasRenderer.BundledColorWidth:N0} × {LunarAtlasRenderer.BundledColorWidth / 2:N0}";
-            var bundledDescription = elevation
-                ? "Built-in elevation grid for terrain slopes and shadows in Atlas and Photo."
-                : "Built-in copy of the 2019 NASA mosaic, detailed enough for the whole disc on screen and on paper.";
+            // Tooltips say only what the header cannot: the header already carries the name, the size and
+            // the download size. Source, free space and what a map is used for live in the confirm dialog,
+            // which is where the decision is actually made.
             var useBundled = MenuAction(selected == null ? "✓ " + bundled : "Use " + bundled,
-                $"{(selected == null ? "Currently selected. " : "Switch to the built-in map. ")}{bundledDescription} Works offline without a download.",
+                selected == null ? "Currently selected. Built in, no download."
+                    : "Switch to the built-in map, no download.",
                 () => ApplyNasaSelection(elevation, null));
             useBundled.IsEnabled = selected != null;
             menu.Items.Add(useBundled);
             menu.Items.Add(new Separator());
             foreach (var asset in elevation ? LunarAtlasAssets.ElevationOptions : LunarAtlasAssets.PhotoOptions) {
                 long installed = LunarAtlasAssets.CacheBytes(asset.Path);
-                string description = DescribeNasaAsset(asset);
                 if (installed == 0) {
                     if (LunarAtlasAssets.SourcePresent(asset)) {
                         menu.Items.Add(MenuAction(asset.MenuText,
-                            $"{description} A file named {asset.File} is already in the Unphased folder, so this checks its SHA-256 against NASA's and converts it with no download. Select to review and confirm.",
+                            "A copy of this file is already in the Unphased folder: verified and installed, no download.",
                             () => ConfirmNasaLocal(button, asset)));
                         continue;
                     }
                     menu.Items.Add(MenuAction(asset.MenuText,
-                        $"{description} Download size is {asset.Size}. Allow {FormatBytes(asset.MinimumFreeBytes)} of free space to install. Select to review and confirm.",
+                        "Downloads once from NASA. Select to see the source, free space and what it is used for.",
                         () => ConfirmNasaDownload(button, asset)));
                     continue;
                 }
                 var entry = MenuEntry(asset.MenuText + (asset == selected ? " (active)" : " (installed)"),
-                    $"{description} {(asset == selected ? "Currently selected." : "Available to select.")} The offline cache uses {FormatBytes(installed)}.");
-                var use = MenuAction("Use this map", asset == selected ? "This map is already selected."
-                    : elevation ? "Use this elevation grid for terrain lighting and shadows in both display modes."
-                    : "Use this image the next time you view the Moon in Photo mode.", () => ApplyNasaSelection(elevation, asset));
+                    $"Offline cache · {FormatBytes(installed)}.");
+                var use = MenuAction("Use this map", asset == selected ? "Already selected."
+                    : elevation ? "Terrain lighting and shadows use this grid in both modes."
+                    : "Photo mode draws the Moon with this map.", () => ApplyNasaSelection(elevation, asset));
                 use.IsEnabled = asset != selected;
                 entry.Items.Add(use);
                 entry.Items.Add(MenuAction($"Remove cache ({FormatBytes(installed)})",
-                    "Review and confirm deletion of this local cache. If it is selected, Atlas falls back to another installed map or the bundled map.",
+                    "Delete this cache. Select to see what falls back.",
                     () => ConfirmNasaRemoval(asset)));
                 menu.Items.Add(entry);
             }
@@ -508,7 +508,10 @@ namespace Zakfo.Unphased.Features.atlas {
             return entry;
         }
 
-        private static string DescribeNasaAsset(LunarAtlasAssets.NasaAsset asset) {
+        // One line per map, now shown in the confirm dialog rather than the menu tooltip. The 8K sentence
+        // matters most: it used to claim the same thing as the 16K row and once carried the bundled map's
+        // resolution, which made the 8K download look pointless when it is not.
+        internal static string DescribeNasaAsset(LunarAtlasAssets.NasaAsset asset) {
             if (asset.Elevation)
                 return asset.Tiled
                     ? "The 64-samples-per-degree elevation grid resolves finer shadows and slopes in both modes. Close zoom can take longer to render."
@@ -526,14 +529,12 @@ namespace Zakfo.Unphased.Features.atlas {
             "NASA Scientific Visualization Studio, CGI Moon Kit (Ernie Wright and Noah Petro).";
 
         private void ConfirmNasaDownload(Button button, LunarAtlasAssets.NasaAsset asset) {
-            var usage = asset.Elevation
-                ? "Used for terrain slopes and shadows in Atlas and Photo. The 64 ppd map may take longer to render at close zoom."
-                : "Used in the Photo view for more detail at close zoom.";
             var storage = asset.Tiled
                 ? "Converted locally to a tiled offline cache. The original TIFF is discarded after conversion."
                 : "Converted locally to a compressed offline cache. The original TIFF is discarded after conversion.";
-            var ask = $"{asset.MenuText}\n\nDownloads once from NASA and verifies the SHA-256. Allow at least "
-                + $"{FormatBytes(asset.MinimumFreeBytes)} free during installation. {storage} {usage}\n\n{NasaCredit}";
+            var ask = $"{asset.MenuText}\n\n{DescribeNasaAsset(asset)}\n\n"
+                + "Downloads once from NASA and verifies the SHA-256. Allow at least "
+                + $"{FormatBytes(asset.MinimumFreeBytes)} free during installation. {storage}\n\n{NasaCredit}";
             if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), asset.Name, ask,
                     asset.Url, $"Download {asset.Size}")) return;
             StartDownload(button, (progress, token) => LunarAtlasAssets.DownloadAsync(asset, progress, token),
@@ -548,7 +549,8 @@ namespace Zakfo.Unphased.Features.atlas {
         /// </summary>
         private void ConfirmNasaLocal(Button button, LunarAtlasAssets.NasaAsset asset) {
             var source = LunarAtlasAssets.SourcePath(asset);
-            var ask = $"{asset.MenuText}\n\nA file named {asset.File} is already in this folder:\n{source}\n\n"
+            var ask = $"{asset.MenuText}\n\n{DescribeNasaAsset(asset)}\n\n"
+                + $"A file named {asset.File} is already in this folder:\n{source}\n\n"
                 + "Unphased reads that file instead of downloading, and verifies its SHA-256 against NASA's "
                 + $"before converting it. Allow at least {FormatBytes(asset.MinimumFreeBytes)} free during "
                 + "installation. The file is discarded once the conversion succeeds, as a download would be. "
