@@ -147,6 +147,126 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             });
         }
 
+        [Test]
+        public void OverlayDetailAddsNamesBeforeItAddsUnnamedRims() {
+            // The slider has to be seen adding craters together with their names, stop by stop, and only
+            // then start filling in rims that stay unnamed. Both floors used to run out of label
+            // allowance by the middle stop, so every stop after it seemed to add outlines only.
+            var frame = new LunarProjection(LunarAtlasGeometry.Calculate(Utc(31, 18), new Site(50.0755, 14.4378, 250)), false);
+            var area = new Size(900, 700);
+            var map = new LunarVectorMap();
+            map.Measure(area);
+            map.Arrange(new Rect(area));
+            map.SetFrame(frame, true, false);
+            map.SetOverlays(false, 0, true);
+            map.SetViewport(new Point(area.Width / 2, area.Height / 2), 900);
+            void Render(double detail) {
+                map.SetLevels(detail);
+                map.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            }
+
+            int names = 0;
+            foreach (double detail in new[] { .1, .2, .3, .4, .5, .6, .7 }) {
+                Render(detail);
+                var shown = map.Targets;
+                int labelled = shown.Count(target => !target.Label.IsEmpty);
+                Assert.That(labelled, Is.GreaterThan(names), $"{detail:P0} adds no new names");
+                names = labelled;
+                Assert.That(shown.Where(target => target.Label.IsEmpty &&
+                        target.Feature.Kind == "Crater" && !target.Feature.Major),
+                    Is.Empty, $"{detail:P0} shows crater rims with no name on them");
+            }
+
+            // Only the last three stops add the rims that stay unnamed, and they do it gradually: the
+            // total number of craters drawn climbs at each of those stops while the names keep their
+            // ground, since a rim that gains a label is not a new crater.
+            int cratersDrawn = 0;
+            foreach (double detail in new[] { .8, .9, 1.0 }) {
+                Render(detail);
+                var shown = map.Targets;
+                int craters = shown.Count(target => target.Feature.Kind == "Crater");
+                Assert.That(craters, Is.GreaterThan(cratersDrawn),
+                    $"{detail:P0} adds no further craters (previous stop {cratersDrawn}, this stop {craters}, " +
+                    $"ring floor {LunarVectorMap.OverlayFloors(detail, 12).RingFloor:F1} px)");
+                cratersDrawn = craters;
+                Assert.That(shown.Count(target => target.Label.IsEmpty &&
+                        target.Feature.Kind == "Crater" && !target.Feature.Major),
+                    Is.GreaterThan(0), $"{detail:P0} never started filling in unnamed rims");
+                Assert.That(shown.Count(target => !target.Label.IsEmpty), Is.GreaterThanOrEqualTo(names),
+                    $"{detail:P0} took names away");
+            }
+
+            Assert.Multiple(() => {
+                // The Robbins catalogue is hundreds of nameless rims, so it joins at the same point.
+                Assert.That(LunarVectorMap.CatalogueAtDetail(.7), Is.False);
+                Assert.That(LunarVectorMap.CatalogueAtDetail(.8), Is.True);
+                for (double detail = .1; detail <= .7; detail += .1)
+                    Assert.That(LunarVectorMap.OverlayFloors(detail, 12).RingFloor,
+                        Is.EqualTo(LunarVectorMap.OverlayFloors(detail, 12).LabelFloor),
+                        $"{detail:P0} lets in rims that could not carry a name");
+                double previousFloor = double.MaxValue;
+                foreach (double detail in new[] { .1, .2, .3, .4, .5, .6, .7, .8, .9, 1.0 }) {
+                    double floor = LunarVectorMap.OverlayFloors(detail, 12).RingFloor;
+                    Assert.That(floor, Is.LessThanOrEqualTo(previousFloor),
+                        $"{detail:P0} hides craters the stop before it showed");
+                    previousFloor = floor;
+                }
+            });
+        }
+
+        [Test, Explicit("Writes a contact sheet of the same crop at every overlay-detail stop.")]
+        public void OverlayDetailContactSheet() {
+            var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
+            Directory.CreateDirectory(folder);
+            var frame = new LunarProjection(LunarAtlasGeometry.Calculate(Utc(31, 18), new Site(50.0755, 14.4378, 250)), false);
+            const int side = 620, columns = 4;
+            var stops = new[] { .1, .2, .3, .4, .5, .6, .7, .8, .9, 1.0 };
+            var sheet = new DrawingVisual();
+            using (var dc = sheet.RenderOpen()) {
+                dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, columns * (side + 4) + 8, 3 * (side + 26)));
+                for (int i = 0; i < stops.Length; i++) {
+                    var map = new LunarVectorMap();
+                    map.SetFrame(frame, true, false);
+                    map.SetOverlays(true, 0, true);
+                    map.SetLevels(stops[i]);
+                    map.Measure(new Size(side, side));
+                    map.Arrange(new Rect(0, 0, side, side));
+                    map.SetViewport(new Point(side / 2, side / 2), side * 1.6);
+                    map.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+                    var full = new RenderTargetBitmap(side, side, 96, 96, PixelFormats.Pbgra32);
+                    full.Render(map);
+                    int x = 4 + (i % columns) * (side + 4), y = 4 + (i / columns) * (side + 26);
+                    dc.DrawImage(full, new Rect(x, y, side, side));
+                    dc.DrawText(new FormattedText(stops[i].ToString("P0"), System.Globalization.CultureInfo.CurrentCulture,
+                        FlowDirection.LeftToRight, new Typeface("Segoe UI"), 16, Brushes.White, 1),
+                        new Point(x + 6, y + side + 2));
+                }
+            }
+            var bitmap = new RenderTargetBitmap(columns * (side + 4) + 8, 3 * (side + 26), 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(sheet);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bitmap));
+            using (var stream = File.Create(Path.Combine(folder, "overlay-detail-stops.png")))
+                png.Save(stream);
+
+            // The densest case on its own, where the most rims are in flight: if any rim were painted
+            // after the lettering, this is where it would show.
+            var crowded = new LunarVectorMap();
+            crowded.SetFrame(frame, true, false);
+            crowded.SetOverlays(true, 0, true);
+            crowded.SetLevels(1);
+            crowded.Measure(new Size(1000, 760));
+            crowded.Arrange(new Rect(0, 0, 1000, 760));
+            crowded.SetViewport(new Point(500, 380), 1000);
+            crowded.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            var dense = new RenderTargetBitmap(1000, 760, 96, 96, PixelFormats.Pbgra32);
+            dense.Render(crowded);
+            var close = new PngBitmapEncoder();
+            close.Frames.Add(BitmapFrame.Create(dense));
+            using var detail = File.Create(Path.Combine(folder, "overlay-detail-100.png"));
+            close.Save(detail);
+        }
+
         [Test, Explicit("Converts the pinned USGS archive and exercises the optional crater overlay.")]
         public void RenderRobbinsCraterOverlay() {
             var archivePath = Environment.GetEnvironmentVariable("UNPHASED_ROBBINS_ARCHIVE");

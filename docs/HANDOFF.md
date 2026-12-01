@@ -9,7 +9,7 @@ half-steps around the strongest obstruction on partially shadowed rays.
 See [CastOcclusion](../src/UnphasedNina/Features/atlas/LunarShadowRelief.cs#L254)
 and the [changelog](../CHANGELOG.md#01100-beta).
 
-The working tree carries **0.11.3.0**. **0.11.1.0**, the filtered-map removal below, was
+The working tree carries **0.11.4.0**. **0.11.1.0**, the filtered-map removal below, was
 prepared but never published as a release. **0.11.2.0** adds printing to both views:
 [`ChartPrint`](../src/UnphasedNina/Features/ChartPrint.cs) draws the page - title, readouts,
 legend, the chart or atlas crop - and the two `*.Print.cs` partials decide what each view
@@ -27,6 +27,18 @@ lettering, so the Atlas captures its photo layers alone, lifts them with a gamma
 ([`PrintPicture`](../src/UnphasedNina/Features/PrintOptions.cs)) and draws the vector map back over
 them through `LunarVectorMap.CapturePrint`, which leaves the live map's hit targets alone.
 
+**0.11.4.0** retunes the **Overlay details** slider in `LunarVectorMap`, and its schedule is a rule,
+not a preference: `OverlayFloors(detail, minorFloor)` returns the label floor, the outline floor and
+the label allowance, and to **70 %** the outline floor equals the label floor so a crater is either
+drawn with its name or not at all; past 70 % it walks down to the smallest rim on its own, reaching it
+only at 100 %, which is where the unlabelled rims and the optional **Robbins** catalogue come in
+(`CatalogueAtDetail`). Keep the outline floor monotonic - a floor that rises at a later stop hides
+craters the previous stop had shown, which is how 90 % and 100 % ended up identical before. The label
+allowance also climbs the whole way; it used to saturate at the middle stop, which is what made every
+later stop look like outlines only. And in `DrawNamedFeatures` the passes are deliberate: collect,
+draw rims and markers, then draw every label last, because drawing each crater complete in catalogue
+order let one crater's rim cross another crater's name.
+
 The **0.10.3.0** Beta introduced a locally built **pre-filtered 64 ppd elevation
 copy**, retired at 0.11.1.0, the sunlit rim
 light that now comes with the standard shadow path, and the Atlas settings rework: the
@@ -42,8 +54,8 @@ under changes, so a folder left behind under the old title loads a second copy o
 plugin.
 The Desktop and the MeLE Quieter 4C - host `astroq4`, reached from the Desktop over the
 `\\astroq4\Users` share - both ran the **0.10.3.0** binaries taken from the published
-release ZIP, then **0.11.1.0** and the **0.11.2.0** print build built from the working tree; both
-take the **0.11.3.0** print-options build from this deploy. The 0.10.2.2 set that was on the MeLE is kept at
+release ZIP, then **0.11.1.0**, the **0.11.2.0** print build and the **0.11.3.0** print-options build
+built from the working tree; both take the **0.11.4.0** overlay-detail build from this deploy. The 0.10.2.2 set that was on the MeLE is kept at
 `Z:\backups\Unphased Nights 0.10.2.2`, deliberately outside the Plugins tree: a second
 folder under `Plugins\3.0.0` loads a second copy of the plugin.
 The 0.11.1.0 build removes the optional filtered elevation map and its builder. A saved

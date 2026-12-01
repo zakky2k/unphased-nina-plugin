@@ -99,6 +99,12 @@ choose the four map colours or restore them with **Reset**.
 while keeping your selected photo and elevation maps. The N.I.N.A. Options page groups
 the default controls for Night Planner and Lunar Atlas separately.
 
+**Overlay details** works in two halves. Up to **70 %** each stop admits more craters and names the
+ones that fit, so outlines and labels grow together and no crater is drawn that you cannot identify.
+From **80 %** the outlines run ahead of the names, adding smaller unlabelled rims at 80, 90 and
+100 %, and the optional **Robbins crater overlay** joins only at those last three stops. Labels are
+always the last layer drawn, so a crater rim never crosses a name.
+
 The vector Atlas uses warmer, lighter highlands and darker maria. These are plugin colour
 choices informed by lunar imaging and the natural contrast between the two terrains.
 [NASA’s Lunar Surface in Color](https://science.nasa.gov/resource/lunar-surface-in-color/)

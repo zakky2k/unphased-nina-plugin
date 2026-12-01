@@ -45,6 +45,12 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal LunarFeature Selected => selected;
 
+        /// <summary>
+        /// What the last on-screen render placed where a click can reach it, with the box of each label
+        /// it managed to fit. The print pass leaves this alone.
+        /// </summary>
+        internal IReadOnlyList<(LunarFeature Feature, Point Point, Rect Label)> Targets => hitTargets;
+
         internal IReadOnlyList<PrintLegendItem> PrintLegend() {
             var key = new List<PrintLegendItem>();
             if (outlines) key.Add(PrintLegendItem.Symbol("Crater rim", "◯"));
@@ -140,6 +146,30 @@ namespace Zakfo.Unphased.Features.atlas {
             labels = outlines = nameLevel > 0;
             InvalidateVisual();
         }
+
+        /// <summary>
+        /// Where the overlay-detail slider puts the two floors and the label allowance, in pixels on
+        /// screen. A name is the scarce thing on a crowded view, so for the first seven stops the
+        /// outline floor follows the label floor exactly: every crater the slider lets in also gets its
+        /// name, and the slider is seen to add both at once. Only past 70 % does the outline floor fall
+        /// away below it, filling in rims that stay unnamed, and 100 % takes all of them. The label
+        /// allowance climbs with the slider too - it used to reach its ceiling at the middle stop,
+        /// which is why the later stops seemed to add outlines only.
+        /// </summary>
+        internal static (double LabelFloor, double RingFloor, int LabelBudget) OverlayFloors(
+            double detail, double minorFloor) {
+            double label = minorFloor * Math.Max(.35, 1.85 - 1.5 * detail);
+            // Past 70 % the outline floor walks down from the label floor to the smallest rim the map
+            // will draw at all, reaching it only at the very last stop, so 80, 90 and 100 % each add
+            // their own share of the nameless rims.
+            double ring = detail <= .7 ? label
+                : label * (1 - (detail - .7) / .3) + 2 * ((detail - .7) / .3);
+            int budget = (int)(18 + 72 * Math.Min(1, detail / .7) + 40 * Math.Max(0, detail - .7) / .3);
+            return (label, ring, budget);
+        }
+
+        /// <summary>The unnamed rims, and with them the Robbins catalogue, join only at the last three stops.</summary>
+        internal static bool CatalogueAtDetail(double detail) => detail > .7;
 
         internal LunarFeature Select(Point point) {
             if (resizing) point = resizePreview.ToScenePoint(point, DiskBounds);
@@ -241,7 +271,10 @@ namespace Zakfo.Unphased.Features.atlas {
             var namedOverlay = new DrawingGroup();
             using (var overlay = namedOverlay.Open())
                 DrawNamedFeatures(overlay, frame, ink, nightInk, visible, padded, print, labelScale);
-            if (outlines && robbins is { } catalog && radius >= fitRadiusPixels * 2)
+            // The Robbins catalogue is the last thing to arrive: it is hundreds of rims with no names
+            // attached, so it joins only at the last three stops of the slider, and 100 % takes all of
+            // them. Its own size floor relaxes across those stops.
+            if (outlines && robbins is { } catalog && radius >= fitRadiusPixels * 2 && CatalogueAtDetail(outlineLevel))
                 DrawCatalog(drawing, catalog, frame, ink, nightInk, padded, fitRadiusPixels);
             drawing.DrawDrawing(namedOverlay);
         }
@@ -250,14 +283,26 @@ namespace Zakfo.Unphased.Features.atlas {
             OverlayPens nightInk, Rect visible, Rect padded, bool print, double labelScale) {
             var occupied = new List<Rect>();
             double fitRadiusPixels = Math.Min(visible.Width, visible.Height) / 2;
-            // Density sliders move the pixel floor for minor features and the label budget;
-            // at their middle position the thresholds match the previous fixed floors exactly.
             double minorFloor = radius <= fitRadiusPixels * 1.2 ? 26 : 12;
-            double nameMin = minorFloor * Math.Max(.15, 2 - 2 * nameLevel);
-            double ringMin = Math.Max(2, 8 * Math.Max(.15, 2 - 2 * outlineLevel));
-            double gate = Math.Min(nameMin, minorFloor * Math.Max(.15, 2 - 2 * outlineLevel));
-            int labelBudget = (int)(36 * (1 + Math.Max(0, nameLevel - .5) * 6.4));
+            // Two floors, because the two layers have to arrive in an order that is useful. A name is
+            // the scarce thing on a crowded view, so for the first seven stops of the slider the outline
+            // floor follows the label floor exactly: every crater the slider lets in also gets its name,
+            // and the change is visible in both layers at once. Only from 80 % does the outline floor
+            // fall away below it, filling in rims that stay unnamed, and 100 % takes all of them.
+            var (nameMin, ringMin, labelBudget) = OverlayFloors(nameLevel, minorFloor);
+            bool unnamedRims = CatalogueAtDetail(outlineLevel);
+            // The inclusion gate is the outline floor, which the schedule below keeps falling as the
+            // slider rises: a crater the slider once let in must not disappear at the next stop.
+            double gate = ringMin;
             double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            // Printed labels follow the night chart's chips: larger letters, padding on all four
+            // sides, a hair-thin border and a more solid background. The printed picture is scaled
+            // down to the page, and letters sized for a monitor come out too small to read.
+            bool bigger = labelScale > 1;
+            double scale = bigger ? labelScale : 1;
+            double padX = 3 * scale, padY = bigger ? 2.5 * scale : 0;
+            var marked = new List<(LunarFeature Feature, Point Point, OverlayPens Side, bool Ring,
+                bool Landing, FormattedText Text, Rect Chip)>();
             foreach (var feature in Data.Value.Features) {
                 bool isHumanSite = IsHumanSite(feature.Kind);
                 if (isHumanSite && !landings) continue;
@@ -273,35 +318,43 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (!padded.Contains(point)) continue;
                 bool hasRing = outlines && feature.Kind == "Crater" && (diameter >= ringMin || (feature.Major && diameter >= 2));
                 var side = IsNightSide(feature.Direction, frame) ? nightInk : ink;
-                if (hasRing) {
-                    DrawSplitLine(drawing, frame, CraterRing(feature.Direction, feature.Diameter, 36),
-                        ink.Rim, nightInk.Rim);
-                }
-                if (showLandingSite) drawing.DrawEllipse(side.Ink, null, point, 2, 2);
-                if (feature == selected) drawing.DrawEllipse(null, new Pen(side.Ink, 1.4), point, 6, 6);
-                var labelBounds = Rect.Empty;
+                FormattedText text = null;
+                var chip = Rect.Empty;
                 if (((labels && (feature.Major || diameter >= nameMin)) || showLandingSite || feature == selected)
                     && occupied.Count < labelBudget) {
-                    // Printed labels follow the night chart's chips: larger letters, padding on all four
-                    // sides, a hair-thin border and a more solid background. The printed picture is scaled
-                    // down to the page, and letters sized for a monitor come out too small to read.
-                    bool bigger = labelScale > 1;
-                    double scale = bigger ? labelScale : 1;
-                    double padX = 3 * scale, padY = bigger ? 2.5 * scale : 0;
-                    var text = new FormattedText(feature.Name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                    text = new FormattedText(feature.Name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
                         LabelTypeface, (feature == selected ? 13 : 11) * scale, side.Ink, pixelsPerDip);
-                    labelBounds = FindLabel(point, text.Width + 2 * padX, text.Height + 2 * padY,
+                    chip = FindLabel(point, text.Width + 2 * padX, text.Height + 2 * padY,
                         visible, occupied, feature == selected);
-                    if (!labelBounds.IsEmpty) {
-                        drawing.DrawRoundedRectangle(bigger ? SolidPill(side.Pill) : side.Pill,
-                            bigger ? new Pen(side.Ink, .6) : null, labelBounds, bigger ? 2.5 : 2, bigger ? 2.5 : 2);
-                        drawing.DrawText(text, new Point(labelBounds.X + padX, labelBounds.Y + padY));
-                        occupied.Add(labelBounds);
-                    }
+                    if (chip.IsEmpty) text = null;
+                    else occupied.Add(chip);
                 }
-                if (!print && (hasRing || !labelBounds.IsEmpty || showLandingSite || feature == selected))
-                    hitTargets.Add((feature, point, labelBounds));
+                // Up to 70 % a crater arrives with its name or not at all. A rim you cannot identify is
+                // clutter, and it is these unnamed rims that end up painted across somebody else's label.
+                if (!unnamedRims && chip.IsEmpty &&
+                    !(feature.Major || showLandingSite || feature == selected)) hasRing = false;
+                marked.Add((feature, point, side, hasRing, showLandingSite, text, chip));
             }
+            // Outlines and markers first, lettering last. Drawing each crater complete in catalogue
+            // order let a rim drawn later sit on top of the label drawn earlier, which reads as the
+            // text being crossed out.
+            foreach (var mark in marked) {
+                if (mark.Ring)
+                    DrawSplitLine(drawing, frame, CraterRing(mark.Feature.Direction, mark.Feature.Diameter, 36),
+                        ink.Rim, nightInk.Rim);
+                if (mark.Landing) drawing.DrawEllipse(mark.Side.Ink, null, mark.Point, 2, 2);
+                if (mark.Feature == selected)
+                    drawing.DrawEllipse(null, new Pen(mark.Side.Ink, 1.4), mark.Point, 6, 6);
+            }
+            foreach (var mark in marked) {
+                if (mark.Chip.IsEmpty) continue;
+                drawing.DrawRoundedRectangle(bigger ? SolidPill(mark.Side.Pill) : mark.Side.Pill,
+                    bigger ? new Pen(mark.Side.Ink, .6) : null, mark.Chip, bigger ? 2.5 : 2, bigger ? 2.5 : 2);
+                drawing.DrawText(mark.Text, new Point(mark.Chip.X + padX, mark.Chip.Y + padY));
+            }
+            if (!print) foreach (var mark in marked)
+                if (mark.Ring || !mark.Chip.IsEmpty || mark.Landing || mark.Feature == selected)
+                    hitTargets.Add((mark.Feature, mark.Point, mark.Chip));
         }
 
         private void DrawCatalog(DrawingContext drawing, LunarCraterCatalog catalog, LunarProjection frame,

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.11.4.0 Beta
+
+- **Overlay details** in the Lunar Atlas now adds names before it adds anonymous outlines. To **70 %**
+  the outline floor follows the label floor exactly: every crater the slider lets in is also named, so
+  the change is visible in both layers at once, and a crater whose name will not fit is not drawn at
+  all. From **80 %** the outline floor falls away below it, filling in rims that stay unnamed at 80,
+  90 and 100 %, and each of those three stops adds its own share rather than 90 % and 100 % looking
+  the same. Nothing that an earlier stop showed ever disappears again.
+- The label allowance, which used to reach its ceiling at the middle stop, now climbs with the slider
+  the whole way - that ceiling is why the stops above it appeared to add outlines only.
+- The **Robbins crater overlay**, when installed and switched on, joins at the same point: 80 %, 90 %
+  and everything at 100 %.
+- Feature labels are the last thing drawn, after every crater rim and marker. Each crater used to be
+  drawn complete in catalogue order, which let the rim of one crater paint itself straight across the
+  name of another - the crossed-out labels near Newton and Short.
+
 ## 0.11.3.0 Beta
 
 - Both views now ask what the paper should get before the printer dialog opens.
