@@ -2,7 +2,7 @@
 
 ## Baseline
 
-The GitHub Beta is **0.11.6.1**. The [Beta installer](../README.md) points to the
+The GitHub Beta is **0.11.7.2**. The [Beta installer](../README.md) points to the
 release ZIP. See the [changelog](../CHANGELOG.md#01160-beta) for the reworked print
 pipeline. The deep-zoom shadow fix uses targeted samples in
 [CastOcclusion](../src/UnphasedNina/Features/atlas/LunarShadowRelief.cs#L254).
@@ -125,7 +125,17 @@ The plugin targets **.NET 8 for Windows** and requires
   `ChartPrint.Show` (the print ticket) and `PrintOptions.Paper` (the preview sheet), and the Atlas
   preview cache rebuilds whenever the shape changes. The orientation row appears only where a
   preview exists, because that is where the crop follows the paper; the planner keeps one layout.
-  Brightness has three stops, 0% / +12% / +25%, and 0% means no gain at all.
+  Brightness has three stops, 0% / +12% / +25%, and 0% means no gain at all. The
+  **default follows what is on screen**: a photograph opens on +12 % because paper prints photos
+  darker than a monitor, the flat Atlas opens on 0 % because its grey fills are already the printed
+  tones (`DefaultPrintOptions` reads `PrintIsPhoto`).
+- **The print popup's "Fit full disk" is the zoom group's Fit, not a print-only crop.** The print
+  crop has always been the live view (`CapturePrintJob` reads the current zoom, centring and
+  `VisibleRaster`), so the popup calls `LunarAtlasView.FitForPrint`, which runs
+  `ResetZoomCommand` on the view model and captures the job again. `Resources.OnPrintAtlas` keeps the
+  job in a local that the preview and the print both read lazily - do not capture it once up front,
+  or the popup's Fit would print the old crop. `FitForPrint` returns the previous job when the view
+  cannot be captured yet, so the preview keeps an older crop instead of blanking.
 - **Observatory clock.** Each N.I.N.A. profile can select an observatory time zone.
   Windows local time is the fallback. Keep UTC instants for astronomy and convert
   them at night boundaries, chart labels and alert display. The Atlas controls use
