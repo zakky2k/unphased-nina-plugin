@@ -218,7 +218,7 @@
                                Opacity="{Binding Value, ElementName=ShadowLevel}"/>
                     </Grid>
                 </Canvas>
-                <Canvas>
+                <Canvas x:Name="DetailLayer">
                     <Image x:Name="Detail" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"/>
                     <Image x:Name="SlopeDetail" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"
                            Opacity="{Binding Value, ElementName=ShadowLevel}"/>

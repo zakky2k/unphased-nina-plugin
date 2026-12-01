@@ -518,6 +518,208 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
+        public void PrintOptionsLightenThePhotoAndEnlargeTheLabels() {
+            // Paper is lit by the room rather than from behind, so a photo of the moon comes off the
+            // printer darker than it looked, and labels sized for a monitor come out too small once the
+            // picture has been scaled down to fit the page. Both are print-only corrections: the screen
+            // keeps what it shows, and the printer is still handed one frozen picture.
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            settings.SiteLatOverride = "50.0755";
+            settings.SiteLonOverride = "14.4378";
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            panel.Planner.SelectedDate = PlannerFixture.Local(2026, 11, 25, 0, 0);
+            host.Width = 1080;
+            var root = Panel(panel);
+            var chart = Only<NightChartControl>(root);
+            var atlas = Only<LunarAtlasView>(root);
+            panel.ShowAtlasCommand.Execute(null);
+            panel.AtlasInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
+            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0 && atlas.Map.ShadowMask != null, atlas);
+            // Zoomed in, the printed crop is the whole viewport, which is the case where labels that are
+            // fine on screen come out too small on paper.
+            panel.SetAtlasZoom(3);
+            atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+
+            var asSeenPage = atlas.CreatePrintPage();
+            var lighterPage = atlas.CreatePrintPage(new PrintOptions(PrintBrighten.Medium, false));
+            var labelledPage = atlas.CreatePrintPage(new PrintOptions(PrintBrighten.None, true));
+            var asSeen = PageImage(asSeenPage).ImageSource as BitmapSource;
+            var lighter = PageImage(lighterPage).ImageSource as BitmapSource;
+            var labelled = PageImage(labelledPage).ImageSource as BitmapSource;
+            Assert.Multiple(() => {
+                Assert.That(lighter.PixelWidth, Is.EqualTo(asSeen.PixelWidth), "the lightened picture changed size");
+                Assert.That(lighter.IsFrozen, Is.True,
+                    "a lightened picture still has to survive the trip to the print thread");
+                Assert.That(Mean(lighter), Is.EqualTo(Mean(asSeen)).Within(1.0),
+                    "the vector map has no photograph to lighten and should print unchanged");
+                // The lightening itself, checked where it can be measured exactly.
+                Assert.That(atlas.PrintIsPhoto, Is.False);
+                Assert.That(atlas.DefaultPrintOptions().Brighten, Is.EqualTo(PrintBrighten.None),
+                    "a flat atlas map is not offered a lightening it does not need");
+                // Lightening happens to the photo layers alone, so the map - grid, outlines, shadow and
+                // labels - comes back on top at full contrast. With the override off its marks land where
+                // they were; with it on, the lettering is bigger and covers more of the picture.
+                Assert.That(Mean(labelled), Is.GreaterThan(Mean(asSeen) * .5),
+                    "redrawing the map for print lost the map");
+                Assert.That(labelled.PixelWidth, Is.EqualTo(asSeen.PixelWidth));
+                Assert.That(Differences(asSeen, labelled),
+                    Is.GreaterThan(asSeen.PixelWidth * asSeen.PixelHeight * .005),
+                    "the label override left the printed labels the size they are on screen");
+                // The enlargement follows the squeeze from the screen to the page, so it does not blow
+                // up labels that were already printed large enough to read.
+                Assert.That(LunarAtlasView.PrintLabelScale(500), Is.EqualTo(1),
+                    "a fit view already prints its labels big enough to need no help");
+                Assert.That(LunarAtlasView.PrintLabelScale(1080), Is.EqualTo(1.8),
+                    "a zoomed crop gets the correction its squeeze asks for");
+                Assert.That(LunarAtlasView.PrintLabelScale(4000), Is.EqualTo(LunarVectorMap.MaxPrintLabelScale),
+                    "labels are never enlarged past the point where they cover the features they name");
+            });
+
+            // The case that was actually printed: a photograph under the overlays. The lightening has to
+            // reach the ground it stands on while the map above it keeps its contrast.
+            SelectDisplayMode(atlas, "Photo");
+            WaitForAtlas(() => atlas.Surface.Source != null, atlas);
+            Assert.Multiple(() => {
+                Assert.That(atlas.PrintIsPhoto, Is.True);
+                Assert.That(atlas.DefaultPrintOptions().Brighten, Is.EqualTo(PrintBrighten.Light),
+                    "a photo starts out a quarter lighter, which is what the paper was missing");
+            });
+            var photoPage = atlas.CreatePrintPage();
+            var lighterPhotoPage = atlas.CreatePrintPage(new PrintOptions(PrintBrighten.Medium, false));
+            var photo = PageImage(photoPage).ImageSource as BitmapSource;
+            var lighterPhoto = PageImage(lighterPhotoPage).ImageSource as BitmapSource;
+            Assert.Multiple(() => {
+                Assert.That(lighterPhoto.PixelWidth, Is.EqualTo(photo.PixelWidth));
+                Assert.That(lighterPhoto.IsFrozen, Is.True,
+                    "a lightened photo still has to survive the trip to the print thread");
+                Assert.That(Mean(lighterPhoto), Is.GreaterThan(Mean(photo) * 1.05),
+                    "the lightening never reached the printed photo");
+            });
+            Save(photoPage, "lunar-atlas-photo.png");
+            Save(lighterPhotoPage, "lunar-atlas-lighter.png");
+            Save(atlas.CreatePrintPage(new PrintOptions(PrintBrighten.Medium, true)), "lunar-atlas-photo-labels.png");
+
+            var plainChart = PageImage(chart.CreatePrintPage(true)).ImageSource as BitmapSource;
+            var enlargedChart = PageImage(chart.CreatePrintPage(true, new PrintOptions(PrintBrighten.None, true)))
+                .ImageSource as BitmapSource;
+            Assert.That(Differences(plainChart, enlargedChart),
+                Is.GreaterThan(plainChart.PixelWidth * plainChart.PixelHeight * .001),
+                "the label override left the chart lettering the size it is on screen");
+            Save(labelledPage, "lunar-atlas-labels.png");
+
+            static void Save(ChartPrintPage page, string file) {
+                var output = Environment.GetEnvironmentVariable("UNPHASED_PRINT_PREVIEW_DIR");
+                if (string.IsNullOrEmpty(output)) return;
+                Directory.CreateDirectory(output);
+                var surface = new DrawingVisual();
+                using (var dc = surface.RenderOpen()) dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, 1122, 794));
+                var bitmap = new RenderTargetBitmap(1122, 794, 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(surface);
+                bitmap.Render(ChartPrint.DrawPage(page, new Rect(8, 8, 1106, 778)));
+                var png = new PngBitmapEncoder();
+                png.Frames.Add(BitmapFrame.Create(bitmap));
+                using var stream = File.Create(Path.Combine(output, file));
+                png.Save(stream);
+            }
+
+            static ImageDrawing PageImage(ChartPrintPage page) {
+                var recorded = new DrawingGroup();
+                using (var dc = recorded.Open()) page.DrawChart(dc, new Rect(0, 0, 900, 600));
+                return Find(recorded);
+
+                static ImageDrawing Find(Drawing drawing) {
+                    if (drawing is ImageDrawing image) return image;
+                    if (drawing is DrawingGroup group && group.Children != null)
+                        foreach (Drawing child in group.Children) {
+                            var found = Find(child);
+                            if (found != null) return found;
+                        }
+                    return null;
+                }
+            }
+
+            static double Mean(BitmapSource source) {
+                var bytes = Pixels(source, out int stride);
+                double sum = 0;
+                for (int i = 0; i < bytes.Length; i += stride)
+                    for (int column = 0; column < stride; column += 4) {
+                        byte alpha = bytes[i + column + 3];
+                        sum += (bytes[i + column] + bytes[i + column + 1] + bytes[i + column + 2]) / 3.0 * alpha / 255;
+                    }
+                return sum / (source.PixelWidth * source.PixelHeight);
+            }
+
+            static int Differences(BitmapSource left, BitmapSource right) {
+                Assert.That(right.PixelWidth, Is.EqualTo(left.PixelWidth));
+                Assert.That(right.PixelHeight, Is.EqualTo(left.PixelHeight));
+                var a = Pixels(left, out int stride);
+                var b = Pixels(right, out _);
+                int different = 0;
+                for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) different++;
+                return different / 4;
+            }
+
+            static byte[] Pixels(BitmapSource source, out int stride) {
+                var straight = source.Format == PixelFormats.Bgra32
+                    ? source
+                    : new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+                stride = straight.PixelWidth * 4;
+                var bytes = new byte[stride * straight.PixelHeight];
+                straight.CopyPixels(bytes, stride, 0);
+                return bytes;
+            }
+        }
+
+        [Test]
+        public void PrintedPhotosAreLightenedWithoutTouchingTransparency() {
+            // A printed moon comes off the paper darker than it looked on screen, because paper reflects
+            // light instead of emitting it. A gamma lift raises the mid-tones that carry the craters while
+            // leaving what was already bright where it was, and it leaves alpha alone: the edge of the disc
+            // is transparent, and lifting a channel that already has alpha multiplied into it would darken
+            // that edge rather than lighten it.
+            var pixels = new byte[] {
+                60, 90, 120, 100,   // a mid-tone with partial alpha
+                60, 90, 255, 255,   // a channel that is already bright
+                0, 0, 0, 255,       // the lunar night
+                128, 128, 128, 255  // flat grey
+            };
+            var source = BitmapSource.Create(4, 1, 96, 96, PixelFormats.Bgra32, null, pixels, 16);
+            var lifted = (BitmapSource)PrintPicture.Lighten(source, .5);
+            var stride = lifted.PixelWidth * 4;
+            var bytes = new byte[stride * lifted.PixelHeight];
+            lifted.CopyPixels(bytes, stride, 0);
+            Assert.Multiple(() => {
+                Assert.That(bytes[2], Is.GreaterThan(120), "the mid-tones that carry the craters were not lifted");
+                Assert.That(bytes[12], Is.GreaterThan(128), "grey was left where it was");
+                Assert.That(bytes[6], Is.EqualTo(255), "the lightening blew out what was already bright");
+                Assert.That(bytes[8], Is.Zero, "the lunar night turned into grey haze");
+                Assert.That(bytes[3], Is.EqualTo(100), "the lightening changed how transparent the pixel is");
+            });
+        }
+
+        [Test]
+        public void PrintOptionsDialogOffersBrightnessForPhotosAndLabelsForBothViews() {
+            var photo = PrintOptionsDialog.Build(null, true, new PrintOptions(PrintBrighten.Light, false));
+            var planner = PrintOptionsDialog.Build(null, false, PrintOptions.AsSeen);
+            Assert.Multiple(() => {
+                Assert.That(photo.Brightness.Visibility, Is.EqualTo(Visibility.Visible));
+                Assert.That(photo.Plus25.IsChecked, Is.True,
+                    "a photo starts a quarter lighter, because that is what the printer was getting wrong");
+                Assert.That(photo.LabelOverride.IsChecked, Is.False);
+                Assert.That(photo.LabelOverride.Content, Is.EqualTo(PrintOptionsDialog.LabelOverrideText));
+                // The night chart is flat colour, not a photograph, so it is not offered a lightening
+                // that would only wash it out; it still gets the label size.
+                Assert.That(planner.Brightness.Visibility, Is.EqualTo(Visibility.Collapsed));
+                Assert.That(planner.Chosen(), Is.EqualTo(PrintOptions.AsSeen));
+            });
+            photo.Plus50.IsChecked = true;
+            photo.LabelOverride.IsChecked = true;
+            Assert.That(photo.Chosen(), Is.EqualTo(new PrintOptions(PrintBrighten.Medium, true)));
+        }
+
+        [Test]
         public void DetailDialogCarriesCopyableLinkAndConfirmButtons() {
             var window = LunarAtlasDetailDialog.Build("Optional NASA elevation detail",
                 "Downloads NASA's elevation map once.", LunarAtlasAssets.ElevationOptions[0].Url, "Download ~33 MB");

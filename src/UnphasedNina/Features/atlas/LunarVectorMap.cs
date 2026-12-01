@@ -168,8 +168,34 @@ namespace Zakfo.Unphased.Features.atlas {
             resizePreview.SaveAndDraw(drawing, DiskBounds, DrawMap, RenderSize);
         }
 
-        private void DrawMap(DrawingContext drawing) {
-            hitTargets.Clear();
+        // A printed picture is scaled down to fit the page, and whatever that squeeze is is exactly what
+        // makes lettering sized for a monitor come out too small to read, so the override scales the
+        // labels by it. One and a half to two times is the useful range; past that the chips would
+        // cover the features they name.
+        internal const double MaxPrintLabelScale = 1.8;
+
+        /// <summary>
+        /// The map again, as its own drawing, with print labels: the printed page composes this over
+        /// its own brightened copy of the photo layers, which is why it must not disturb the live map's
+        /// hit targets or its cached render. A labelScale of one keeps the lettering the size it is
+        /// on screen.
+        /// </summary>
+        internal DrawingGroup CapturePrint(double labelScale) {
+            var group = new DrawingGroup();
+            using (var dc = group.Open()) DrawMap(dc, true, labelScale > 1 ? labelScale : 1);
+            return group;
+        }
+
+        private static Brush SolidPill(Brush pill) => pill is not SolidColorBrush fill ? pill
+            : new SolidColorBrush(Color.FromArgb(0xf5, fill.Color.R, fill.Color.G, fill.Color.B));
+
+        private void DrawMap(DrawingContext drawing) => DrawMap(drawing, false, 1);
+
+        // print: this copy is for the printer, so it leaves the live map's hit targets alone.
+        // labelScale: the label override, a print choice that never changes the screen; one leaves the
+        // lettering the size it is on screen.
+        private void DrawMap(DrawingContext drawing, bool print, double labelScale) {
+            if (!print) hitTargets.Clear();
             if (projection is not { } frame || radius <= 0 || ActualWidth <= 0 || ActualHeight <= 0) return;
             var land = surfaceFill ?? PlannerPalette.AtlasSurfaceDefault(night);
             var mare = mareFill ?? PlannerPalette.AtlasMareDefault(night);
@@ -214,14 +240,14 @@ namespace Zakfo.Unphased.Features.atlas {
             double fitRadiusPixels = Math.Min(ActualWidth, ActualHeight) / 2;
             var namedOverlay = new DrawingGroup();
             using (var overlay = namedOverlay.Open())
-                DrawNamedFeatures(overlay, frame, ink, nightInk, visible, padded);
+                DrawNamedFeatures(overlay, frame, ink, nightInk, visible, padded, print, labelScale);
             if (outlines && robbins is { } catalog && radius >= fitRadiusPixels * 2)
                 DrawCatalog(drawing, catalog, frame, ink, nightInk, padded, fitRadiusPixels);
             drawing.DrawDrawing(namedOverlay);
         }
 
         private void DrawNamedFeatures(DrawingContext drawing, LunarProjection frame, OverlayPens ink,
-            OverlayPens nightInk, Rect visible, Rect padded) {
+            OverlayPens nightInk, Rect visible, Rect padded, bool print, double labelScale) {
             var occupied = new List<Rect>();
             double fitRadiusPixels = Math.Min(visible.Width, visible.Height) / 2;
             // Density sliders move the pixel floor for minor features and the label budget;
@@ -256,16 +282,24 @@ namespace Zakfo.Unphased.Features.atlas {
                 var labelBounds = Rect.Empty;
                 if (((labels && (feature.Major || diameter >= nameMin)) || showLandingSite || feature == selected)
                     && occupied.Count < labelBudget) {
+                    // Printed labels follow the night chart's chips: larger letters, padding on all four
+                    // sides, a hair-thin border and a more solid background. The printed picture is scaled
+                    // down to the page, and letters sized for a monitor come out too small to read.
+                    bool bigger = labelScale > 1;
+                    double scale = bigger ? labelScale : 1;
+                    double padX = 3 * scale, padY = bigger ? 2.5 * scale : 0;
                     var text = new FormattedText(feature.Name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                        LabelTypeface, feature == selected ? 13 : 11, side.Ink, pixelsPerDip);
-                    labelBounds = FindLabel(point, text.Width + 6, text.Height, visible, occupied, feature == selected);
+                        LabelTypeface, (feature == selected ? 13 : 11) * scale, side.Ink, pixelsPerDip);
+                    labelBounds = FindLabel(point, text.Width + 2 * padX, text.Height + 2 * padY,
+                        visible, occupied, feature == selected);
                     if (!labelBounds.IsEmpty) {
-                        drawing.DrawRoundedRectangle(side.Pill, null, labelBounds, 2, 2);
-                        drawing.DrawText(text, new Point(labelBounds.X + 3, labelBounds.Y));
+                        drawing.DrawRoundedRectangle(bigger ? SolidPill(side.Pill) : side.Pill,
+                            bigger ? new Pen(side.Ink, .6) : null, labelBounds, bigger ? 2.5 : 2, bigger ? 2.5 : 2);
+                        drawing.DrawText(text, new Point(labelBounds.X + padX, labelBounds.Y + padY));
                         occupied.Add(labelBounds);
                     }
                 }
-                if (hasRing || !labelBounds.IsEmpty || showLandingSite || feature == selected)
+                if (!print && (hasRing || !labelBounds.IsEmpty || showLandingSite || feature == selected))
                     hitTargets.Add((feature, point, labelBounds));
             }
         }
