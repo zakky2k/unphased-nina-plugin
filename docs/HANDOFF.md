@@ -105,6 +105,12 @@ The plugin targets **.NET 8 for Windows** and requires
   reaches the screen as a bare switch. Name every `CheckBox` with a sibling `TextBlock`,
   as the Atlas Options rows do; the wiring tests assert both the wording and that no
   switch stands unlabelled.
+- **Label sizes are absolute, not a multiplier.** `LabelMetrics(size)` returns the text size
+  and the chip padding each of the **eight** stops draws. Stops 0 and 1 (8/10 and 9/12 units)
+  sit below the 11/13 base the map used before; stops 2 to 7 are that ladder unchanged, 10 %
+  per step. A size saved under the old six stops moves up two on load, once, marked by
+  `atlasLabelSizesShifted` in the settings file, so an existing panel keeps the lettering it
+  had instead of shrinking on upgrade.
 - **Observatory clock.** Each N.I.N.A. profile can select an observatory time zone.
   Windows local time is the fallback. Keep UTC instants for astronomy and convert
   them at night boundaries, chart labels and alert display. The Atlas controls use

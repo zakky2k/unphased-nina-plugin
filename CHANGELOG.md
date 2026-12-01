@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.7.0 Beta
+
+### Two smaller label sizes in the Lunar Atlas
+
+- **Label size** in **Lunar Atlas → Options** now runs over **eight stops, 0 to 7**. The two new
+  smallest draw names 8 and 9 units across (10 and 12 for the selected feature), for the deep-zoom
+  views where the lettering is the crowding thing. Every size from the third stop onwards draws the
+  size it always drew, so the old first stop is now the third and the old top is 7.
+- A size you had already chosen moves up two stops on the first start, so the map draws what it
+  drew before. A profile that never touched the slider starts on the new smallest size.
+
 ## 0.11.6.1 Beta
 
 ### The label switch got its label
