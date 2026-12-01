@@ -1179,6 +1179,22 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
+        public void TheMapDescriptionsKeepTheSizesApart() {
+            var eightK = Array.Find(LunarAtlasAssets.PhotoOptions, item => item.File == LunarAtlasAssets.Color8kFile);
+            var sixteenK = Array.Find(LunarAtlasAssets.PhotoOptions,
+                item => item.Cache == LunarAtlasAssets.HighColorCache);
+            Assert.That(eightK, Is.Not.Null);
+            Assert.That(sixteenK, Is.Not.Null);
+            Assert.That(LunarAtlasView.DescribeNasaAsset(eightK),
+                Does.Contain("8K").And.Contain("deep zoom").And.Not.Contain("16K"),
+                "the 8K map says what it buys - twice the bundled photo, visible in a deep zoom print - "
+                + "instead of repeating the 16K row's copy");
+            Assert.That(LunarAtlasView.DescribeNasaAsset(sixteenK), Does.Contain("16K"));
+            foreach (var asset in LunarAtlasAssets.PhotoOptions.Concat(LunarAtlasAssets.ElevationOptions))
+                Assert.That(LunarAtlasView.DescribeNasaAsset(asset), Has.Length.LessThan(190), asset.Name);
+        }
+
+        [Test]
         public void TheBasePhotoMenuOffersAHandFetchedCopyInsteadOfADownload() {
             PluginSettings.Shared?.Dispose();
             var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
@@ -1386,6 +1402,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Is.All.EqualTo(new Thickness(5, 0, 5, 0)));
             atlas.DownloadElevation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             AssertMenuTooltips(atlas.DownloadElevation.ContextMenu);
+            AssertBriefTooltips(atlas.DownloadElevation.ContextMenu);
             Assert.That(atlas.DownloadElevation.ContextMenu.Items.OfType<MenuItem>()
                 .Select(item => item.Header.ToString()), Has.Some.Contains("506.3 MiB"));
             atlas.DownloadElevation.ContextMenu.IsOpen = false;
@@ -1401,8 +1418,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var eightKRow = atlas.DownloadColor.ContextMenu.Items.OfType<MenuItem>()
                 .Single(item => item.Header.ToString().Contains("8,192 × 4,096"));
             Assert.That(((System.Windows.Controls.TextBlock)eightKRow.ToolTip).Text,
-                Does.Contain("8K").And.Contain("deep zoom").And.Not.Contain("16K"),
-                "the 8K row says what it buys instead of repeating the 16K row's copy");
+                Does.Contain("NASA").And.Contain("Select"),
+                "the row says where it comes from and that selecting it opens the review, nothing more");
+            AssertBriefTooltips(atlas.DownloadColor.ContextMenu);
             atlas.DownloadColor.ContextMenu.IsOpen = false;
             // The photo presentation brings the Contrast slider into the toolbar, which re-fits
             // the disc a few pixels differently - so the click point is recomputed against the
@@ -2325,6 +2343,18 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             menu = button.ContextMenu;
             Assert.That(menu.Items.OfType<MenuItem>().Single(item => item.IsChecked).Header, Is.EqualTo(mode));
             menu.IsOpen = false;
+        }
+
+        /// <summary>
+        /// The owner's rule for the map and cache menus: a tooltip names the row, the confirm dialog
+        /// carries the size, free space and usage. Long tooltips hid the one line that mattered.
+        /// </summary>
+        private static void AssertBriefTooltips(ItemsControl menu, int limit = 110) {
+            foreach (var item in menu.Items.OfType<MenuItem>()) {
+                var text = ((System.Windows.Controls.TextBlock)item.ToolTip)?.Text;
+                Assert.That(text.Length, Is.LessThan(limit),
+                    $"{item.Header}: the tooltip names the row, the dialog carries the detail");
+            }
         }
 
         private static void AssertMenuTooltips(ItemsControl menu) {
