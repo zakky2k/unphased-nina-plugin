@@ -11,6 +11,10 @@ using Zakfo.Unphased.Core;
 namespace Zakfo.Unphased.Features.atlas {
     internal static class LunarAtlasRenderer {
         internal const int FrameSize = 1536;
+        // The photo texture every install carries offline. The panel never samples more than FrameSize
+        // across the disc and a whole-disc print needs about 2.2k, so this map already holds more than
+        // those paths use; the 8K and 16K mosaics are opt-in downloads in the atlas options.
+        internal const int BundledColorWidth = 4096;
         private const float Tau = 2 * MathF.PI;
         private static readonly object ColorGate = new();
         private static PhotoTexture? color;
@@ -49,7 +53,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 var detailed = LunarAtlasAssets.HighColor();
                 if (detailed != null) return color = detailed;
                 using var embedded = Open("LunarAtlas.Color.jpg");
-                return color = LoadColor(embedded);
+                return color = LoadColor(embedded, BundledColorWidth);
             }
         }
 

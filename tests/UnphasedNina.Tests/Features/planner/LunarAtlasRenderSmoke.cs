@@ -427,33 +427,34 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             }
         }
 
-        [Test, Explicit("Checks the bundled 8K NASA texture and exports a photo crop from it.")]
+        [Test, Explicit("Checks the bundled 4K NASA texture and exports a photo crop from it.")]
         public void VerifyAndRenderBundledPhotoTexture() {
             using var stream = typeof(LunarAtlasRenderer).Assembly.GetManifestResourceStream("LunarAtlas.Color.jpg");
-            Assert.That(stream, Is.Not.Null, "the bundled 8K color texture is embedded in the plugin");
+            Assert.That(stream, Is.Not.Null, "the bundled 4K color texture is embedded in the plugin");
             var bytes = new MemoryStream();
             stream.CopyTo(bytes);
             Assert.That(Convert.ToHexString(SHA256.HashData(bytes.ToArray())),
-                Is.EqualTo("2DEC6A93B89F55FD3C6CB457BAB80CC8A4D1012B1015359B0D00C3DB99FA2C05"),
+                Is.EqualTo("451E86BBE5725F12125F087518ACD0A024B6F69F4619500C36822E2C3B88693F"),
                 "the bundled texture matches the regenerated NASA derivative");
             bytes.Position = 0;
-            var texture = LunarAtlasRenderer.LoadColor(bytes, 8192);
-            Assert.That(texture.Width, Is.EqualTo(8192));
-            Assert.That(texture.Height, Is.EqualTo(4096));
+            var texture = LunarAtlasRenderer.LoadColor(bytes, LunarAtlasRenderer.BundledColorWidth);
+            Assert.That(texture.Width, Is.EqualTo(4096));
+            Assert.That(texture.Height, Is.EqualTo(2048));
             var geometry = LunarAtlasGeometry.Calculate(Utc(27, 12), new Site(50.0755, 14.4378, 250));
             var projection = new LunarProjection(geometry, false);
             var crop = new Rect(-.65, -.60, .97, .78);
             var high = LunarAtlasRenderer.Render(projection, crop, 969, 779, CancellationToken.None, source: texture);
             var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
             Directory.CreateDirectory(folder);
-            Save(high, Path.Combine(folder, "photo-crop-8k.png"));
+            Save(high, Path.Combine(folder, "photo-crop-4k.png"));
             TestContext.WriteLine($"Bundled texture {bytes.Length} bytes JPEG, decoded {texture.Width}x{texture.Height}");
         }
 
         [Test, Explicit("Decodes the isolated 16K JPEG fixture, regardless of the selected photo.")]
         public void InstalledJpegPhotoCacheDecodes() {
             Assert.That(LunarAtlasAssets.ColorInstalled, Is.True, "Supply a 16K cache via UNPHASED_ATLAS_CACHE_FIXTURES.");
-            var texture = LunarAtlasAssets.ReadPhoto(LunarAtlasAssets.PhotoOptions[0]);
+            var texture = LunarAtlasAssets.ReadPhoto(LunarAtlasAssets.PhotoOptions
+                .Single(option => option.Cache == LunarAtlasAssets.HighColorCache));
             Assert.That(texture, Is.Not.Null);
             Assert.That(texture.Width, Is.EqualTo(LunarAtlasAssets.ColorWidth));
             Assert.That(texture.Height, Is.EqualTo(LunarAtlasAssets.ColorHeight));

@@ -10,13 +10,16 @@
          Atlas label sizes, 0.11.7.1 the label allowance split per side of the
          terminator plus portrait paper in the print options, 0.11.7.2 the Fit
          full disk button in the print popup with the flat Atlas printing as
-         drawn, and 0.11.7.3 that button moved into the row under the preview.
+         drawn, and 0.11.7.3 that button moved into the row under the preview, and
+          0.11.8.0 the packaging batch: the bundled photo texture is the 4K NASA derivative and the
+          photorealistic sprites ship as a JPEG plus an alpha plane, which took 7.2 MB out of the
+          download and 75 MB out of the decoded photo buffer.
          Bump policy (the owner's, so it happens without being asked): once a
          decent batch of features is confirmed and approved in the app, bump the
          third digit and zero the last one - 0.9.2.0 becomes 0.9.3.0. When a whole
          major feature lands, bump the 0.x part and zero the rest - 0.9.x.y
          becomes 0.10.0.0. -->
-    <Version Condition="'$(Version)' == ''">0.11.7.3</Version>
+    <Version Condition="'$(Version)' == ''">0.11.8.0</Version>
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
     <!-- The plugin's display name, and the only place it is written. N.I.N.A. reads it as the
