@@ -161,6 +161,27 @@ public sealed class LunarTiledRasterTests {
     }
 
     [Test]
+    public void AHandFetchedMapOnlyNeedsRoomForTheCacheItProduces() {
+        var mosaic = Array.Find(LunarAtlasAssets.PhotoOptions, item => item.File == LunarAtlasAssets.Full2025Photo);
+        Assert.That(mosaic, Is.Not.Null);
+        Assert.Multiple(() => {
+            Assert.That(mosaic.ConvertedBytes, Is.LessThan(100L << 20),
+                "2.4 GiB of NASA source converts to a 60 MB tiled cache on a real install");
+            Assert.That(mosaic.LocalFreeBytes, Is.LessThan(mosaic.Bytes / 8),
+                "a hand-fetched source is already on the drive, so the check must not ask for it twice");
+            Assert.That(mosaic.MinimumFreeBytes,
+                Is.GreaterThan(mosaic.Bytes).And.LessThan(mosaic.Bytes + (1L << 30)),
+                "a download does need source and cache together, but not four gigabytes");
+        });
+        foreach (var asset in LunarAtlasAssets.PhotoOptions.Concat(LunarAtlasAssets.ElevationOptions))
+            Assert.Multiple(() => {
+                Assert.That(asset.LocalFreeBytes, Is.GreaterThan(asset.ConvertedBytes),
+                    $"{asset.Name}: room for the scratch copies as well as the cache");
+                Assert.That(asset.LocalFreeBytes, Is.LessThan(asset.MinimumFreeBytes), asset.Name);
+            });
+    }
+
+    [Test]
     public async Task AHandPlacedMapIsRejectedUnlessItMatchesThePinnedHash() {
         var previous = LunarAtlasAssets.FolderPath;
         var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "handfetch", Guid.NewGuid().ToString("N"));
@@ -216,6 +237,9 @@ public sealed class LunarTiledRasterTests {
                 Assert.That(frame.PixelWidth, Is.EqualTo(asset.Width),
                     "the installed cache carries the resolution the menu advertises");
             }
+            // The installed size is what the free-space check is built from, so it is printed rather
+            // than left to memory.
+            TestContext.WriteLine($"hand-back install: {new FileInfo(asset.Path).Length} bytes cache from {asset.Bytes} bytes source");
         } finally {
             LunarAtlasAssets.FolderPath = previous;
             Directory.Delete(folder, true);
@@ -239,11 +263,20 @@ public sealed class LunarTiledRasterTests {
         try {
             var timer = System.Diagnostics.Stopwatch.StartNew();
             LunarAtlasAssets.ConvertNasa(source, path, asset, CancellationToken.None);
-            using var reader = new LunarRasterCache.Reader(path, asset.Width, asset.Height, asset.Elevation);
-            if (asset.Elevation) {
-                Assert.That(reader.HeightAt(asset.Width - 1, asset.Height - 1), Is.InRange(0, reader.HighestKm));
+            if (asset.Tiled || asset.Elevation) {
+                using var reader = new LunarRasterCache.Reader(path, asset.Width, asset.Height, asset.Elevation);
+                if (asset.Elevation) {
+                    Assert.That(reader.HeightAt(asset.Width - 1, asset.Height - 1), Is.InRange(0, reader.HighestKm));
+                } else {
+                    Assert.That(reader.ColorAt(asset.Width / 2, asset.Height / 2), Is.Not.Zero);
+                }
             } else {
-                Assert.That(reader.ColorAt(asset.Width / 2, asset.Height / 2), Is.Not.Zero);
+                // The photo upgrades that are not tiled ship as a plain JPEG, which the tile reader
+                // cannot open; it used to be checked with the tile reader and failed for 8K and 16K.
+                using var stream = File.OpenRead(path);
+                var frame = BitmapFrame.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+                Assert.That(frame.PixelWidth, Is.EqualTo(asset.Width));
+                Assert.That(frame.PixelHeight, Is.EqualTo(asset.Height));
             }
             TestContext.WriteLine($"{file}: {source.Length} bytes source, {new FileInfo(path).Length} bytes cache, {timer.Elapsed.TotalSeconds:F1} s");
         } finally {

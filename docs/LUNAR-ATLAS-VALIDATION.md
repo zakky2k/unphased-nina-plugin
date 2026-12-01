@@ -206,3 +206,32 @@ behavior in the N.I.N.A. host and focuser connectivity still need live verificat
 ```powershell
 dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~ProfileInteractiveDockResize" --logger "console;verbosity=normal"
 ```
+
+## Source and cache sizes
+
+The free-space check in `LunarAtlasAssets` is built from measured figures rather than estimates. The cache
+column is the size the installed cache actually reached: four of them are copies installed on a machine
+that still holds them, and the 8K one came from `InstallsAHandFetchedMapWithoutDownloading`. The 16K row is
+the only figure that was not re-measured here, because that source TIFF is no longer kept locally; the
+code budgets it at 30 MiB against a 27 MiB observation.
+
+| Map | NASA source | Installed cache | Converted to |
+| --- | ---: | ---: | --- |
+| NASA 2019 8K | 50,641,970 B | 7,612,126 B | one JPEG at quality 90 |
+| NASA 2019 16K | 187,004,094 B | 31,457,280 B budgeted | one JPEG at quality 90 |
+| NASA 2019 RGB 8-bit | 518,090,428 B | 78,812,781 B | tiles |
+| NASA 2025 RGB 16-bit | 2,618,490,100 B | 62,738,936 B | tiles |
+| NASA LOLA 16 ppd | 33,201,026 B | 29,586,733 B | zlib raw rows |
+| NASA LOLA 64 ppd | 530,934,146 B | 460,742,653 B | tiles |
+
+A download keeps the fetched source and the converted cache on the drive at the same time, so it asks for
+`source + cache` plus a quarter again, with a 64 MiB floor for the scratch files. A map the user fetched
+by hand is already on that drive, so it asks for `cache` plus the same margin only. The 2025 mosaic is the
+case that shows the difference: 3.1 GiB free to download, 124 MiB free to install from a file already
+placed in the folder.
+
+```powershell
+dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~InstallsAHandFetchedMapWithoutDownloading" --logger "console;verbosity=detailed"
+```
+
+`ConvertsPublishedNasaSource` prints the same pairing for every source held in `UNPHASED_NASA_FIXTURES`.

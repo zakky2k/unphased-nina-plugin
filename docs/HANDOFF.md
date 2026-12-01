@@ -2,11 +2,14 @@
 
 ## Baseline
 
-The GitHub Beta is **0.11.8.3**, the packaging batch: the bundled photo texture is the 4K NASA
+The GitHub Beta is **0.11.8.6**, the packaging batch: the bundled photo texture is the 4K NASA
 derivative and the photorealistic sprites ship as a JPEG plus an alpha plane, with the Base photo menu
 corrected to advertise the bundled map at its real 4,096 × 2,048, the download popup handing over its
 source link and local folder as selectable text with a copy button each, and a map the observer fetched
-by hand taken back from the cache folder once its SHA-256 matches the pinned one. The
+by hand taken back from the cache folder once its SHA-256 matches the pinned one. That route now states in
+the popup that the cache folder may have to be created, and asks only for room for the cache it produces
+rather than the whole source, whose sizes are measured and tabled in
+[lunar atlas validation](LUNAR-ATLAS-VALIDATION.md). The
 [Beta installer](../README.md) points to the
 release ZIP. See the [changelog](../CHANGELOG.md#01160-beta) for the reworked print
 pipeline. The deep-zoom shadow fix uses targeted samples in
@@ -134,9 +137,16 @@ The plugin targets **.NET 8 for Windows** and requires
 - **The manual route is two popups, not one.** While no source file is present the popup shows the source
   link and the cache folder, and says the folder may need creating - it only appears once a map has been
   installed. Once the file is there, `ConfirmNasaLocal` builds the same window with `showSource: false`:
-  no link, no folder box, no description paragraph, just the exact file that will be read, the free space,
-  and the promise that Unphased deletes that file once the conversion succeeds. Do not add a manual cleanup
-  step; the delete already happens in `InstallLocalAsync`.
+  no link, no folder box, no description paragraph, just the exact file that will be read, the size of the
+  cache the conversion produces and the room it needs, and the promise that Unphased deletes that file once
+  the conversion succeeds. Do not add a manual cleanup step; the delete already happens in `InstallLocalAsync`.
+- **Free space is asked for by route, not by map alone.** `NasaAsset` stores the measured
+  `ConvertedBytes`, and the two thresholds come from it: `MinimumFreeBytes` for a download, which holds the
+  fetched source and the converted cache at the same time, and `LocalFreeBytes` for a hand-fetched file,
+  which is already on the drive and so only needs the cache. Asking the hand-back route for the download
+  figure told observers 2.4 GiB of a 2.4 GiB file had to appear twice. The measured sizes, and which of them
+  are budgeted rather than observed, are tabled in
+  [lunar atlas validation](LUNAR-ATLAS-VALIDATION.md#source-and-cache-sizes).
 - **Option rows carry their own words.** The plugin's toggle switch shows only ON or OFF
   and ignores `Content`, so an option whose only label is text on the control itself
   reaches the screen as a bare switch. Name every `CheckBox` with a sibling `TextBlock`,

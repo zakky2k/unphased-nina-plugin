@@ -132,16 +132,21 @@ installed map: create it, put the file in it under its published NASA name, then
 The menu offers to check its SHA-256 and install it instead of downloading it again, and removes the
 file you placed once the conversion succeeds.
 
-| Menu | Map | Resolution | Download |
-| --- | --- | --- | --- |
-| Base photo | Bundled photo | 4,096 × 2,048 | ships with the plugin |
-| Base photo | NASA 2019 8K | 8,192 × 4,096 | 48.3 MiB |
-| Base photo | NASA 2019 16K | 16,384 × 8,192 | 178.3 MiB |
-| Base photo | NASA 2019 RGB 8-bit TIFF | 27,360 × 13,680 | 494.1 MiB |
-| Base photo | NASA 2025 RGB 16-bit TIFF | 27,360 × 13,680 | 2.4 GiB |
-| Elevation map | Bundled elevation | 1,024 × 512 | ships with the plugin |
-| Elevation map | NASA LOLA 16 ppd | 5,760 × 2,880 | 31.7 MiB |
-| Elevation map | NASA LOLA 64 ppd | 23,040 × 11,520 | 506.3 MiB |
+| Menu | Map | Resolution | Download | Installed cache |
+| --- | --- | --- | --- | --- |
+| Base photo | Bundled photo | 4,096 × 2,048 | ships with the plugin | – |
+| Base photo | NASA 2019 8K | 8,192 × 4,096 | 48.3 MiB | 7.3 MiB |
+| Base photo | NASA 2019 16K | 16,384 × 8,192 | 178.3 MiB | about 27 MiB |
+| Base photo | NASA 2019 RGB 8-bit TIFF | 27,360 × 13,680 | 494.1 MiB | 75.2 MiB |
+| Base photo | NASA 2025 RGB 16-bit TIFF | 27,360 × 13,680 | 2.4 GiB | 59.8 MiB |
+| Elevation map | Bundled elevation | 1,024 × 512 | ships with the plugin | – |
+| Elevation map | NASA LOLA 16 ppd | 5,760 × 2,880 | 31.7 MiB | 28.2 MiB |
+| Elevation map | NASA LOLA 64 ppd | 23,040 × 11,520 | 506.3 MiB | 439.4 MiB |
+
+A download needs the source and the converted cache on the drive at the same time, so it asks for both
+plus a quarter again; a file you fetched yourself is already on the drive, so installing it only asks for
+room for the cache it produces — about 124 MiB for the 2.4 GiB 2025 mosaic rather than the 3.1 GiB a
+download asks for.
 
 The bundled photo already carries more than the screen or a whole-disc print samples; the 8K map
 doubles it, and that gain shows in deep zoom on paper.
