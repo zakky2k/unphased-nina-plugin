@@ -16,9 +16,15 @@ renamed the plugin from *Unphased Night Planner* to **Unphased Nights**: the GUI
 assembly name and the Night Planner *view* are unchanged, but the name N.I.N.A. installs
 under changes, so a folder left behind under the old title loads a second copy of the
 plugin.
-The Desktop machine is deployed from the working tree with `-t:DeployPlugin`; installing
-the release ZIP over it makes each file byte-identical to the asset behind the manifest
-checksum again.
+The Desktop and the MeLE Quieter 4C - host `astroq4`, reached from the Desktop over the
+`\\astroq4\Users` share - both hold the **0.10.3.0** binaries taken from the published
+release ZIP, so each deployed file on either machine is byte-identical to the asset behind
+the manifest checksum. The 0.10.2.2 set that was on the MeLE is kept at
+`Z:\backups\Unphased Nights 0.10.2.2`, deliberately outside the Plugins tree: a second
+folder under `Plugins\3.0.0` loads a second copy of the plugin.
+The locally built pre-filtered elevation copy is per-machine and is not in the release ZIP,
+so after installing on a machine that has the 64 ppd map, build it once from the
+**Elevation map** menu before comparing deep-zoom shadow quality between machines.
 The plugin targets **.NET 8 for Windows** and requires
 **N.I.N.A. 3.2.0.9001** or later. Use the **.NET 10 SDK** pinned in
 [`global.json`](../global.json) and use N.I.N.A. 3.2 as the host compatibility reference.
