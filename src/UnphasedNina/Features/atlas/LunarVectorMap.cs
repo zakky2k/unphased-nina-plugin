@@ -183,8 +183,16 @@ namespace Zakfo.Unphased.Features.atlas {
         /// away below it, filling in rims that stay unnamed, and 100 % takes all of them. The label
         /// allowance climbs with the slider too - it used to reach its ceiling at the middle stop,
         /// which is why the later stops seemed to add outlines only.
+        ///
+        /// The allowance is counted **per side of the terminator**: the lit half and the unlit half
+        /// each get it, so turning on the night-side names cannot push the lit ones off the screen.
+        /// It is deliberately a flat count that ignores zoom and viewport area, and it is the same
+        /// number on paper as on screen, so everything displayed is printed. The consequence, accepted
+        /// on purpose: deep in a zoomed view there are far more rims in sight than names allowed, and
+        /// the unnamed ones are the ones the outline floor still draws. The outline floors stay
+        /// unlinked from the allowance, so that population keeps following the zoom.
         /// </summary>
-        internal static (double LabelFloor, double RingFloor, int LabelBudget) OverlayFloors(
+        internal static (double LabelFloor, double RingFloor, int LabelBudgetPerSide) OverlayFloors(
             double detail, double minorFloor) {
             double label = minorFloor * Math.Max(.35, 1.85 - 1.5 * detail);
             // Past 70 % the outline floor walks down from the label floor to the smallest rim the map
@@ -192,9 +200,19 @@ namespace Zakfo.Unphased.Features.atlas {
             // their own share of the nameless rims.
             double ring = detail <= .7 ? label
                 : label * (1 - (detail - .7) / .3) + 2 * ((detail - .7) / .3);
-            int budget = (int)(18 + 72 * Math.Min(1, detail / .7) + 40 * Math.Max(0, detail - .7) / .3);
+            // Up to 70 % the allowance is what it always was; the last three stops are where the
+            // crowding happens, so they climb to 150 per side at All.
+            int budget = (int)(18 + 72 * Math.Min(1, detail / .7) + 60 * Math.Max(0, detail - .7) / .3);
             return (label, ring, budget);
         }
+
+        /// <summary>
+        /// The floor a feature's on-screen diameter has to clear, which depends on how large the map
+        /// is being drawn. Shared with the print path so paper and screen agree about which features
+        /// are even eligible for a name, which is what keeps the displayed names on the page.
+        /// </summary>
+        internal static double MinorFloor(double radius, double fitRadiusPixels) =>
+            radius <= fitRadiusPixels * 1.2 ? 26 : 12;
 
         /// <summary>The unnamed rims, and with them the Robbins catalogue, join only at the last three stops.</summary>
         internal static bool CatalogueAtDetail(double detail) => detail > .7;
@@ -315,13 +333,16 @@ namespace Zakfo.Unphased.Features.atlas {
             OverlayPens nightInk, Rect visible, Rect padded, bool print) {
             var occupied = new List<Rect>();
             double fitRadiusPixels = Math.Min(visible.Width, visible.Height) / 2;
-            double minorFloor = radius <= fitRadiusPixels * 1.2 ? 26 : 12;
+            double minorFloor = MinorFloor(radius, fitRadiusPixels);
             // Two floors, because the two layers have to arrive in an order that is useful. A name is
             // the scarce thing on a crowded view, so for the first seven stops of the slider the outline
             // floor follows the label floor exactly: every crater the slider lets in also gets its name,
             // and the change is visible in both layers at once. Only from 80 % does the outline floor
             // fall away below it, filling in rims that stay unnamed, and 100 % takes all of them.
             var (nameMin, ringMin, labelBudget) = OverlayFloors(nameLevel, minorFloor);
+            // The allowance is spent per side of the terminator, so the night-side names queue behind
+            // their own count instead of taking the lit side's places.
+            int litNames = 0, nightNames = 0;
             bool unnamedRims = CatalogueAtDetail(outlineLevel);
             // The inclusion gate is the outline floor, which the schedule below keeps falling as the
             // slider rises: a crater the slider once let in must not disappear at the next stop.
@@ -339,7 +360,11 @@ namespace Zakfo.Unphased.Features.atlas {
                 // The landing layer follows its own toggle instead of a zoom floor,
                 // so the human footprint stays visible on the whole-disc view.
                 if (!feature.Major && !showLandingSite && feature != selected && diameter < gate) continue;
-                if (!nightFeatures && feature != selected && Vector3.Dot(feature.Direction, frame.Geometry.Sun) < 0) continue;
+                // One geometric side test, used both for the night gate below and for which half of
+                // the label allowance this feature draws on. The ink split adds the inversion toggle
+                // on top, so it is deliberately a different question.
+                bool onNight = OnNightSide(feature.Direction, frame);
+                if (!nightFeatures && feature != selected && onNight) continue;
                 if (!frame.TryProject(feature.Direction, out var projected)) continue;
                 var point = Map(projected);
                 if (!padded.Contains(point)) continue;
@@ -348,14 +373,18 @@ namespace Zakfo.Unphased.Features.atlas {
                 FormattedText text = null;
                 var chip = Rect.Empty;
                 if (((labels && (feature.Major || diameter >= nameMin)) || showLandingSite || feature == selected)
-                    && occupied.Count < labelBudget) {
+                    && (onNight ? nightNames : litNames) < labelBudget) {
                     text = new FormattedText(feature.Name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
                         LabelTypeface, feature == selected ? emphasis : normal,
                         highContrastLabels ? Brushes.Black : side.Ink, pixelsPerDip);
                     chip = FindLabel(point, text.Width + 2 * padX, text.Height + 2 * padY,
                         visible, occupied, feature == selected);
                     if (chip.IsEmpty) text = null;
-                    else occupied.Add(chip);
+                    else {
+                        occupied.Add(chip);
+                        if (onNight) nightNames++;
+                        else litNames++;
+                    }
                 }
                 // Up to 70 % a crater arrives with its name or not at all. A rim you cannot identify is
                 // clutter, and it is these unnamed rims that end up painted across somebody else's label.
@@ -633,8 +662,13 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private static uint ToArgb(Color colour) => (uint)colour.R << 16 | (uint)colour.G << 8 | colour.B;
 
+        // Pure geometry: is this point on the half of the disc the Sun is not reaching? Used for the
+        // night overlay gate and for splitting the label allowance between the two sides.
+        private static bool OnNightSide(Vector3 direction, LunarProjection frame) =>
+            Vector3.Dot(direction, frame.Geometry.Sun) < 0;
+
         private bool IsNightSide(Vector3 direction, LunarProjection frame) =>
-            invertNight && Vector3.Dot(direction, frame.Geometry.Sun) < 0;
+            invertNight && OnNightSide(direction, frame);
 
         private static (LunarFeature[], Vector3[][]) Load() {
             using var stream = typeof(LunarVectorMap).Assembly.GetManifestResourceStream("LunarAtlas.Map.gz");

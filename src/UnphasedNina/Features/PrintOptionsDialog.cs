@@ -1,5 +1,5 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
-// If a copy of the MPL was not distributed with this file, you can obtain one at https://mozilla.org/MPL/2.0/.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.Windows;
 using System.Windows.Automation;
@@ -11,11 +11,19 @@ using NINA.Core.Utility;
 
 namespace Zakfo.Unphased.Features {
     internal sealed record PrintOptionsControls(Window Window, StackPanel Brightness,
-        RadioButton Plus12, RadioButton Plus25, CheckBox LabelOverride, Button Print) {
+        RadioButton AsIs, RadioButton Plus12, RadioButton Plus25,
+        StackPanel Paper, RadioButton Landscape, RadioButton Portrait,
+        CheckBox LabelOverride, Button Print) {
         internal PrintOptions Chosen() {
             var brighten = Brightness.Visibility != Visibility.Visible ? PrintBrighten.None
-                : Plus25.IsChecked == true ? PrintBrighten.Medium : PrintBrighten.Light;
-            return new PrintOptions(brighten, LabelOverride.Visibility == Visibility.Visible && LabelOverride.IsChecked == true);
+                : Plus25.IsChecked == true ? PrintBrighten.Medium
+                : AsIs.IsChecked == true ? PrintBrighten.None : PrintBrighten.Light;
+            // Only the Atlas preview offers a page shape, and it offers it because the picture is
+            // cropped to the page: a portrait sheet shows more moon above and below, not a rotated moon.
+            var orientation = Paper.Visibility != Visibility.Visible || Landscape.IsChecked == true
+                ? PrintOrientation.Landscape : PrintOrientation.Portrait;
+            return new PrintOptions(brighten,
+                LabelOverride.Visibility == Visibility.Visible && LabelOverride.IsChecked == true, orientation);
         }
     }
 
@@ -26,6 +34,10 @@ namespace Zakfo.Unphased.Features {
     internal static class PrintOptionsDialog {
         internal const string LabelOverrideText =
             "Label override - increase size and contrast of the feature labels.";
+
+        internal static string PreviewNote(PrintOrientation orientation) =>
+            $"A4 {orientation.ToString().ToLowerInvariant()} preview. Labels follow Atlas Options. " +
+            "The final crop follows the selected paper.";
 
         internal static PrintOptions? Show(Window? owner, bool offerBrightness, PrintOptions initial,
             Func<PrintOptions, CancellationToken, Task<BitmapSource>> preview = null) {
@@ -51,10 +63,13 @@ namespace Zakfo.Unphased.Features {
             var body = new StackPanel { Margin = new Thickness(14) };
             var brightness = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
             brightness.Children.Add(Header("Brightness on paper"));
-            var plus12 = Radio("+12%", initial.Brighten != PrintBrighten.Medium);
+            // The first stop is the picture exactly as it is on screen, which is the honest answer when
+            // the paper is coming out of a printer that already prints this photo light enough.
+            var asIs = Radio("0%", initial.Brighten == PrintBrighten.None);
+            var plus12 = Radio("+12%", initial.Brighten == PrintBrighten.Light);
             var plus25 = Radio("+25%", initial.Brighten == PrintBrighten.Medium);
             var brightnessChoices = new StackPanel { Orientation = Orientation.Horizontal };
-            foreach (var radio in new[] { plus12, plus25 }) {
+            foreach (var radio in new[] { asIs, plus12, plus25 }) {
                 radio.Margin = new Thickness(0, 2, 20, 2);
                 radio.Foreground = foreground;
                 brightnessChoices.Children.Add(radio);
@@ -62,6 +77,22 @@ namespace Zakfo.Unphased.Features {
             brightness.Children.Add(brightnessChoices);
             brightness.Visibility = offerBrightness ? Visibility.Visible : Visibility.Collapsed;
             body.Children.Add(brightness);
+
+            // Paper shape only where a preview proves the crop follows the page, so the planner print
+            // keeps its one layout instead of a choice that would not change what it draws.
+            var paper = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+            paper.Children.Add(Header("Paper orientation"));
+            var landscape = Radio("Landscape", initial.Orientation != PrintOrientation.Portrait);
+            var portrait = Radio("Portrait", initial.Orientation == PrintOrientation.Portrait);
+            var paperChoices = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var radio in new[] { landscape, portrait }) {
+                radio.Margin = new Thickness(0, 2, 20, 2);
+                radio.Foreground = foreground;
+                paperChoices.Children.Add(radio);
+            }
+            paper.Children.Add(paperChoices);
+            paper.Visibility = preview != null ? Visibility.Visible : Visibility.Collapsed;
+            body.Children.Add(paper);
 
             var labels = new CheckBox {
                 Content = LabelOverrideText, IsChecked = initial.LabelOverride,
@@ -83,7 +114,8 @@ namespace Zakfo.Unphased.Features {
             layout.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 
             window.Content = layout;
-            var controls = new PrintOptionsControls(window, brightness, plus12, plus25, labels, print);
+            var controls = new PrintOptionsControls(window, brightness, asIs, plus12, plus25,
+                paper, landscape, portrait, labels, print);
             if (preview != null) AddPreview(body, controls, preview);
             return controls;
         }
@@ -100,13 +132,24 @@ namespace Zakfo.Unphased.Features {
             var sheet = new Grid { Background = Brushes.White };
             sheet.Children.Add(image);
             sheet.Children.Add(status);
-            body.Children.Add(new Border {
-                Child = sheet, Width = 516, Height = 365, BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1)
-            });
-            body.Children.Add(new TextBlock {
-                Text = "A4 landscape preview. Labels follow Atlas Options. The final crop follows the selected paper.",
+            var note = new TextBlock {
+                Text = PreviewNote(controls.Chosen().Orientation),
                 TextWrapping = TextWrapping.Wrap, FontSize = 11, Opacity = .75, Margin = new Thickness(0, 6, 0, 0)
-            });
+            };
+            // The sheet is the page, so it turns with the paper: A4 landscape is 1122 by 794 points on
+            // screen, portrait is the same sheet stood up.
+            var frame = new Border {
+                Child = sheet, BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1)
+            };
+            void ShapeForPage() {
+                bool portrait = controls.Chosen().Orientation == PrintOrientation.Portrait;
+                frame.Width = portrait ? 365 : 516;
+                frame.Height = portrait ? 516 : 365;
+                note.Text = PreviewNote(controls.Chosen().Orientation);
+            }
+            ShapeForPage();
+            body.Children.Add(frame);
+            body.Children.Add(note);
 
             var lifetime = new CancellationTokenSource();
             var token = lifetime.Token;
@@ -148,8 +191,13 @@ namespace Zakfo.Unphased.Features {
                 timer.Stop();
                 lifetime.Dispose();
             };
-            foreach (var radio in new[] { controls.Plus12, controls.Plus25 })
+            foreach (var radio in new[] { controls.AsIs, controls.Plus12, controls.Plus25 })
                 radio.Checked += (_, _) => Schedule();
+            foreach (var radio in new[] { controls.Landscape, controls.Portrait })
+                radio.Checked += (_, _) => {
+                    ShapeForPage();
+                    Schedule();
+                };
         }
 
         private static TextBlock Header(string text) => new() {

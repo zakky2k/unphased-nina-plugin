@@ -20,6 +20,44 @@ namespace Zakfo.Unphased.Tests.Features.planner {
     [NonParallelizable, Apartment(ApartmentState.STA)]
     public class LunarAtlasRenderSmoke {
         [Test]
+        public void NightNamesQueueBehindTheirOwnAllowance() {
+            // A half-lit disc is the case that showed the shared allowance: switching the night-side
+            // names on used to take the lit side's places one for one. Each side now draws on its own.
+            var frame = new LunarProjection(LunarAtlasGeometry.Calculate(Utc(25, 18), new Site(50.0755, 14.4378, 250)), false);
+            Assert.That(frame.Geometry.IlluminatedFraction, Is.GreaterThan(.35).And.LessThan(.55));
+            var map = new LunarVectorMap();
+            map.SetFrame(frame, true, false);
+            map.SetLevels(1);
+            map.SetLabelStyle(0, false);
+            map.Measure(new Size(1080, 700));
+            map.Arrange(new Rect(0, 0, 1080, 700));
+            map.SetViewport(new Point(540, 350), 350);
+            (int Lit, int Night) Named(bool nightOverlay) {
+                map.SetOverlays(false, 0, nightOverlay);
+                map.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+                int lit = 0, night = 0;
+                foreach (var mark in map.Targets) {
+                    if (mark.Label.IsEmpty) continue;
+                    if (Vector3.Dot(mark.Feature.Direction, frame.Geometry.Sun) < 0) night++;
+                    else lit++;
+                }
+                return (lit, night);
+            }
+            var off = Named(false);
+            var on = Named(true);
+            Assert.Multiple(() => {
+                // A whole-disc view at All has far more eligible craters than the allowance, so each
+                // side sits exactly on its own 150 - and the lit side is identical either way.
+                Assert.That(off.Lit, Is.EqualTo(150));
+                Assert.That(on.Lit, Is.EqualTo(off.Lit),
+                    "switching the night names on does not take a single lit name away");
+                Assert.That(on.Night, Is.EqualTo(150));
+                Assert.That(on.Lit + on.Night, Is.EqualTo(300),
+                    "the two sides together draw more names than one shared allowance allowed");
+            });
+        }
+
+        [Test]
         public void BalancedShadowBudgetIncludesOverscanAndFullResolutionIsExplicit() {
             var bounds = new Rect(-.35, -.55, .7, .35);
             var balanced = AtlasRenderCoordinator.ShadowCrop(bounds, 4096, 4096, false);

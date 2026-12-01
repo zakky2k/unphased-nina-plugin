@@ -47,12 +47,16 @@ namespace Zakfo.Unphased.Features {
             $"Observatory  {Math.Abs(site.Lat):0.000}° {(site.Lat < 0 ? "S" : "N")}  " +
             $"{Math.Abs(site.Lon):0.000}° {(site.Lon < 0 ? "W" : "E")}  ·  {site.Elev:0} m";
 
-        internal static void Show(Window owner, Func<ChartPrintPage> capture) {
+        internal static void Show(Window owner, Func<ChartPrintPage> capture,
+            PrintOrientation orientation = PrintOrientation.Landscape) {
             try {
                 var page = capture();
                 if (page == null) return;
                 var dialog = new PrintDialog();
-                dialog.PrintTicket.PageOrientation = PageOrientation.Landscape;
+                // Ask for the shape before the dialog opens, so the printer's own paper list arrives in
+                // that shape and the page below is laid out to the area the printer actually hands back.
+                dialog.PrintTicket.PageOrientation = orientation == PrintOrientation.Portrait
+                    ? PageOrientation.Portrait : PageOrientation.Landscape;
                 if (dialog.ShowDialog() != true) return;
                 var area = dialog.PrintQueue?.GetPrintCapabilities(dialog.PrintTicket)?.PageImageableArea;
                 var bounds = area is { ExtentWidth: > 0, ExtentHeight: > 0 }
