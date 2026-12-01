@@ -245,16 +245,6 @@
                         <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Width="34"
                                    Text="{Binding Value, ElementName=DefaultPhotoContrast, StringFormat={}{0:P0}}" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                        <Label Content="Shadow smoothing" Target="{Binding ElementName=DefaultShadowSmoothing}" Padding="0,0,8,0" VerticalAlignment="Center" />
-                        <Slider x:Name="DefaultShadowSmoothing" Width="120" VerticalAlignment="Center" Minimum="0" Maximum="4"
-                                TickFrequency="1" IsSnapToTickEnabled="True"
-                                ToolTip="Average the shadow mask across the fine parallel streaks inside long cast shadows, in mask pixels. 0 keeps the mask exactly as the shadows were cast; higher values take the streaks out and begin to soften small crater shadows."
-                                Value="{Binding Settings.AtlasDefaultShadowSmoothing, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                AutomationProperties.Name="Default shadow smoothing radius" />
-                        <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Width="52"
-                                   Text="{Binding Value, ElementName=DefaultShadowSmoothing, StringFormat=radius {0:0}}" />
-                    </StackPanel>
                     <CheckBox Content="Latitude and longitude grid" Style="{StaticResource OverlaySwitchStyle}" Margin="0,8,0,0"
                               HorizontalAlignment="Left" ToolTip="Draw the lunar grid over the disc when the Atlas opens."
                               IsChecked="{Binding Settings.AtlasDefaultGrid, Mode=TwoWay}"

@@ -187,6 +187,16 @@ namespace Zakfo.Unphased.Features.atlas {
             return new Vector2(-gy, gx);
         }
 
+        /// <summary>
+        /// Average the finished mask along the axis across the streaks. Measured and withdrawn
+        /// from the interface: on a 1400 pixel mask the texture figure fell from 2.67 to 1.76 at
+        /// radius one, 1.43 at two, 1.24 at three and 1.13 at four, for under ten milliseconds
+        /// against roughly 300 for the march. Close to free, and it still did not read as
+        /// removing the ribbing at any radius once looked at. Kept because the measurement is the
+        /// useful part: the ribbing is not fine texture sitting on top of the mask, so filtering
+        /// the mask afterwards is the wrong lever, and the pass should not be offered again on
+        /// the strength of its numbers.
+        /// </summary>
         private static void SmoothAcrossShadows(byte[] pixels, int width, int height, Vector2 axis, int radius) {
             var weights = new int[radius * 2 + 1];
             int total = 0;

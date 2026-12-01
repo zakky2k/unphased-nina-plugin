@@ -102,20 +102,14 @@ namespace Zakfo.Unphased.Features.planner {
         internal event EventHandler AtlasFitRequested;
 
         /// <summary>
-        /// How far the shadow mask is averaged across the fine parallel streaks inside long
-        /// shadows, in mask pixels. Zero leaves the mask exactly as the ray march produced it.
-        /// On the installed grid a radius of one took about a third of the fine texture out of
-        /// the mask for no measurable render time, while larger radii begin to soften small
-        /// crater shadows as well, so the radius is offered instead of chosen for the user.
+        /// Offered briefly as "Shadow smoothing": a radius across the fine parallel streaks
+        /// inside long cast shadows, in mask pixels. Cheap, and it moved the measurement, from
+        /// 2.67 to 1.76 at radius one and 1.13 at four on a 1400 pixel mask, for under ten
+        /// milliseconds against roughly 300 for the march. It did not remove the ribbing in
+        /// practice at any radius, so the choice is not offered; the pass stays in
+        /// LunarShadowRelief, where the measurement is written out again.
         /// </summary>
-        public int AtlasShadowSmoothing {
-            get => settings.AtlasShadowSmoothing;
-            set {
-                if (settings.AtlasShadowSmoothing == value) return;
-                settings.AtlasShadowSmoothing = value;
-                RaisePropertyChanged(nameof(AtlasShadowSmoothing));
-            }
-        }
+        // public int AtlasShadowSmoothing { get => settings.AtlasShadowSmoothing; set; }
 
         /// <summary>
         /// Offered once as "Smooth shadow relief": average the height field the shading pass
