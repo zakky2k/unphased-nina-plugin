@@ -487,11 +487,18 @@
                                 <TextBox Style="{StaticResource ConsoleValue}" Text="{Binding AtlasConsolePhase, Mode=OneWay}"/>
                             </StackPanel>
                         </Border>
-                        <!-- Copy includes every console readout, including the cursor position. -->
-                        <Button Command="{Binding CopyAtlasConsoleCommand}"
-                                VerticalAlignment="Bottom" Margin="6,0,0,0" Padding="0,4"
-                                AutomationProperties.Name="Copy console text"
-                                ToolTip="Copy the whole console - centre coordinates, target, phase and cursor position - as one block of text"><TextBlock Text="Copy" Margin="5,0"/></Button>
+                        <StackPanel Margin="6,0,0,0" VerticalAlignment="Bottom">
+                            <Button x:Name="PrintAtlas" Click="OnPrintAtlas" CommandParameter="{Binding ElementName=AtlasView}"
+                                    Padding="0,2" Margin="0,0,0,3" AutomationProperties.Name="Print lunar atlas"
+                                    ToolTip="Print the displayed lunar view with its console readouts and legend">
+                                <TextBlock Text="Print" Margin="5,0"/>
+                            </Button>
+                            <Button Command="{Binding CopyAtlasConsoleCommand}" Padding="0,2"
+                                    AutomationProperties.Name="Copy console text"
+                                    ToolTip="Copy the whole console - centre coordinates, target, phase and cursor position - as one block of text">
+                                <TextBlock Text="Copy" Margin="5,0"/>
+                            </Button>
+                        </StackPanel>
                     </WrapPanel>
                 </planner:ControlGroup>
                 <ContentPresenter x:Name="AtlasOptionsSlot" Content="{Binding Options, ElementName=AtlasView}"
@@ -687,6 +694,13 @@
                             <Button Padding="0,2" Command="{Binding Planner.ShowDefaultChartElementsCommand}"
                                     Foreground="{DynamicResource ButtonForegroundBrush}"
                                     ToolTip="Apply the saved chart defaults from the plugin’s Options page"><TextBlock Text="Default" Margin="5,0"/></Button>
+                            <Button x:Name="PrintPlanner" Padding="0,2" Margin="4,0,0,0" Click="OnPrintPlanner"
+                                    CommandParameter="{Binding ElementName=NightChart}"
+                                    Foreground="{DynamicResource ButtonForegroundBrush}"
+                                    AutomationProperties.Name="Print night planner"
+                                    ToolTip="Print the displayed chart on a white background or in screen colors">
+                                <TextBlock Text="Print" Margin="5,0"/>
+                            </Button>
                         </WrapPanel>
                     </planner:ControlGroup.HeaderAccessory>
                     <StackPanel>

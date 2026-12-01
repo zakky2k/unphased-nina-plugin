@@ -18,6 +18,7 @@ using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Zakfo.Unphased.Features;
 using Zakfo.Unphased.Features.atlas;
 using Zakfo.Unphased.Features.planner;
 using Zakfo.Unphased.Features.settings;
@@ -364,6 +365,95 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             profiles.SetupGet(s => s.ActiveProfile).Returns(replacement);
             profiles.Raise(s => s.ProfileChanged += null, EventArgs.Empty);
             WaitForAtlas(() => atlas.Surface.Source == null && atlas.Status.Text.Contains("observer location"), atlas);
+        }
+
+        [Test]
+        public void PrintButtonsUseTheDisplayedChartAndAtlasCrop() {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            settings.SiteLatOverride = "50.0755";
+            settings.SiteLonOverride = "14.4378";
+            settings.AtlasGrid = true;
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            panel.Planner.SelectedDate = PlannerFixture.Local(2026, 11, 25, 0, 0);
+            host.Width = 1080;
+            var root = Panel(panel);
+            var chart = Only<NightChartControl>(root);
+            Assert.That(chart.Row, Is.Not.Null, "printing prints the night the calendar has selected");
+            var atlas = Only<LunarAtlasView>(root);
+            var plannerPrint = (Button)root.FindName("PrintPlanner");
+            var atlasPrint = (Button)root.FindName("PrintAtlas");
+            Assert.That(plannerPrint.CommandParameter, Is.SameAs(chart));
+            Assert.That(atlasPrint.CommandParameter, Is.SameAs(atlas));
+            var plannerActions = (WrapPanel)plannerPrint.Parent;
+            Assert.That(ContentOf((Button)plannerActions.Children[plannerActions.Children.IndexOf(plannerPrint) - 1]),
+                Is.EqualTo("Default"));
+
+            panel.EnhancedSchemeCommand.Execute(null);
+            chart.SetScrub(60);
+            var paper = chart.CreatePrintPage(paper: true);
+            var screen = chart.CreatePrintPage(paper: false);
+            Assert.That(paper.Details, Has.Some.Contains("Chart window"));
+            Assert.That(paper.Details, Has.Some.Contains("Time marker"));
+            Assert.That(paper.Legend.Select(item => item.Label), Does.Contain("Astronomical night"));
+            Assert.That(paper.Legend.Select(item => item.Label), Does.Contain("Moon altitude"));
+            Assert.That(panel.Planner.Scheme, Is.EqualTo(ChartScheme.Enhanced));
+            SavePage(paper, "planner-white.png");
+            SavePage(screen, "planner-screen.png");
+
+            panel.ShowAtlasCommand.Execute(null);
+            OpenGroups(root, "LUNAR CONSOLE");
+            var consoleActions = (StackPanel)atlasPrint.Parent;
+            Assert.That(AutomationProperties.GetName((Button)consoleActions.Children[1]), Is.EqualTo("Copy console text"));
+            var instant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
+            panel.AtlasInstant = instant;
+            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0 && atlas.Map.ShadowMask != null, atlas);
+            var fit = atlas.CreatePrintPage();
+            Assert.That(fit.Details, Has.Some.Contains("18:00:00 UTC"));
+            Assert.That(fit.Details, Has.Some.Contains("RA " + panel.AtlasConsoleRa));
+            Assert.That(fit.Legend.Select(item => item.Label), Does.Contain("Latitude and longitude"));
+            panel.SetAtlasZoom(3);
+            atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            var zoomed = atlas.CreatePrintPage();
+            Assert.That(zoomed.Details, Has.Some.Contains(panel.AtlasZoom.ToString("P0")));
+            var fullDisc = PageMap(fit);
+            var crop = PageMap(zoomed);
+            double viewportAspect = atlas.Viewport.ActualWidth / atlas.Viewport.ActualHeight;
+            Assert.Multiple(() => {
+                Assert.That(fullDisc.PixelWidth / (double)fullDisc.PixelHeight, Is.EqualTo(1).Within(.02));
+                // At this width the viewport is far wider than the disc even at 3x, so the printed
+                // picture is the part of the square disc that is on screen: wider than the disc,
+                // never wider than the viewport, because empty space beside the disc is trimmed
+                // rather than printed as a white margin.
+                Assert.That(crop.PixelWidth / (double)crop.PixelHeight,
+                    Is.GreaterThanOrEqualTo(1).And.AtMost(viewportAspect + .02));
+            });
+            SavePage(fit, "lunar-atlas-fit.png");
+            SavePage(zoomed, "lunar-atlas-crop.png");
+
+            static BitmapSource PageMap(ChartPrintPage page) {
+                var chart = new DrawingGroup();
+                using (var dc = chart.Open()) page.DrawChart(dc, new Rect(0, 0, 900, 600));
+                return (BitmapSource)((ImageDrawing)chart.Children.Single()).ImageSource;
+            }
+
+            static void SavePage(ChartPrintPage page, string file) {
+                var output = Environment.GetEnvironmentVariable("UNPHASED_PRINT_PREVIEW_DIR");
+                var drawing = ChartPrint.DrawPage(page, new Rect(8, 8, 1106, 778));
+                Assert.That(drawing.ContentBounds.Width, Is.GreaterThan(700));
+                if (string.IsNullOrEmpty(output)) return;
+                Directory.CreateDirectory(output);
+                var surface = new DrawingVisual();
+                using (var dc = surface.RenderOpen()) dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, 1122, 794));
+                var bitmap = new RenderTargetBitmap(1122, 794, 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(surface);
+                bitmap.Render(drawing);
+                var png = new PngBitmapEncoder();
+                png.Frames.Add(BitmapFrame.Create(bitmap));
+                using var stream = File.Create(Path.Combine(output, file));
+                png.Save(stream);
+            }
         }
 
         [Test]
@@ -1342,12 +1432,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.Multiple(() => {
                 Assert.That(glyphStyle.IsVisible, Is.True);
                 Assert.That(glyphStyle.Items.Count, Is.GreaterThan(1));
-                Assert.That(shortcuts.Select(ContentOf), Is.EqualTo(new[] { "All", "None", "Default" }));
+                Assert.That(shortcuts.Select(ContentOf), Is.EqualTo(new[] { "All", "None", "Default", "Print" }));
                 Assert.That(shortcuts.Select(b => ((TextBlock)b.Content).Margin), Is.All.EqualTo(new Thickness(5, 0, 5, 0)));
                 Assert.That(shortcuts.Select(b => b.Command), Is.EqualTo(new[] {
                     panel.Planner.ShowAllChartElementsCommand, panel.Planner.HideAllChartElementsCommand,
-                    panel.Planner.ShowDefaultChartElementsCommand,
-                }));
+                    panel.Planner.ShowDefaultChartElementsCommand, null,
+                }), "the print button opens a menu from its click handler, so it carries no command");
                 Assert.That(overlays.ActualWidth, Is.LessThanOrEqualTo(root.ActualWidth));
                 Assert.That(chart.ActualWidth, Is.LessThanOrEqualTo(root.ActualWidth));
             });

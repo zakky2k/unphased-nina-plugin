@@ -45,6 +45,19 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal LunarFeature Selected => selected;
 
+        internal IReadOnlyList<PrintLegendItem> PrintLegend() {
+            var key = new List<PrintLegendItem>();
+            if (outlines) key.Add(PrintLegendItem.Symbol("Crater rim", "◯"));
+            if (landings) key.Add(PrintLegendItem.Symbol("Landing or impact site", "•"));
+            if (selected != null) key.Add(PrintLegendItem.Symbol("Selected feature", "◎"));
+            if (grid) key.Add(PrintLegendItem.Symbol("Latitude and longitude", "┼"));
+            if (atlas) key.Add(PrintLegendItem.Patch("Lunar mare", mareFill ?? PlannerPalette.AtlasMareDefault(night)));
+            else if (outlines) key.Add(PrintLegendItem.Line("Mare outline", Brushes.Gray));
+            if (shadowStrength > 0 && ShadowMask != null)
+                key.Add(PrintLegendItem.Patch("Night side and terrain shadow", Brushes.DimGray));
+            return key;
+        }
+
         internal void SetCraterCatalog(LunarCraterCatalog? catalog) {
             robbins = catalog;
             resizePreview.Clear();

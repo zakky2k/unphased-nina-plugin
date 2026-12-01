@@ -113,7 +113,8 @@ namespace Zakfo.Unphased.Features.planner {
             Dash(7, 2, 2, 2), Dash(4, 4), Dash(9, 3, 1, 3), Dash(5, 2, 1, 2)
         };
 
-        internal static Brush BrushFor(int index, ChartScheme scheme) {
+        internal static Brush BrushFor(int index, ChartScheme scheme, bool paper = false) {
+            if (paper) return Light[index % Light.Length];
             var background = Application.Current?.TryFindResource("TertiaryBackgroundBrush") as SolidColorBrush
                 ?? Application.Current?.TryFindResource("BackgroundBrush") as SolidColorBrush;
             var colours = scheme switch {

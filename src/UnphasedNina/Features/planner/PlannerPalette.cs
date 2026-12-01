@@ -23,6 +23,14 @@ namespace Zakfo.Unphased.Features.planner {
     /// so the scheme itself stays untouched and "reset" is simply clearing them.
     /// </summary>
     public sealed class PlannerPalette {
+        internal bool Paper { get; set; }
+
+        private static readonly Brush[] PaperTwilight = {
+            Freeze(Color.FromRgb(222, 222, 222)),
+            Freeze(Color.FromRgb(232, 232, 232)),
+            Freeze(Color.FromRgb(241, 241, 241)),
+            Freeze(Color.FromRgb(248, 248, 248))
+        };
         private static readonly SolidColorBrush RedChart = Freeze(new SolidColorBrush(Color.FromRgb(0x14, 0x04, 0x04)));
         private static readonly SolidColorBrush RedCurve = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0x6A, 0x6A)));
         private static readonly SolidColorBrush RedMoon = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0xD2, 0xD2)));
@@ -116,23 +124,23 @@ namespace Zakfo.Unphased.Features.planner {
                 : Brushes.Gray;
 
         /// <summary>Chart canvas background (deepest panel layer).</summary>
-        public Brush ChartBackground(ChartScheme scheme) => scheme switch {
+        public Brush ChartBackground(ChartScheme scheme) => Paper ? Brushes.White : scheme switch {
             ChartScheme.Night => RedChart,
             ChartScheme.Enhanced => EnhancedCanvas,
             _ => Theme("TertiaryBackgroundBrush", "BackgroundBrush"),
         };
 
         /// <summary>Text, axis labels and degree numbers.</summary>
-        public Brush Ink(ChartScheme scheme) => InkDefault(scheme);
+        public Brush Ink(ChartScheme scheme) => Paper ? Brushes.Black : InkDefault(scheme);
 
         /// <summary>
         /// The sun curve. Its own role rather than Ink, so picking a sun colour in the
         /// options repaints the curve and leaves the text alone.
         /// </summary>
-        public Brush SunTrack(ChartScheme scheme) => sunOverride ?? SunDefault(scheme);
+        public Brush SunTrack(ChartScheme scheme) => Paper ? Brushes.Black : sunOverride ?? SunDefault(scheme);
 
         /// <summary>The moon track - lighter than the ink but same family by default.</summary>
-        public Brush MoonTrack(ChartScheme scheme) => moonOverride ?? MoonDefault(scheme);
+        public Brush MoonTrack(ChartScheme scheme) => Paper ? Brushes.DarkSlateBlue : moonOverride ?? MoonDefault(scheme);
 
         private static Brush InkDefault(ChartScheme scheme) => scheme switch {
             ChartScheme.Night => RedCurve,
@@ -222,14 +230,14 @@ namespace Zakfo.Unphased.Features.planner {
         internal static SolidColorBrush AtlasMareDefault(bool night) => night ? AtlasNightMare : AtlasDayMare;
 
         /// <summary>Faint gridlines and band separators.</summary>
-        public Brush Gridline(ChartScheme scheme) => scheme switch {
+        public Brush Gridline(ChartScheme scheme) => Paper ? Brushes.LightGray : scheme switch {
             ChartScheme.Night => RedGrid,
             ChartScheme.Enhanced => EnhancedGrid,
             _ => Theme("BorderBrush", "AltBorderBrush"),
         };
 
         /// <summary>Selection markers (selected night, sunset/sunrise ticks).</summary>
-        public Brush Accent(ChartScheme scheme) => scheme switch {
+        public Brush Accent(ChartScheme scheme) => Paper ? Brushes.Black : scheme switch {
             ChartScheme.Night => RedAccent,
             // Same orange as the scrub line: in Enhanced both mean "this is the marker",
             // and a second marker colour on a navy chart would be a fourth hue to learn.
@@ -242,7 +250,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// Accent, because it is the one vertical on the chart and it is a control, not
         /// a piece of the sky - it has to read as "the thing I moved".
         /// </summary>
-        public Brush Scrub(ChartScheme scheme) => scheme switch {
+        public Brush Scrub(ChartScheme scheme) => Paper ? Brushes.DimGray : scheme switch {
             ChartScheme.Night => RedMoon,
             ChartScheme.Enhanced => EnhancedScrub,
             _ => Theme("ButtonBackgroundSelectedBrush", "ButtonSelectBrush"),
@@ -265,7 +273,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// <summary>Overlay for one band; null is full night, left as the base background.</summary>
         public Brush TwilightBandBrush(ChartScheme scheme, int band) {
             if (band < 0) return null;
-            var table = scheme switch {
+            var table = Paper ? PaperTwilight : scheme switch {
                 ChartScheme.Night => TwilightOverlaysRed,
                 ChartScheme.Enhanced => TwilightOverlaysEnhanced,
                 _ => TwilightOverlays,
@@ -284,7 +292,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// The horizon (alt 0) line: stronger than the twilight gridlines, and the line
         /// every degree on the chart is measured from.
         /// </summary>
-        public Brush Horizon(ChartScheme scheme) => horizonOverride ?? HorizonDefault(scheme);
+        public Brush Horizon(ChartScheme scheme) => Paper ? Brushes.DarkSlateGray : horizonOverride ?? HorizonDefault(scheme);
 
         /// <summary>The horizon colour when nothing has been picked for it.</summary>
         public static Brush HorizonDefault(ChartScheme scheme) => scheme switch {
@@ -336,6 +344,6 @@ namespace Zakfo.Unphased.Features.planner {
         /// navy, it is a solid navy a step lighter than the canvas so a word still has a
         /// card under it without turning into a black box on blue.
         /// </summary>
-        public Brush ChipFill(ChartScheme scheme) => scheme == ChartScheme.Enhanced ? EnhancedChip : Chip;
+        public Brush ChipFill(ChartScheme scheme) => Paper ? Brushes.White : scheme == ChartScheme.Enhanced ? EnhancedChip : Chip;
     }
 }
