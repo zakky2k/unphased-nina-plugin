@@ -1178,6 +1178,33 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Is.True, "the press either copied the folder or selected it so Ctrl+C still works");
         }
 
+        [Test]
+        public void TheBasePhotoMenuOffersAHandFetchedCopyInsteadOfADownload() {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 12, 1, 691, .47) });
+            var atlas = Only<LunarAtlasView>(Panel(panel));
+            panel.ShowAtlasCommand.Execute(null);
+            atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            SelectDisplayMode(atlas, "Photo");
+            var asset = Array.Find(LunarAtlasAssets.PhotoOptions, item => item.File == LunarAtlasAssets.Color8kFile);
+            Assert.That(asset, Is.Not.Null);
+            Directory.CreateDirectory(LunarAtlasAssets.FolderPath);
+            var placed = LunarAtlasAssets.SourcePath(asset);
+            try {
+                File.WriteAllText(placed, "a copy the observer put here, not the published file");
+                atlas.DownloadColor.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var row = atlas.DownloadColor.ContextMenu.Items.OfType<MenuItem>()
+                    .Single(item => item.Header.ToString().Contains("8,192 × 4,096"));
+                Assert.That(((TextBlock)row.ToolTip).Text,
+                    Does.Contain("already in the Unphased folder").And.Contain("no download"),
+                    "a copy in the folder is offered as the way in, rather than asking for the download again");
+                atlas.DownloadColor.ContextMenu.IsOpen = false;
+            } finally {
+                File.Delete(placed);
+            }
+        }
+
         private static void WaitForAtlas(Func<bool> condition, LunarAtlasView atlas) {
             var timer = Stopwatch.StartNew();
             while (!condition() && timer.Elapsed < TimeSpan.FromSeconds(8)) {
