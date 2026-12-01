@@ -2,7 +2,10 @@
 
 ## Baseline
 
-The GitHub Beta is **0.11.8.9**, the packaging batch: the bundled photo texture is the 4K NASA
+The GitHub Beta is **0.11.9.0**, whose headline is polar terrain: LOLA's polar caps, 75 to 90° at both
+poles at 120 m or 60 m per pixel, install beside the elevation map and are blended into the terrain the
+Atlas shades, which more than doubles the slope that shading reads near a pole. Behind it sits
+the packaging batch: the bundled photo texture is the 4K NASA
 derivative and the photorealistic sprites ship as a JPEG plus an alpha plane, with the Base photo menu
 corrected to advertise the bundled map at its real 4,096 × 2,048, the download popup handing over its
 source link and local folder as selectable text with a copy button each, and a map the observer fetched
@@ -128,12 +131,14 @@ The plugin targets **.NET 8 for Windows** and requires
   `LocalAppData\Unphased\lunar-atlas` caches and `NINA\PluginSettings\09572065-...` settings in place.
   Renaming both aside for one launch - the only way to see what a new observer actually meets - has been
   offered more than once and never taken up.
-- **Polar terrain is planned but not built.** The observer confirmed the photo maps are soft near the poles,
-  and the measurements showed why: the LROC mosaic both colour maps use stops at ±70°, so the caps are an
-  albedo fill at any zoom. The fix available today is elevation rather than colour - LOLA's polar
-  stereographic grids reach 120 m per pixel over the caps against the 474 m of the 64 ppd grid. Inventory,
-  format, reprojection and testing are worked out in
-  [the polar terrain plan](LUNAR-POLAR-ELEVATION-PLAN.md); implementation is the next step.
+- **Polar terrain landed at 0.11.9.0 and wants a look in the app.** LOLA's polar stereographic caps
+  (75 to 90°, both poles, 120 m or 60 m) install beside the elevation map and are blended into the terrain
+  the Atlas shades; the measured gain and the two hillshades are recorded in
+  [lunar atlas validation](LUNAR-ATLAS-VALIDATION.md#polar-terrain-with-and-without-the-caps). Three things
+  are deliberately left: `LunarShadowRelief.MarchCellKm`, about 947 m, caps the ray-march step, so a latitude
+  aware floor is what would turn the finer grid into finer long-range cast shadows; `Invalidate()` closes the
+  cap caches while a render may still be reading them, which costs one failed, logged render rather than a
+  crash; and the 60 m tier has never been installed on either machine.
 - **The colour upgrade is deliberately deferred, not forgotten.** WAC_EMP offers ~200 m per pixel colour to
   ±90° with polar-stereographic tiles and a 100 m per pixel 643 nm band usable as luminance, but at roughly
   2.9 GB fetched it is a different class of download and needs a human read of the redistribution terms.

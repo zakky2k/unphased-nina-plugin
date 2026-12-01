@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.11.9.0 Beta
+
+### Polar terrain: the poles stop being soft
+
+Under the elevation map menu there is a new **Polar terrain** choice: NASA's LOLA polar-stereographic
+grids for **75 to 90° at both poles**, in two tiers - **120 m per pixel** (221.7 MiB to download, about
+189 MiB of cache) and **60 m** (886.9 MiB, about 688 MiB). It is chosen separately from the elevation
+grid, always covers both caps at once, and can be switched off again. Both caps are downloaded and
+converted in one operation with a single progress bar.
+
+What it buys, measured over a crop from 72 to 90° north: the mean slope the shading pass reads goes from
+**0.057 to 0.116**, the 95th percentile from **0.17 to 0.36**, and the share of pixels steep enough to
+catch grazing sunlight from **41% to 63%**. The elevation grid the caps replace there samples about
+474 m along a meridian but tens of kilometres along a parallel, which is why the poles were soft at any
+zoom. Two hillshades of the same crop, with and without, are in
+[lunar atlas validation](docs/LUNAR-ATLAS-VALIDATION.md#polar-terrain-with-and-without-the-caps).
+
+What it does not buy: it changes no colour - the photo maps still show an albedo fill past ±70° - and
+the ray-march step floor of about 950 m means the finer grid pays off in slope detail and deeper zoom
+before it pays off in long cast shadows.
+
+Two things about these products could not be read off their own labels, so they were measured instead:
+the caps are signed half-metres against a 1737.4 km sphere where this plugin's caches are unsigned
+half-metres against 1727.4 km - converted caps now agree with the elevation grid already in use to
+**9 to 23 m** - and the labels do not say which way round a polar grid faces, so both caps were compared
+with that grid: the transform the plugin uses correlates at **0.98 to 1.00** at 76 to 84° latitude, where
+a mirror or a quarter turn reaches 0.11 to 0.74. Source: NASA/GSFC and the LRO LOLA team.
+
 ## 0.11.8.9 Beta
 
 ### The colour maps say what each one actually buys

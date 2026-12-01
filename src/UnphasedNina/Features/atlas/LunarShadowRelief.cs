@@ -44,7 +44,13 @@ namespace Zakfo.Unphased.Features.atlas {
             using var terrain = grid == null && refineEdges
                 ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
                 : null;
-            grid ??= terrain == null ? LunarElevation.Current : new LunarElevation.HeightGrid(terrain);
+            // A deep zoom opens its own pair of polar caps beside its own tile cache, so the caps close
+            // with the render and never outlive it; the overview path keeps using the pair the static
+            // grid holds.
+            using var caps = terrain == null ? null : LunarPolarTerrain.TryOpen(LunarAtlasAssets.SelectedPolar());
+            grid ??= terrain == null
+                ? LunarElevation.Current
+                : LunarElevation.DetailGrid(terrain, caps);
             var sun = frame.Geometry.Sun;
             var pixels = new byte[width * height * 4];
             float dx = (float)(bounds.Width / width), dy = (float)(bounds.Height / height);

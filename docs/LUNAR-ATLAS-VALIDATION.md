@@ -286,3 +286,56 @@ What that says, against how the two look side by side in PixInsight:
 $env:UNPHASED_NASA_FIXTURES = "C:\path\to\the\published\TIFFs"
 dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~ComparesTheTwoFullSizeColourMosaics" --logger "console;verbosity=detailed"
 ```
+
+## Polar terrain with and without the caps
+
+The elevation grid is equirectangular, so a sample near a pole is about 474 m from the next one along a
+meridian but tens of kilometres from the next one along a parallel: the poles are soft at any zoom, and no
+amount of colour fixes it. The LOLA polar grids cover 75 to 90° at both poles at 120 m or 60 m per pixel in
+polar stereographic, where sample spacing is the same in every direction. The plan and the archive
+inventory are in [LUNAR-POLAR-ELEVATION-PLAN.md](LUNAR-POLAR-ELEVATION-PLAN.md).
+
+`RenderPolarHillshadeWithAndWithoutTheCaps` converts both published 120 m caps, selects the tier, and
+hillshades the same crop twice - 72 to 90° north, 0 to 60° east, 720 × 540 - once with the tier on and
+once with it off, both times over the same bundled 1024 × 512 grid, so the only difference is the caps.
+The slopes are the shading pass's own readings:
+
+| Measure | Caps off | Caps on |
+| --- | ---: | ---: |
+| Mean slope | 0.057 | 0.116 |
+| Median slope | 0.039 | 0.076 |
+| 95th percentile | 0.173 | 0.365 |
+| Pixels steeper than 0.05 | 41 % | 63 % |
+
+Mean slope per band of latitude, which is where a bad blend would show up as a step rather than in the
+average:
+
+| Latitude | Caps off | Caps on |
+| --- | ---: | ---: |
+| 72 to 74 | 0.046 | 0.046 |
+| 74 to 76 | 0.042 | 0.043 |
+| 76 to 78 | 0.061 | 0.098 |
+| 78 to 80 | 0.060 | 0.130 |
+| 80 to 84 | 0.064 | 0.148 |
+| 84 to 90 | 0.059 | 0.144 |
+
+Below the caps the two columns are identical to the last digit, the ramp climbs over four degrees instead
+of stepping, and above it the gain is flat. The two PNGs land in the print preview folder.
+
+Two properties of these products are not written in their labels and were measured rather than assumed,
+using `APolarCapMatchesTheBundledElevationGrid` and the sweep beside it, both reduced to the same 2 by 2
+degree cells because comparing a 120 m grid with a 12 km grid one sample at a time measures mostly relief
+the coarse grid cannot hold:
+
+| Question | Result |
+| --- | --- |
+| Datum | The caps sit **9 to 23 m** from the elevation grid the plugin already uses, after ingest adds the 10 km difference between the products' 1737.4 km reference radius and the caches' 1727.4 km datum. |
+| Orientation | The transform the plugin uses correlates **0.98 to 1.00** at 76 to 84°; mirrored, quarter-turned and half-turned alternatives reach **0.11 to 0.74**. Longitude 180, not 0, is on the near edge of the square. |
+
+```powershell
+$env:UNPHASED_NASA_FIXTURES = "C:\path\to\the\LOLA\polar\caps"
+$env:UNPHASED_PRINT_PREVIEW_DIR = "C:\path\to\print-preview"
+dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~RenderPolarHillshade" --logger "console;verbosity=detailed"
+dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~APolarCapMatchesTheBundledElevationGrid" --logger "console;verbosity=detailed"
+```
+

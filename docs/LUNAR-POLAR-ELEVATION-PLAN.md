@@ -41,29 +41,41 @@ both poles). It is four times finer than the current grid over the caps, and at 
 conversion stays inside the memory envelope the existing tiled converter already handles. The 60 m pair
 (930 MB) is a plausible second tier once the pipeline is proven.
 
-## How it would be built
+## How it was built
 
-1. **Asset entry.** A `polar-elevation` asset kind carrying URL, pinned SHA-256, cap latitude, projection
-   scale and the measured converted size, so the existing free-space arithmetic
-   (`MinimumFreeBytes`, `LocalFreeBytes`) applies unchanged and the manual hand-back route works from day
-   one.
+1. **Asset entry.** A `Polar = true` asset carrying URL, pinned SHA-256, cap latitude, projection scale and
+   the measured converted size, so the existing free-space arithmetic (`MinimumFreeBytes`, `LocalFreeBytes`)
+   applies unchanged and the manual hand-back route works from day one. Two tiers are offered, 120 m and
+   60 m, each always both caps together, chosen independently of the elevation grid. Converted sizes are the
+   measured ones: 96,929,538 and 100,900,471 bytes at 120 m, 352,171,797 and 368,692,023 at 60 m.
 2. **PDS IMG reader.** A small `LolaPolarGrid` beside `LunarRgb48Tiff`: opens the bare `.img`, reads rows by
    seek, exposes `HeightAt(pixelX, pixelY)`. Bounded by one row at a time.
-3. **Reproject at conversion time.** For each output tile row in the cap, map equirectangular (lat, lon) to
-   stereographic `x = ρ sin(lon)`, `y = -ρ cos(lon)` with `ρ = 2R tan((90 - |lat|)/2)` around the square
-   centre, bilinear sample, convert to the half-metre DN the cache already stores. No full-frame image in
-   memory: the existing `LunarRasterCache.Convert` banding drives the loop.
-4. **Blend, not paste.** A latitude ramp over roughly 70-75° where the cap grid meets the 64 ppd grid, so a
-   relief break does not appear as a hard line in the shading. Which ramp shape, and whether it blends
-   heights or blends the two shading results, is the one open design question - prototype and compare
-   rendered crops rather than deciding on paper.
-5. **Menu and settings.** An extra row under **Elevation map** ("LOLA polar 120 m, both caps") with the
-   usual confirm popup, cache removal, and a selection file entry; tooltips short and popup detailed, per
-   the standing rule.
-6. **Tests.** A synthetic polar square with a known crater profile to prove the reprojection lands where
-   the projection mathematics say it should; a hash-gate test reusing the hand-back pattern; a render test
-   comparing the same polar crop with and without the cap grid, so the visible gain is on record rather than
-   assumed.
+3. **Not resampled.** This said to reproject into equirectangular tiles at conversion time. That was wrong
+   and was dropped: at 85 degrees an equirectangular cell is about 11 km wide in longitude, so resampling a
+   120 m grid onto those rows would throw away exactly the detail the download was for. The caps are stored
+   in their own polar-stereographic tiling and `PolarCap.Pixel` projects the handful of points the shading
+   pass asks for, which keeps the resolution and keeps the projection in one place.
+4. **Orientation and datum settled by measurement.** `CENTER_LAT`, `CENTER_LONGITUDE` and
+   `MAP_PROJECTION_ROTATION` do not say which way round a polar product is. Both caps were converted and
+   compared with the plugin's own elevation grid over 2 by 2 degree cells: longitude 180 sits on the near
+   edge of the square, giving 0.98 to 1.00 correlation at 76 to 84 degrees with about 100 m of scatter,
+   where a mirror, a quarter turn or a half turn reaches 0.11 to 0.74, and a sweep test prints all eight
+   hypotheses. The grids are signed half-metres against a 1737.4 km sphere where the caches here are
+   unsigned half-metres against 1727.4 km, so ingest adds 20,000 half-metres and refuses anything that would
+   wrap; measured against the grid the plugin already uses, the caps land 9 to 23 m off it.
+5. **Blend, not paste.** Heights and slope vectors are both cross-faded on absolute latitude, weight zero at
+   75 degrees and one at 79, smoothstep between, because the shading pass reads slopes directly and blending
+   only the heights would still leave a line in the lighting.
+6. **Menu and settings.** Rows under the elevation menu for both tiers with the usual confirm popup, cache
+   removal, and a selection file entry `polar-selected.txt` that can also say off; tooltips short and popup
+   detailed, per the standing rule, and the LOLA credit line replaces the SVS one for these files.
+7. **Tests.** Synthetic polar squares with a known crater prove the projection lands where the mathematics
+   say it should, the datum shift is pinned at both ends of the signed range, and a fixture test converts
+   the published caps and compares them with the elevation grid the plugin already trusts.
+8. **Still open.** The rendered polar crop with and without the caps, which is the evidence that the gain is
+   visible rather than arithmetic; and the ray-march step floor `LunarShadowRelief.MarchCellKm`, about
+   947 m, which means a 120 m grid buys slope detail and deeper zoom before it buys finer long-range cast
+   shadows.
 
 ## Licence and citation
 

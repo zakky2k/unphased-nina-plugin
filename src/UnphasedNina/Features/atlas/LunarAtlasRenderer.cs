@@ -73,8 +73,11 @@ namespace Zakfo.Unphased.Features.atlas {
             using var terrain = detail
                 ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
                 : null;
+            using var caps = terrain == null ? null : LunarPolarTerrain.TryOpen(LunarAtlasAssets.SelectedPolar());
             return RenderPhoto(projection, bounds, width, height, token, nightVision, null,
-                terrain == null ? LunarElevation.Current : new LunarElevation.HeightGrid(terrain), detail, contrast, relief);
+                terrain == null
+                    ? LunarElevation.Current
+                    : LunarElevation.DetailGrid(terrain, caps), detail, contrast, relief);
         }
 
         private static PhotoFrame RenderPhoto(LunarProjection projection, Rect bounds, int width, int height,
