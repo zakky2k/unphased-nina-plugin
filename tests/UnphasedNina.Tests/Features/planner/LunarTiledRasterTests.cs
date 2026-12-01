@@ -110,6 +110,40 @@ public sealed class LunarTiledRasterTests {
         Assert.That(bgr, Is.EqualTo(new byte[] { 0x56, 0x34, 0x12 }));
     }
 
+    [TestCase("elevation-64-pf-3x3-1pass.tiles")]
+    [TestCase("elevation-64-smooth.tiles")]
+    [NonParallelizable]
+    public void RetiredElevationSelectionFallsBackToInstalledMaps(string retiredCache) {
+        var previousFolder = LunarAtlasAssets.FolderPath;
+        var folder = Path.Combine(Path.GetTempPath(), "unphased-elevation-" + Guid.NewGuid().ToString("N"));
+        var selection = Path.Combine(folder, "elevation-selected.txt");
+        var retired = Path.Combine(folder, retiredCache);
+        var fine = Path.Combine(folder, "elevation-64.tiles");
+        var standard = Path.Combine(folder, "elevation-16.zlib");
+        Directory.CreateDirectory(folder);
+        try {
+            LunarAtlasAssets.FolderPath = folder;
+            File.WriteAllText(selection, retiredCache);
+            File.WriteAllText(retired, "retired cache");
+            File.WriteAllText(fine, "64 ppd cache");
+            File.WriteAllText(standard, "16 ppd cache");
+
+            Assert.That(LunarAtlasAssets.Selected(true)?.Cache, Is.EqualTo("elevation-64.tiles"));
+            File.Delete(fine);
+            Assert.That(LunarAtlasAssets.Selected(true)?.Cache, Is.EqualTo("elevation-16.zlib"));
+            File.Delete(standard);
+            Assert.That(LunarAtlasAssets.Selected(true), Is.Null);
+            Assert.That(File.ReadAllText(retired), Is.EqualTo("retired cache"));
+        } finally {
+            LunarAtlasAssets.FolderPath = previousFolder;
+            File.Delete(fine);
+            File.Delete(standard);
+            File.Delete(selection);
+            File.Delete(retired);
+            Directory.Delete(folder);
+        }
+    }
+
     [TestCase("lroc_color_poles.tif"), TestCase("lroc_color_16bit_srgb.tif"), TestCase("ldem_64_uint.tif")]
     [Explicit("Converts a full-size NASA TIFF in UNPHASED_NASA_FIXTURES and measures the cache.")]
     public void ConvertsPublishedNasaSource(string file) {

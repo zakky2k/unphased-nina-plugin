@@ -191,13 +191,10 @@ namespace Zakfo.Unphased.Features.atlas {
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasFullShadowResolution)) RefreshShadowQuality();
         }
 
-        // An opt-in "Smooth shadow relief" pass averaged the relief the shadow march samples,
-        // which is the same neighbourhood average the pre-filtered grid bakes into its file. It
-        // measurably calmed the ribbing inside long shadows, but it paid for that average on
-        // every redraw: on a high-end machine a deep-zoom redraw went from seconds to close to a
-        // minute with no visible improvement over the pre-filtered file, which costs nothing per
-        // frame. The pass stays in the renderer and its tests; the option stays here, out of the
-        // interface, so the measurement does not have to be repeated.
+        // The "Smooth shadow relief" experiment averaged elevations during each ray march.
+        // It reduced high-frequency variation in the mask but pushed a deep-zoom redraw
+        // close to a minute without a comparable visible improvement. Keep the measurement
+        // here and the experimental pass in the renderer and its tests.
         //
         // private ReliefKernel ShadowRelief => dock?.AtlasSmoothShadowRelief == true
         //     ? ReliefKernel.Filtered : ReliefKernel.Legacy;
@@ -447,15 +444,6 @@ namespace Zakfo.Unphased.Features.atlas {
                 long installed = LunarAtlasAssets.CacheBytes(asset.Path);
                 string description = DescribeNasaAsset(asset);
                 if (installed == 0) {
-                    if (asset.Derived) {
-                        var build = MenuAction($"Build {asset.Name} locally",
-                            "Built on this machine from the installed 64 ppd NASA cache, so there is nothing to download. "
-                            + "Select to review and confirm.",
-                            () => ConfirmNasaDownload(button, asset));
-                        build.IsEnabled = File.Exists(LunarAtlasAssets.PrefilterSource.Path);
-                        menu.Items.Add(build);
-                        continue;
-                    }
                     menu.Items.Add(MenuAction(asset.MenuText,
                         $"{description} Download size is {asset.Size}. Allow {FormatBytes(asset.MinimumFreeBytes)} of free space to install. Select to review and confirm.",
                         () => ConfirmNasaDownload(button, asset)));
@@ -468,10 +456,6 @@ namespace Zakfo.Unphased.Features.atlas {
                     : "Use this image the next time you view the Moon in Photo mode.", () => ApplyNasaSelection(elevation, asset));
                 use.IsEnabled = asset != selected;
                 entry.Items.Add(use);
-                if (asset.Derived) entry.Items.Add(MenuAction("Rebuild locally",
-                    "Runs the pre-filter over the installed 64 ppd NASA cache again and replaces this copy. "
-                    + "Nothing is downloaded, and the grid is only rebuilt if the source is installed.",
-                    () => ConfirmNasaDownload(button, asset)));
                 entry.Items.Add(MenuAction($"Remove cache ({FormatBytes(installed)})",
                     "Review and confirm deletion of this local cache. If it is selected, Atlas falls back to another installed map or the bundled map.",
                     () => ConfirmNasaRemoval(asset)));
@@ -513,12 +497,6 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private static string DescribeNasaAsset(LunarAtlasAssets.NasaAsset asset) {
-            if (asset.Derived)
-                return "A copy of the 64 ppd grid in which every height is replaced by the mean of its "
-                    + "3 x 3 neighbourhood, a [1 2 1] / 4 average applied once, so relief finer than about "
-                    + "one 0.47 km cell is gone. Measured on a window at Aristarchus the mean cell moved 3.6 m, "
-                    + "the largest moved 122 m, and 60 per cent of cells moved by more than 1 m. Shadow masks "
-                    + "built from it carry about a third less fine texture, at no cost per frame.";
             if (asset.Elevation)
                 return asset.Tiled
                     ? "The 64-samples-per-degree elevation grid resolves finer shadows and slopes in both modes. Close zoom can take longer to render."
@@ -538,38 +516,12 @@ namespace Zakfo.Unphased.Features.atlas {
             var storage = asset.Tiled
                 ? "Converted locally to a tiled offline cache. The original TIFF is discarded after conversion."
                 : "Converted locally to a compressed offline cache. The original TIFF is discarded after conversion.";
-            var ask = asset.Derived
-                ? $"Built on this machine from {System.IO.Path.GetFileName(LunarAtlasAssets.PrefilterSource.Path)}, which has to be "
-                    + $"installed already. Nothing is downloaded. Allow at least {FormatBytes(asset.MinimumFreeBytes)} "
-                    + $"free for the copy. {usage}\n\n{credit}"
-                : $"{asset.MenuText}\n\nDownloads once from NASA and verifies the SHA-256. Allow at least "
-                    + $"{FormatBytes(asset.MinimumFreeBytes)} free during installation. {storage} {usage}\n\n{credit}";
-            var also = AlsoBuildCopy(asset);
+            var ask = $"{asset.MenuText}\n\nDownloads once from NASA and verifies the SHA-256. Allow at least "
+                + $"{FormatBytes(asset.MinimumFreeBytes)} free during installation. {storage} {usage}\n\n{credit}";
             if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), asset.Name, ask,
-                    asset.Derived ? "No download: the copy is built from the installed cache below." : asset.Url,
-                    asset.Derived ? "Build locally" : $"Download {asset.Size}", also)) return;
-            StartDownload(button, (progress, token) => LunarAtlasAssets.DownloadAsync(
-                    asset, progress, token, also?.IsChecked != false),
+                    asset.Url, $"Download {asset.Size}")) return;
+            StartDownload(button, (progress, token) => LunarAtlasAssets.DownloadAsync(asset, progress, token),
                 () => ApplyNasaSelection(asset.Elevation, asset));
-        }
-
-        /// <summary>
-        /// The pre-filtered copy is offered while the fine grid is still on the mind, because it
-        /// measurably calms the ribbing inside long shadows at deep zoom and costs no render time
-        /// at all, only disk. It is offered ticked, and the entry stays in the map menu either way.
-        /// </summary>
-        private static CheckBox? AlsoBuildCopy(LunarAtlasAssets.NasaAsset asset) {
-            if (asset.Derived || !asset.Elevation || !asset.Tiled) return null;
-            return new CheckBox {
-                IsChecked = true, Margin = new Thickness(0, 0, 0, 10),
-                Content = new TextBlock {
-                    MaxWidth = 400, TextWrapping = TextWrapping.Wrap,
-                    Text = "Also build the pre-filtered elevation copy from it, about "
-                        + $"{FormatBytes(LunarAtlasAssets.Prefiltered?.MinimumFreeBytes ?? 0)} more on disk. "
-                        + "It calms the ribbing inside long shadows at deep zoom and adds no render cost. "
-                        + "It can also be built later from the elevation map menu.",
-                },
-            };
         }
 
         private void ConfirmNasaRemoval(LunarAtlasAssets.NasaAsset asset) {
