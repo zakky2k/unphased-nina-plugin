@@ -2,9 +2,10 @@
 
 ## Baseline
 
-The GitHub Beta is **0.11.10.0**, whose headline is the shadow march's near field: in full-resolution
+The GitHub Beta is **0.11.10.1**, whose headline is the shadow march's near field: in full-resolution
 renders the first 5 km of each ray walks at the spacing of the terrain that ray is actually reading, which
-catches rims a few hundred metres wide that the old ~950 m stride stepped straight over. It sits on
+catches rims a few hundred metres wide that the old ~950 m stride stepped straight over, floored at half a
+mask pixel because measuring the two said a third of the cost bought only a few points' more shadow. It sits on
 **0.11.9.0** and its polar terrain: LOLA's polar caps, 75 to 90° at both
 poles at 120 m or 60 m per pixel, install beside the elevation map and are blended into the terrain the
 Atlas shades, which more than doubles the slope that shading reads near a pole. Behind it sits
@@ -145,9 +146,13 @@ The plugin targets **.NET 8 for Windows** and requires
   safely wants conservative maximum elevations per group of DEM cells rather than a smaller constant;
   `Invalidate()` closes the
   cap caches while a render may still be reading them, which costs one failed, logged render rather than a
-  crash; and the 60 m tier has never been installed on either machine. The march timings above are this
-  desktop CPU's in terrain that was mostly in shadow at a two-degree sun; a MeLE reading, and a sun angle
-  where most rays run to their reach limit rather than into full shadow, are still outstanding.
+  crash; and the 60 m tier has never been installed on MeLE, though the desktop has both tiers converted.
+  The march timings are this desktop CPU's. The mostly-lit case is measured as well now - a sun 12 degrees up,
+  where the fine stride costs 2.9 to 4.0 times the coarse march and 2.0 to 2.5 times floored at half a pixel -
+  and the 60 m tier is active on the desktop, so the numbers in the table above are the worst tier, not the best.
+  A MeLE reading is still outstanding, and so is any measurement at the mask pitch a wide crop produces: near
+  900 m per pixel there, which is above the roughly 474 m gate, so the near field is off and a slow redraw in
+  that view is the Full-resolution shadows option's own cost rather than this change's.
 - **The colour upgrade is deliberately deferred, not forgotten.** WAC_EMP carries seven bands at 152 px/degree
   (~200 m/px) and the 643 nm band at 304 px/degree (~100 m/px), each with polar-stereographic tiles for
   60-90°, so the albedo fill past ±70° can be replaced with real data in the projection the plugin already

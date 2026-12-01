@@ -410,11 +410,48 @@ north-south and 41 m east-west at 85°. Above 79° a cap carries the terrain and
 in every direction, because polar stereographic does not converge; the mean near-field stride the caps
 report is **0.120 km** against a coarse stride of 0.95 to 1.9 km.
 
-That arithmetic also bounds what the near field can cost, which has not been timed at every latitude: a
-5 km near field at 41 m is 122 samples where the coarse march takes 5, and at the caps' 120 m it is 42.
-Only the first 5 km of the ray is affected, and the step never goes below the 30 m floor, so the worst case
-is a bounded one on the full-resolution path - the 64 samples-per-degree map at high latitude with polar
-terrain switched off - rather than something that grows with zoom.
+That arithmetic bounds what the near field can cost in samples - a 5 km near field at 41 m is 122 samples
+where the coarse march takes 5, and at the caps' 120 m it is 42 - and the timing below is what those samples
+are worth in milliseconds. Only the first 5 km of the ray is affected, and the step never goes below the
+30 m floor, so it is a bounded cost on the full-resolution path rather than something that grows with zoom.
+
+### What each floor under the fine stride costs
+
+The renderer only turns the near field on when a mask pixel is finer than half the march step, which with the
+installed 64 samples-per-degree map means **under about 474 m per pixel** - the step comes from the bundled
+grid's 5,760 columns, not the installed map's 23,040. So the pitches worth measuring are the ones inside
+that gate. `TimesTheNearFieldAgainstTheMaskPitch` (explicit) marches the same 15 × 10.5 km Hermite rectangle
+on the published **60 m** caps five ways, best-of-three, at a sun 2° up (mostly shadowed, early exits) and
+12° up (2.3-5.3 % shadowed, so almost every ray runs to its reach limit):
+
+| Mask pixel, sun | Cost vs the old stride: terrain spacing / half a pixel / whole pixel | Crossings recovered of the reference's | Error vs the 50 m reference: spacing / half / whole / old stride |
+| --- | --- | --- | --- |
+| 150 m, 2° | 1.1× / 0.9× / 0.7× | 81 / 78 / 62 of 84 | 0.0022 / 0.0028 / 0.0057 / 0.0175 |
+| 150 m, 12° | 2.9× / **2.5×** / 1.7× | 186 / **183** / 159 of 187 | 0.0006 / **0.0014** / 0.0044 / 0.0272 |
+| 270 m, 2° | 1.7× / 1.2× / 1.0× | 30 / 22 / 14 of 33 | 0.0024 / 0.0058 / 0.0097 / 0.0186 |
+| 270 m, 12° | 3.0× / **2.2×** / 1.5× | 61 / **52** / 43 of 62 | 0.0005 / **0.0047** / 0.0095 / 0.0287 |
+| 400 m, 2° | 1.3× / 0.7× / 0.7× | 8 / 5 / 2 of 10 | 0.0021 / 0.0071 / 0.0120 / 0.0172 |
+| 400 m, 12° | 4.0× / **2.0×** / 1.5× | 27 / **21** / 12 of 27 | 0.0001 / **0.0058** / 0.0139 / 0.0274 |
+
+Three things follow. At a low sun the fine stride is often **cheaper** than the coarse one, because it
+reaches full occlusion and returns several kilometres before the coarse march gets there - which is why a
+polar-terminator field understates the cost. At a sun high enough to light the field, marching the terrain's
+own 60 m costs two to four times the old stride, and flooring it at **half a mask pixel** gives back a
+third of that for a few points' worth of shadow detail; flooring at the whole pixel saves more time and
+loses a quarter to a half of the recovered crossings. Half a pixel is what ships, and it matches the finest
+sampling the mask already commits to, since the edge pass evaluates each sharp pixel at quarter-pixel
+offsets.
+
+The 400 m rows march in 2 to 8 ms, so their ratios carry about a millisecond of granularity; the 150 m and
+270 m ratios moved by less than 0.3× between single-shot and best-of-three. Nothing was measured at the
+mask pitch a wide crop produces (nearer 900 m per pixel), because the renderer does not use the near field
+there at all.
+
+```powershell
+$env:UNPHASED_NASA_FIXTURES = "C:\path\to\the\LOLA\polar\caps"
+dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~TimesTheNearFieldAgainstTheMaskPitch" --logger "console;verbosity=detailed"
+```
+
 
 ```powershell
 $env:UNPHASED_NASA_FIXTURES = "C:\path\to\the\LOLA\polar\caps"

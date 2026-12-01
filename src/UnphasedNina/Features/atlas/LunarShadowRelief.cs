@@ -31,6 +31,15 @@ namespace Zakfo.Unphased.Features.atlas {
         // Both are benchmark starting values, not tuned results: 30 m is finer than any published lunar
         // map, so the grid's own spacing, not this, decides the cost in practice.
         private const float MinimumNearStepKm = .03f;
+        // The near stride is never finer than this fraction of a mask pixel. Sampling at half a pixel is
+        // as sharp an edge as the mask can commit to - the edge pass below already evaluates each sharp
+        // pixel at quarter-pixel offsets - and measuring it against walking the terrain's own spacing to
+        // the last metre says what the difference is worth. Over the same Hermite ground with the 60 m
+        // caps, sun 12 degrees up so almost nothing exits early: marching at 60 m cost 2.9 to 4.0 times
+        // the coarse march and recovered 186 of 187 shadow crossings a dense 50 m reference found; at
+        // half a pixel it cost 2.0 to 2.5 times and recovered 183; at the whole pixel, 1.5 to 1.7 times
+        // and 159. Half a pixel keeps the gain and gives back about a third of the cost.
+        private const float NearFieldPixelRatio = .5f;
         private const float NearFieldArc = NearFieldArcKm / ElevationDatumKm;
 
         // The plain march step is an exact whole number of elevation cells at every zoom, so
@@ -125,7 +134,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 float limb = Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) / (pixel * footprint) + .5f, 0, 1);
                 if (grazingSunlight && incidence > -GrazingIncidenceLimit && incidence < TerminatorBlendLimit)
                     return TerminatorShade(grid, normal, sun, incidence, rayStep, includeSlope, emission, relief,
-                        refineHorizon, nearField, dephaseRelief) * limb;
+                        refineHorizon, nearField, dephaseRelief, pixel * NearFieldPixelRatio) * limb;
 
                 if (incidence <= 0) return limb;
                 // Feather on the day side so the standard pass never lights terrain outside
@@ -135,7 +144,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     ? StandardDaylight(frame, sx, sy, dx / 2, dy / 2, incidence)
                     : 1;
                 float blocked = TerrainShade(grid, normal, sun, incidence, rayStep, includeSlope, emission, relief,
-                    refineHorizon, nearField, dephaseRelief);
+                    refineHorizon, nearField, dephaseRelief, pixel * NearFieldPixelRatio);
                 return (1 - daylight * (1 - blocked)) * limb;
             }
         }
@@ -153,12 +162,12 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private static float TerrainShade(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
             float incidence, float step, bool includeSlope, float emission, ReliefKernel relief, bool refineHorizon,
-            bool nearField, bool dephase) {
+            bool nearField, bool dephase, float nearFloorPixel) {
             float longitude = MathF.Atan2(normal.Y, normal.X);
             float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
             float u = .5f + longitude / MathF.Tau, v = .5f - latitude / MathF.PI;
             float occlusion = CastOcclusion(grid, normal, sun, incidence, grid.SampleKm(u, v, relief), step, relief,
-                refineHorizon, nearField: nearField, dephase: dephase);
+                refineHorizon, nearField: nearField, dephase: dephase, nearFloorPixel: nearFloorPixel);
             // Photo lights its slopes directly, so its shared mask only adds cast shadows.
             if (!includeSlope || occlusion >= 1) return occlusion;
             float localIncidence = TerrainIncidence(grid, normal, sun, longitude, latitude, u, v, relief);
@@ -167,7 +176,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private static float TerminatorShade(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
             float incidence, float step, bool includeSlope, float emission, ReliefKernel relief, bool refineHorizon,
-            bool nearField, bool dephase) {
+            bool nearField, bool dephase, float nearFloorPixel) {
             float longitude = MathF.Atan2(normal.Y, normal.X);
             float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
             float u = .5f + longitude / MathF.Tau, v = .5f - latitude / MathF.PI;
@@ -182,7 +191,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 return 1;
 
             float occlusion = CastOcclusion(grid, normal, sun, incidence, localKm, step, relief, refineHorizon,
-                signedHorizon: true, nearField: nearField, dephase: dephase);
+                signedHorizon: true, nearField: nearField, dephase: dephase, nearFloorPixel: nearFloorPixel);
             float sunlight = (1 - occlusion) * Math.Clamp(localIncidence * 5, 0, 1);
             if (incidence <= 0)
                 return 1 - sunlight * SmoothStep((incidence + GrazingIncidenceLimit) / .008f);
@@ -263,14 +272,16 @@ namespace Zakfo.Unphased.Features.atlas {
 
         /// <summary>
         /// The arc of one near-field step for this point, or zero when the near field is off: the spacing of
-        /// the terrain measured along the direction the ray runs, never finer than MinimumNearStepKm and never
-        /// coarser than the main step it is there to improve on. The heading matters because an
-        /// equirectangular grid closes up by cos(latitude) in longitude: on the 64 samples-per-degree map an
-        /// east-west ray at 85 degrees meets a new column every 41 m while a north-south one meets one every
-        /// 474 m, so one planet-wide step is either blind or wasteful depending on which way it points.
+        /// the terrain measured along the direction the ray runs, never finer than the caller's floor - a
+        /// fraction of the mask pixel it is drawing into - and never coarser than the main step it is there
+        /// to improve on. The heading matters
+        /// because an equirectangular grid closes up by cos(latitude) in longitude: on the 64
+        /// samples-per-degree map an east-west ray at 85 degrees meets a new column every 41 m while a
+        /// north-south one meets one every 474 m, so one planet-wide step is either blind or wasteful
+        /// depending on which way it points.
         /// </summary>
         private static float NearFieldStep(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
-            float incidence, float step, bool dephase) {
+            float incidence, float step, bool dephase, float nearFloorPixel) {
             float cosine = MathF.Sqrt(Math.Max(0, 1 - incidence * incidence));
             if (cosine < 1e-6f) return 0;
             var sunward = (sun - normal * incidence) / cosine;
@@ -282,7 +293,14 @@ namespace Zakfo.Unphased.Features.atlas {
             // The same off-ratio the main march uses, so the fine stride does not walk the grid's own
             // node pitch and bring the comb of ribs back at a smaller spacing.
             if (dephase) kilometres *= DephaseRatio;
-            kilometres = Math.Clamp(kilometres, MinimumNearStepKm, step * ElevationDatumKm);
+            // The caller's floor, in plane units, is what stops the fine stride outrunning the picture:
+            // with the finest caps installed the terrain's own spacing is 60 m, and walking that to the
+            // last metre costs 2.9 to 4.0 times the coarse march over sunlit Hermite for accuracy the
+            // mask cannot draw. See NearFieldPixelRatio for what each floor measured at.
+            float floorKm = Math.Max(MinimumNearStepKm, nearFloorPixel * ElevationDatumKm);
+            float ceilingKm = step * ElevationDatumKm;
+            if (floorKm >= ceilingKm) return 0;
+            kilometres = Math.Clamp(kilometres, floorKm, ceilingKm);
             return kilometres / ElevationDatumKm;
         }
 
@@ -290,7 +308,7 @@ namespace Zakfo.Unphased.Features.atlas {
         // everything above it is the mask that gets drawn.
         internal static float CastOcclusion(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
             float incidence, float localKm, float step, ReliefKernel relief, bool refineHorizon,
-            bool signedHorizon = false, bool nearField = false, bool dephase = false) {
+            bool signedHorizon = false, bool nearField = false, bool dephase = false, float nearFloorPixel = 0) {
             float heightRoom = (grid.HighestKm - localKm) / ElevationDatumKm;
             float cosine = MathF.Sqrt(Math.Max(0, 1 - incidence * incidence));
             if (cosine < 1e-6f) return 0;
@@ -299,7 +317,7 @@ namespace Zakfo.Unphased.Features.atlas {
             if (heightRoom <= 0 && (!signedHorizon || lowerTan >= 0)) return 0;
             var sunward = (sun - normal * incidence) / cosine;
             float nearStep = nearField
-                ? NearFieldStep(grid, normal, sun, incidence, step, dephase)
+                ? NearFieldStep(grid, normal, sun, incidence, step, dephase, nearFloorPixel)
                 : 0;
             // Estimate where the curved surface loses sight of even the highest terrain.
             // Use the lower edge of the solar disk so the bound also covers partial shadows.
