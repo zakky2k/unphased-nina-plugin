@@ -2,8 +2,9 @@
 
 ## Baseline
 
-The GitHub Beta is **0.11.8.0**, the packaging batch: the bundled photo texture is the 4K NASA
-derivative and the photorealistic sprites ship as a JPEG plus an alpha plane. The
+The GitHub Beta is **0.11.8.1**, the packaging batch: the bundled photo texture is the 4K NASA
+derivative and the photorealistic sprites ship as a JPEG plus an alpha plane, with the Base photo menu
+corrected to advertise the bundled map at its real 4,096 × 2,048. The
 [Beta installer](../README.md) points to the
 release ZIP. See the [changelog](../CHANGELOG.md#01160-beta) for the reworked print
 pipeline. The deep-zoom shadow fix uses targeted samples in
