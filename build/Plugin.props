@@ -8,15 +8,15 @@
          0.11.6.0 is the Beta with the reworked print pipeline, 0.11.6.1 the label
          that was missing beside its contrast switch, 0.11.7.0 the two smaller
          Atlas label sizes, 0.11.7.1 the label allowance split per side of the
-         terminator plus portrait paper in the print options, and 0.11.7.2 the
-         Fit full disk button in the print preview with the flat Atlas printing as
-         drawn.
+         terminator plus portrait paper in the print options, 0.11.7.2 the Fit
+         full disk button in the print popup with the flat Atlas printing as
+         drawn, and 0.11.7.3 that button moved into the row under the preview.
          Bump policy (the owner's, so it happens without being asked): once a
          decent batch of features is confirmed and approved in the app, bump the
          third digit and zero the last one - 0.9.2.0 becomes 0.9.3.0. When a whole
          major feature lands, bump the 0.x part and zero the rest - 0.9.x.y
          becomes 0.10.0.0. -->
-    <Version Condition="'$(Version)' == ''">0.11.7.2</Version>
+    <Version Condition="'$(Version)' == ''">0.11.7.3</Version>
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
     <!-- The plugin's display name, and the only place it is written. N.I.N.A. reads it as the

@@ -2,7 +2,7 @@
 
 ## Baseline
 
-The GitHub Beta is **0.11.7.2**. The [Beta installer](../README.md) points to the
+The GitHub Beta is **0.11.7.3**. The [Beta installer](../README.md) points to the
 release ZIP. See the [changelog](../CHANGELOG.md#01160-beta) for the reworked print
 pipeline. The deep-zoom shadow fix uses targeted samples in
 [CastOcclusion](../src/UnphasedNina/Features/atlas/LunarShadowRelief.cs#L254).
@@ -135,7 +135,9 @@ The plugin targets **.NET 8 for Windows** and requires
   `ResetZoomCommand` on the view model and captures the job again. `Resources.OnPrintAtlas` keeps the
   job in a local that the preview and the print both read lazily - do not capture it once up front,
   or the popup's Fit would print the old crop. `FitForPrint` returns the previous job when the view
-  cannot be captured yet, so the preview keeps an older crop instead of blanking.
+  cannot be captured yet, so the preview keeps an older crop instead of blanking. The owner asked for
+  the button **in the row under the preview, left of Print and Cancel** (0.11.7.3); a test pins that
+  row, so do not move it back into the "Print preview" caption line.
 - **Observatory clock.** Each N.I.N.A. profile can select an observatory time zone.
   Windows local time is the fallback. Keep UTC instants for astronomy and convert
   them at night boundaries, chart labels and alert display. The Atlas controls use
