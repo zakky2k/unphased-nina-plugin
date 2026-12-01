@@ -556,7 +556,18 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
             var asSeenPage = atlas.CreatePrintPage();
             var lighterPage = atlas.CreatePrintPage(new PrintOptions(PrintBrighten.Medium, false));
-            var labelledPage = atlas.CreatePrintPage(new PrintOptions(PrintBrighten.None, true));
+            var before = atlas.Map.Targets.Where(mark => !mark.Label.IsEmpty)
+                .Select(mark => (mark.Feature.Name, mark.Label)).ToArray();
+            Assert.That(before, Is.Not.Empty);
+            atlas.HighContrastLabels.IsChecked = true;
+            atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.That(settings.AtlasHighContrastLabels, Is.True);
+            Assert.That(atlas.Map.Targets.Where(mark => !mark.Label.IsEmpty)
+                .Select(mark => (mark.Feature.Name, mark.Label)), Is.EqualTo(before),
+                "at size zero the checkbox changes colors without moving or resizing label boxes");
+            atlas.AtlasLabelSize.Value = 2;
+            Assert.That(settings.AtlasLabelSize, Is.EqualTo(2));
+            var labelledPage = atlas.CreatePrintPage();
             var asSeen = PageImage(asSeenPage).ImageSource as BitmapSource;
             var lighter = PageImage(lighterPage).ImageSource as BitmapSource;
             var labelled = PageImage(labelledPage).ImageSource as BitmapSource;
@@ -569,7 +580,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 // The lightening itself, checked where it can be measured exactly.
                 Assert.That(atlas.PrintIsPhoto, Is.False);
                 Assert.That(atlas.DefaultPrintOptions().Brighten, Is.EqualTo(PrintBrighten.Light),
-                    "both atlas modes open a quarter lighter, because both print darker than they look");
+                    "both Atlas modes default to the gentler +12% gain");
                 // Lightening happens to the ground alone - the photograph, or the disc and mare fills and
                 // the shadow - so the map's ink: grid, outlines, markers and labels, comes back on top at
                 // full contrast. With the override off its marks land where they were; with it on, the
@@ -579,7 +590,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(labelled.PixelWidth, Is.EqualTo(asSeen.PixelWidth));
                 Assert.That(Differences(asSeen, labelled),
                     Is.GreaterThan(asSeen.PixelWidth * asSeen.PixelHeight * .005),
-                    "the label override left the printed labels the size they are on screen");
+                    "printed labels should use the current on-screen styling");
             });
 
             // The case that was actually printed: a photograph under the overlays. The lightening has to
@@ -591,20 +602,20 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.Multiple(() => {
                 Assert.That(atlas.PrintIsPhoto, Is.True);
                 Assert.That(atlas.DefaultPrintOptions().Brighten, Is.EqualTo(PrintBrighten.Light),
-                    "a photo starts out a quarter lighter, which is what the paper was missing");
+                    "a photo starts at +12%");
             });
             var photoPage = atlas.CreatePrintPage();
             var lighterPhotoPage = atlas.CreatePrintPage(new PrintOptions(PrintBrighten.Medium, false));
             var photo = PageImage(photoPage).ImageSource as BitmapSource;
             var lighterPhoto = PageImage(lighterPhotoPage).ImageSource as BitmapSource;
-            var labelledPhotoPage = atlas.CreatePrintPage(new PrintOptions(PrintBrighten.Light, true));
+            var labelledPhotoPage = atlas.CreatePrintPage(new PrintOptions(PrintBrighten.Light, false));
             var labelledPhoto = (BitmapSource)PageImage(labelledPhotoPage).ImageSource;
             double shadowStrength = atlas.ShadowLevel.Value;
             atlas.ShadowLevel.Value = 0;
-            var unshadedPage = atlas.CreatePrintPage(new PrintOptions(PrintBrighten.Light, true));
+            var unshadedPage = atlas.CreatePrintPage(new PrintOptions(PrintBrighten.Light, false));
             var unshaded = (BitmapSource)PageImage(unshadedPage).ImageSource;
             atlas.ShadowLevel.Value = shadowStrength;
-            Save(labelledPhotoPage, "lunar-atlas-photo-25-percent.png");
+            Save(labelledPhotoPage, "lunar-atlas-photo-12-percent.png");
             Save(unshadedPage, "lunar-atlas-photo-unshaded.png");
             Assert.Multiple(() => {
                 Assert.That(lighterPhoto.PixelWidth, Is.EqualTo(photo.PixelWidth));
@@ -615,17 +626,17 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 // Nothing on the sheet may rise faster than the percentage the dialog offered - that is
                 // what erased the terminator: the curve lifted the shadowed side far harder than the lit
                 // ground beside it, while a gain moves both by the same proportion.
-                Assert.That(Mean(lighterPhoto), Is.LessThanOrEqualTo(Mean(photo) * 1.5 + 1),
+                Assert.That(Mean(lighterPhoto), Is.LessThanOrEqualTo(Mean(photo) * 1.25 + 1),
                     "the page rose faster than the percentage it offered");
-                Assert.That(DarkMean(lighterPhoto), Is.LessThanOrEqualTo(DarkMean(photo) * 1.5 + 1),
+                Assert.That(DarkMean(lighterPhoto), Is.LessThanOrEqualTo(DarkMean(photo) * 1.25 + 1),
                     "the shadowed side of the moon rose faster than the percentage it offered");
                 Assert.That(StronglyShadedFraction(labelledPhoto, unshaded), Is.GreaterThan(.15),
-                    "the night-side mask stays in the photo when both print overrides are enabled");
+                    "the night-side mask stays in the photo with brightening and high-contrast labels");
             });
             Save(photoPage, "lunar-atlas-photo.png");
             Save(atlas.CreatePrintPage(PrintOptions.AsSeen), "lunar-atlas-photo-as-seen.png");
             Save(lighterPhotoPage, "lunar-atlas-lighter.png");
-            Save(atlas.CreatePrintPage(new PrintOptions(PrintBrighten.Medium, true)), "lunar-atlas-photo-labels.png");
+            Save(atlas.CreatePrintPage(new PrintOptions(PrintBrighten.Medium, false)), "lunar-atlas-photo-labels.png");
 
             var job = atlas.CapturePrintJob();
             var popup = PrintOptionsDialog.Build(host, true, atlas.DefaultPrintOptions(), job.Preview);
@@ -639,15 +650,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     AutomationProperties.GetName(image) == "Lunar Atlas print preview");
                 WaitForAtlas(() => preview.Source != null, atlas);
                 var firstPreview = (BitmapSource)preview.Source;
-                popup.Plus50.IsChecked = true;
+                popup.Plus25.IsChecked = true;
                 WaitForAtlas(() => preview.Source != firstPreview, atlas);
                 var brighterPreview = (BitmapSource)preview.Source;
-                popup.LabelSize.Value = 5;
-                WaitForAtlas(() => preview.Source != brighterPreview, atlas);
-                var largerPreview = (BitmapSource)preview.Source;
                 Assert.That(Mean(brighterPreview), Is.GreaterThan(Mean(firstPreview)));
-                Assert.That(Differences(brighterPreview, largerPreview), Is.GreaterThan(100));
-                Assert.That(popup.Chosen(), Is.EqualTo(new PrintOptions(PrintBrighten.Medium, 5)));
+                Assert.That(Differences(firstPreview, brighterPreview), Is.GreaterThan(100));
+                Assert.That(popup.Chosen(), Is.EqualTo(new PrintOptions(PrintBrighten.Medium, false)));
                 var folder = Environment.GetEnvironmentVariable("UNPHASED_PRINT_PREVIEW_DIR");
                 if (!string.IsNullOrEmpty(folder)) {
                     Directory.CreateDirectory(folder);
@@ -813,26 +821,19 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 // Both atlas modes ask, because a photograph and the flat map's grey fills both print
                 // darker than they look on a monitor.
                 Assert.That(photo.Brightness.Visibility, Is.EqualTo(Visibility.Visible));
-                Assert.That(photo.Plus25.IsChecked, Is.True,
-                    "the atlas starts a quarter lighter, because that is what the printer was getting wrong");
-                Assert.That(photo.LabelSize.Visibility, Is.EqualTo(Visibility.Visible));
-                Assert.That(photo.LabelSize.Value, Is.Zero);
-                Assert.That(photo.LabelSize.Maximum, Is.EqualTo(5));
-                Assert.That(photo.LabelSize.IsSnapToTickEnabled, Is.True);
+                Assert.That(photo.Plus12.IsChecked, Is.True);
+                Assert.That(Visual<Slider>(photo.Window), Is.Empty);
                 Assert.That(photo.LabelOverride.Visibility, Is.EqualTo(Visibility.Collapsed));
                 // The night chart is dark line work on white paper, so it is not offered a lightening
                 // that would only wash it out; it still gets the label size.
                 Assert.That(planner.Brightness.Visibility, Is.EqualTo(Visibility.Collapsed));
-                Assert.That(planner.LabelSize.Visibility, Is.EqualTo(Visibility.Collapsed));
                 Assert.That(planner.LabelOverride.Content, Is.EqualTo(PrintOptionsDialog.LabelOverrideText));
                 Assert.That(planner.Chosen(), Is.EqualTo(PrintOptions.AsSeen));
             });
-            photo.Plus50.IsChecked = true;
-            photo.LabelSize.Value = 5;
-            Assert.That(photo.Chosen(), Is.EqualTo(new PrintOptions(PrintBrighten.Medium, 5)));
-            double[] labelScales = Enumerable.Range(0, 6)
-                .Select(level => new PrintOptions(PrintBrighten.None, level).AtlasLabelScale).ToArray();
-            Assert.That(labelScales, Is.EqualTo(new[] { 1.0, 1.1, 1.2, 1.3, 1.4, 1.5 }).Within(1e-8));
+            photo.Plus25.IsChecked = true;
+            Assert.That(photo.Chosen().Level, Is.EqualTo(.25));
+            Assert.That(LunarVectorMap.LabelMetrics(0), Is.EqualTo((1d, 3d, 0d)));
+            Assert.That(LunarVectorMap.LabelMetrics(5), Is.EqualTo((1.5, 4.25, 1d)));
         }
 
         [Test]
@@ -915,8 +916,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(toggles.Any(c => AutomationProperties.GetName(c) == "Smooth shadow relief"),
                 Is.False, "averaging the relief at sample time cost close to a minute per deep zoom "
                     + "redraw without a comparable visible improvement");
-            Assert.That(toggles.TakeLast(2).Select(AutomationProperties.GetName),
-                Is.EqualTo(new[] { "Landing and impact sites", "Full-resolution shadows" }));
+            Assert.That(toggles.TakeLast(3).Select(AutomationProperties.GetName),
+                Is.EqualTo(new[] { "Landing and impact sites", "Full-resolution shadows", "High-contrast Atlas labels" }));
             Assert.That(Visual<ComboBox>(atlas.OptionsGroup), Is.Empty,
                 "a shadow smoothing radius was offered and withdrawn: it cost under ten milliseconds "
                     + "and halved the mask texture figure, but did not read as removing the ribbing");

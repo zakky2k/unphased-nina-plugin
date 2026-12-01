@@ -2,38 +2,24 @@
 
 ## Baseline
 
-The GitHub Beta is **0.11.0.0**, and the
-[Beta installer](../README.md) link points to that release. It reduces deep-zoom
-shadow ribbing in Balanced and **Full-resolution shadows** by sampling up to two
-half-steps around the strongest obstruction on partially shadowed rays.
-See [CastOcclusion](../src/UnphasedNina/Features/atlas/LunarShadowRelief.cs#L254)
-and the [changelog](../CHANGELOG.md#01100-beta).
+The GitHub Beta is **0.11.6.0**. The [Beta installer](../README.md) points to the
+release ZIP. See the [changelog](../CHANGELOG.md#01160-beta) for the reworked print
+pipeline. The deep-zoom shadow fix uses targeted samples in
+[CastOcclusion](../src/UnphasedNina/Features/atlas/LunarShadowRelief.cs#L254).
 
-The working tree carries **0.11.5.1**. **0.11.1.0**, the filtered-map removal below, was
-prepared but never published as a release. **0.11.2.0** adds printing to both views:
-[`ChartPrint`](../src/UnphasedNina/Features/ChartPrint.cs) draws the page - title, readouts,
-legend, the chart or atlas crop - and the two `*.Print.cs` partials decide what each view
-hands it. The planner offers a white-paper redraw or the screen colours; the Atlas prints the
-composed layers it is showing. **0.11.3.0** puts one question in front of the printer dialog:
-[`PrintOptionsDialog`](../src/UnphasedNina/Features/PrintOptionsDialog.cs) asks how much lighter
-the printed picture goes - 25 % or 50 %, and it starts at 25 % - and whether the feature
-labels are drawn larger and harder-edged for paper. Two things are worth knowing before changing
-any of this. Both views must hand the print thread a **frozen bitmap** for the picture: a live
-drawing that borrows the brushes the on-screen chart is painting with cannot be frozen or shared,
-the print queue reads the page back on its own worker thread, finds nothing it can use, and the job
-arrives empty - a blank sheet, a zero-byte PDF, no exception anywhere
-(`PrintedChartsReachThePrinterAsFrozenPictures` keeps that true). And lightening must never reach the
-lettering or a line, so the page is built in two halves: the **ground** is captured alone, lifted by
-[`PrintPicture`](../src/UnphasedNina/Features/PrintOptions.cs), and the ink is drawn
-back over it. In Photo mode the ground is the photo layers; in Atlas mode there is no photograph, so
-`LunarVectorMap.DrawMap` keeps its fills and its linework separable and the print capture asks for one
-half at a time (`PrintLayer.Terrain` / `PrintLayer.Ink`, 0.11.5.0 - the mare fill is ground, its rim is
-ink, and so is the terminator shading part of the ground). Keep that split intact when touching
-`DrawMap`, and remember `CapturePrint` never touches the live map's hit targets. The lift itself is a
-**gain, not a curve** (0.11.5.1): the dialog promises 25 % or 50 % and the sheet has to get exactly
-that, every tone rising by the same proportion so the day/night difference keeps the depth the shadow
-slider set. A gamma curve looked fine on a lit-side crop and ruined the terminator - at "+25 %" it
-moved a shadowed tone by over half again while the bright terrain beside it hardly moved.
+[ChartPrint](../src/UnphasedNina/Features/ChartPrint.cs) draws the page, including
+the readouts and legend. Both views supply a frozen bitmap so the print worker can
+access it safely. The Night Planner offers a white-paper chart or the screen colors.
+The [Atlas print path](../src/UnphasedNina/Features/atlas/LunarAtlasView.Print.cs)
+captures the current frame and label settings. It expands the crop around the same
+center and at the same scale to fit the selected paper. The live preview uses an A4
+landscape layout and reuses the terrain and shadow renders as brightness changes.
+
+Keep the Atlas ground, shadows and ink separate. The +12% and +25% options apply a
+gain to the ground. The selected Shadow intensity then blends in the night side and
+cast shadows, followed by the overlays and labels. The detached print map preserves
+the on-screen label settings and keeps print hit targets out of the live map.
+
 
 **0.11.4.0** retunes the **Overlay details** slider in `LunarVectorMap`, and its schedule is a rule,
 not a preference: `OverlayFloors(detail, minorFloor)` returns the label floor, the outline floor and

@@ -165,7 +165,8 @@ namespace Zakfo.Unphased.Features.atlas {
             if (e.PropertyName is nameof(PluginSettings.AtlasOverlayColor) or nameof(PluginSettings.AtlasGridColor)
                 or nameof(PluginSettings.AtlasSurfaceColor) or nameof(PluginSettings.AtlasMareColor)
                 or nameof(PluginSettings.AtlasNightInvert) or nameof(PluginSettings.AtlasNightLabels)
-                or nameof(PluginSettings.AtlasGrid) or nameof(PluginSettings.AtlasLandings)) {
+                or nameof(PluginSettings.AtlasGrid) or nameof(PluginSettings.AtlasLandings)
+                or nameof(PluginSettings.AtlasLabelSize) or nameof(PluginSettings.AtlasHighContrastLabels)) {
                 if (overlayUpdate?.Status != DispatcherOperationStatus.Pending)
                     overlayUpdate = Dispatcher.InvokeAsync(UpdateOverlays);
                 return;
@@ -361,6 +362,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 (settings?.AtlasGridColorBrush ?? PlannerPalette.AtlasGridDefault).Color,
                 settings?.AtlasNightInvert != false, settings?.AtlasLandings != false,
                 PlannerPalette.ParseHex(settings?.AtlasSurfaceColor), PlannerPalette.ParseHex(settings?.AtlasMareColor));
+            Map.SetLabelStyle(settings?.AtlasLabelSize ?? 0, settings?.AtlasHighContrastLabels == true);
             ShowFeature(Map.Selected);
         }
 

@@ -81,6 +81,8 @@ namespace Zakfo.Unphased.Features.settings {
         private string atlasSurfaceColor = string.Empty, atlasMareColor = string.Empty;
         private string atlasColoursReadout = string.Empty;
         private bool atlasNightInvert = true, atlasNightLabels, atlasGrid, atlasLandings = true;
+        private bool atlasHighContrastLabels;
+        private int atlasLabelSize;
         // The Atlas sliders' shipped starting point, their range, and how far the shadow
         // smoothing may go. The Atlas view reads these rather than carrying its own numbers,
         // so the Values a person meets on a fresh install and the values Reset All offers
@@ -187,6 +189,9 @@ namespace Zakfo.Unphased.Features.settings {
                 atlasOverlayDetail = Number("atlasOverlayDetail", atlasOverlayDetail, 0, 1);
                 atlasShadowIntensity = Number("atlasShadowIntensity", atlasShadowIntensity, 0, 1);
                 atlasPhotoContrast = Number("atlasPhotoContrast", atlasPhotoContrast, MinPhotoContrast, MaxPhotoContrast);
+                atlasLabelSize = (int)Number("atlasLabelSize", 0, 0, MaxAtlasLabelSize);
+                atlasHighContrastLabels = root.TryGetProperty("atlasHighContrastLabels", out var highContrast)
+                    && highContrast.ValueKind == JsonValueKind.True;
                 atlasFullShadowResolution = Flag("atlasFullShadowResolution", atlasFullShadowResolution);
                 atlasDefaultOverlayDetail = Number("atlasDefaultOverlayDetail", atlasDefaultOverlayDetail, 0, 1);
                 atlasDefaultShadowIntensity = Number("atlasDefaultShadowIntensity", atlasDefaultShadowIntensity, 0, 1);
@@ -443,6 +448,29 @@ namespace Zakfo.Unphased.Features.settings {
         /// The Atlas controls as the panel left them. Saved as they change, so a panel reopened
         /// tomorrow is the way it was shut, and nothing else moves them.
         /// </summary>
+        public const int MaxAtlasLabelSize = 5;
+
+        public int AtlasLabelSize {
+            get => atlasLabelSize;
+            set {
+                int size = Math.Clamp(value, 0, MaxAtlasLabelSize);
+                if (atlasLabelSize == size) return;
+                atlasLabelSize = size;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasLabelSize));
+            }
+        }
+
+        public bool AtlasHighContrastLabels {
+            get => atlasHighContrastLabels;
+            set {
+                if (atlasHighContrastLabels == value) return;
+                atlasHighContrastLabels = value;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasHighContrastLabels));
+            }
+        }
+
         public double AtlasOverlayDetail {
             get => atlasOverlayDetail;
             set {
@@ -587,11 +615,14 @@ namespace Zakfo.Unphased.Features.settings {
             atlasOverlayDetail = atlasDefaultOverlayDetail;
             atlasShadowIntensity = atlasDefaultShadowIntensity;
             atlasPhotoContrast = atlasDefaultPhotoContrast;
+            atlasLabelSize = 0;
+            atlasHighContrastLabels = false;
             atlasFullShadowResolution = atlasDefaultFullShadowResolution;
             SaveGlobal();
             foreach (string name in new[] {
                 nameof(AtlasNightInvert), nameof(AtlasNightLabels), nameof(AtlasGrid), nameof(AtlasLandings),
                 nameof(AtlasOverlayDetail), nameof(AtlasShadowIntensity), nameof(AtlasPhotoContrast),
+                nameof(AtlasLabelSize), nameof(AtlasHighContrastLabels),
                 nameof(AtlasFullShadowResolution),
             }) RaisePropertyChanged(name);
         }
@@ -968,6 +999,7 @@ namespace Zakfo.Unphased.Features.settings {
                     atlasOverlayColor, atlasGridColor, atlasSurfaceColor, atlasMareColor, atlasColoursReadout,
                     atlasNightInvert, atlasNightLabels, atlasGrid, atlasLandings,
                     atlasOverlayDetail, atlasShadowIntensity, atlasPhotoContrast,
+                    atlasLabelSize, atlasHighContrastLabels,
                     atlasFullShadowResolution,
                     atlasDefaultOverlayDetail, atlasDefaultShadowIntensity, atlasDefaultPhotoContrast,
                     atlasDefaultFullShadowResolution,

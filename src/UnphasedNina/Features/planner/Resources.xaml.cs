@@ -22,10 +22,7 @@ namespace Zakfo.Unphased.Features.planner {
             OpenMenu(button, button.ContextMenu);
         }
 
-        // Both print routes ask what the paper should get before the dialog opens: how much lighter the
-        // picture goes, and whether the labels are drawn larger. The atlas offers brightness in either
-        // mode, because its grey fills print dark too; the night chart is line work on white paper and
-        // has nothing to lighten. Nothing here changes what is on screen.
+        // Atlas printing inherits the on-screen labels and previews the selected brightness.
         private void OnPrintAtlas(object sender, RoutedEventArgs e) {
             if (sender is not Button { CommandParameter: LunarAtlasView atlas }
                 || atlas.CapturePrintJob() is not { } job) return;
