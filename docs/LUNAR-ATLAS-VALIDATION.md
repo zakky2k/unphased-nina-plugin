@@ -209,16 +209,16 @@ dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filt
 
 ## Source and cache sizes
 
-The free-space check in `LunarAtlasAssets` is built from measured figures rather than estimates. The cache
-column is the size the installed cache actually reached: four of them are copies installed on a machine
-that still holds them, and the 8K one came from `InstallsAHandFetchedMapWithoutDownloading`. The 16K row is
-the only figure that was not re-measured here, because that source TIFF is no longer kept locally; the
-code budgets it at 30 MiB against a 27 MiB observation.
+The free-space check in `LunarAtlasAssets` is built from measured figures rather than estimates. Every cache
+column below is a conversion this repository produced from the published NASA source: four are copies
+installed on a machine that still holds them, and the 8K and 16K rows came from `ConvertsPublishedNasaSource`
+and `InstallsAHandFetchedMapWithoutDownloading`, whose sources are kept in `assets/nasa` and
+`artifacts/atlas-sources`.
 
-| Map | NASA source | Installed cache | Converted to |
+| Map | NASA source | Converted cache | Converted to |
 | --- | ---: | ---: | --- |
 | NASA 2019 8K | 50,641,970 B | 7,612,126 B | one JPEG at quality 90 |
-| NASA 2019 16K | 187,004,094 B | 31,457,280 B budgeted | one JPEG at quality 90 |
+| NASA 2019 16K | 187,004,094 B | 27,083,230 B | one JPEG at quality 90 |
 | NASA 2019 RGB 8-bit | 518,090,428 B | 78,812,781 B | tiles |
 | NASA 2025 RGB 16-bit | 2,618,490,100 B | 62,738,936 B | tiles |
 | NASA LOLA 16 ppd | 33,201,026 B | 29,586,733 B | zlib raw rows |
@@ -235,3 +235,54 @@ dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filt
 ```
 
 `ConvertsPublishedNasaSource` prints the same pairing for every source held in `UNPHASED_NASA_FIXTURES`.
+
+## What the two full-size colour maps actually carry
+
+Both 27,360 × 13,680 maps are the same source rendered twice. [NASA SVS 4720](https://svs.gsfc.nasa.gov/4720)
+states they are adapted from the Hapke normalized LROC WAC mosaic using R = 643, G = 566 and B = 415 nm, the
+2025 one rebuilt "using commercial image processing software", and that the WAC source stops at ±70° with the
+missing latitudes filled from a low-resolution LOLA albedo map. 27,360 pixels over 360° is 76 pixels per
+degree, which is **399 m per pixel at the equator**; the [LROC WAC_HAPKE product page](https://data.lroc.im-ldi.com/lroc/view_rdr/WAC_HAPKE)
+states 400 m/pixel, so neither map is a resample of something finer. The albedo fill is
+[LDAM at 3032 m/pixel](https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/cylindrical/float_img/ldam_10_float.lbl),
+so past ±70° neither file holds WAC data at all.
+
+`ComparesTheTwoFullSizeColourMosaics` samples every sixteenth scanline of each file and reports, per
+ten-degree latitude band, the mean channel spread (chroma), mean level, mean adjacent-pixel level step
+(gradient) and the fraction of pure white pixels. Selected rows, all values on a 0-255 scale:
+
+| Latitude | Map | Chroma | Level | Gradient | White |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 60 to 70 | 2019 8-bit | 8.17 | 167.9 | 1.918 | 0.1 % |
+| 60 to 70 | 2025 16-bit | 9.13 | 202.3 | 0.917 | 0.1 % |
+| 70 to 80 | 2019 8-bit | 8.97 | 171.0 | 1.021 | 0.0 % |
+| 70 to 80 | 2025 16-bit | 8.59 | 204.7 | **0.047** | 0.1 % |
+| 80 to 90 | 2019 8-bit | 8.96 | 170.1 | 0.597 | 0.0 % |
+| 80 to 90 | 2025 16-bit | 8.03 | 208.6 | **0.032** | 0.0 % |
+| −70 to −80 | 2019 8-bit | 9.01 | 169.2 | 1.055 | 0.0 % |
+| −70 to −80 | 2025 16-bit | 12.10 | 190.4 | **0.049** | 0.0 % |
+| −30 to −40 | 2019 8-bit | 7.87 | 144.3 | 3.081 | 0.0 % |
+| −30 to −40 | 2025 16-bit | 9.36 | 183.0 | 2.585 | 0.0 % |
+
+What that says, against how the two look side by side in PixInsight:
+
+- Above ±70° the 2025 map carries almost no local detail: adjacent pixels differ by 0.03-0.05 levels, a
+  near-constant bright field, against 0.6-1.1 in the 2019 map - twenty times more. This is not clipping
+  (white pixels stay under 0.2 %) and it is not the plugin: it is in the source file.
+- The 2019 map does show texture in the same bands, but both maps are filled there from a 3 km albedo map
+  upsampled about seven times, so that texture is resampling and inpainting, not surface resolution.
+  Neither file is a polar-enhanced mosaic.
+- In the region where the WAC data exists the 2019 map is 15-20 % higher in gradient energy, which is the
+  sharpness the observer sees away from the poles too.
+- Colour is not what separates them. Both sit at 6-12 levels of channel spread; the 2025 map is more
+  chromatic at mid and high latitudes (9-12 against 8-9) and less so near the equator. Its real advantage
+  is 16-bit depth, which survives the stretch that makes the colour obvious.
+- The SVS page says the 2025 map "adds greater detail in the polar regions", which the measurements above
+  contradict at the pixel level. The two LROC blog posts SVS cite could not be reached from this machine,
+  so the reason for the difference is unconfirmed; different resampling and inpainting in the 2025 build is
+  the plausible explanation rather than different data.
+
+```powershell
+$env:UNPHASED_NASA_FIXTURES = "C:\path\to\the\published\TIFFs"
+dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~ComparesTheTwoFullSizeColourMosaics" --logger "console;verbosity=detailed"
+```

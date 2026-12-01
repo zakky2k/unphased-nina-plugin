@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.8.8 Beta
+
+### The 16K map's converted size is measured, not budgeted
+
+The previous release left one figure estimated: it budgeted the 16K map's cache at 30 MiB on the grounds
+that the source TIFF was not kept to re-measure. It is kept, in `assets/nasa`, and
+`ConvertsPublishedNasaSource` now includes it: the cache is **27,083,230 bytes**. Installing that map from a
+file you placed asks for 90 MiB free instead of 94, and downloading it asks for 268 MiB instead of 272.
+
+Also recorded in [lunar atlas validation](docs/LUNAR-ATLAS-VALIDATION.md#what-the-two-full-size-colour-maps-actually-carry):
+the two 27,360 × 13,680 colour maps are the same source rendered twice at 399 m per pixel, and above ±70°
+**neither** carries LROC WAC data - both are filled from a 3 km albedo map. Measured row by row, the 2025
+map's polar caps hold almost no local detail at all, which is why they look soft.
+
 ## 0.11.8.7 Beta
 
 ### Free space is asked for by route, not per map
