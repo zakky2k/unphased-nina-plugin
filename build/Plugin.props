@@ -12,7 +12,7 @@
          full disk button in the print popup with the flat Atlas printing as
          drawn, and 0.11.7.3 that button moved into the row under the preview, and
           0.11.8.0 the packaging batch: the bundled photo texture is the 4K NASA derivative and the
-          photorealistic sprites ship as a JPEG plus an alpha plane, which took 7.2 MB out of the
+          photorealistic sprites ship as a JPEG plus an alpha plane, which took 7 MB out of the
           download and 75 MB out of the decoded photo buffer.
          Bump policy (the owner's, so it happens without being asked): once a
          decent batch of features is confirmed and approved in the app, bump the

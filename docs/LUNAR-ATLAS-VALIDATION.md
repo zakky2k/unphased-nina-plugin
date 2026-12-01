@@ -68,6 +68,12 @@ At 100%, the shared mask puts fully occluded terrain and the lunar night side at
 | Compressed increase since before Lunar Atlas | 8,934,699 |
 | Embedded vector map as installed | 136,698 |
 | Embedded color + elevation + vector assets as installed | 8,897,942 |
+| Verified v0.11.7.3 Beta ZIP, the last with the 8K texture inside the assembly | 11,234,150 |
+| Verified v0.11.8.0 Beta ZIP with the 4K texture and the split glyph sheet | 3,825,451 |
+| `UnphasedNina.dll` at v0.11.7.3 | 11,386,880 |
+| `UnphasedNina.dll` at v0.11.8.0 | 3,938,816 |
+| Embedded payload at v0.11.8.0: 4K color, glyph JPEG + alpha plane, elevation, vector map | 3,436,417 |
+| Decoded photo buffer at 4K, against 100,663,296 at 8K | 25,165,824 |
 
 The Release archive passed schema, checksum, version, licence and file-list checks.
 Packaging rejected a deliberately oversized test archive before it could be written
