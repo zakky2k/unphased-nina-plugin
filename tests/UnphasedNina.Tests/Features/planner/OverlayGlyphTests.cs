@@ -108,6 +108,26 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
+        public void TheRepackedSheetKeepsItsRimsClear() {
+            // The artwork ships as an RGB JPEG plus a zlib alpha plane rather than one PNG, so the rims
+            // are what a packaging mistake would show first: a dropped or misaligned plane leaves the
+            // glyph with a square of colour around it instead of clear corners.
+            var pictures = new DrawingGroup();
+            using (var dc = pictures.Open())
+                Assert.That(PhotorealisticGlyphs.DrawBody(dc, NOVAS.Body.Moon, new Point(16, 16), 11.5,
+                    Brushes.White, Brushes.Black, null, night: false), Is.True);
+            var sprite = (BitmapSource)((ImageDrawing)pictures.Children.Single()).ImageSource;
+            int stride = sprite.PixelWidth * 4;
+            var pixels = new byte[stride * sprite.PixelHeight];
+            sprite.CopyPixels(pixels, stride, 0);
+            int centre = (sprite.PixelHeight / 2 * sprite.PixelWidth + sprite.PixelWidth / 2) * 4;
+            Assert.Multiple(() => {
+                Assert.That(pixels[3], Is.LessThan(30), "outside the artwork the sheet stays clear");
+                Assert.That(pixels[centre + 3], Is.GreaterThan(240), "the middle of the disc is opaque");
+            });
+        }
+
+        [Test]
         public void APhaseMaskFollowsTheBrightSideAroundTheDisc() {
             var centre = new Point(16, 16);
             var right = NightChartControl.IlluminatedDisc(centre, 10, new BodyIllumination(.5, 0));

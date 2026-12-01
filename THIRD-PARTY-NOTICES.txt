@@ -57,10 +57,14 @@ Media usage: https://www.nasa.gov/nasa-brand-center/images-and-media/
 
 The bundled Photo texture is a derivative of the 8K lroc_color_poles_8k.tif (source SHA-256
 4AF8B0CD4D50C30851359D98E7E72040240DD8D03256B58B345B5B76E9EDB4EF): a LRO LROC WAC color
-mosaic based on Arizona State University's Hapke-normalized data, re-encoded as a baseline
-JPEG at quality 90 with 4:4:4 chroma and no resampling (assets/lroc_color_8k.jpg in the
-source repository, SHA-256 2DEC6A93B89F55FD3C6CB457BAB80CC8A4D1012B1015359B0D00C3DB99FA2C05,
-regenerable with tools/prepare-lunar-photo.py). The original TIFF is not redistributed.
+mosaic based on Arizona State University's Hapke-normalized data, resampled to 4,096 × 2,048
+with a Lanczos filter and re-encoded as a baseline JPEG at quality 85 with 4:4:4 chroma
+(assets/lroc_color_4k.jpg in the source repository, SHA-256
+451E86BBE5725F12125F087518ACD0A024B6F69F4619500C36822E2C3B88693F, regenerable with
+tools/prepare-lunar-photo.py, which also writes the unresampled 8K derivative
+assets/lroc_color_8k.jpg, SHA-256 2DEC6A93B89F55FD3C6CB457BAB80CC8A4D1012B1015359B0D00C3DB99FA2C05).
+The original TIFF is not redistributed; the 8K and larger mosaics are optional downloads that
+the plugin fetches and converts on the person's own machine.
 Its elevation map is derived from
 NASA's 1440 × 720 ldem_4_uint.tif, based on LRO LOLA data. The TIFF was bilinearly resampled
 to 1024 × 512 at pixel centers and stored as zlib-compressed little-endian 16-bit samples
@@ -75,6 +79,10 @@ CGI Moon Kit (SVS 4720, https://svs.gsfc.nasa.gov/4720/). After confirmation the
 validates the source file, converts it into a local cache under
 %LOCALAPPDATA%\Unphased\lunar-atlas, and delete the originals. Nothing is fetched unless
 the person clicks the button, and the plugin works fully without these files.
+  lroc_color_poles_8k.tif — 8,192 × 4,096 color map, 50,641,970 bytes,
+  SHA-256 4AF8B0CD4D50C30851359D98E7E72040240DD8D03256B58B345B5B76E9EDB4EF, at
+  https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_8k.tif
+  (re-encoded as an optimized JPEG cache; this is the map earlier releases carried inside the plugin)
   lroc_color_poles_16k.tif — 16,384 × 8,192 color map, 187,004,094 bytes,
   SHA-256 DBFF4356479764D89F9FD7722140043EDDBC2CAFBAD4DEC5950858E2DF77AC54, at
   https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_16k.tif

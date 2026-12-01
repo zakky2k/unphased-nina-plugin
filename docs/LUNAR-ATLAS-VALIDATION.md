@@ -128,16 +128,20 @@ The Atlas view uses approximate crater rings and preserves phase and libration.
 Photo works offline with the embedded texture. Optional NASA maps and the
 Robbins overlay require confirmation before download. The bundled texture source is
 the NASA SVS 4720 `lroc_color_poles_8k.tif`, 50,641,970 bytes with SHA-256
-4AF8B0CD4D50C30851359D98E7E72040240DD8D03256B58B345B5B76E9EDB4EF. It is encoded
-without resampling at JPEG quality 90 with 4:4:4 chroma to `assets/lroc_color_8k.jpg`,
-7,790,543 bytes with SHA-256
-2DEC6A93B89F55FD3C6CB457BAB80CC8A4D1012B1015359B0D00C3DB99FA2C05, and embedded in
-the plugin. `tools/prepare-lunar-photo.py` pins the source hash and regenerates the
-derivative. The explicit smoke test `VerifyAndRenderBundledPhotoTexture` checks the
-embedded copy's hash and 8,192 × 4,096 size and exports a Copernicus crop to
-`photo-crop-8k.png`; the crop shows finer markings on the lit terrain than the former
-2K texture. Decoded, the texture is one 100.7 MB RGB buffer held by the renderer's
-cache for the process lifetime. Both views use the bundled elevation grid by default
+4AF8B0CD4D50C30851359D98E7E72040240DD8D03256B58B345B5B76E9EDB4EF. It is resampled to
+4,096 × 2,048 with a Lanczos filter and encoded at JPEG quality 85 with 4:4:4 chroma to
+`assets/lroc_color_4k.jpg`, 1,495,587 bytes with SHA-256
+451E86BBE5725F12125F087518ACD0A024B6F69F4619500C36822E2C3B88693F, and embedded in the plugin.
+`tools/prepare-lunar-photo.py` pins the source hash and regenerates the derivative; `--width 8192`
+writes the unresampled 8K map earlier releases embedded (`assets/lroc_color_8k.jpg`, 7,790,543 bytes
+with SHA-256 2DEC6A93B89F55FD3C6CB457BAB80CC8A4D1012B1015359B0D00C3DB99FA2C05), and that map is now an
+entry in the Base photo menu next to 16K and the tiled mosaics, fetched and converted on request.
+The explicit smoke test `VerifyAndRenderBundledPhotoTexture` checks the embedded copy's hash and
+4,096 × 2,048 size and exports a Copernicus crop to `photo-crop-4k.png`. Decoded, the texture is one
+25.2 MB RGB buffer held by the renderer's cache for the process lifetime, against 100.7 MB for the 8K
+map. The panel caps its relief raster at 1,536 px and a whole-disc print samples about 2.2k, so the
+smaller map already carries more than those paths read; deep zoom on paper is where the larger
+downloads pay off. Both views use the bundled elevation grid by default
 and refresh their shared shadow mask after a detail map is installed or removed.
 
 ## 0.10.0.0 render measurements

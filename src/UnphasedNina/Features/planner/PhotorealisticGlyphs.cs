@@ -2,6 +2,8 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using NINA.Astrometry;
+using System.IO;
+using System.IO.Compression;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -121,9 +123,7 @@ namespace Zakfo.Unphased.Features.planner {
         }
 
         private static BitmapSource[] Load(bool night) {
-            using var stream = typeof(PhotorealisticGlyphs).Assembly.GetManifestResourceStream("PhotorealisticGlyphs.png");
-            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-            BitmapSource atlas = decoder.Frames[0];
+            BitmapSource atlas = Sheet();
             if (night) {
                 atlas = new FormatConvertedBitmap(atlas, PixelFormats.Bgra32, null, 0);
                 int stride = atlas.PixelWidth * 4;
@@ -143,5 +143,41 @@ namespace Zakfo.Unphased.Features.planner {
                 return (BitmapSource)sprite;
             }).ToArray();
         }
+
+        /// <summary>
+        /// Reassembles the sprite sheet from the two parts it ships as: an RGB JPEG for the
+        /// photographs and a zlib alpha plane for the rims. A PNG of photographs pays for the
+        /// photographic content and again for the alpha stored inside every pixel, which is what made
+        /// this one asset 1.8 MB. The result is the same premultiplied BGRA sheet the PNG decoder used
+        /// to hand back, so every sprite downstream is unchanged.
+        /// </summary>
+        private static BitmapSource Sheet() {
+            using var sheet = Open("PhotorealisticGlyphs.jpg");
+            using var mask = Open("PhotorealisticGlyphs.Alpha.zlib");
+            var rgb = new FormatConvertedBitmap(BitmapFrame.Create(sheet, BitmapCreateOptions.None, BitmapCacheOption.OnLoad),
+                PixelFormats.Bgr24, null, 0);
+            int width = rgb.PixelWidth, height = rgb.PixelHeight, stride = width * 4;
+            var alpha = new byte[width * height];
+            using (var plane = new ZLibStream(mask, CompressionMode.Decompress)) plane.ReadExactly(alpha);
+            if (alpha.Length != width * height)
+                throw new InvalidDataException("The glyph alpha plane does not match the glyph sheet.");
+            var color = new byte[width * height * 3];
+            rgb.CopyPixels(color, width * 3, 0);
+            var pixels = new byte[stride * height];
+            for (int sample = 0, pixel = 0; sample < alpha.Length; sample++, pixel += 4) {
+                byte coverage = alpha[sample];
+                pixels[pixel] = (byte)(color[sample * 3] * coverage / 255);
+                pixels[pixel + 1] = (byte)(color[sample * 3 + 1] * coverage / 255);
+                pixels[pixel + 2] = (byte)(color[sample * 3 + 2] * coverage / 255);
+                pixels[pixel + 3] = coverage;
+            }
+            var atlas = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, stride);
+            atlas.Freeze();
+            return atlas;
+        }
+
+        private static Stream Open(string name) =>
+            typeof(PhotorealisticGlyphs).Assembly.GetManifestResourceStream(name)
+                ?? throw new InvalidDataException($"Missing embedded glyph asset {name}.");
     }
 }

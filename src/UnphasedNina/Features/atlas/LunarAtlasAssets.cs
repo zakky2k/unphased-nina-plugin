@@ -30,6 +30,13 @@ namespace Zakfo.Unphased.Features.atlas {
         internal const string ColorSha256 = "DBFF4356479764D89F9FD7722140043EDDBC2CAFBAD4DEC5950858E2DF77AC54";
         internal const int ColorWidth = 16384, ColorHeight = 8192;
 
+        // The 8K mosaic that earlier releases carried inside the assembly. It is now an upgrade like
+        // the others: the bundled texture is the 4K derivative every install can hold.
+        internal const string Color8kFile = "lroc_color_poles_8k.tif";
+        internal const string Color8kSha256 = "4AF8B0CD4D50C30851359D98E7E72040240DD8D03256B58B345B5B76E9EDB4EF";
+        internal const int Color8kWidth = 8192, Color8kHeight = 4096;
+        internal const string HighColorCache = "color-16k.jpg";
+
         internal sealed record NasaAsset(string Name, string File, string Checksum, string Cache, int Width,
             int Height, string Size, long Bytes, long MinimumFreeBytes, bool Elevation, bool Tiled) {
             // Set for mosaics whose samples are 16-bit and whose raw high byte is noticeably
@@ -48,6 +55,8 @@ namespace Zakfo.Unphased.Features.atlas {
         ];
 
         internal static readonly NasaAsset[] PhotoOptions = [
+            new("NASA 2019 8K", Color8kFile, Color8kSha256, "color-8k.jpg",
+                Color8kWidth, Color8kHeight, "48.3 MiB", 50_641_970, 160L << 20, false, false),
             new("NASA 2019 16K", ColorFile, ColorSha256, "color-16k.jpg",
                 ColorWidth, ColorHeight, "178.3 MiB", 187_004_094, 512L << 20, false, false),
             new("NASA 2019 RGB 8-bit TIFF", "lroc_color_poles.tif", "15A6B44B26DC963123EA6E14C4E1E193DAA00162D8B40AC36BF3CC0E0740D287", "color-2019-full.tiles",
@@ -59,7 +68,9 @@ namespace Zakfo.Unphased.Features.atlas {
         internal static string FolderPath { get; set; } = System.IO.Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Unphased", "lunar-atlas");
 
-        internal static string ColorCachePath => PhotoOptions[0].Path;
+        // Named rather than indexed: the menu now runs smallest to largest, so the first entry is no
+        // longer the deep cache the render smoke test pins.
+        internal static string ColorCachePath => System.IO.Path.Combine(FolderPath, HighColorCache);
         internal static string RobbinsCachePath => System.IO.Path.Combine(FolderPath, "robbins-v1.gz");
 
         internal const string RobbinsUrl = "https://astrogeology.usgs.gov/ckan/dataset/f89f5478-b69a-486c-b9b5-30d7b0c5ad2b/resource/c4f25cc2-4f8a-4207-a845-5e176da3ac5a/download/lunar_crater_database_robbins_2018";

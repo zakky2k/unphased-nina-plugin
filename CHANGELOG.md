@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.11.8.0 Beta
+
+### The download is 7 MB smaller and the photo view holds 75 MB less memory
+
+Nothing you see has moved. What changed is what the plugin carries.
+
+- **The bundled photo texture is now the 4K NASA map** - 4,096 × 2,048, 1.4 MB instead of 7.4 MB. The
+  panel never samples more than 1,536 pixels across the disc and a whole-disc print about 2,200, so the
+  smaller map already holds more than those paths read. Deep zoom on paper is where the extra detail
+  helps, and **the 8K mosaic is now a download** in the Base photo menu next to 16K: fetched once,
+  converted, cached, exactly like the other upgrades. The bundled map is regenerated from the same
+  pinned NASA source; a Copernicus crop rendered from the two maps differs by 2.3 levels on average,
+  with most pixels within one level.
+- **The photorealistic sprites ship as a JPEG plus a separate alpha plane** - 0.73 MB instead of 1.8 MB,
+  because a PNG of photographs stores the alpha inside every pixel. The PNG stays the master artwork in
+  the repository and the plugin reassembles the same sheet when it loads. Rendered glyph sheets differ
+  by 0.04 levels on average, two pixels in the whole sheet by more than eight.
+- Decoded, the photo view now keeps a 25 MB buffer for the life of the process rather than 101 MB.
+
 ## 0.11.7.3 Beta
 
 ### Fit full disk moved down to the buttons

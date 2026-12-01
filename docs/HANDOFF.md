@@ -2,7 +2,9 @@
 
 ## Baseline
 
-The GitHub Beta is **0.11.7.3**. The [Beta installer](../README.md) points to the
+The GitHub Beta is **0.11.8.0**, the packaging batch: the bundled photo texture is the 4K NASA
+derivative and the photorealistic sprites ship as a JPEG plus an alpha plane. The
+[Beta installer](../README.md) points to the
 release ZIP. See the [changelog](../CHANGELOG.md#01160-beta) for the reworked print
 pipeline. The deep-zoom shadow fix uses targeted samples in
 [CastOcclusion](../src/UnphasedNina/Features/atlas/LunarShadowRelief.cs#L254).
@@ -69,9 +71,18 @@ The plugin targets **.NET 8 for Windows** and requires
   the package-size budget and the Windows render measurements for the current state.
 - Regenerate the bundled vector map with [`tools/prepare-lunar-atlas.py`](../tools/prepare-lunar-atlas.py)
   (pinned Gazetteer KMZ and mare shapefile ZIP plus `assets/landing-sites.tsv`).
-- Photo ships an embedded 8K NASA color JPEG (`assets/lroc_color_8k.jpg`). Both views work
-  offline with the bundled maps. The NASA and Robbins upgrades are explicit downloads. Regenerate the embedded texture with
-  [`tools/prepare-lunar-photo.py`](../tools/prepare-lunar-photo.py) (NASA 8K TIFF → JPEG q90 4:4:4).
+- Photo ships an embedded 4K NASA color JPEG (`assets/lroc_color_4k.jpg`) rather than the 8K map: the
+  panel caps its relief raster at 1,536 px and a whole-disc print samples about 2.2k, so the smaller
+  map covers every offline path and keeps 6 MB out of the download. The 8K mosaic and larger are
+  entries in the Base photo menu. Both views work offline with the bundled maps, and the NASA and
+  Robbins upgrades stay explicit downloads. Regenerate the embedded texture with
+  [`tools/prepare-lunar-photo.py`](../tools/prepare-lunar-photo.py) (NASA 8K TIFF → Lanczos 4096 → JPEG q85 4:4:4;
+  `--width 8192` writes the unresampled map).
+- The photorealistic sprites ship as two embedded parts, `assets/photorealistic-glyphs.jpg` for the
+  photographs and `assets/photorealistic-glyphs-alpha.zlib` for the rims, because a PNG of photographs
+  stores the alpha inside every pixel. The PNG stays the master and the reviewer's file;
+  [`tools/prepare-glyph-sheet.py`](../tools/prepare-glyph-sheet.py) writes the pair and
+  `PhotorealisticGlyphs.Sheet()` reassembles the same premultiplied BGRA sheet the PNG decoder used to hand back.
 - Both views composite the same mask from `LunarShadowRelief`. The Shadow slider changes
   the mask's opacity. The phase edge is antialiased over one mask pixel and the same mask
   carries cast shadows. Photo uses the same slider to fade in directional slope lighting.

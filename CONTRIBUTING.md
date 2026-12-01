@@ -24,7 +24,9 @@ dotnet msbuild src/UnphasedNina/UnphasedNina.csproj -t:DeployPlugin
 
 Reopen N.I.N.A. to load the plugin.
 
-The photorealistic glyphs use the [embedded sprite sheet](assets/photorealistic-glyphs.png).
+The photorealistic glyphs are authored in the [master sprite sheet](assets/photorealistic-glyphs.png).
+The build ships the pair [`tools/prepare-glyph-sheet.py`](tools/prepare-glyph-sheet.py) writes from it:
+the sheet as a JPEG, plus a zlib alpha plane for the rims. Edit the PNG and rerun the script.
 The [reference sheet](assets/photorealistic-glyph-reference.png) shows the artwork before cropping.
 
 ## Opt-in tests

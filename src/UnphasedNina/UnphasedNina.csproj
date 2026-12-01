@@ -15,8 +15,13 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="UnphasedNina.Tests" />
-    <EmbeddedResource Include="../../assets/photorealistic-glyphs.png" LogicalName="PhotorealisticGlyphs.png" />
-    <EmbeddedResource Include="../../assets/lroc_color_8k.jpg" LogicalName="LunarAtlas.Color.jpg" />
+    <!-- The two glyph files are one sprite sheet stored as an RGB JPEG plus a zlib alpha plane; the
+         master PNG in assets/ stays the readable source. tools/prepare-glyph-sheet.py writes the pair. -->
+    <EmbeddedResource Include="../../assets/photorealistic-glyphs.jpg" LogicalName="PhotorealisticGlyphs.jpg" />
+    <EmbeddedResource Include="../../assets/photorealistic-glyphs-alpha.zlib" LogicalName="PhotorealisticGlyphs.Alpha.zlib" />
+    <!-- The photo texture every install carries offline is the 4K derivative; the 8K and 16K maps are
+         opt-in downloads the user picks in the atlas options. tools/prepare-lunar-photo.py writes it. -->
+    <EmbeddedResource Include="../../assets/lroc_color_4k.jpg" LogicalName="LunarAtlas.Color.jpg" />
     <EmbeddedResource Include="../../assets/lunar-elevation-1024.zlib" LogicalName="LunarAtlas.Elevation.zlib" />
     <EmbeddedResource Include="../../assets/lunar-map.tsv.gz" LogicalName="LunarAtlas.Map.gz" />
   </ItemGroup>
