@@ -150,6 +150,16 @@ smaller map already carries more than those paths read; deep zoom on paper is wh
 downloads pay off. Both views use the bundled elevation grid by default
 and refresh their shared shadow mask after a detail map is installed or removed.
 
+The explicit test `RenderDeepZoomPrintCropFromBothPhotoMaps` puts the bundled map and the 8K
+derivative through real print geometry rather than a toy crop: an A4 landscape page at zoom 3.45, a
+2,172 × 1,532 raster over a crop 0.580 map units wide, which is 1,188 lunar pixels across the sheet
+from 4K against 2,376 from 8K. Over the sheet the two renders differ by 2.28 levels on average,
+1.9 % of pixels beyond 8 and none beyond 24, so the tones and structure are the same; what separates
+them is resolution - mean absolute Laplacian 1.13 against 1.62 over the sheet, and 1.28 against 2.58
+in the busiest 400 × 300 patch, a doubling of edge detail that resolves craterlets the 4K map smears.
+That is why the 8K remains in the Base photo menu: the bundled map is already at or beyond what the
+screen and a whole-disc print sample, and deep zoom on paper is what the download is for.
+
 ## 0.10.0.0 render measurements
 
 On the Ryzen 9 9950X3D with the 2025 photo and 64 ppd elevation cache, the
