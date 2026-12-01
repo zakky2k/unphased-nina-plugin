@@ -205,10 +205,13 @@
                             <TextBlock Text="{Binding AtlasSettings.AtlasLabelSize}" VerticalAlignment="Center"
                                        Width="18" Margin="5,0,0,0"/>
                         </StackPanel>
-                        <CheckBox x:Name="HighContrastLabels" Content="High-contrast labels"
-                                  IsChecked="{Binding AtlasSettings.AtlasHighContrastLabels, Mode=TwoWay}"
-                                  VerticalAlignment="Center" AutomationProperties.Name="High-contrast Atlas labels"
-                                  ToolTip="Use black text on solid white labels at any size."/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,10,0" VerticalAlignment="Center">
+                            <TextBlock Text="High contrast labels" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            <CheckBox x:Name="HighContrastLabels"
+                                      IsChecked="{Binding AtlasSettings.AtlasHighContrastLabels, Mode=TwoWay}"
+                                      VerticalAlignment="Center" AutomationProperties.Name="High-contrast Atlas labels"
+                                      ToolTip="Use black text on solid white labels at any size."/>
+                        </StackPanel>
                     </WrapPanel>
                 </StackPanel>
             </ScrollViewer>

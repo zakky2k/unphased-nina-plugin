@@ -813,6 +813,38 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 "brightening flattened the difference between the dark side and the lit ground");
         }
 
+        [Test, Explicit("Renders the Lunar Atlas option rows at a wide and a narrow width.")]
+        public void RenderAtlasOptionRows() {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 12, 1, 691, .47) });
+            var root = Panel(panel);
+            var atlas = Only<LunarAtlasView>(root);
+            panel.ShowAtlasCommand.Execute(null);
+            atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            var folder = Environment.GetEnvironmentVariable("UNPHASED_PRINT_PREVIEW_DIR");
+            if (string.IsNullOrWhiteSpace(folder)) return;
+            Directory.CreateDirectory(folder);
+            DependencyObject node = atlas.HighContrastLabels;
+            ControlGroup group = null;
+            while (node != null && group == null) {
+                node = VisualTreeHelper.GetParent(node);
+                group = node as ControlGroup;
+            }
+            if (group == null) throw new InvalidOperationException("no options group around the label toggle");
+            foreach (var width in new[] { 1080, 700 }) {
+                host.Width = width;
+                atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+                var bitmap = new RenderTargetBitmap((int)group.ActualWidth, (int)group.ActualHeight, 96, 96,
+                    PixelFormats.Pbgra32);
+                bitmap.Render(group);
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using var stream = File.Create(Path.Combine(folder, $"atlas-options-{width}.png"));
+                encoder.Save(stream);
+            }
+        }
+
         [Test]
         public void PrintOptionsDialogOffersBrightnessForTheAtlasAndLabelsForBothViews() {
             var photo = PrintOptionsDialog.Build(null, true, new PrintOptions(PrintBrighten.Light, false));
@@ -918,6 +950,17 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     + "redraw without a comparable visible improvement");
             Assert.That(toggles.TakeLast(3).Select(AutomationProperties.GetName),
                 Is.EqualTo(new[] { "Landing and impact sites", "Full-resolution shadows", "High-contrast Atlas labels" }));
+            Assert.That(Visual<TextBlock>(atlas.OptionsGroup).Select(t => t.Text),
+                Does.Contain("High contrast labels"),
+                "the label switch is spelled out beside its toggle: the switch style shows only ON or OFF, "
+                    + "so words set on the control itself never reach the screen");
+            Assert.That(toggles.All(HasWordsBeside), Is.True,
+                "no option is left as a bare switch");
+
+            static bool HasWordsBeside(System.Windows.Controls.CheckBox toggle) =>
+                System.Windows.Media.VisualTreeHelper.GetParent(toggle) is System.Windows.Controls.Panel row
+                    && row.Children.OfType<System.Windows.Controls.TextBlock>()
+                        .Any(t => !string.IsNullOrWhiteSpace(t.Text));
             Assert.That(Visual<ComboBox>(atlas.OptionsGroup), Is.Empty,
                 "a shadow smoothing radius was offered and withdrawn: it cost under ten milliseconds "
                     + "and halved the mask texture figure, but did not read as removing the ribbing");
