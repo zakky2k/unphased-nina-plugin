@@ -117,14 +117,9 @@ individual caches from the same menus. The selected elevation map applies to bot
 | Base photo | NASA 2025 RGB 16-bit TIFF | 27,360 × 13,680 | 2.4 GiB |
 | Elevation map | NASA LOLA 16 ppd | 5,760 × 2,880 | 31.7 MiB |
 | Elevation map | NASA LOLA 64 ppd | 23,040 × 11,520 | 506.3 MiB |
-| Elevation map | LOLA 64 ppd, pre-filtered 3x3 | 23,040 × 11,520 | Built locally |
 
 The full-size photos and 64 ppd terrain are converted into local tiles for close zoom.
 The original TIFF is discarded after conversion. Installed maps work offline.
-The pre-filtered elevation copy is written from the 64 ppd map on your machine, offered when
-you download that map and repeatable from the **Elevation map** menu. It averages every height
-with its neighbours before the shadow marching reads it, which leaves less fine ribbing in long
-shadows at deep zoom for no extra time per redraw.
 Shadow refinement uses a bounded pixel budget by default. Enable **Full-resolution shadows**
 to refine every viewport pixel after panning or zooming. This can increase CPU time and memory use.
 

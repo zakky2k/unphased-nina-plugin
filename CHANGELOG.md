@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.1.0 Beta
+
+- Removed the optional 3 × 3 filtered elevation map, its local builder, and its Atlas
+  controls. With the v0.11.0.0 ray-march refinement, the remaining visual benefit was
+  limited to some extreme-zoom shadows, and render times were similar. A saved
+  selection for the filtered map now falls back to the best installed elevation map.
+
 ## 0.11.0.0 Beta
 
 - Lunar Atlas reduces visible ribbing along long shadows from sharp peaks at deep

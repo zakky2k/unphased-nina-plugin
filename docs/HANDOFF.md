@@ -28,9 +28,8 @@ release ZIP, so each deployed file on either machine is byte-identical to the as
 the manifest checksum. The 0.10.2.2 set that was on the MeLE is kept at
 `Z:\backups\Unphased Nights 0.10.2.2`, deliberately outside the Plugins tree: a second
 folder under `Plugins\3.0.0` loads a second copy of the plugin.
-The locally built pre-filtered elevation copy is per-machine and is not in the release ZIP,
-so after installing on a machine that has the 64 ppd map, build it once from the
-**Elevation map** menu before comparing deep-zoom shadow quality between machines.
+The 0.11.1.0 build removes the optional filtered elevation map and its builder. A saved
+selection for a retired cache falls back to the highest-resolution installed elevation map.
 The plugin targets **.NET 8 for Windows** and requires
 **N.I.N.A. 3.2.0.9001** or later. Use the **.NET 10 SDK** pinned in
 [`global.json`](../global.json) and use N.I.N.A. 3.2 as the host compatibility reference.

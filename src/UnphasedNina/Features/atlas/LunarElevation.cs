@@ -144,7 +144,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (LunarAtlasAssets.Selected(true) is { } asset)
                     return asset.Tiled
                         ? LunarRasterCache.ReadPreview(asset.Path, stream =>
-                            ReadZlib(stream, asset.Cache, asset.Width / 4, !asset.Derived))
+                            ReadZlib(stream, asset.Cache, asset.Width / 4))
                         : ReadZlibGrid(asset.Path, asset.Width);
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) {
                 Logger.Error("Unphased could not load the selected lunar elevation cache.", ex);
@@ -172,7 +172,7 @@ namespace Zakfo.Unphased.Features.atlas {
             return ReadZlib(file, path, width);
         }
 
-        private static HeightGrid ReadZlib(Stream stream, string name, int width, bool smoothPreview = true) {
+        private static HeightGrid ReadZlib(Stream stream, string name, int width) {
             using var compressed = new ZLibStream(stream, CompressionMode.Decompress);
             float[] heights;
             if (width > 0) {
@@ -195,10 +195,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 Decode(data.GetBuffer().AsSpan(0, length), heights);
             }
 
-            // Decimating the overview averages four cells together, which leaves a blocky grid
-            // unless the field is eased first. A derived cache is already eased once on purpose,
-            // and easing it again would blur the very thing it exists to be compared against.
-            if (smoothPreview && width >= 2048) {
+            // Smooth the overview grid to soften blocky transitions between coarse elevation samples.
+            if (width >= 2048) {
                 var above = new float[width];
                 var center = new float[width];
                 var below = new float[width];

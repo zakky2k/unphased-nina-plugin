@@ -81,12 +81,9 @@
                                       ToolTip="Refine the shadow mask at viewport resolution instead of a smaller budget stretched across the view. Sunlit rims just past the terminator are always drawn. This can take several seconds and increase CPU and memory use."/>
                         </StackPanel>
                         <!--
-                            The "Smooth shadow relief" toggle averaged the relief the shadow march samples on
-                            every redraw. It measured about a third less high frequency in the shadow mask, which
-                            is the same gain the pre-filtered elevation file gives without costing render time, and
-                            on a high end machine a deep zoom redraw took close to a minute with no visible
-                            improvement. Left out of the interface on purpose; the measurement is recorded beside
-                            the commented ShadowRelief selector in LunarAtlasView.
+                            The "Smooth shadow relief" experiment reduced high-frequency variation in the
+                            mask but pushed a deep-zoom redraw close to a minute without a comparable visible
+                            improvement. See the commented ShadowRelief selector in LunarAtlasView.
                         -->
                         <!--
                             A "Shadow smoothing" picker sat here, averaging the finished shadow mask

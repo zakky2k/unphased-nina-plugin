@@ -445,7 +445,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Is.False, "the expensive full-resolution pass stays off until it is asked for");
             Assert.That(toggles.Any(c => AutomationProperties.GetName(c) == "Smooth shadow relief"),
                 Is.False, "averaging the relief at sample time cost close to a minute per deep zoom "
-                    + "redraw for no visible gain over the pre-filtered elevation file, so it is not offered");
+                    + "redraw without a comparable visible improvement");
             Assert.That(toggles.TakeLast(2).Select(AutomationProperties.GetName),
                 Is.EqualTo(new[] { "Landing and impact sites", "Full-resolution shadows" }));
             Assert.That(Visual<ComboBox>(atlas.OptionsGroup), Is.Empty,

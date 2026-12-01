@@ -112,13 +112,10 @@ namespace Zakfo.Unphased.Features.planner {
         // public int AtlasShadowSmoothing { get => settings.AtlasShadowSmoothing; set; }
 
         /// <summary>
-        /// Offered once as "Smooth shadow relief": average the height field the shading pass
-        /// samples and walk the shadow rays off the grid lattice. Measured on the installed
-        /// 64 ppd grid it took about a third of the high frequency out of the shadow mask, which
-        /// is the same gain pre-filtering the elevation file gives. The difference is when it is
-        /// paid for: the file pays once while building, this paid on every redraw, and a deep
-        /// zoom redraw ran close to a minute on a high end machine with no visible improvement
-        /// over the pre-filtered file. Left here, unused, so the measurement is not repeated.
+        /// The "Smooth shadow relief" experiment averaged elevations during each redraw and
+        /// stepped the shadow rays off the grid lattice. It reduced high-frequency variation in
+        /// the mask by about a third, but a deep-zoom redraw took close to a minute without a
+        /// comparable visible improvement.
         /// </summary>
         // public bool AtlasSmoothShadowRelief {
         //     get => atlasSmoothShadowRelief;
