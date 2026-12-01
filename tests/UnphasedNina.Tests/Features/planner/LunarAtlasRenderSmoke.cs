@@ -450,6 +450,34 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             TestContext.WriteLine($"Bundled texture {bytes.Length} bytes JPEG, decoded {texture.Width}x{texture.Height}");
         }
 
+        [Test, Explicit("Renders the deep-zoom print crop from the bundled 4K map and from the 8K NASA derivative, for comparison.")]
+        public void RenderDeepZoomPrintCropFromBothPhotoMaps() {
+            var geometry = LunarAtlasGeometry.Calculate(Utc(27, 12), new Site(50.0755, 14.4378, 250));
+            var projection = new LunarProjection(geometry, false);
+            // Real print geometry, not a toy one: an A4 landscape page with the view at zoom 3.45 prints a
+            // 2,172 x 1,532 raster over a crop 0.580 map units wide, so all that separates the two maps is
+            // how many lunar pixels actually reach the paper.
+            var crop = new Rect(-.455, -.415, .580, .409);
+            var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
+            Directory.CreateDirectory(folder);
+            using (var fourK = typeof(LunarAtlasRenderer).Assembly.GetManifestResourceStream("LunarAtlas.Color.jpg"))
+                Save(LunarAtlasRenderer.Render(projection, crop, 2172, 1532, CancellationToken.None,
+                    source: LunarAtlasRenderer.LoadColor(fourK, 4096)), Path.Combine(folder, "deep-zoom-4k.png"));
+            var root = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+            string eightK = null;
+            while (root != null && eightK == null) {
+                var candidate = Path.Combine(root.FullName, "assets", "lroc_color_8k.jpg");
+                if (File.Exists(candidate)) eightK = candidate;
+                root = root.Parent;
+            }
+            Assert.That(eightK, Is.Not.Null, "the repository keeps the unresampled 8K derivative to compare against");
+            using (var stream = File.OpenRead(eightK))
+                Save(LunarAtlasRenderer.Render(projection, crop, 2172, 1532, CancellationToken.None,
+                    source: LunarAtlasRenderer.LoadColor(stream, 8192)), Path.Combine(folder, "deep-zoom-8k.png"));
+            TestContext.WriteLine($"crop {crop.Width:F3} x {crop.Height:F3} map units printed at 2,172 x 1,532 px: the 4K map " +
+                $"puts {crop.Width * 4096:F0} lunar pixels across the sheet, the 8K map {crop.Width * 8192:F0}");
+        }
+
         [Test, Explicit("Decodes the isolated 16K JPEG fixture, regardless of the selected photo.")]
         public void InstalledJpegPhotoCacheDecodes() {
             Assert.That(LunarAtlasAssets.ColorInstalled, Is.True, "Supply a 16K cache via UNPHASED_ATLAS_CACHE_FIXTURES.");
