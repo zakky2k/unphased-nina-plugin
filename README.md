@@ -85,10 +85,12 @@ display mode, orientation, map menus, sliders and toggles. The night palette giv
 a red tint. The surface, lighting and relief work offline.
 **Print**, beside **Copy** in the console, puts the view as displayed on paper with the console
 readouts and a legend, trimming the empty space beside the disk instead of printing it as margin.
-Before the printer dialog opens, **print options** offer a lightening of the photograph - 25 % or
-50 %, and a photo starts at 25 % - because paper reflects light while a screen emits it, and the
-photo was coming off the printer darker than it looked. Only the photograph is lightened; the grid,
-outlines, shadow and labels are drawn on top at full contrast. A **label override** draws the
+Before the printer dialog opens, **print options** offer a lightening - 25 % or 50 %, and both atlas
+modes start at 25 % - because paper reflects light while a screen emits it, and the moon was coming
+off the printer darker than it looked. Only the ground is lightened: the photograph in **Photo**, the
+disk and mare fills and the terrain shadow in **Atlas**. The grid, crater outlines, markers and labels
+are drawn on top at full contrast, so brightening never softens a line or a letter. A
+**label override** draws the
 feature labels larger, with a solid background and a thin border like the night chart's, sized by
 how hard the view is being squeezed onto the page. Neither choice changes what is on screen.
 

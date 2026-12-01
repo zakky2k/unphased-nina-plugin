@@ -7,12 +7,15 @@ using System.Windows.Media.Imaging;
 
 namespace Zakfo.Unphased.Features.atlas {
     public partial class LunarAtlasView {
-        /// <summary>A photo is what prints dark; the flat atlas drawing is not helped by lightening.</summary>
+        /// <summary>The mode the print dialog describes in its brightness hint.</summary>
         internal bool PrintIsPhoto => displayed is { Photo: true };
 
-        /// <summary>Where the print dialog starts for this view.</summary>
-        internal PrintOptions DefaultPrintOptions() =>
-            new(PrintIsPhoto ? PrintBrighten.Light : PrintBrighten.None, false);
+        /// <summary>
+        /// Where the print dialog starts for this view. Both atlas modes print darker than they look on
+        /// screen - a photograph because the paper drinks it, the flat map because its grey fills are
+        /// mid-tones on white paper - so the dialog opens one notch lighter in either case.
+        /// </summary>
+        internal PrintOptions DefaultPrintOptions() => new(PrintBrighten.Light, false);
 
         internal ChartPrintPage CreatePrintPage() => CreatePrintPage(PrintOptions.AsSeen);
 
@@ -50,23 +53,33 @@ namespace Zakfo.Unphased.Features.atlas {
                 dc.DrawImage(image, ChartPrint.Fit(new Size(image.PixelWidth, image.PixelHeight), bounds)));
         }
 
-        // The print choices redraw the picture instead of the screen. Lightening belongs to the photo
-        // layers alone - a lightened label is a worse label - so the ground is captured on its own,
-        // lightened, and the map is drawn afresh on top with print-sized labels. Everything still
-        // becomes one frozen bitmap before the printer sees it.
+        // The print choices redraw the picture instead of the screen. Lightening belongs to the ground -
+        // the photograph in Photo mode, the disc fills and shadow in Atlas mode - because a lightened
+        // line or label is a worse line or label. So the ground is captured on its own, lightened, and
+        // the map's ink is drawn afresh on top with print-sized labels. Everything still becomes one
+        // frozen bitmap before the printer sees it.
         private BitmapSource PrintedSurface(PrintOptions options, Size size, double cropWidth,
             int width, int height, double scale) {
             var ground = new RenderTargetBitmap(width, height, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
             if (DiskLayer.Visibility == Visibility.Visible) ground.Render(DiskLayer);
             ground.Render(DetailLayer);
+            if (DiskLayer.Visibility != Visibility.Visible) {
+                // The flat atlas has no photograph to lighten: its ground is the part of the map that is
+                // tone rather than line, drawn into the ground bitmap and lightened with it.
+                var terrain = new DrawingVisual();
+                using (var dc = terrain.RenderOpen())
+                    dc.DrawDrawing(Map.CapturePrint(1, LunarVectorMap.PrintLayer.Terrain));
+                ground.Render(terrain);
+            }
             ground.Freeze();
             var page = new DrawingVisual();
             using (var dc = page.RenderOpen()) {
                 dc.DrawImage(PrintPicture.Lighten(ground, options.Level), new Rect(0, 0, size.Width, size.Height));
-                // The map comes back on top whether or not the labels were asked for: it is the outlines,
-                // grid and shadow, not just lettering, and lightening it along with the ground it stands on
-                // is what made the labels muddy. Drawn again, it keeps its full contrast.
-                dc.DrawDrawing(Map.CapturePrint(options.LabelOverride ? PrintLabelScale(cropWidth) : 1));
+                // The ink comes back on top whether or not the labels were asked for: it is the outlines,
+                // grid, markers and lettering, and lightening it along with the ground it stands on is
+                // what made the labels muddy. Drawn again, it keeps its full contrast.
+                dc.DrawDrawing(Map.CapturePrint(options.LabelOverride ? PrintLabelScale(cropWidth) : 1,
+                    LunarVectorMap.PrintLayer.Ink));
             }
             var printed = new RenderTargetBitmap(width, height, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
             printed.Render(page);

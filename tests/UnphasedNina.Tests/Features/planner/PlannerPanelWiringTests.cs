@@ -518,11 +518,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
-        public void PrintOptionsLightenThePhotoAndEnlargeTheLabels() {
-            // Paper is lit by the room rather than from behind, so a photo of the moon comes off the
-            // printer darker than it looked, and labels sized for a monitor come out too small once the
-            // picture has been scaled down to fit the page. Both are print-only corrections: the screen
-            // keeps what it shows, and the printer is still handed one frozen picture.
+        public void PrintOptionsLightenThePictureAndEnlargeTheLabels() {
+            // Paper is lit by the room rather than from behind, so the moon comes off the printer darker
+            // than it looked - a photograph most of all, but the flat map's grey fills do the same - and
+            // labels sized for a monitor come out too small once the picture has been scaled down to fit
+            // the page. Both are print-only corrections: the screen keeps what it shows, and the printer
+            // is still handed one frozen picture.
             PluginSettings.Shared?.Dispose();
             var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
             using var settings = panel.AtlasSettings;
@@ -552,15 +553,16 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(lighter.PixelWidth, Is.EqualTo(asSeen.PixelWidth), "the lightened picture changed size");
                 Assert.That(lighter.IsFrozen, Is.True,
                     "a lightened picture still has to survive the trip to the print thread");
-                Assert.That(Mean(lighter), Is.EqualTo(Mean(asSeen)).Within(1.0),
-                    "the vector map has no photograph to lighten and should print unchanged");
+                Assert.That(Mean(lighter), Is.GreaterThan(Mean(asSeen) * 1.02),
+                    "the flat atlas has grey fills of its own, and they are what the paper was missing");
                 // The lightening itself, checked where it can be measured exactly.
                 Assert.That(atlas.PrintIsPhoto, Is.False);
-                Assert.That(atlas.DefaultPrintOptions().Brighten, Is.EqualTo(PrintBrighten.None),
-                    "a flat atlas map is not offered a lightening it does not need");
-                // Lightening happens to the photo layers alone, so the map - grid, outlines, shadow and
-                // labels - comes back on top at full contrast. With the override off its marks land where
-                // they were; with it on, the lettering is bigger and covers more of the picture.
+                Assert.That(atlas.DefaultPrintOptions().Brighten, Is.EqualTo(PrintBrighten.Light),
+                    "both atlas modes open a quarter lighter, because both print darker than they look");
+                // Lightening happens to the ground alone - the photograph, or the disc and mare fills and
+                // the shadow - so the map's ink: grid, outlines, markers and labels, comes back on top at
+                // full contrast. With the override off its marks land where they were; with it on, the
+                // lettering is bigger and covers more of the picture.
                 Assert.That(Mean(labelled), Is.GreaterThan(Mean(asSeen) * .5),
                     "redrawing the map for print lost the map");
                 Assert.That(labelled.PixelWidth, Is.EqualTo(asSeen.PixelWidth));
@@ -608,6 +610,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Is.GreaterThan(plainChart.PixelWidth * plainChart.PixelHeight * .001),
                 "the label override left the chart lettering the size it is on screen");
             Save(labelledPage, "lunar-atlas-labels.png");
+            Save(asSeenPage, "lunar-atlas-vector.png");
+            Save(lighterPage, "lunar-atlas-vector-lighter.png");
 
             static void Save(ChartPrintPage page, string file) {
                 var output = Environment.GetEnvironmentVariable("UNPHASED_PRINT_PREVIEW_DIR");
@@ -700,16 +704,18 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
-        public void PrintOptionsDialogOffersBrightnessForPhotosAndLabelsForBothViews() {
+        public void PrintOptionsDialogOffersBrightnessForTheAtlasAndLabelsForBothViews() {
             var photo = PrintOptionsDialog.Build(null, true, new PrintOptions(PrintBrighten.Light, false));
             var planner = PrintOptionsDialog.Build(null, false, PrintOptions.AsSeen);
             Assert.Multiple(() => {
+                // Both atlas modes ask, because a photograph and the flat map's grey fills both print
+                // darker than they look on a monitor.
                 Assert.That(photo.Brightness.Visibility, Is.EqualTo(Visibility.Visible));
                 Assert.That(photo.Plus25.IsChecked, Is.True,
-                    "a photo starts a quarter lighter, because that is what the printer was getting wrong");
+                    "the atlas starts a quarter lighter, because that is what the printer was getting wrong");
                 Assert.That(photo.LabelOverride.IsChecked, Is.False);
                 Assert.That(photo.LabelOverride.Content, Is.EqualTo(PrintOptionsDialog.LabelOverrideText));
-                // The night chart is flat colour, not a photograph, so it is not offered a lightening
+                // The night chart is dark line work on white paper, so it is not offered a lightening
                 // that would only wash it out; it still gets the label size.
                 Assert.That(planner.Brightness.Visibility, Is.EqualTo(Visibility.Collapsed));
                 Assert.That(planner.Chosen(), Is.EqualTo(PrintOptions.AsSeen));
