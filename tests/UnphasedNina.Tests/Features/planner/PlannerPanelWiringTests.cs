@@ -457,6 +457,67 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
+        public void PrintedChartsReachThePrinterAsFrozenPictures() {
+            // The print queue reads the page back on its own worker thread, and a live drawing that
+            // borrows the brushes the on-screen chart is painting with does not survive that trip:
+            // WPF will not freeze or share a brush in use, the worker thread finds nothing it can use,
+            // and the job prints nothing at all - a blank sheet, a zero-byte file, no error anywhere.
+            // Both views therefore hand over a frozen bitmap for the picture, and the text around it
+            // stays as ink.
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            settings.SiteLatOverride = "50.0755";
+            settings.SiteLonOverride = "14.4378";
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            panel.Planner.SelectedDate = PlannerFixture.Local(2026, 11, 25, 0, 0);
+            host.Width = 1080;
+            var root = Panel(panel);
+            var chart = Only<NightChartControl>(root);
+            var area = new Rect(0, 0, 792, 612);
+
+            foreach (bool paper in new[] { true, false }) {
+                string mode = paper ? "white background" : "screen colors";
+                var page = chart.CreatePrintPage(paper);
+                var picture = PageImage(page)?.ImageSource as BitmapSource;
+                Assert.Multiple(() => {
+                    Assert.That(picture, Is.Not.Null, $"the {mode} chart did not reach the printer as a picture");
+                    Assert.That(picture.IsFrozen, Is.True,
+                        $"the {mode} chart picture was still a live drawing when the print thread read it");
+                    // The chart box is 1000 by 400 design units; three times that in pixels keeps the
+                    // printed chart near 300 dpi instead of soft.
+                    Assert.That(picture.PixelWidth, Is.GreaterThanOrEqualTo(2000), $"the {mode} chart printed soft");
+                });
+
+                Assert.That(Glyphs(ChartPrint.PageContent(page, area)), Is.GreaterThan(0),
+                    $"the {mode} page lost the text around the chart");
+            }
+
+            static ImageDrawing PageImage(ChartPrintPage page) {
+                var recorded = new DrawingGroup();
+                using (var dc = recorded.Open()) page.DrawChart(dc, new Rect(0, 0, 900, 600));
+                return Find(recorded);
+
+                static ImageDrawing Find(Drawing drawing) {
+                    if (drawing is ImageDrawing image) return image;
+                    if (drawing is DrawingGroup group && group.Children != null)
+                        foreach (Drawing child in group.Children) {
+                            var found = Find(child);
+                            if (found != null) return found;
+                        }
+                    return null;
+                }
+            }
+
+            static int Glyphs(Drawing drawing) {
+                int count = drawing is GlyphRunDrawing ? 1 : 0;
+                if (drawing is DrawingGroup group && group.Children != null)
+                    foreach (Drawing child in group.Children) count += Glyphs(child);
+                return count;
+            }
+        }
+
+        [Test]
         public void DetailDialogCarriesCopyableLinkAndConfirmButtons() {
             var window = LunarAtlasDetailDialog.Build("Optional NASA elevation detail",
                 "Downloads NASA's elevation map once.", LunarAtlasAssets.ElevationOptions[0].Url, "Download ~33 MB");
