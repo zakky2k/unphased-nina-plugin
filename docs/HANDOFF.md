@@ -139,10 +139,14 @@ The plugin targets **.NET 8 for Windows** and requires
   aware floor is what would turn the finer grid into finer long-range cast shadows; `Invalidate()` closes the
   cap caches while a render may still be reading them, which costs one failed, logged render rather than a
   crash; and the 60 m tier has never been installed on either machine.
-- **The colour upgrade is deliberately deferred, not forgotten.** WAC_EMP offers ~200 m per pixel colour to
-  ±90° with polar-stereographic tiles and a 100 m per pixel 643 nm band usable as luminance, but at roughly
-  2.9 GB fetched it is a different class of download and needs a human read of the redistribution terms.
-  Tracked in the same plan under "Deferred".
+- **The colour upgrade is deliberately deferred, not forgotten.** WAC_EMP carries seven bands at 152 px/degree
+  (~200 m/px) and the 643 nm band at 304 px/degree (~100 m/px), each with polar-stereographic tiles for
+  60-90°, so the albedo fill past ±70° can be replaced with real data in the projection the plugin already
+  uses; LROC publishes the seven-band set as a 6.4 GB ZIP and the 304 ppd band as an 18.6 GB ZIP. That is a
+  different class of download and still needs a human read of the redistribution terms. The same section of
+  the plan now also tables the other ceilings - a 10 m/px LOLA cap over 87.5-90° at 460 MB per pole, GLD100
+  at 100 m spacing which its own publishers put at ~300 m of real resolution, and the NAC polar mosaics at
+  189.5 GB each - in [the polar terrain plan](LUNAR-POLAR-ELEVATION-PLAN.md) under "Other ceilings".
 
 ## Behaviour to preserve
 

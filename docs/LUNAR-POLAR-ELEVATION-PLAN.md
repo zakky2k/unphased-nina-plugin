@@ -89,16 +89,41 @@ for the photo maps.
 The colour upgrade the observer asked about at the same time, kept here so it is not lost:
 
 - **WAC_EMP** (<https://data.lroc.im-ldi.com/lroc/view_rdr/WAC_EMP>) is a seven-band empirical
-  normalisation of the LROC WAC mosaic, global to ±90°, archived at 152 px/degree (~200 m/px, half our
-  current colour detail) with **polar-stereographic tiles for 60-90°** - real colour data over the caps,
-  replacing the 3 km albedo fill both current colour maps use. It also carries the 643 nm band at
-  304 px/degree (~100 m/px), which is a luminance carrier: a pan-sharpened cache could pair the finer band
-  with the coarser colour.
-- One 152 px/degree tile measured 476 MB as `.IMG` and 119 MB as 8-bit `.TIF`, so three natural-colour bands
-  are of the order of 2.9 GB fetched. That is a different class of download from anything in the plugin
-  today and needs its own discussion about tiers.
+  normalisation of the LROC WAC mosaic - 137,400 images, January 2010 to January 2013, photometrically
+  normalised to 30° incidence, 0° emission, 30° phase, so it is reflectance rather than a photograph and
+  wants shading added by us. Its product page states the archive plainly: **64 ppd (~475 m/px) and 152 ppd
+  (~200 m/px) for all seven bands, and 304 ppd (~100 m/px) for the 643 nm band only**, in eight
+  equirectangular tiles of 60° by 90°, plus **polar-stereographic tiles for 60-90° at 152 ppd for every
+  band and at 304 ppd for 643 nm**. So real colour data over the caps exists at 200 m/px and a luminance
+  carrier at 100 m/px, and the 3 km albedo fill both current colour maps paste in can be replaced without
+  resampling anything, because those caps arrive in the projection the plugin already stores polar data in.
+- Sizes as LROC publishes them on their own curated downloads page: the 7-band mosaic **6.4 GB** as a ZIP,
+  the 643 nm band at 304 ppd **18.6 GB** as a ZIP. Measured here earlier, one 152 ppd tile is 476 MB as
+  `.IMG` and 119 MB as an 8-bit `.TIF`, so three natural-colour bands are of the order of 2.9 GB fetched.
+  That is a different class of download from anything in the plugin today and needs its own tier policy:
+  band by band, and the polar caps as a separate smaller option from the global tiles.
 - Cheaper colour stop-gap from the same LOLA listing: `ldac_50n_1000m.img` / `_50s_`, LOLA albedo at 1 km/px
   over 50-90°, 12 MB per pole. Not colour, but finer than the 3 km fill the SVS maps paste in, and cheap
   enough to test whether the polar photo improves at all.
 - Blocked on: download size policy, per-tile fetch versus whole-band fetch, and a human read of NASA and
   LROC redistribution terms before anything is bundled rather than fetched.
+
+## Other ceilings, measured rather than assumed
+
+What else could become a deep-zoom base map, with sizes read from the publishers on 2026-12-01:
+
+| Source | Scale | Coverage | Published size | Verdict |
+| --- | --- | --- | ---: | --- |
+| LOLA polar DEM, `ldem_875n_10m` | 10 m/px | 87.5-90° | 460 MB per cap | The cheapest way to go deeper: same ingest path we already ship, and it only has to cover the last 2.5° of latitude. |
+| LOLA polar DEM, `ldem_75n_30m` | 30 m/px | 75-90° | 1.86 GB per cap | Fine, but 16× the 120 m tier fetched; a 60 m tier already showed only 4% more slope energy than 120 m at a 300 m sampling pitch. |
+| LOLA polar DEM, `ldem_45n_100m` / `ldem_60n_60m` | 100 m / 60 m | 45-90° / 60-90° | 1.66 GB / 1.93 GB per cap | Widens the cap to mid-latitudes; overlaps the global grid rather than topping it up. |
+| WAC_EMP 643 nm at 304 ppd | ~100 m/px | global + caps | 18.6 GB | Highest-resolution global surface product LROC publishes; one band, so luminance rather than colour. |
+| WAC_EMP seven bands at 152 ppd | ~200 m/px | global + caps | 6.4 GB | Real colour to ±90°; the caps are the part that fixes the poles. |
+| WAC GLD100 at 100 m/px, 128 and 256 ppd | 100 m spacing | ±79°, LOLA fills the hole | 5.3 GB | A trap for terrain: the publishers say the correlation box is larger than 100 m and "the resolution, in a formal sense, is probably close to 300 meters", with 10-20 m vertical accuracy. Finer spacing than our 64 ppd grid, not necessarily finer relief. |
+| LROC NAC polar mosaics (`NAC_POLE_NORTH` / `_SOUTH`) | NAC map-projected on GLD100 | poles | **189.5 GB and 189.3 GB** | The genuine ceiling for the poles, and far past what a plugin should ask anyone to download. |
+| Kaguya TC stereo DTMs (USGS Ready-to-Use, version 2.0 released 2026-08-12) | ~50 m, regional | ±70° mostly | per tile | Regional, not global; and LROC publishes its own comparison showing systematic errors against LOLA, so any use needs the same cross-check we ran on the polar caps. |
+
+The limit that applies to all of them is ours, not theirs: `LunarShadowRelief.MarchCellKm` sets the ray-march
+step, so terrain finer than that step buys slope shading and deeper zoom before it buys finer long-range cast
+shadows. A latitude-aware march floor is a prerequisite for any tier finer than the one shipping now.
+
