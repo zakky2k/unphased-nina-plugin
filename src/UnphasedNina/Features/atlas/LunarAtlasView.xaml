@@ -203,26 +203,28 @@
               SizeChanged="OnViewportResized" MouseWheel="OnZoom" MouseLeftButtonDown="OnPanStart"
               MouseLeftButtonUp="OnPanEnd" MouseMove="OnPan"
               LostMouseCapture="OnPanCaptureLost">
-            <Canvas x:Name="DiskLayer" IsHitTestVisible="False" Visibility="Collapsed">
-                <Grid x:Name="Disk" RenderTransformOrigin="0,0">
-                    <Grid.RenderTransform>
-                        <TransformGroup>
-                            <ScaleTransform x:Name="DiskScale"/>
-                            <TranslateTransform x:Name="DiskPosition"/>
-                        </TransformGroup>
-                    </Grid.RenderTransform>
-                    <Image x:Name="Surface" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"
-                           AutomationProperties.Name="Lunar disk"/>
-                    <Image x:Name="SlopeSurface" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"
+            <Grid x:Name="MapSurface" ClipToBounds="True" IsHitTestVisible="False">
+                <Canvas x:Name="DiskLayer" Visibility="Collapsed">
+                    <Grid x:Name="Disk" RenderTransformOrigin="0,0">
+                        <Grid.RenderTransform>
+                            <TransformGroup>
+                                <ScaleTransform x:Name="DiskScale"/>
+                                <TranslateTransform x:Name="DiskPosition"/>
+                            </TransformGroup>
+                        </Grid.RenderTransform>
+                        <Image x:Name="Surface" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"
+                               AutomationProperties.Name="Lunar disk"/>
+                        <Image x:Name="SlopeSurface" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"
+                               Opacity="{Binding Value, ElementName=ShadowLevel}"/>
+                    </Grid>
+                </Canvas>
+                <Canvas>
+                    <Image x:Name="Detail" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"/>
+                    <Image x:Name="SlopeDetail" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"
                            Opacity="{Binding Value, ElementName=ShadowLevel}"/>
-                </Grid>
-            </Canvas>
-            <Canvas IsHitTestVisible="False">
-                <Image x:Name="Detail" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"/>
-                <Image x:Name="SlopeDetail" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"
-                       Opacity="{Binding Value, ElementName=ShadowLevel}"/>
-            </Canvas>
-            <atlas:LunarVectorMap x:Name="Map" IsHitTestVisible="False"/>
+                </Canvas>
+                <atlas:LunarVectorMap x:Name="Map"/>
+            </Grid>
             <TextBlock x:Name="Status" HorizontalAlignment="Center" VerticalAlignment="Center"
                        Margin="12" TextAlignment="Center" TextWrapping="Wrap"
                        Foreground="{DynamicResource PrimaryBrush}" IsHitTestVisible="False"/>

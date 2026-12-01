@@ -66,6 +66,8 @@ namespace Zakfo.Unphased.Features.planner {
         // Mirror of the planner's scrub position (minutes from frame noon, null = off).
         // The planner owns it, this is only what OnRender draws.
         private double? scrubMinutes;
+        private bool printing;
+        private DashStyle MoonDash => palette.Paper ? DashStyles.Dash : null;
 
         public NightChartControl() {
             resizeTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = ResizePreview.SettleDelay };
@@ -204,9 +206,10 @@ namespace Zakfo.Unphased.Features.planner {
             if (measurement != null) measurement.RecordRender(System.Diagnostics.Stopwatch.GetElapsedTime(start));
         }
 
-        private void RenderChart(DrawingContext dc) {
+        private void RenderChart(DrawingContext dc) => RenderChart(dc, ActualWidth, ActualHeight);
+
+        private void RenderChart(DrawingContext dc, double w, double h) {
             occultationMarkers.Clear();
-            double w = ActualWidth, h = ActualHeight;
             if (w <= 10 || h <= 10) return;
             if (row == null) {
                 DrawChartBackground(dc, w, h);
@@ -237,7 +240,7 @@ namespace Zakfo.Unphased.Features.planner {
             }
             DrawScrub(dc, w, h, sx, sy, spanMinutes);
             DrawLunarOccultations(dc, w, h, sx, sy, spanMinutes);
-            DrawLegend(dc);
+            if (!printing) DrawLegend(dc);
         }
 
         private void DrawChartBackground(DrawingContext dc, double w, double h) =>
@@ -252,11 +255,11 @@ namespace Zakfo.Unphased.Features.planner {
             if (Shows(ChartElements.SunAltitude))
                 DrawCurve(dc, row.Chart.SunPolyline, palette.SunTrack(scheme), 1.6, sx, sy);
             if (Shows(ChartElements.MoonAltitude))
-                DrawCurve(dc, row.Chart.MoonPolyline, palette.MoonTrack(scheme), 1.2, sx, sy);
+                DrawCurve(dc, row.Chart.MoonPolyline, palette.MoonTrack(scheme), 1.2, sx, sy, MoonDash);
             foreach (var track in VisibleOverlays) {
                 if (!Shows(track.Choice.Planet.HasValue ? ChartElements.PlanetAltitude : ChartElements.TargetAltitude)) continue;
                 int style = track.Choice.StyleIndex;
-                DrawCurve(dc, track.Polyline, OverlayStyle.BrushFor(style, scheme), 1.4, sx, sy, OverlayStyle.DashFor(style));
+                DrawCurve(dc, track.Polyline, OverlayStyle.BrushFor(style, scheme, palette.Paper), 1.4, sx, sy, OverlayStyle.DashFor(style));
             }
             if (Shows(ChartElements.Sunrise) || Shows(ChartElements.Sunset)) DrawSunMarkers(dc, w, h, sx, sy);
             if (Shows(ChartElements.Moonrise) || Shows(ChartElements.Moonset)) DrawMoonMarkers(dc, w, h, sx, sy);
@@ -537,7 +540,7 @@ namespace Zakfo.Unphased.Features.planner {
             double top = 3;
             // The legend owns the top-left corner, so a scrub line parked at the start
             // of the frame hangs its readout under the legend rather than over it.
-            var legend = AltitudeLegendBounds();
+            var legend = printing ? Rect.Empty : AltitudeLegendBounds();
             if (!legend.IsEmpty && left < legend.Right && left + s.Width > legend.Left)
                 top = legend.Bottom + 4;
             // The degrees now stand on the left edge as well as the right, and the legend

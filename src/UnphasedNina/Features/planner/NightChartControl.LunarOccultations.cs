@@ -25,7 +25,7 @@ namespace Zakfo.Unphased.Features.planner {
                 double x = NightChartVM.XAtMinutes(minutes, spanMinutes) * sx;
                 var bounds = new Rect(Math.Clamp(x - diameter / 2, 0, Math.Max(0, width - diameter)),
                     Math.Clamp(y - diameter / 2, 0, Math.Max(0, height - diameter)), diameter, diameter);
-                var ink = OverlayStyle.BrushFor(occurrence.Choice.StyleIndex, scheme);
+                var ink = OverlayStyle.BrushFor(occurrence.Choice.StyleIndex, scheme, palette.Paper);
                 dc.DrawRoundedRectangle(palette.ChipFill(scheme), new Pen(ink, 1.4), bounds, 4, 4);
                 var label = DrawText("!", TipFs, palette.Ink(scheme));
                 dc.DrawText(label, new Point(bounds.Left + (diameter - label.Width) / 2,

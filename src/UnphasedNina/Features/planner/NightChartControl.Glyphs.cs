@@ -43,7 +43,7 @@ namespace Zakfo.Unphased.Features.planner {
                 if (!glyph && !label) continue;
                 double y = NightChartVM.YSun(NightChartVM.AltitudeAt(overlay.Samples, instant)) * sy;
                 if (!InChart(y, height)) continue;
-                var ink = OverlayStyle.BrushFor(choice.StyleIndex, scheme);
+                var ink = OverlayStyle.BrushFor(choice.StyleIndex, scheme, palette.Paper);
                 markers.Add(new ScrubMarker(choice.Planet, y, ink, glyph, label ? choice.Name : null,
                     glyph ? overlay.PhaseAt(instant) : null, OverlayStyle.DashFor(choice.StyleIndex), choice.Target?.ObjectType));
             }
