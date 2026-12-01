@@ -528,6 +528,13 @@ namespace Zakfo.Unphased.Features.atlas {
         private const string NasaCredit =
             "NASA Scientific Visualization Studio, CGI Moon Kit (Ernie Wright and Noah Petro).";
 
+        // The cache folder only appears when the first map is installed, so an observer following the
+        // manual route is handed a path that does not exist yet. Saying so above the path is the
+        // difference between a folder they can paste into and a dead end in File Explorer.
+        internal const string ManualFolderNote =
+            "Local folder (create it yourself if it does not exist). Used for manual installation: place "
+            + "the downloaded file here, then cancel this window and choose this map again to process it:";
+
         private void ConfirmNasaDownload(Button button, LunarAtlasAssets.NasaAsset asset) {
             var storage = asset.Tiled
                 ? "Converted locally to a tiled offline cache. The original TIFF is discarded after conversion."
@@ -536,27 +543,27 @@ namespace Zakfo.Unphased.Features.atlas {
                 + "Downloads once from NASA and verifies the SHA-256. Allow at least "
                 + $"{FormatBytes(asset.MinimumFreeBytes)} free during installation. {storage}\n\n{NasaCredit}";
             if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), asset.Name, ask,
-                    asset.Url, $"Download {asset.Size}")) return;
+                    asset.Url, $"Download {asset.Size}", true, ManualFolderNote)) return;
             StartDownload(button, (progress, token) => LunarAtlasAssets.DownloadAsync(asset, progress, token),
                 () => ApplyNasaSelection(asset.Elevation, asset));
         }
 
         /// <summary>
-        /// Offer the copy that is already in the folder, so someone who fetched a 2.4 GiB file in a
-        /// browser is not asked to download it again. The confirm text carries the folder, because the
-        /// observer needs to know which copy will be read, and says the source is discarded afterwards,
-        /// which is the one part of this that removes something they put there themselves.
+        /// The second half of the manual route: the file is already in the folder, so this popup speaks
+        /// only to someone who followed the instructions. No source link, no folder box, no restating
+        /// what the map is - the body names the exact file that will be read, and the one question left
+        /// is whether the observer has to clean up afterwards, which the text answers directly.
         /// </summary>
         private void ConfirmNasaLocal(Button button, LunarAtlasAssets.NasaAsset asset) {
             var source = LunarAtlasAssets.SourcePath(asset);
-            var ask = $"{asset.MenuText}\n\n{DescribeNasaAsset(asset)}\n\n"
-                + $"A file named {asset.File} is already in this folder:\n{source}\n\n"
-                + "Unphased reads that file instead of downloading, and verifies its SHA-256 against NASA's "
-                + $"before converting it. Allow at least {FormatBytes(asset.MinimumFreeBytes)} free during "
-                + "installation. The file is discarded once the conversion succeeds, as a download would be. "
-                + $"If the fingerprint does not match, nothing is installed and the file is left where it is.\n\n{NasaCredit}";
+            var ask = $"{asset.MenuText}\n\nA file named {asset.File} is already in this folder:\n{source}\n\n"
+                + "Unphased reads that file instead of downloading. Allow at least "
+                + $"{FormatBytes(asset.MinimumFreeBytes)} free during installation. It checks the SHA-256 "
+                + "against NASA's before converting, then deletes that file itself once the conversion "
+                + "succeeds, so there is nothing to remove by hand. If the check fails, nothing is "
+                + $"installed and the file stays where it is.\n\n{NasaCredit}";
             if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), asset.Name, ask,
-                    asset.Url, "Verify and install")) return;
+                    asset.Url, "Verify and install", showSource: false)) return;
             StartDownload(button, (progress, token) => LunarAtlasAssets.InstallLocalAsync(asset, progress, token),
                 () => ApplyNasaSelection(asset.Elevation, asset), "That file did not match");
         }

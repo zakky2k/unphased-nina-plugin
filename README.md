@@ -127,8 +127,10 @@ the **Overlays** menu. **Base photo** and **Elevation map** compare NASA downloa
 by resolution and size. Choose a map to see its source and required free space before
 downloading. You can switch between installed maps, return to the bundled maps, or remove
 individual caches from the same menus. The selected elevation map applies to both views.
-If you fetch a map yourself, put the file in that folder under its published NASA name: the menu then
-offers to check its SHA-256 and install it instead of downloading it again.
+If you fetch a map yourself, the cache folder may not exist yet, since it only appears with the first
+installed map: create it, put the file in it under its published NASA name, then choose that map again.
+The menu offers to check its SHA-256 and install it instead of downloading it again, and removes the
+file you placed once the conversion succeeds.
 
 | Menu | Map | Resolution | Download |
 | --- | --- | --- | --- |

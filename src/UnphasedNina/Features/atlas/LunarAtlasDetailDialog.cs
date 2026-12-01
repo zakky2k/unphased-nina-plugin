@@ -16,15 +16,23 @@ namespace Zakfo.Unphased.Features.atlas {
     /// cache gives back, and only proceeds on an explicit press. The source link and the local
     /// folder are selectable boxes with a copy button beside each, because the manual route asks
     /// the observer to carry both values into a browser and into File Explorer.
+    /// <para>
+    /// The two rows are optional, because the same window now fronts three different decisions. A
+    /// download shows both. A hand-fetched file that is already on disk shows neither: by then the
+    /// body names the exact file, and a link to fetch it again next to a "Verify and install" button
+    /// only invites doubt. A removal shows both as before.
+    /// </para>
     /// </summary>
     internal static class LunarAtlasDetailDialog {
-        internal static bool Confirm(Window? owner, string title, string message, string url, string primaryText) {
-            var window = Build(title, message, url, primaryText);
+        internal static bool Confirm(Window? owner, string title, string message, string url,
+            string primaryText, bool showSource = true, string folderLabel = "Local folder:") {
+            var window = Build(title, message, url, primaryText, showSource, folderLabel);
             window.Owner = owner;
             return window.ShowDialog() == true;
         }
 
-        internal static Window Build(string title, string message, string url, string primaryText) {
+        internal static Window Build(string title, string message, string url, string primaryText,
+            bool showSource = true, string folderLabel = "Local folder:") {
             var window = new Window {
                 Title = title, SizeToContent = SizeToContent.WidthAndHeight, MinWidth = 380, MaxWidth = 520,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
@@ -40,6 +48,12 @@ namespace Zakfo.Unphased.Features.atlas {
                 Text = message, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10)
             });
 
+            if (!showSource) {
+                Buttons(window, body, primaryText);
+                window.Content = body;
+                return window;
+            }
+
             body.Children.Add(new TextBlock {
                 Text = "Download source (copy it below to fetch the file yourself):",
                 Margin = new Thickness(0, 0, 0, 4)
@@ -48,11 +62,19 @@ namespace Zakfo.Unphased.Features.atlas {
                 "Copies the download link. Paste it into your browser to fetch the file yourself.",
                 new Thickness(0, 0, 0, 8)));
 
-            body.Children.Add(new TextBlock { Text = "Local folder:", Margin = new Thickness(0, 0, 0, 4) });
+            body.Children.Add(new TextBlock {
+                Text = folderLabel, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4)
+            });
             body.Children.Add(CopyRow(LunarAtlasAssets.FolderPath,
                 "Copies the folder where this map is kept, to paste into File Explorer.",
                 new Thickness(0, 0, 0, 10)));
 
+            Buttons(window, body, primaryText);
+            window.Content = body;
+            return window;
+        }
+
+        private static void Buttons(Window window, StackPanel body, string primaryText) {
             var buttons = new StackPanel {
                 Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right
             };
@@ -67,9 +89,6 @@ namespace Zakfo.Unphased.Features.atlas {
                 MinWidth = 70, Height = 32, IsCancel = true,
             });
             body.Children.Add(buttons);
-
-            window.Content = body;
-            return window;
         }
 
         /// <summary>

@@ -131,6 +131,12 @@ The plugin targets **.NET 8 for Windows** and requires
   carries source, free space, conversion and usage. `AssertBriefTooltips` guards the length, and
   `DescribeNasaAsset` is internal precisely so the per-map wording - including that the 8K gain shows in a
   deep zoom print - remains pinned after moving out of the tooltip.
+- **The manual route is two popups, not one.** While no source file is present the popup shows the source
+  link and the cache folder, and says the folder may need creating - it only appears once a map has been
+  installed. Once the file is there, `ConfirmNasaLocal` builds the same window with `showSource: false`:
+  no link, no folder box, no description paragraph, just the exact file that will be read, the free space,
+  and the promise that Unphased deletes that file once the conversion succeeds. Do not add a manual cleanup
+  step; the delete already happens in `InstallLocalAsync`.
 - **Option rows carry their own words.** The plugin's toggle switch shows only ON or OFF
   and ignores `Content`, so an option whose only label is text on the control itself
   reaches the screen as a bare switch. Name every `CheckBox` with a sibling `TextBlock`,
