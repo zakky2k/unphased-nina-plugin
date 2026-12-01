@@ -22,10 +22,14 @@ the coarse one, 0.7 to 1.1×, because it reaches full occlusion and stops severa
 One thing that came out of timing a real session, said plainly because it is easy to misattribute: the near
 field only engages when a shadow-mask pixel is finer than half the march step - about **474 m** with the 64
 samples-per-degree elevation map, since that step comes from the bundled grid's 5,760 columns rather than
-the installed one. A wide crop near the terminator draws its mask nearer **900 m** per pixel, so the near
-field is off there and a redraw that goes from 5 s to 13 s with **Full-resolution shadows** switched on is
-that option's own cost - a mask at viewport resolution plus its subpixel edge pass - which 0.11.9.0 paid in
-the same situation.
+the installed one. The zoom readout fixes the ground scale exactly: the fitted disc is 3,474 km across the
+panel's smaller side, so at **3,333 %** a crop is about **104 km** of latitude tall and its mask pixel is
+about **150 m** - well inside that gate, near field engaged. But at that pitch and a sun within a degree or
+two of the horizon, the measured cost of the near field is **0.9 to 1.1 times** the coarse march, because a
+fine stride reaches full shadow and stops several kilometres sooner. So a redraw that goes from 5 s to 13 s
+with **Full-resolution shadows** switched on there is mostly that option's own cost - a mask at viewport
+resolution plus its subpixel edge pass - which 0.11.9.0 paid in the same situation. The 2.9 to 4.0 times
+the fine stride can cost belongs to sun angles where the terrain is lit.
 
 ## 0.11.10.0 Beta
 
