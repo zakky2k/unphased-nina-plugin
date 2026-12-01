@@ -27,10 +27,11 @@ namespace Zakfo.Unphased.Features.planner {
         // mode, because its grey fills print dark too; the night chart is line work on white paper and
         // has nothing to lighten. Nothing here changes what is on screen.
         private void OnPrintAtlas(object sender, RoutedEventArgs e) {
-            if (sender is not Button { CommandParameter: LunarAtlasView atlas }) return;
+            if (sender is not Button { CommandParameter: LunarAtlasView atlas }
+                || atlas.CapturePrintJob() is not { } job) return;
             var owner = Window.GetWindow(atlas);
-            var options = PrintOptionsDialog.Show(owner, true, atlas.DefaultPrintOptions());
-            if (options != null) ChartPrint.Show(owner, () => atlas.CreatePrintPage(options));
+            var options = PrintOptionsDialog.Show(owner, true, atlas.DefaultPrintOptions(), job.Preview);
+            if (options != null) ChartPrint.Show(owner, () => job.Page(options));
         }
 
         private void OnPrintPlanner(object sender, RoutedEventArgs e) {

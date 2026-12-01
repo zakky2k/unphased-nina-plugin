@@ -59,8 +59,9 @@ namespace Zakfo.Unphased.Features.atlas {
                 token, nightVision, source);
 
         internal static BitmapSource Render(LunarProjection projection, Rect bounds, int width, int height,
-            CancellationToken token, bool nightVision = false, PhotoTexture source = null, double contrast = 1) =>
-            RenderPhoto(projection, bounds, width, height, token, nightVision, source, null, contrast: contrast).Unlit;
+            CancellationToken token, bool nightVision = false, PhotoTexture source = null, double contrast = 1,
+            bool detail = false) =>
+            RenderPhoto(projection, bounds, width, height, token, nightVision, source, null, detail, contrast).Unlit;
 
         internal static PhotoFrame RenderWithSlopeLighting(LunarProjection projection, Rect bounds, int width,
             int height, CancellationToken token, bool nightVision, bool detail = false, double contrast = 1,

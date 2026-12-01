@@ -7,39 +7,33 @@ using System.Windows.Media.Imaging;
 
 namespace Zakfo.Unphased.Features.atlas {
     public partial class LunarAtlasView {
-        /// <summary>The mode the print dialog describes in its brightness hint.</summary>
+        internal sealed record AtlasPrintJob(Func<PrintOptions, ChartPrintPage> Page,
+            Func<PrintOptions, CancellationToken, Task<BitmapSource>> Preview);
+
+        private readonly record struct PrintRasters(BitmapSource Photo, BitmapSource Slopes, BitmapSource Shadows);
+
         internal bool PrintIsPhoto => displayed is { Photo: true };
 
-        /// <summary>
-        /// Where the print dialog starts for this view. Both atlas modes print darker than they look on
-        /// screen - a photograph because the paper drinks it, the flat map because its grey fills are
-        /// mid-tones on white paper - so the dialog opens one notch lighter in either case.
-        /// </summary>
         internal PrintOptions DefaultPrintOptions() => new(PrintBrighten.Light, false);
 
         internal ChartPrintPage CreatePrintPage() => CreatePrintPage(PrintOptions.AsSeen);
 
-        internal ChartPrintPage CreatePrintPage(PrintOptions options) {
-            if (dock == null || displayed is not { } frame || VisibleRaster() is not { } viewport) return null;
+        internal ChartPrintPage CreatePrintPage(PrintOptions options) => CapturePrintJob()?.Page(options);
 
-            var crop = viewport.Display;
-            var size = new Size(MapSurface.ActualWidth, MapSurface.ActualHeight);
-            if (size.Width <= 0 || size.Height <= 0) return null;
-            // Capture the composed layers, including the current pan and zoom. At fit,
-            // trim the empty space outside the disc's bounds and leave the page white.
-            double scale = Math.Min(2, 4096 / Math.Max(size.Width, size.Height));
-            int width = (int)Math.Ceiling(size.Width * scale), height = (int)Math.Ceiling(size.Height * scale);
-            var surface = new RenderTargetBitmap(width, height, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
-            BitmapSource bitmap = surface;
-            if (!options.ChangesAnything) surface.Render(MapSurface);
-            else bitmap = PrintedSurface(options, size, crop.Width, width, height, scale);
-            bitmap.Freeze();
-            int left = (int)Math.Floor(crop.Left * scale), top = (int)Math.Floor(crop.Top * scale);
-            int right = Math.Min(width, (int)Math.Ceiling(crop.Right * scale));
-            int bottom = Math.Min(height, (int)Math.Ceiling(crop.Bottom * scale));
-            var image = new CroppedBitmap(bitmap, new Int32Rect(left, top, right - left, bottom - top));
-            image.Freeze();
+        internal AtlasPrintJob CapturePrintJob() {
+            if (dock == null || displayed is not { } frame || projection is not { } view ||
+                VisibleRaster() is not { } visible) return null;
 
+            var reference = visible.Bounds;
+            if (dock.AtlasZoom > 1.05) {
+                // Use the center of the whole viewport, including any sky at the limb.
+                double radius = FitDiameter * dock.AtlasZoom / 2;
+                reference = new Rect(-DiskPosition.X / radius - 1, -DiskPosition.Y / radius - 1,
+                    Viewport.ActualWidth / radius, Viewport.ActualHeight / radius);
+            }
+            var printMap = Map.CopyForPrint();
+            double shadowStrength = ShadowLevel.Value, contrast = ImageContrast.Value;
+            bool fullShadows = dock.AtlasFullShadowResolution;
             var details = new List<string> {
                 $"{frame.Instant.UtcDateTime:ddd d MMM yyyy HH:mm:ss 'UTC'}  ·  " +
                     $"{(frame.Photo ? "Photo" : "Atlas")}  ·  {(frame.Horizon ? "Horizon up" : "Moon north up")}  ·  {dock.AtlasZoom:P0}",
@@ -49,51 +43,135 @@ namespace Zakfo.Unphased.Features.atlas {
             };
             if (Map.Selected != null) details.Add($"Target  {dock.AtlasConsoleTarget.Replace("\n", "  ·  ")}");
 
-            return new ChartPrintPage("Lunar Atlas", details, Map.PrintLegend(), (dc, bounds) =>
-                dc.DrawImage(image, ChartPrint.Fit(new Size(image.PixelWidth, image.PixelHeight), bounds)));
+            var legend = printMap.PrintLegend(shadowStrength > 0);
+            ChartPrintPage Page(PrintOptions options) => new("Lunar Atlas", details, legend, (dc, bounds) => {
+                var crop = ExpandPrintBounds(reference, bounds.Size);
+                double scale = Math.Min(2, 3200 / Math.Max(bounds.Width, bounds.Height));
+                var rasters = RenderPrintRasters(view, crop, bounds.Size, scale, frame.Photo, frame.NightVision,
+                    contrast, shadowStrength, fullShadows, CancellationToken.None);
+                var terrain = PrintGround(printMap, crop, bounds.Size, scale, rasters, shadowStrength);
+                dc.DrawImage(ComposePrintSurface(printMap, terrain, rasters.Shadows, bounds.Size, scale,
+                    shadowStrength, options), bounds);
+            });
+
+            var paper = new Rect(0, 0, 1122, 794);
+            const double previewScale = .625;
+            DrawingGroup pageLayout = null;
+            Rect mapBounds = Rect.Empty;
+            BitmapSource previewGround = null, previewShadows = null;
+            async Task<BitmapSource> Preview(PrintOptions options, CancellationToken token) {
+                token.ThrowIfCancellationRequested();
+                if (pageLayout == null) {
+                    var layout = new ChartPrintPage("Lunar Atlas", details, legend, (_, bounds) => mapBounds = bounds);
+                    var printableArea = paper;
+                    printableArea.Inflate(-8, -8);
+                    pageLayout = ChartPrint.PageContent(layout, printableArea);
+                }
+                if (previewGround == null) {
+                    var crop = ExpandPrintBounds(reference, mapBounds.Size);
+                    var rasters = await Task.Run(() => RenderPrintRasters(view, crop, mapBounds.Size, previewScale,
+                        frame.Photo, frame.NightVision, contrast, shadowStrength, fullShadows, token), token);
+                    token.ThrowIfCancellationRequested();
+                    previewGround = PrintGround(printMap, crop, mapBounds.Size, previewScale, rasters, shadowStrength);
+                    previewShadows = rasters.Shadows;
+                }
+                var image = ComposePrintSurface(printMap, previewGround, previewShadows, mapBounds.Size, previewScale,
+                    shadowStrength, options);
+                var visual = new DrawingVisual();
+                using (var dc = visual.RenderOpen()) {
+                    dc.DrawRectangle(Brushes.White, null, paper);
+                    dc.DrawDrawing(pageLayout);
+                    dc.DrawImage(image, mapBounds);
+                }
+                return Rasterize(visual, paper.Size, previewScale);
+            }
+
+            return new AtlasPrintJob(Page, Preview);
         }
 
-        // The print choices redraw the picture instead of the screen. Lightening belongs to the ground -
-        // the photograph in Photo mode, the disc fills and shadow in Atlas mode - because a lightened
-        // line or label is a worse line or label. So the ground is captured on its own, lightened, and
-        // the map's ink is drawn afresh on top with print-sized labels. Everything still becomes one
-        // frozen bitmap before the printer sees it.
-        private BitmapSource PrintedSurface(PrintOptions options, Size size, double cropWidth,
-            int width, int height, double scale) {
-            var ground = new RenderTargetBitmap(width, height, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
-            if (DiskLayer.Visibility == Visibility.Visible) ground.Render(DiskLayer);
-            ground.Render(DetailLayer);
-            if (DiskLayer.Visibility != Visibility.Visible) {
-                // The flat atlas has no photograph to lighten: its ground is the part of the map that is
-                // tone rather than line, drawn into the ground bitmap and lightened with it.
-                var terrain = new DrawingVisual();
-                using (var dc = terrain.RenderOpen())
-                    dc.DrawDrawing(Map.CapturePrint(1, LunarVectorMap.PrintLayer.Terrain));
-                ground.Render(terrain);
-            }
-            ground.Freeze();
-            var page = new DrawingVisual();
-            using (var dc = page.RenderOpen()) {
-                dc.DrawImage(PrintPicture.Lighten(ground, options.Level), new Rect(0, 0, size.Width, size.Height));
-                // The ink comes back on top whether or not the labels were asked for: it is the outlines,
-                // grid, markers and lettering, and lightening it along with the ground it stands on is
-                // what made the labels muddy. Drawn again, it keeps its full contrast.
-                dc.DrawDrawing(Map.CapturePrint(options.LabelOverride ? PrintLabelScale(cropWidth) : 1,
-                    LunarVectorMap.PrintLayer.Ink));
-            }
-            var printed = new RenderTargetBitmap(width, height, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
-            printed.Render(page);
-            return printed;
+        // Fit the reference view uniformly, then expand the shorter dimension around
+        // the same lunar point until it reaches the edge of the page's map area.
+        internal static Rect ExpandPrintBounds(Rect reference, Size paper) {
+            double scale = Math.Min(paper.Width / reference.Width, paper.Height / reference.Height);
+            double width = paper.Width / scale, height = paper.Height / scale;
+            return new Rect(reference.X + (reference.Width - width) / 2, reference.Y + (reference.Height - height) / 2,
+                width, height);
         }
 
-        // Roughly how wide the picture gets once the page has taken its title, readout lines and legend -
-        // measured from printed pages rather than calculated. The squeeze from the screen down to that
-        // width is what shrinks the lettering, so it is also the correction: a zoomed-in crop spans the
-        // whole viewport and needs larger labels, while a fit view already prints larger than the page
-        // asks for and needs none.
-        private const double PrintedPictureWidth = 600;
+        private static PrintRasters RenderPrintRasters(LunarProjection view, Rect crop, Size paper, double scale,
+            bool photo, bool nightVision, double contrast, double shadowStrength, bool fullShadows, CancellationToken token) {
+            int width = (int)Math.Ceiling(paper.Width * scale), height = (int)Math.Ceiling(paper.Height * scale);
+            BitmapSource basePhoto = null, slopes = null, shadows = null;
+            if (photo) {
+                if (shadowStrength > 0) {
+                    var scene = LunarAtlasRenderer.RenderWithSlopeLighting(view, crop, width, height, token,
+                        nightVision, detail: true, contrast: contrast);
+                    basePhoto = scene.Unlit;
+                    slopes = scene.Lit;
+                } else {
+                    basePhoto = LunarAtlasRenderer.Render(view, crop, width, height, token,
+                        nightVision, contrast: contrast, detail: true);
+                }
+            }
+            if (shadowStrength > 0) {
+                double shadowScale = Math.Min(Math.Min(1, scale), fullShadows ? 3200 / Math.Max(paper.Width, paper.Height)
+                    : Math.Sqrt(AtlasRenderCoordinator.BalancedShadowPixels / (paper.Width * paper.Height)));
+                shadows = LunarShadowRelief.Render(view, crop, Math.Max(1, (int)(paper.Width * shadowScale)),
+                    Math.Max(1, (int)(paper.Height * shadowScale)), token,
+                    refineEdges: true, includeSlope: !photo, grazingSunlight: true);
+            }
+            return new PrintRasters(basePhoto, slopes, shadows);
+        }
 
-        internal static double PrintLabelScale(double cropWidth) =>
-            Math.Clamp(cropWidth / PrintedPictureWidth, 1, LunarVectorMap.MaxPrintLabelScale);
+        private static BitmapSource PrintGround(LunarVectorMap map, Rect crop, Size paper, double scale,
+            PrintRasters rasters, double shadowStrength) {
+            var target = new Rect(paper);
+            double radius = paper.Width / crop.Width;
+            map.Measure(paper);
+            map.Arrange(target);
+            map.SetViewport(new Point(-crop.X * radius, -crop.Y * radius), radius);
+            var ground = new DrawingVisual();
+            using (var dc = ground.RenderOpen()) {
+                if (rasters.Photo == null) {
+                    dc.DrawDrawing(map.CapturePrint(1, LunarVectorMap.PrintLayer.Terrain));
+                } else {
+                    dc.DrawImage(rasters.Photo, target);
+                    if (rasters.Slopes != null) {
+                        dc.PushOpacity(shadowStrength);
+                        dc.DrawImage(rasters.Slopes, target);
+                        dc.Pop();
+                    }
+                }
+            }
+            return Rasterize(ground, paper, scale);
+        }
+
+        private static BitmapSource ComposePrintSurface(LunarVectorMap map, BitmapSource terrain, BitmapSource shadows,
+            Size paper, double scale, double shadowStrength, PrintOptions options) {
+            var target = new Rect(paper);
+            var printed = new DrawingVisual();
+            using (var dc = printed.RenderOpen()) {
+                dc.PushClip(new RectangleGeometry(target));
+                dc.DrawImage(PrintPicture.Lighten(terrain, options.Level), target);
+                if (shadows != null) {
+                    // Brightened highlights can clip, while the night side and cast
+                    // shadows still receive the same attenuation.
+                    dc.PushOpacity(shadowStrength);
+                    dc.DrawImage(shadows, target);
+                    dc.Pop();
+                }
+                dc.DrawDrawing(map.CapturePrint(options.AtlasLabelScale, LunarVectorMap.PrintLayer.Ink));
+                dc.Pop();
+            }
+            return Rasterize(printed, paper, scale);
+        }
+
+        private static BitmapSource Rasterize(DrawingVisual visual, Size paper, double scale) {
+            var result = new RenderTargetBitmap((int)Math.Ceiling(paper.Width * scale), (int)Math.Ceiling(paper.Height * scale),
+                96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            result.Render(visual);
+            result.Freeze();
+            return result;
+        }
     }
 }

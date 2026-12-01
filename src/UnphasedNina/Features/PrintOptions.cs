@@ -10,30 +10,27 @@ namespace Zakfo.Unphased.Features {
     internal enum PrintBrighten { None, Light, Medium }
 
     /// <summary>What the printer gets, as chosen in the print dialog.</summary>
-    internal sealed record PrintOptions(PrintBrighten Brighten, bool LabelOverride) {
+    internal sealed record PrintOptions(PrintBrighten Brighten, int LabelSize) {
+        internal const int MaxLabelSize = 5;
+        internal const double AtlasLabelStep = .10;
+
+        internal PrintOptions(PrintBrighten brighten, bool labelOverride) : this(brighten, labelOverride ? 1 : 0) { }
+
         internal static readonly PrintOptions AsSeen = new(PrintBrighten.None, false);
+        internal bool LabelOverride => LabelSize > 0;
+        internal double AtlasLabelScale => 1 + AtlasLabelStep * Math.Clamp(LabelSize, 0, MaxLabelSize);
 
         internal double Level => Brighten switch {
             PrintBrighten.Light => .25,
             PrintBrighten.Medium => .5,
             _ => 0
         };
-
-        internal bool ChangesAnything => Brighten != PrintBrighten.None || LabelOverride;
     }
 
     internal static class PrintPicture {
         /// <summary>
-        /// Lighten a bitmap for paper. A photographic moon prints dark because a screen is lit from
-        /// behind and paper is not. The lift is a plain gain, so the percentage on the dialog is the
-        /// percentage on the sheet: every tone goes up by that much, and only the already-white
-        /// highlands run out of room at the top. A gamma lift was tried first and was too strong where
-        /// it matters least - at "+25 %" it moved a shadow tone by over half again while the lit
-        /// terrain barely moved, which flattened the terminator and the dark side while leaving the
-        /// crater detail alone. A gain keeps the ratio between the shadowed and the lit ground, so the
-        /// difference the shadow slider sets survives the trip to paper. The lettering is kept out of
-        /// this pass: the atlas brightens its ground, shading included, and redraws its outlines, grid
-        /// and labels on top exactly as drawn.
+        /// Apply the requested gain to the ground colors, preserving transparency. The Atlas
+        /// adds the geometric night and terrain shadows after the gain, followed by the ink.
         /// </summary>
         internal static BitmapSource Lighten(BitmapSource source, double level) {
             if (level <= 0) return source;
