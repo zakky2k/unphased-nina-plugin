@@ -2,9 +2,10 @@
 
 ## Baseline
 
-The GitHub Beta is **0.11.8.1**, the packaging batch: the bundled photo texture is the 4K NASA
+The GitHub Beta is **0.11.8.2**, the packaging batch: the bundled photo texture is the 4K NASA
 derivative and the photorealistic sprites ship as a JPEG plus an alpha plane, with the Base photo menu
-corrected to advertise the bundled map at its real 4,096 × 2,048. The
+corrected to advertise the bundled map at its real 4,096 × 2,048 and the download popup handing over its
+source link and local folder as selectable text with a copy button each. The
 [Beta installer](../README.md) points to the
 release ZIP. See the [changelog](../CHANGELOG.md#01160-beta) for the reworked print
 pipeline. The deep-zoom shadow fix uses targeted samples in
@@ -109,6 +110,19 @@ The plugin targets **.NET 8 for Windows** and requires
 - The [README build commands](../README.md#build-from-source) cover both projects.
   Use the [contributor guide](../CONTRIBUTING.md) for local deployment and opt-in tests
   and the [release guide](RELEASING.md) for packaging and catalogue submission.
+
+## Still open
+
+- **Tooltips are too wordy and repeat what the popup already says.** The owner wants a pass over the
+  file and map tooltips: the tooltip names the thing, the dialog or popup carries the detail. Start
+  with `DescribeNasaAsset` and the entries in `OpenNasaMenu`, which currently carry download size,
+  free-space, and usage text that the confirm dialog repeats.
+- **The manual download route has no hand-back.** The confirm dialog offers a source link and the cache
+  folder, but existence is judged only on the **converted cache** - `CacheBytes(asset.Path)`, e.g.
+  `color-8k.jpg` - and `FetchAndConvertAsync` always re-fetches into `<cache>.<guid>.part.download`,
+  checks the pinned SHA-256, converts and replaces. A source `.tif` pasted into the folder by hand is
+  never looked at, so nothing picks it up. Either say so in the dialog or offer to convert a file that
+  is already there (hash it, then skip `FetchAsync`); the conversion path already exists.
 
 ## Behaviour to preserve
 

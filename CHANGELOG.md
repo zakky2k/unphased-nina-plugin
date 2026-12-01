@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.8.2 Beta
+
+### The download popup hands over its two values properly
+
+The popup that offers a large NASA download tells you to fetch the file yourself and tells you which
+folder it wants. It gave you the folder as a label, which cannot be selected, so the manual route asked
+for a path to be retyped.
+
+- The source link and the local folder are both read-only text boxes now: click-drag, Ctrl+A, Ctrl+C.
+- Each has a small copy button beside it, drawn rather than an icon font so it looks the same on the
+  MeLE, and each button has its own one-line tooltip.
+- The button answers with a tick for a moment, because a silent copy is indistinguishable from a broken
+  one. If another process is holding the clipboard, the button selects the text instead so Ctrl+C still
+  works; that path is exercised by the test, since the clipboard belongs to the desktop and is not
+  always available.
+- Glyph ink falls back to a neutral colour when a theme brush turns out to be fully transparent, which
+  is what hid the glyph in the first render.
+
 ## 0.11.8.1 Beta
 
 ### The Base photo menu tells the truth about the bundled map
