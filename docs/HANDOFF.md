@@ -2,14 +2,17 @@
 
 ## Baseline
 
-The GitHub Beta is **0.11.8.6**, the packaging batch: the bundled photo texture is the 4K NASA
+The GitHub Beta is **0.11.8.9**, the packaging batch: the bundled photo texture is the 4K NASA
 derivative and the photorealistic sprites ship as a JPEG plus an alpha plane, with the Base photo menu
 corrected to advertise the bundled map at its real 4,096 × 2,048, the download popup handing over its
 source link and local folder as selectable text with a copy button each, and a map the observer fetched
 by hand taken back from the cache folder once its SHA-256 matches the pinned one. That route now states in
 the popup that the cache folder may have to be created, and asks only for room for the cache it produces
 rather than the whole source, whose sizes are measured and tabled in
-[lunar atlas validation](LUNAR-ATLAS-VALIDATION.md). The
+[lunar atlas validation](LUNAR-ATLAS-VALIDATION.md). The same notes now also record what the two full-size
+colour maps carry by latitude - one LROC mosaic at 399 m per pixel, measurably crisper in the 2019
+rendering and deeper in colour in the 2025 one, with an albedo fill rather than surface data past ±70° in
+both - and the popup wording for every colour map says exactly that. The
 [Beta installer](../README.md) points to the
 release ZIP. See the [changelog](../CHANGELOG.md#01160-beta) for the reworked print
 pipeline. The deep-zoom shadow fix uses targeted samples in
@@ -74,7 +77,11 @@ The plugin targets **.NET 8 for Windows** and requires
 - The atlas views live in [`Features/atlas/`](../src/UnphasedNina/Features/atlas/); the shared
   maths is [`LunarAtlasGeometry`](../src/UnphasedCore/LunarAtlasGeometry.cs) in UnphasedCore.
 - [LUNAR-ATLAS-VALIDATION.md](LUNAR-ATLAS-VALIDATION.md) records the JPL Horizons comparison,
-  the package-size budget and the Windows render measurements for the current state.
+  the package-size budget, the Windows render measurements, the measured source-to-cache sizes behind the
+  free-space check, and what the two full-size colour maps carry by latitude.
+- [LUNAR-POLAR-ELEVATION-PLAN.md](LUNAR-POLAR-ELEVATION-PLAN.md) is the approved-but-unbuilt plan for finer
+  polar terrain from LOLA's polar stereographic grids, and it also tracks the deferred WAC_EMP colour
+  upgrade so that option is not lost.
 - Regenerate the bundled vector map with [`tools/prepare-lunar-atlas.py`](../tools/prepare-lunar-atlas.py)
   (pinned Gazetteer KMZ and mare shapefile ZIP plus `assets/landing-sites.tsv`).
 - Photo ships an embedded 4K NASA color JPEG (`assets/lroc_color_4k.jpg`) rather than the 8K map: the
@@ -121,6 +128,16 @@ The plugin targets **.NET 8 for Windows** and requires
   `LocalAppData\Unphased\lunar-atlas` caches and `NINA\PluginSettings\09572065-...` settings in place.
   Renaming both aside for one launch - the only way to see what a new observer actually meets - has been
   offered more than once and never taken up.
+- **Polar terrain is planned but not built.** The observer confirmed the photo maps are soft near the poles,
+  and the measurements showed why: the LROC mosaic both colour maps use stops at ±70°, so the caps are an
+  albedo fill at any zoom. The fix available today is elevation rather than colour - LOLA's polar
+  stereographic grids reach 120 m per pixel over the caps against the 474 m of the 64 ppd grid. Inventory,
+  format, reprojection and testing are worked out in
+  [the polar terrain plan](LUNAR-POLAR-ELEVATION-PLAN.md); implementation is the next step.
+- **The colour upgrade is deliberately deferred, not forgotten.** WAC_EMP offers ~200 m per pixel colour to
+  ±90° with polar-stereographic tiles and a 100 m per pixel 643 nm band usable as luminance, but at roughly
+  2.9 GB fetched it is a different class of download and needs a human read of the redistribution terms.
+  Tracked in the same plan under "Deferred".
 
 ## Behaviour to preserve
 
@@ -144,9 +161,14 @@ The plugin targets **.NET 8 for Windows** and requires
   `ConvertedBytes`, and the two thresholds come from it: `MinimumFreeBytes` for a download, which holds the
   fetched source and the converted cache at the same time, and `LocalFreeBytes` for a hand-fetched file,
   which is already on the drive and so only needs the cache. Asking the hand-back route for the download
-  figure told observers 2.4 GiB of a 2.4 GiB file had to appear twice. The measured sizes, and which of them
-  are budgeted rather than observed, are tabled in
+  figure told observers 2.4 GiB of a 2.4 GiB file had to appear twice. The measured sizes are tabled in
   [lunar atlas validation](LUNAR-ATLAS-VALIDATION.md#source-and-cache-sizes).
+- **Colour maps are described by what differs, and the shared source is stated once.** The four colour maps
+  are renderings of one LROC mosaic at 399 m per pixel, so no row may imply a resolution difference:
+  `DescribeNasaAsset` says the 2019 maps are crisper and the 2025 map carries colour depth, while
+  `ColourSourceNote` states in the popup that the mosaic stops at ±70° and the caps are an albedo fill.
+  The measurements behind that wording come from `ComparesTheTwoFullSizeColourMosaics` and are tabled in
+  [the validation notes](LUNAR-ATLAS-VALIDATION.md#what-the-two-full-size-colour-maps-actually-carry).
 - **Option rows carry their own words.** The plugin's toggle switch shows only ON or OFF
   and ignores `Content`, so an option whose only label is text on the control itself
   reaches the screen as a bare switch. Name every `CheckBox` with a sibling `TextBlock`,
