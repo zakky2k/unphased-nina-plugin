@@ -15,6 +15,21 @@ namespace Zakfo.Unphased.Tests.Features.planner;
 [TestFixture, Apartment(ApartmentState.STA)]
 public sealed class LunarTiledRasterTests {
     [Test]
+    public void BundledPhotoIsTheSizeTheBasePhotoMenuAdvertises() {
+        // The Base photo menu prints these dimensions in its first row, so a hand-written number there
+        // goes stale quietly: it said 8,192 × 4,096 after the bundled map became the 4K derivative, which
+        // made the 8K download look like nothing at all. One source of truth, checked against the file.
+        using var stream = typeof(LunarAtlasRenderer).Assembly.GetManifestResourceStream("LunarAtlas.Color.jpg");
+        Assert.That(stream, Is.Not.Null, "the plugin embeds a bundled photo texture");
+        var frame = new JpegBitmapDecoder(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
+        Assert.Multiple(() => {
+            Assert.That(frame.PixelWidth, Is.EqualTo(LunarAtlasRenderer.BundledColorWidth),
+                "the menu dimension follows the texture that actually ships");
+            Assert.That(frame.PixelHeight, Is.EqualTo(LunarAtlasRenderer.BundledColorWidth / 2));
+        });
+    }
+
+    [Test]
     public void ElevationCachePreservesNativeSamplesAndProducesAveragedPreview() {
         const int width = 1032, height = width / 2;
         var pixels = new ushort[width * height];

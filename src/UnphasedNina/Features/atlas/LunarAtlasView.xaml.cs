@@ -432,10 +432,14 @@ namespace Zakfo.Unphased.Features.atlas {
             if (downloadJob != null) { downloadJob.Cancel(); return; }
             var selected = LunarAtlasAssets.Selected(elevation);
             var menu = new ContextMenu();
-            var bundled = elevation ? "Bundled elevation · 1,024 × 512" : "Bundled photo · 8,192 × 4,096";
+            // The photo size comes from the code that loads the texture, because a hand-written number
+            // here went stale when the bundled map became the 4K derivative and made the 8K download look
+            // redundant. The bundled elevation row stays literal until something else owns that number.
+            var bundled = elevation ? "Bundled elevation · 1,024 × 512"
+                : $"Bundled photo · {LunarAtlasRenderer.BundledColorWidth:N0} × {LunarAtlasRenderer.BundledColorWidth / 2:N0}";
             var bundledDescription = elevation
                 ? "Built-in elevation grid for terrain slopes and shadows in Atlas and Photo."
-                : "Built-in 2019 NASA mosaic for Photo mode.";
+                : "Built-in copy of the 2019 NASA mosaic, detailed enough for the whole disc on screen and on paper.";
             var useBundled = MenuAction(selected == null ? "✓ " + bundled : "Use " + bundled,
                 $"{(selected == null ? "Currently selected. " : "Switch to the built-in map. ")}{bundledDescription} Works offline without a download.",
                 () => ApplyNasaSelection(elevation, null));
@@ -505,8 +509,10 @@ namespace Zakfo.Unphased.Features.atlas {
                     : "The 16-samples-per-degree elevation grid adds terrain detail over the bundled map with a smaller download than the 64 ppd grid.";
             if (asset.Source16Bit)
                 return "The full-resolution 2025 RGB mosaic comes from a 16-bit-per-channel source and is tiled locally for close zoom in Photo mode.";
-            return asset.Tiled
-                ? "The full-resolution 2019 RGB mosaic comes from an 8-bit-per-channel source and is tiled locally for close zoom in Photo mode."
+            if (asset.Tiled)
+                return "The full-resolution 2019 RGB mosaic comes from an 8-bit-per-channel source and is tiled locally for close zoom in Photo mode.";
+            return asset.Width == LunarAtlasAssets.Color8kWidth
+                ? "The 8K 2019 NASA mosaic holds twice the detail of the bundled photo; the gain shows in deep zoom on paper rather than on screen."
                 : "The 16K 2019 NASA mosaic offers more image detail than the bundled photo and uses a smaller JPEG cache than the full-resolution maps.";
         }
 

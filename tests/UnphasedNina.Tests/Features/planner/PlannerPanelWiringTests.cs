@@ -1304,6 +1304,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(photoChoices, Has.Some.Contains("178.3 MiB"));
             Assert.That(photoChoices, Has.Some.Contains("494.1 MiB"));
             Assert.That(photoChoices, Has.Some.Contains("2.4 GiB"));
+            Assert.That(photoChoices, Has.Some.Contains("4,096 × 2,048"),
+                "the bundled row prints the map that actually ships - it kept claiming 8,192 × 4,096 after 0.11.8.0 shrank it");
+            Assert.That(photoChoices, Has.Some.Contains("8,192 × 4,096"), "the 8K mosaic is offered as a download");
+            var eightKRow = atlas.DownloadColor.ContextMenu.Items.OfType<MenuItem>()
+                .Single(item => item.Header.ToString().Contains("8,192 × 4,096"));
+            Assert.That(((System.Windows.Controls.TextBlock)eightKRow.ToolTip).Text,
+                Does.Contain("8K").And.Contain("deep zoom").And.Not.Contain("16K"),
+                "the 8K row says what it buys instead of repeating the 16K row's copy");
             atlas.DownloadColor.ContextMenu.IsOpen = false;
             // The photo presentation brings the Contrast slider into the toolbar, which re-fits
             // the disc a few pixels differently - so the click point is recomputed against the

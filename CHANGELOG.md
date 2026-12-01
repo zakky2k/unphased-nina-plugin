@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.8.1 Beta
+
+### The Base photo menu tells the truth about the bundled map
+
+- Its first row still read **Bundled photo · 8,192 × 4,096** after 0.11.8.0 had made the bundled map
+  4,096 × 2,048 — which made the 8K download look like it offered nothing. The row now takes its
+  number from the texture that actually ships, so it cannot go stale again.
+- The **NASA 2019 8K** row had inherited the 16K row's wording. It now says what it buys: twice the
+  detail of the bundled map, and that shows in **deep zoom on paper** rather than on screen.
+- Measured in real print geometry (A4 landscape at zoom 3.45, a 2,172 × 1,532 page): the two maps agree
+  on tone to within 2.3 levels on average with no pixel beyond 24, and the 8K carries **twice the edge
+  detail** in the busiest area — small craters the bundled map smears.
+- The README's map table now lists the bundled photo and elevation alongside the downloads.
+
 ## 0.11.8.0 Beta
 
 ### The download is 7 MB smaller and the photo view holds 75 MB less memory

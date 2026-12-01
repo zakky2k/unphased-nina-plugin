@@ -113,7 +113,7 @@ choices informed by lunar imaging and the natural contrast between the two terra
 [NASA’s Lunar Surface in Color](https://science.nasa.gov/resource/lunar-surface-in-color/)
 
 **Atlas** draws an offline vector map with mare outlines and named features. **Photo** renders the
-bundled 8,192 × 4,096 NASA color map and redraws the visible area after a zoom or pan, so craters
+bundled 4,096 × 2,048 NASA color map and redraws the visible area after a zoom or pan, so craters
 stay sharp when zoomed in. Both show the Moon's
 apparent topocentric RA/Dec and offer **Overlay Details** and a lunar grid. Hover for lunar coordinates
 or click a feature for its location and size.
@@ -130,11 +130,17 @@ individual caches from the same menus. The selected elevation map applies to bot
 
 | Menu | Map | Resolution | Download |
 | --- | --- | --- | --- |
+| Base photo | Bundled photo | 4,096 × 2,048 | ships with the plugin |
+| Base photo | NASA 2019 8K | 8,192 × 4,096 | 48.3 MiB |
 | Base photo | NASA 2019 16K | 16,384 × 8,192 | 178.3 MiB |
 | Base photo | NASA 2019 RGB 8-bit TIFF | 27,360 × 13,680 | 494.1 MiB |
 | Base photo | NASA 2025 RGB 16-bit TIFF | 27,360 × 13,680 | 2.4 GiB |
+| Elevation map | Bundled elevation | 1,024 × 512 | ships with the plugin |
 | Elevation map | NASA LOLA 16 ppd | 5,760 × 2,880 | 31.7 MiB |
 | Elevation map | NASA LOLA 64 ppd | 23,040 × 11,520 | 506.3 MiB |
+
+The bundled photo already carries more than the screen or a whole-disc print samples; the 8K map
+doubles it, and that gain shows in deep zoom on paper.
 
 The full-size photos and 64 ppd terrain are converted into local tiles for close zoom.
 The original TIFF is discarded after conversion. Installed maps work offline.
