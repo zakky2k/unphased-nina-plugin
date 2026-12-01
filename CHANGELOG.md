@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.11.10.0 Beta
+
+### The full-resolution shadow march walks its near field at the resolution it is reading
+
+A cast shadow is found by walking a ray towards the Sun and asking what the terrain along it rises above
+the Sun's lower limb. That walk stepped at about 950 m wherever you were, which is ten to twenty times
+coarser than the polar grids installed in 0.11.9.0: a rim a few hundred metres wide could fall entirely
+between two samples, and the refinement pass only searches around samples it already has, so a rim that
+was never sampled is never found. Full-resolution shadow masks - the deep-zoom option in Lunar Atlas and
+printing - now walk the **first 5 km of each ray at the spacing of the terrain that ray is actually
+reading**, and the previous stride resumes beyond 5 km. Nothing beyond that costs more, and the overview
+mask is untouched.
+
+The spacing follows the ray's own direction, not its latitude. An equirectangular elevation grid closes up
+by cos latitude, so the 64 samples-per-degree map at 85° is **474 m along a meridian but 41 m along a
+parallel**: one latitude-derived floor would oversample north-south rays tenfold and still miss east-west
+ones. Where a polar cap carries the terrain its pixel spacing is the spacing in every direction, because
+polar stereographic does not converge; across the blend band the finer of the two is used, and the step
+never goes below 30 m.
+
+Measured against a dense 50 m reference march on the same published 120 m caps, fixed Sun 2° above the
+horizon, 7,000 points per area at 150 m spacing over 15 × 10 km:
+
+| Field | Mean error against the reference | Points the reference shadows that the old march left lit | With the near field |
+| --- | ---: | ---: | ---: |
+| Hermite, 88.6° N 43° E | 0.030 → **0.010** | 154 | **124 recovered** |
+| Shackleton, 89.6° S 150° E | 0.020 → **0.002** | 135 | **130 recovered** |
+
+Timed in the same runs, 7,000 points: 39 ms → 45 ms at Hermite and 11 ms → 5 ms at Shackleton, against
+370 ms and 23 ms for the 50 m reference itself. A march stops as soon as the Sun is fully covered, so a
+finer stride in terrain that is mostly in shadow at a 2° sun is not a slower march; sun angles where most
+rays run to their full reach have not been timed, and the numbers are from this desktop CPU, not from
+MeLE. The three masks per area, old / near field / reference, are in
+[lunar atlas validation](docs/LUNAR-ATLAS-VALIDATION.md#what-the-march-stride-costs-the-shadow-mask).
+
+The bound on how far a ray is worth walking also took its maximum from the coarse grid alone, and over the
+poles that maximum is kilometres below what the caps hold - 6 km against 17.0 km over the test field - so
+rays were being cut off before the terrain that shadows them. It now includes the caps' own recorded
+maximum.
+
 ## 0.11.9.0 Beta
 
 ### Polar terrain: the poles stop being soft
