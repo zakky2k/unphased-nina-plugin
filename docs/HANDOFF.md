@@ -1,6 +1,56 @@
 # Handoff
 
+## Lunar render benchmark
+
+The benchmark uses the production Photo and shadow renderers with fixed Earth-facing scenes and copies of
+the installed raster caches. The Desktop has both full-size NASA photo caches, 16 and 64 ppd global DEMs,
+and both LOLA polar tiers. Keep march and edge supersampling independent, time photo and shadows separately,
+and compare output pixels on identical geometry. The bundled Gazetteer places Hermite A at 87.9403° N,
+51.0219° W. The earlier synthetic field at 88.6° N, 43° E is a separate test. WAC_EMP and Kaguya remain
+candidate imagery sources and are outside the installed cache matrix.
+
+The explicit test [LunarRenderBenchmark](../tests/UnphasedNina.Tests/Features/atlas/LunarRenderBenchmark.cs)
+is built. The Desktop matrix completed under `artifacts/lunar-render-benchmark-desktop`. See the
+[benchmark runbook](LUNAR-RENDER-BENCHMARK.md) for the cache setup, scene plan and output interpretation.
+The 4,800% Hermite A preset uses 2027-03-18 19:00 UTC and a Prague observer. The real viewport projection
+puts the crater centre 0.53° above the lunar limb with 0.62° solar altitude. Log measured probe counts
+and preserve the same terrain and mask geometry when comparing march variants. The explicit test copies
+the requested caches into scratch space and writes selections there. It leaves N.I.N.A.'s map preferences
+alone. Dense uniform marches are opt-in. The full viewport pilot spent substantially longer on the dense
+reference than on the interactive policies, so the accuracy check runs on a separate small crop at the
+same projected pitch.
+
+The first completed Desktop rows separate cost from appearance. With the 120 m caps at Hermite A,
+coarse + edges took 4.69 s, fine without edges 3.39 s, fine + edges 7.20 s, and fine + edges with a
+2.5 km reach 6.64 s. The shorter march changed at least 16 levels in only 0.36% of visible pixels in
+the 2025-photo composite against the 5 km render. That is a speed/appearance comparison. The dense
+reference is needed to tell which shadows are closer to the same-DEM reference.
+
+The Hermite A matrix is complete. With 5 km fine + edges, caps off / 120 m / 60 m took
+4.48 / 7.20 / 9.33 s. The 2.5 km variant took 3.90 / 6.64 / 7.37 s. The 120 m to 60 m change moved
+at least 16 levels in 4.49% of visible pixels in the final 2025-photo composite, compared with 18.96%
+for caps off to 120 m. The numbers use the largest RGB channel delta for each pixel, excluding sky,
+with the same lighting and march policy. See `artifacts/lunar-render-benchmark-desktop/hermite-comparison.png`.
+The Copernicus control produced identical shadow masks and slope-lit images for all three cap choices.
+The full matrix took 9 minutes 19 seconds on Desktop. The Release build and five focused regression
+tests passed, including a pixel-for-pixel check of the default benchmark policy against the production
+call. MeLE still needs the same plan, trimmed to its installed caches.
+
+The [small-crop reference plan](../tests/UnphasedNina.Tests/Features/atlas/lunar-render-reference-plan.json)
+also completed under `artifacts/lunar-render-benchmark-reference`. On the same 120 m DEM at 113
+projected m/px, mean mask error versus the 25 m uniform march was 31.27 alpha levels for coarse +
+edges, 5.47 for 5 km fine + edges, and 5.93 for 2.5 km fine + edges. The 50 m reference differed by
+1.68 levels from the 25 m reference. The shorter march used fewer probes but did not time faster on
+this small crop. Treat 2.5 km as a MeLE candidate and retain the current settings until a device
+comparison. Prioritize a WAC_EMP polar colour pilot for improvement in the photo layer, then test
+643 nm luminance and Kaguya separately against the same views. The
+[WAC_EMP north polar colour pilot plan](LUNAR-WAC-EMP-PILOT.md) records the source products, cache
+and sampler changes, benchmark controls and criteria for expanding coverage.
+
 ## Baseline
+
+**0.11.11.0 Beta** packages the benchmark support and documentation above. The existing interactive
+Atlas uses its normal rendering defaults. The WAC_EMP implementation remains a separate pilot.
 
 The GitHub Beta is **0.11.10.1**, whose headline is the shadow march's near field: in full-resolution
 renders the first 5 km of each ray walks at the spacing of the terrain that ray is actually reading, which

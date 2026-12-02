@@ -417,6 +417,12 @@ are worth in milliseconds. Only the first 5 km of the ray is affected, and the s
 
 ### What the owner's desktop timings say about zoom
 
+The viewport readings below are exploratory. Use the
+[fixed-view render benchmark](LUNAR-RENDER-BENCHMARK.md) to measure the march and edge pass separately.
+The spacing arithmetic gives a nominal sample count over 5 km. Early exits and the terrain reach bound
+change the actual count, and edge supersampling can add four rays per flagged pixel. Both Balanced and
+Full-resolution crop renders can use the near field when the projected pitch passes the gate.
+
 Reported from a real session on **0.11.10.1**, desktop, centred on the Hermite scene, `NASA LOLA 64 ppd`,
 wall-clock from the render label, all on the **120 m** caps on **2027-03-18** except where stated. Pitch and
 stride columns are derived, not measured: the crop down the panel's smaller side is 3,474/z km at zoom *z*,
@@ -429,16 +435,11 @@ and the pixel is that divided by the panel's short side, taken as ~700 px here.
 | 4,800 % | 72 km | ~103 m | 120 m | **120 m**, the DEM | 42 | 18.5 s |
 | 4,800 % | 72 km | ~103 m | **60 m** | **60 m**, the DEM | 83 | **27.0 s** |
 
-The march sample count **saturates** at the DEM's own pitch, and that fact rules the march out as the driver
-of the zoom curve. Between 2,219 % and 4,800 % the near-field stride is 120 m in both cases and every shadow
-pixel takes the same 42 samples in the near field, yet the render went from 11.5 s to 18.5 s. An earlier draft
-of this note attributed the sweep to sample count - 22, 45, 83 - which was wrong: it assumed the shallower
-rows were on the 60 m tier, and they were not. What does grow with zoom while the pixel count stays fixed is
-how much relief one pixel resolves, and that feeds two other costs: the subpixel edge pass, which re-renders
-pixels that sit on a shadow boundary and whose trigger rate should climb as the pixel gets finer relative to
-the terrain, and the cost of reading finer terrain, since consecutive samples 103 m apart touch more cache
-tiles than samples 224 m apart. The 4,800 % tier pair does isolate the DEM pitch - 42 samples against 83 for
-1.46× the wall clock - but part of that 8.5 s belongs to tile reads in the shading pass as well as to marching.
+Between 2,219 % and 4,800 % the derived near-field stride stays at 120 m, and the render went from 11.5 s to
+18.5 s. Stride alone cannot explain the timing. A tighter crop changes the terrain and shading under
+the mask, the number of rays that exit early, and the number of edge pixels. Clipping and DPI can also
+affect the actual mask dimensions. The 4,800 % tier pair holds the view fixed and measures the combined
+cost of changing DEMs and their sampling, around 1.46× on that Desktop run.
 
 The floor is still what it was meant to be, a bound on how finely the near field strides: past the zoom where
 half a pixel equals the terrain's own spacing - about **2,050 %** with the 120 m caps on a ~700 px panel,
@@ -451,18 +452,14 @@ The same shape shows on MeLE, on the **120 m** tier: **26 s** with polar terrain
 and the same `64 ppd` elevation map. That pair was not recorded with zoom or version, so keep it as a ratio to
 beat rather than a benchmark, and note the caps roughly double the slope energy and put far more pixels over
 the edge-refinement threshold, which is a plausible part of the difference but was not measured as its cause.
-What both machines agree on is that the polar caps cost on the order of **1.5 to 1.7×**, and that the cost
-comes from the terrain being finer under every read, not from the near field alone.
+These pairs give the combined cost for those individual configurations. They do not measure a general
+multiplier or separate the effects of terrain reads, ray work, and edge sampling.
 
 The floor is what bends the zoom curve: past the zoom where half a pixel equals the terrain's own spacing -
 about **4,100 %** with the 60 m caps on a ~700 px panel, about **2,050 %** with the 120 m caps - the stride is
-pinned to the DEM and marching cost stops tracking zoom. So at deep zoom the lever is no longer the stride,
-which is already at the DEM's pitch; it is the **reach** of the near field, the first 5 km, which is still
-untuned. The one datum the march does *not* explain remains the same zoom and pitch going from 7.0 s on
-2027-03-18 to 4.0 s on 2027-04-01: the sample count is identical there, so that difference is sun angle
-acting on the rest of the render - how many pixels sit on a shadow edge and therefore get the subpixel pass,
-and how many rays exit early. The march benchmark says a *lit* field is the dearer one to march, so this is
-the other mechanisms winning, which is a guess until it is measured.
+pinned to the DEM. The first 5 km is still a tuning parameter. The same zoom and pitch took 7.0 s on
+2027-03-18 and 4.0 s on 2027-04-01. The illumination can change horizon reach, early exits and edge
+counts even when stride stays fixed. The reported timings cannot separate those effects.
 
 
 ### What each floor under the fine stride costs
@@ -474,7 +471,7 @@ that gate. `TimesTheNearFieldAgainstTheMaskPitch` (explicit) marches the same 15
 on the published **60 m** caps five ways, best-of-three, at a sun 2° up (mostly shadowed, early exits) and
 12° up (2.3-5.3 % shadowed, so almost every ray runs to its reach limit):
 
-| Mask pixel, sun | Cost vs the old stride: terrain spacing / half a pixel / whole pixel | Crossings recovered of the reference's | Error vs the 50 m reference: spacing / half / whole / old stride |
+| Mask pixel, sun | Cost vs the old stride: terrain spacing / half a pixel / whole pixel | Newly shadowed vs coarse, followed by the reference count | Error vs the 50 m reference: spacing / half / whole / old stride |
 | --- | --- | --- | --- |
 | 150 m, 2° | 1.1× / 0.9× / 0.7× | 81 / 78 / 62 of 84 | 0.0022 / 0.0028 / 0.0057 / 0.0175 |
 | 150 m, 12° | 2.9× / **2.5×** / 1.7× | 186 / **183** / 159 of 187 | 0.0006 / **0.0014** / 0.0044 / 0.0272 |

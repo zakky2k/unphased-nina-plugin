@@ -1,0 +1,24 @@
+{
+  "Scenes": [
+    {
+      "Name": "hermite-a-reference",
+      "Instant": "2027-03-18T19:00:00Z",
+      "Latitude": 87.9403,
+      "Longitude": -51.0219,
+      "Zoom": 160,
+      "Width": 288,
+      "Height": 192
+    }
+  ],
+  "Elevation": ["elevation-64.tiles"],
+  "Photos": ["color-2025-full.tiles"],
+  "Caps": ["polar-120"],
+  "Policies": [
+    { "Name": "coarse-edges", "Fine": false, "Edges": true },
+    { "Name": "fine-edges", "Fine": true, "Edges": true },
+    { "Name": "fine-2p5km-edges", "Fine": true, "Edges": true, "ReachKm": 2.5 },
+    { "Name": "dense-50m", "Fine": false, "Edges": true, "ReferenceMetres": 50 },
+    { "Name": "dense-25m", "Fine": false, "Edges": true, "ReferenceMetres": 25 }
+  ],
+  "Repeats": 2
+}
