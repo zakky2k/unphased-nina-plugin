@@ -76,3 +76,13 @@ crop using a mixed and fully dark replay of the Sun direction.
 ```powershell
 dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.MeasureDaySideOnlyDetail' --logger 'console;verbosity=normal'
 ```
+
+Two-run averages on the desktop with the 64 ppd global DEM, 60 m caps and installed
+WAC 304 ppd imagery:
+
+| Hermite A replay | Shadow mask before → after | Photo before → after | Terrain rays before → after |
+|---|---:|---:|---:|
+| Mixed | 3.09 s → 2.28 s | 241 ms → 157 ms | 286,874 → 219,587 |
+| Fully dark | 517 ms → 2.5 ms | 117 ms → 8.7 ms | 52,088 → 0 |
+
+These are individual render-stage timings for the fixed crop.

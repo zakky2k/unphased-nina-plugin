@@ -12,6 +12,12 @@ inside the terminator. This omits small illuminated peaks beyond the geometric t
 An entirely dark crop avoids opening optional detail sources. Globe photo keeps its full
 coverage. [Repeatable CPU measurements](LUNAR-ATLAS-ACCELERATION.md#daylight-detail-benchmark)
 
+Commit `03794f5` passed 323 standard tests. The explicit test on the packaged code also
+passed. The mixed polar shadow pass dropped from 3.09 s to 2.28 s and the fully dark
+pass went from 52,088 terrain rays to zero. The 0.11.20.0 Beta was installed locally
+and all six installed files matched the verified ZIP. The rollback is
+`artifacts/deployment-backups/local-0.11.19.0-before-0.11.20.0-20261203-005517615`.
+
 ## Cache controls and globe performance
 
 The 0.11.19.0 Beta moves transfer to **Unphased Nights Options → Lunar Atlas Caches**.
