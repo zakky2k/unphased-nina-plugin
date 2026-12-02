@@ -1,0 +1,480 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using NINA.Core.Utility;
+
+namespace Zakfo.Unphased.Features.atlas {
+    /// <summary>
+    /// A polar colour map that replaces the equirectangular mosaic inside the caps.
+    ///
+    /// The installed mosaics are built on an equirectangular grid, so near the poles every screen
+    /// pixel pulls from a row that is squeezed toward the seam; the deep-zoom crops the atlas offers
+    /// there resolve into smeared bands. A polar stereographic mosaic keeps its pixel size across the
+    /// cap instead, which is why the pilot product for the north polar region is stored as its own
+    /// square grid with a sidecar describing where that grid sits on the globe.
+    ///
+    /// The sidecar, not the code, carries the projection: the grid is defined by a scale, a centre in
+    /// continuous pixel coordinates and a 2x2 matrix. Those numbers come from the source product's own
+    /// PDS label and from registration measured against LOLA terrain, so a corrected mosaic needs no
+    /// change here. Alpha is the source's valid-data mask, and a screen pixel that lands on a hole
+    /// falls back to the mosaic it would otherwise replace rather than showing a gap.
+    /// </summary>
+    internal sealed class LunarPolarPhoto : IDisposable {
+        internal const string Format = "unphased-polar-photo-v1";
+        internal const string NorthPilotKey = "wac-emp-north-152";
+        internal const string NorthSource = "https://data.lroc.im-ldi.com/lroc/view_rdr/WAC_EMP";
+        private const string PdsDirectory = "https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/DATA/MDR/WAC_EMP/";
+        private const int NorthSize = 9312, NorthTileSize = 512, NorthBandBytes = 346890624;
+        internal const long NorthFreeBytes = 1200L * 1024 * 1024;
+        private sealed record SourceBand(string Channel, string Product, string Hash, double White, double Gain);
+        private static readonly SourceBand[] NorthBands = [
+            new("red", "WAC_EMP_643NM_P900N0000_152P", "32A6D6F4AA6BB3FE6D7A4797FFB0DD7928CEB3C34BD4ECFC725A4CEA3D0359F4", .16614079726840397, 1.01291),
+            new("green", "WAC_EMP_566NM_P900N0000_152P", "EEB92E224EF12C90199700F4478D94ED70D40F5E7A550FE2F5476267714E0103", .15366177844805243, 1.00442),
+            new("blue", "WAC_EMP_415NM_P900N0000_152P", "A1ACF452F4361C8F30600BA69D9E3CA33B21A0DAA32628296D59BBF045DD631A", .11936659139747799, 1.00949)
+        ];
+        internal const string NorthCredit = "NASA/GSFC and the LROC team. PDS WAC_EMP 643, 566 and 415 nm. "
+            + "Boyd et al. (2012), Mazarico et al. (2012), Scholten et al. (2012), Speyerer et al. (2014).";
+        private static string InstalledPath => CachePath(NorthPilotKey + "-installed");
+        private static string SelectionPath => InstalledPath + ".enabled";
+        internal static long InstalledBytes => LunarAtlasAssets.CacheBytes(InstalledPath);
+        internal static bool Enabled => File.Exists(InstalledPath) && File.Exists(SelectionPath);
+        // Mean arealographic radius, the same value the LOLA polar caps project with.
+        private const double RadiusKm = 1737.4;
+        private const double DegreesToRadians = Math.PI / 180.0;
+        private const int TileLimit = 16;
+
+        private readonly ZipArchive archive;
+        private readonly Dictionary<int, DecodedTile> tiles = new();
+        private readonly Queue<int> order = new();
+        private readonly int tileColumns;
+        private readonly bool installedNorth;
+        private readonly double matrixA, matrixB, matrixC, matrixD;
+        private int lastKey = -1;
+        private DecodedTile lastTile;
+
+        internal string Key { get; }
+        internal int Width { get; }
+        internal int Height { get; }
+        internal int TileSize { get; }
+        internal double MapScaleKm { get; }
+        internal double CentreColumn { get; }
+        internal double CentreRow { get; }
+        internal bool North { get; }
+        internal string Orientation { get; }
+        internal double CoverageLatitudeDegrees { get; }
+        internal double BlendFromDegrees { get; }
+        internal double BlendToDegrees { get; }
+        internal float GainRed { get; }
+        internal float GainGreen { get; }
+        internal float GainBlue { get; }
+
+        /// <summary>One line naming the source, for the run report and the atlas status text.</summary>
+        internal string Description {
+            get {
+                string hemisphere = North ? "north" : "south";
+                return $"{Key}: {Width}x{Height} polar stereographic {hemisphere} cap, "
+                    + $"{(MapScaleKm * 1000).ToString("0.#", CultureInfo.InvariantCulture)} m per pixel from "
+                    + CentreColumn.ToString("0.#", CultureInfo.InvariantCulture) + ","
+                    + CentreRow.ToString("0.#", CultureInfo.InvariantCulture) + $", {Orientation}, "
+                    + $"|lat| >= {CoverageLatitudeDegrees.ToString("0.#", CultureInfo.InvariantCulture)} "
+                    + $"blending to {BlendToDegrees.ToString("0.#", CultureInfo.InvariantCulture)}";
+            }
+        }
+
+        private LunarPolarPhoto(string path, string sidecar, bool installedNorth = false) {
+            this.installedNorth = installedNorth;
+            using var document = ReadManifest(path, sidecar);
+            var root = document.RootElement;
+            if (root.GetProperty("format").GetString() != Format)
+                throw new InvalidDataException($"Polar photo {sidecar} has an unexpected format.");
+            Key = root.GetProperty("key").GetString();
+            Width = root.GetProperty("width").GetInt32();
+            Height = root.GetProperty("height").GetInt32();
+            TileSize = root.GetProperty("tileSize").GetInt32();
+            var geometry = root.GetProperty("geometry");
+            MapScaleKm = geometry.GetProperty("mapScaleKm").GetDouble();
+            CentreColumn = geometry.GetProperty("centreColumn").GetDouble();
+            CentreRow = geometry.GetProperty("centreRow").GetDouble();
+            Orientation = geometry.GetProperty("orientation").GetString();
+            North = geometry.GetProperty("north").GetBoolean();
+            var matrix = geometry.GetProperty("matrix");
+            matrixA = matrix.GetProperty("a").GetDouble();
+            matrixB = matrix.GetProperty("b").GetDouble();
+            matrixC = matrix.GetProperty("c").GetDouble();
+            matrixD = matrix.GetProperty("d").GetDouble();
+            CoverageLatitudeDegrees = root.GetProperty("coverageLatitudeDegrees").GetDouble();
+            BlendFromDegrees = root.GetProperty("blendFromDegrees").GetDouble();
+            BlendToDegrees = root.GetProperty("blendToDegrees").GetDouble();
+            var gains = root.GetProperty("colourMatch").GetProperty("gains");
+            GainRed = (float)gains[0].GetDouble();
+            GainGreen = (float)gains[1].GetDouble();
+            GainBlue = (float)gains[2].GetDouble();
+            if (Width <= 0 || Height <= 0 || TileSize <= 0 || !double.IsFinite(MapScaleKm) || MapScaleKm <= 0)
+                throw new InvalidDataException($"Polar photo {sidecar} has an unusable grid.");
+            if (BlendToDegrees <= BlendFromDegrees || CoverageLatitudeDegrees > BlendFromDegrees)
+                throw new InvalidDataException($"Polar photo {sidecar} has an unusable blend range.");
+            tileColumns = (Width + TileSize - 1) / TileSize;
+            if (installedNorth) VerifyNorthManifest(root);
+            archive = OpenArchive(path);
+            if (archive.GetEntry(TileName(0, 0)) == null) {
+                archive.Dispose();
+                throw new InvalidDataException($"Polar photo {path} is missing its first tile.");
+            }
+        }
+
+        private static ZipArchive OpenArchive(string path) {
+            var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            try {
+                return new ZipArchive(file, ZipArchiveMode.Read);
+            } catch {
+                file.Dispose();
+                throw;
+            }
+        }
+
+        private static JsonDocument ReadManifest(string path, string sidecar) {
+            if (sidecar != null) return JsonDocument.Parse(File.ReadAllText(sidecar));
+            using var zip = OpenArchive(path);
+            var manifest = zip.GetEntry("manifest.json");
+            if (manifest == null || manifest.Length > 65536)
+                throw new InvalidDataException("This archive needs the WAC_EMP cache manifest.");
+            using var data = manifest.Open();
+            return JsonDocument.Parse(data);
+        }
+
+        private void VerifyNorthManifest(JsonElement root) {
+            if (Key != NorthPilotKey || !North || Width != 9312 || Height != 9312 || TileSize != 512
+                || MapScaleKm != .2 || CentreColumn != 4655 || CentreRow != 4655
+                || matrixA != 1 || matrixB != 0 || matrixC != 0 || matrixD != 1
+                || CoverageLatitudeDegrees != 60 || BlendFromDegrees != 68 || BlendToDegrees != 72
+                || !float.IsFinite(GainRed) || !float.IsFinite(GainGreen) || !float.IsFinite(GainBlue)
+                || GainRed <= 0 || GainGreen <= 0 || GainBlue <= 0)
+                throw new InvalidDataException("The cache does not use the verified WAC_EMP north geometry.");
+            var sources = root.GetProperty("sources");
+            foreach (var source in NorthBands) {
+                var band = sources.GetProperty(source.Channel);
+                if (root.GetProperty("bands").GetProperty(source.Channel).GetString() != source.Product
+                    || band.GetProperty("productId").GetString() != source.Product
+                    || !string.Equals(band.GetProperty("sha256").GetString(), source.Hash, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"The cache manifest has an unexpected {source.Channel} source.");
+            }
+        }
+
+        private sealed record BandProgress(IProgress<double> Progress, int Band) : IProgress<double> {
+            public void Report(double fraction) => Progress?.Report((Band + fraction) / NorthBands.Length);
+        }
+
+        internal static bool LocalNorthSourcesPresent =>
+            NorthBands.All(band => File.Exists(Path.Combine(LunarAtlasAssets.FolderPath, band.Product + ".IMG")));
+
+        internal static async Task DownloadNorthAsync(bool local, IProgress<double> progress, CancellationToken token) {
+            Directory.CreateDirectory(LunarAtlasAssets.FolderPath);
+            if (new DriveInfo(Path.GetPathRoot(InstalledPath)).AvailableFreeSpace < (local ? 160L << 20 : NorthFreeBytes))
+                throw new IOException("There is insufficient free space to install the WAC_EMP north cache.");
+            string staging = InstalledPath + "." + Guid.NewGuid().ToString("N") + ".part";
+            try {
+                if (!local) {
+                    for (int i = 0; i < NorthBands.Length; i++) {
+                        var band = NorthBands[i];
+                        await LunarAtlasAssets.FetchAsync(PdsDirectory + band.Product + ".IMG",
+                            staging + "." + band.Channel, NorthBandBytes, band.Hash, new BandProgress(progress, i), token);
+                    }
+                }
+                progress?.Report(1);
+                await BuildNorthArchiveAsync(staging,
+                    band => local ? Path.Combine(LunarAtlasAssets.FolderPath, band.Product + ".IMG")
+                                  : staging + "." + band.Channel, verifyInput: local, token);
+                token.ThrowIfCancellationRequested();
+                File.Move(staging, InstalledPath, overwrite: true);
+            } finally {
+                File.Delete(staging);
+                if (!local)
+                    foreach (var band in NorthBands) File.Delete(staging + "." + band.Channel);
+            }
+        }
+
+        internal static Task BuildNorthArchiveAsync(string output, string sourceDirectory, CancellationToken token) =>
+            BuildNorthArchiveAsync(output, band => Path.Combine(sourceDirectory, band.Product + ".IMG"), true, token);
+
+        private static async Task BuildNorthArchiveAsync(string output, Func<SourceBand, string> sourcePath,
+            bool verifyInput, CancellationToken token) {
+            using var red = File.OpenRead(sourcePath(NorthBands[0]));
+            using var green = File.OpenRead(sourcePath(NorthBands[1]));
+            using var blue = File.OpenRead(sourcePath(NorthBands[2]));
+            FileStream[] inputs = [red, green, blue];
+            const int rowBytes = NorthSize * sizeof(float);
+            for (int i = 0; i < inputs.Length; i++) {
+                if (inputs[i].Length != NorthBandBytes || (verifyInput &&
+                        Convert.ToHexString(await SHA256.HashDataAsync(inputs[i], token)) != NorthBands[i].Hash))
+                    throw new InvalidDataException($"WAC_EMP {NorthBands[i].Channel} did not match its published source.");
+                inputs[i].Position = rowBytes;
+            }
+
+            var buffers = inputs.Select(_ => new byte[rowBytes * NorthTileSize]).ToArray();
+            using var archive = new ZipArchive(File.Create(output), ZipArchiveMode.Create);
+            for (int top = 0; top < NorthSize; top += NorthTileSize) {
+                int rows = Math.Min(NorthTileSize, NorthSize - top);
+                for (int i = 0; i < inputs.Length; i++)
+                    await inputs[i].ReadExactlyAsync(buffers[i].AsMemory(0, rows * rowBytes), token);
+                WriteNorthTiles(archive, buffers, top, rows, token);
+            }
+            using var manifest = archive.CreateEntry("manifest.json").Open();
+            JsonSerializer.Serialize(manifest, new {
+                format = Format, key = NorthPilotKey, width = NorthSize, height = NorthSize, tileSize = NorthTileSize,
+                geometry = new { mapScaleKm = .2, centreColumn = 4655, centreRow = 4655, orientation = "identity",
+                    north = true, matrix = new { a = 1, b = 0, c = 0, d = 1 } },
+                coverageLatitudeDegrees = 60, blendFromDegrees = 68, blendToDegrees = 72,
+                bands = NorthBands.ToDictionary(band => band.Channel, band => band.Product),
+                colourMatch = new { gains = NorthBands.Select(band => band.Gain) },
+                sources = NorthBands.ToDictionary(band => band.Channel, band =>
+                    new { productId = band.Product, sha256 = band.Hash, url = PdsDirectory + band.Product + ".IMG" })
+            });
+        }
+
+        private static void WriteNorthTiles(ZipArchive archive, byte[][] buffers, int top, int rows, CancellationToken token) {
+            var red = MemoryMarshal.Cast<byte, float>(buffers[0]);
+            var green = MemoryMarshal.Cast<byte, float>(buffers[1]);
+            var blue = MemoryMarshal.Cast<byte, float>(buffers[2]);
+            for (int left = 0; left < NorthSize; left += NorthTileSize) {
+                token.ThrowIfCancellationRequested();
+                int columns = Math.Min(NorthTileSize, NorthSize - left);
+                var pixels = new byte[rows * columns * 4];
+                for (int row = 0; row < rows; row++) {
+                    int source = row * NorthSize + left, target = row * columns * 4;
+                    for (int col = 0; col < columns; col++, source++, target += 4) {
+                        float r = red[source], g = green[source], b = blue[source];
+                        if (!Valid(r) || !Valid(g) || !Valid(b)) continue;
+                        pixels[target] = Encode(b, NorthBands[2].White);
+                        pixels[target + 1] = Encode(g, NorthBands[1].White);
+                        pixels[target + 2] = Encode(r, NorthBands[0].White);
+                        pixels[target + 3] = 255;
+                    }
+                }
+                var bitmap = BitmapSource.Create(columns, rows, 96, 96, PixelFormats.Bgra32, null, pixels, columns * 4);
+                var png = new PngBitmapEncoder();
+                png.Frames.Add(BitmapFrame.Create(bitmap));
+                using var buffer = new MemoryStream();
+                png.Save(buffer);
+                buffer.Position = 0;
+                using var entry = archive.CreateEntry(TileName(left / NorthTileSize, top / NorthTileSize),
+                    CompressionLevel.NoCompression).Open();
+                buffer.CopyTo(entry);
+            }
+
+            static bool Valid(float value) => float.IsFinite(value) && BitConverter.SingleToUInt32Bits(value) < 0xff7ffffb;
+            static byte Encode(float value, double white) {
+                double linear = Math.Clamp(value / white, 0, 1);
+                double srgb = linear <= .0031308 ? 12.92 * linear : 1.055 * Math.Pow(linear, 1 / 2.4) - .055;
+                return (byte)Math.Round(255 * srgb);
+            }
+        }
+
+        internal static async Task ImportNorthAsync(string source, IProgress<double> progress, CancellationToken token) {
+            Directory.CreateDirectory(LunarAtlasAssets.FolderPath);
+            string staging = InstalledPath + "." + Guid.NewGuid().ToString("N") + ".part";
+            try {
+                await using (var input = File.OpenRead(source))
+                await using (var output = File.Create(staging))
+                    await input.CopyToAsync(output, token).ConfigureAwait(false);
+                using (var photo = new LunarPolarPhoto(staging, null, installedNorth: true)) {
+                    int rows = (photo.Height + photo.TileSize - 1) / photo.TileSize;
+                    for (int row = 0; row < rows; row++) {
+                        for (int col = 0; col < photo.tileColumns; col++) {
+                            token.ThrowIfCancellationRequested();
+                            photo.Decode(TileName(col, row), Math.Min(photo.TileSize, photo.Width - col * photo.TileSize),
+                                Math.Min(photo.TileSize, photo.Height - row * photo.TileSize));
+                        }
+                        progress?.Report((row + 1d) / rows);
+                    }
+                }
+                token.ThrowIfCancellationRequested();
+                File.Move(staging, InstalledPath, overwrite: true);
+            } finally {
+                File.Delete(staging);
+            }
+        }
+
+        internal static void SelectInstalled(bool enabled) {
+            if (enabled && File.Exists(InstalledPath)) {
+                using var marker = File.Open(SelectionPath, FileMode.OpenOrCreate, FileAccess.Write);
+            } else {
+                File.Delete(SelectionPath);
+            }
+        }
+
+        internal static void RemoveInstalled() {
+            File.Delete(InstalledPath);
+            SelectInstalled(false);
+        }
+
+        internal static LunarPolarPhoto TryOpenInstalled() {
+            if (!File.Exists(InstalledPath)) return null;
+            try {
+                return new LunarPolarPhoto(InstalledPath, null, installedNorth: true);
+            } catch (Exception ex) when (IsCacheError(ex)) {
+                Logger.Error("Unphased could not open the installed WAC_EMP cache.", ex);
+                return null;
+            }
+        }
+
+        private static bool IsCacheError(Exception ex) =>
+            ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException
+                or KeyNotFoundException or InvalidOperationException or FormatException or OverflowException
+                or NotSupportedException;
+
+        /// <summary>Open a pilot cache by key, or return null when it was never installed.</summary>
+        internal static LunarPolarPhoto TryOpen(string key) {
+            if (string.IsNullOrWhiteSpace(key)) return null;
+            string path = CachePath(key), sidecar = SidecarPath(key);
+            if (!CachePresent(key)) return null;
+            try {
+                return new LunarPolarPhoto(path, sidecar);
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+                                          or JsonException or KeyNotFoundException or InvalidOperationException
+                                          or FormatException or OverflowException) {
+                Logger.Error($"Unphased could not open the polar photo cache for {key}.", ex);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Open a pilot cache by key and fail loudly if it is not there. A benchmark asks for a named
+        /// source, and silently falling back to the mosaic would measure the wrong thing.
+        /// </summary>
+        internal static LunarPolarPhoto OpenRequired(string key) {
+            string path = CachePath(key), sidecar = SidecarPath(key);
+            if (!File.Exists(path))
+                throw new FileNotFoundException($"Polar photo cache {path} is missing. "
+                    + "Run tools/prepare-wac-emp-polar.py with --stages convert and place the output in the "
+                    + "atlas cache folder, or point UNPHASED_ATLAS_CACHE_FIXTURES at it.", path);
+            if (!File.Exists(sidecar))
+                throw new FileNotFoundException($"Polar photo sidecar {sidecar} is missing.", sidecar);
+            return new LunarPolarPhoto(path, sidecar);
+        }
+
+        internal static string CachePath(string key) => Path.Combine(LunarAtlasAssets.FolderPath, key + ".tiles");
+        internal static string SidecarPath(string key) => Path.Combine(LunarAtlasAssets.FolderPath, key + ".json");
+        internal static bool CachePresent(string key) => File.Exists(CachePath(key)) && File.Exists(SidecarPath(key));
+
+        /// <summary>
+        /// The map's own sample value at a point on the globe, and how much of the map that point can
+        /// use. Outside the covered latitudes, or on a hole with no valid neighbour, it returns false so
+        /// the caller keeps the mosaic sample it already had.
+        /// </summary>
+        internal bool TrySample(double latitudeDegrees, double longitudeDegrees, out float red, out float green,
+            out float blue, out float weight) {
+            red = green = blue = 0;
+            weight = 0;
+            double absolute = North ? latitudeDegrees : -latitudeDegrees;
+            if (absolute < CoverageLatitudeDegrees) return false;
+            if (absolute < BlendFromDegrees) return false;
+            double rho = 2 * RadiusKm * Math.Tan((90 - absolute) * .5 * DegreesToRadians);
+            double angle = longitudeDegrees * DegreesToRadians;
+            double x = rho * Math.Sin(angle) / MapScaleKm;
+            double y = (North ? 1 : -1) * rho * Math.Cos(angle) / MapScaleKm;
+            return TrySampleAt(CentreColumn + matrixA * x + matrixB * y,
+                CentreRow + matrixC * x + matrixD * y, absolute, out red, out green, out blue, out weight);
+        }
+
+        /// <summary>
+        /// Bilinear over the grid in continuous coordinates, where sample i covers [i, i + 1) and its
+        /// centre sits at i + 0.5. A tap that is outside the grid or inside a hole drops out and the
+        /// remaining taps keep their proportions; the surviving weight is what makes the patch fade out
+        /// around holes instead of dropping to the mosaic in one step.
+        /// </summary>
+        private bool TrySampleAt(double column, double row, double absoluteLatitude, out float red, out float green,
+            out float blue, out float weight) {
+            red = green = blue = 0;
+            weight = 0;
+            double originColumn = column - .5, originRow = row - .5;
+            int left = (int)Math.Floor(originColumn), top = (int)Math.Floor(originRow);
+            double fx = originColumn - left, fy = originRow - top;
+            double sum = 0, channelRed = 0, channelGreen = 0, channelBlue = 0;
+            for (int offsetY = 0; offsetY <= 1; offsetY++) {
+                for (int offsetX = 0; offsetX <= 1; offsetX++) {
+                    int sampleColumn = left + offsetX, sampleRow = top + offsetY;
+                    if (sampleColumn < 0 || sampleRow < 0 || sampleColumn >= Width || sampleRow >= Height) continue;
+                    uint packed = Pixel(sampleColumn, sampleRow);
+                    if ((packed >> 24) < 128) continue;
+                    double tap = (offsetX == 0 ? 1 - fx : fx) * (offsetY == 0 ? 1 - fy : fy);
+                    if (tap <= 0) continue;
+                    sum += tap;
+                    channelRed += tap * (packed >> 16 & 255);
+                    channelGreen += tap * (packed >> 8 & 255);
+                    channelBlue += tap * (packed & 255);
+                }
+            }
+            if (sum <= 0) return false;
+            double ramp = LunarShadowRelief.SmoothStep((float)((absoluteLatitude - BlendFromDegrees)
+                / (BlendToDegrees - BlendFromDegrees)));
+            if (ramp <= 0) return false;
+            weight = (float)(Math.Min(sum, 1) * ramp);
+            red = (float)Math.Clamp(channelRed / sum * GainRed, 0, 255);
+            green = (float)Math.Clamp(channelGreen / sum * GainGreen, 0, 255);
+            blue = (float)Math.Clamp(channelBlue / sum * GainBlue, 0, 255);
+            return weight > 0;
+        }
+
+        private uint Pixel(int column, int row) {
+            int tileColumn = column / TileSize, tileRow = row / TileSize;
+            int key = tileRow * tileColumns + tileColumn;
+            var tile = key == lastKey ? lastTile : Tile(key, tileColumn, tileRow);
+            lastKey = key;
+            lastTile = tile;
+            return tile.Pixels[(row - tileRow * TileSize) * tile.Width + column - tileColumn * TileSize];
+        }
+
+        private DecodedTile Tile(int key, int tileColumn, int tileRow) {
+            if (!tiles.TryGetValue(key, out var tile)) {
+                int width = Math.Min(TileSize, Width - tileColumn * TileSize);
+                int height = Math.Min(TileSize, Height - tileRow * TileSize);
+                try {
+                    tile = Decode(TileName(tileColumn, tileRow), width, height);
+                } catch (Exception ex) when (installedNorth && IsCacheError(ex)) {
+                    Logger.Error($"Unphased could not read WAC_EMP tile {tileColumn}-{tileRow}.", ex);
+                    tile = new DecodedTile(new uint[width * height], width);
+                }
+                if (tiles.Count == TileLimit) tiles.Remove(order.Dequeue());
+                tiles.Add(key, tile);
+                order.Enqueue(key);
+            }
+            return tile;
+        }
+
+        private DecodedTile Decode(string name, int width, int height) {
+            var tile = archive.GetEntry(name);
+            if (tile == null || tile.Length > width * height * 5L + 65536)
+                throw new InvalidDataException($"Polar photo tile {name} is missing or oversized.");
+            using var entry = tile.Open();
+            using var png = new MemoryStream((int)tile.Length);
+            entry.CopyTo(png);
+            png.Position = 0;
+            var frame = BitmapFrame.Create(png, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            if (frame.PixelWidth != width || frame.PixelHeight != height)
+                throw new InvalidDataException($"Polar photo tile {name} has an unexpected size.");
+            // Straight alpha, not premultiplied: the mask has to survive exactly, since a zeroed pixel
+            // is a hole in the source rather than a dark one.
+            var rgba = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+            var bytes = new byte[width * height * 4];
+            rgba.CopyPixels(bytes, width * 4, 0);
+            var pixels = new uint[width * height];
+            Buffer.BlockCopy(bytes, 0, pixels, 0, bytes.Length);
+            return new DecodedTile(pixels, width);
+        }
+
+        private static string TileName(int column, int row) => column + "-" + row;
+
+        public void Dispose() => archive.Dispose();
+
+        private readonly record struct DecodedTile(uint[] Pixels, int Width);
+    }
+}

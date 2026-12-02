@@ -6,12 +6,29 @@ The benchmark uses the production Photo and shadow renderers with fixed Earth-fa
 the installed raster caches. The Desktop has both full-size NASA photo caches, 16 and 64 ppd global DEMs,
 and both LOLA polar tiers. Keep march and edge supersampling independent, time photo and shadows separately,
 and compare output pixels on identical geometry. The bundled Gazetteer places Hermite A at 87.9403° N,
-51.0219° W. The earlier synthetic field at 88.6° N, 43° E is a separate test. WAC_EMP and Kaguya remain
-candidate imagery sources and are outside the installed cache matrix.
+51.0219° W. The earlier synthetic field at 88.6° N, 43° E is a separate test. The additional
+[WAC_EMP north-cap pilot](LUNAR-WAC-EMP-PILOT-HANDOFF.md) has completed four offline benchmark views.
+Its cache supplies additional texture in the photo layer. Work on Kaguya remains separate.
+The [independent registration check](LUNAR-WAC-EMP-PILOT-HANDOFF.md#independent-north-registration-and-desktop-replay)
+found repeatable local offsets and no support for a single correction across the cap. The
+Desktop renderer replay passed with the label-derived origin using `cache-replay`.
+The owner confirmed a clear improvement in polar detail in N.I.N.A. and approved release.
+The 0.11.12.0 Beta includes optional north colour for all users through the same release archive.
+Hardware suitability is the user's choice. Start further source work with the
+[south registration input](LUNAR-WAC-EMP-PILOT.md#prepare-the-next-sources).
+The original north RGB and south red IMG files are archived outside Git under Documents.
+The [source archive inventory](LUNAR-ATLAS-SOURCE-ARCHIVE.md) records the full-size NASA SVS
+photos, global elevation, four LOLA polar grids with labels, and the next WAC_EMP downloads.
+South RGB and north 304 ppd are now archived. The global 64 ppd SVS elevation TIFF remains pending.
+North WAC_EMP uses the [standard Atlas download flow](LUNAR-WAC-EMP-PILOT.md#release-download-workflow).
+The native converter reproduced the decoded pixels of all 361 pilot tiles.
 
 The explicit test [LunarRenderBenchmark](../tests/UnphasedNina.Tests/Features/atlas/LunarRenderBenchmark.cs)
 is built. The Desktop matrix completed under `artifacts/lunar-render-benchmark-desktop`. See the
 [benchmark runbook](LUNAR-RENDER-BENCHMARK.md) for the cache setup, scene plan and output interpretation.
+The runbook now starts with a bundled-data smoke test and ends with a replay checklist for people
+and agents. The exact smoke commands passed on Desktop and wrote a resolved plan, one result with
+two march policies, and six PNGs to `artifacts/lunar-smoke-7f92fc80`.
 The 4,800% Hermite A preset uses 2027-03-18 19:00 UTC and a Prague observer. The real viewport projection
 puts the crater centre 0.53° above the lunar limb with 0.62° solar altitude. Log measured probe counts
 and preserve the same terrain and mask geometry when comparing march variants. The explicit test copies
@@ -48,9 +65,6 @@ comparison. Prioritize a WAC_EMP polar colour pilot for improvement in the photo
 and sampler changes, benchmark controls and criteria for expanding coverage.
 
 ## Baseline
-
-**0.11.11.0 Beta** packages the benchmark support and documentation above. The existing interactive
-Atlas uses its normal rendering defaults. The WAC_EMP implementation remains a separate pilot.
 
 The GitHub Beta is **0.11.10.1**, whose headline is the shadow march's near field: in full-resolution
 renders the first 5 km of each ray walks at the spacing of the terrain that ray is actually reading, which

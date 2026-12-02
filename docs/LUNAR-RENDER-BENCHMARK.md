@@ -5,15 +5,69 @@ the normal lunar ephemeris and perspective projection. The exported composites u
 and shadow strength with the Atlas layer order. Labels, the render queue, and display scaling are outside
 the timing. Use the same plan on Desktop and MeLE to compare machines.
 
-## Run a benchmark
+## 1. Smoke-test the harness
 
-Run this from the repository on Windows with the normal plugin build dependencies available.
+From the repository root on Windows, use the .NET SDK pinned in [global.json](../global.json) and
+the .NET 8 Desktop Runtime. Start in a fresh PowerShell session. This example uses bundled data
+and needs no Atlas downloads.
 
 ```powershell
-$env:UNPHASED_LUNAR_BENCH_OUTPUT = Join-Path $PWD 'artifacts/lunar-render-benchmark'
+$run = Join-Path $PWD ('artifacts/lunar-smoke-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$env:UNPHASED_LUNAR_BENCH_PLAN = "$run-input.json"
+$env:UNPHASED_LUNAR_BENCH_OUTPUT = $run
+New-Item -ItemType Directory -Force (Split-Path $run) | Out-Null
+@'
+{
+  "Scenes": [
+    { "Name": "copernicus", "Instant": "2026-01-27T12:00:00Z", "Latitude": 9.62,
+      "Longitude": -20.08, "Zoom": 12, "Width": 256, "Height": 160 }
+  ],
+  "Elevation": ["bundled"],
+  "Photos": ["bundled"],
+  "Caps": ["off"],
+  "Policies": [
+    { "Name": "coarse", "Fine": false, "Edges": false },
+    { "Name": "fine", "Fine": true, "Edges": false }
+  ],
+  "Repeats": 1
+}
+'@ | Set-Content -LiteralPath $env:UNPHASED_LUNAR_BENCH_PLAN -Encoding utf8
+
 dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release `
   --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarRenderBenchmark.RenderLunarBenchmark' `
   --logger 'console;verbosity=detailed'
+if ($LASTEXITCODE -ne 0) { throw 'Lunar benchmark failed.' }
+
+$report = Get-Content -Raw (Join-Path $run 'results.json') | ConvertFrom-Json
+if (@($report.Results).Count -ne 1 -or @($report.Results[0].Shadows).Count -ne 2) {
+    throw 'Expected one terrain combination and two march policies.'
+}
+$report.Results[0].Shadows | Select-Object Policy, MedianMs, Probes
+Get-ChildItem -LiteralPath $run -Recurse -Filter '*.png' | Select-Object -ExpandProperty FullName
+```
+
+Expect one passing explicit test, the resolved `plan.json`, one terrain combination in
+`results.json`, and six PNGs under `copernicus/bundled/off`. Keep the fully qualified filter.
+The normal test suite skips explicit benchmarks.
+
+## 2. Run a real-data comparison
+
+Pick an experiment and set its inputs before running the test.
+
+| Experiment | Inputs |
+|---|---|
+| Standard march and terrain matrix | Clear `UNPHASED_LUNAR_BENCH_PLAN` to use the default. Requires both full-size NASA photos, the 64 ppd DEM, and both LOLA cap pairs. |
+| March accuracy | Set `UNPHASED_LUNAR_BENCH_PLAN` to the [Hermite A reference plan](../tests/UnphasedNina.Tests/Features/atlas/lunar-render-reference-plan.json). Requires the caches named in the plan. |
+| WAC_EMP north colour | Set `UNPHASED_LUNAR_BENCH_PLAN` to the [WAC_EMP preset](../tests/UnphasedNina.Tests/Features/atlas/lunar-wac-emp-pilot-plan.json). Prepare the overlay using the [WAC_EMP cache instructions](LUNAR-WAC-EMP-PILOT.md). Set `UNPHASED_LUNAR_BENCH_OVERLAYS` to the directory containing the matching WAC `.tiles` and `.json` files. Requires the 2025 NASA photo, 64 ppd DEM, and 120 m north and south terrain caches. |
+| Custom comparison | Copy an emitted `plan.json`, change the relevant fields, and set `UNPHASED_LUNAR_BENCH_PLAN` to its path. Start with one scene and one combination before expanding the matrix. |
+
+```powershell
+$env:UNPHASED_LUNAR_BENCH_OUTPUT = Join-Path $PWD ('artifacts/lunar-render-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release `
+  --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarRenderBenchmark.RenderLunarBenchmark' `
+  --logger 'console;verbosity=detailed'
+if ($LASTEXITCODE -ne 0) { throw 'Lunar benchmark failed. Check the first error and any partial report.' }
+Get-Item (Join-Path $env:UNPHASED_LUNAR_BENCH_OUTPUT 'results.json')
 ```
 
 Set a fresh output directory for each run. By default, the source is
@@ -39,11 +93,11 @@ on a small crop to check convergence when the reference itself may be sensitive 
 production maximum reach and horizon model are used for every policy.
 
 Use the cache file names from the data directory as keys. Use `bundled` for the embedded photo or
-elevation, and `off`, `polar-120`, or `polar-60` for the caps. For a quick MeLE pass, trim the plan to
+elevation, and `off`, `polar-120`, or `polar-60` for the caps. For a quick hardware check, trim the plan to
 one scene, one photo, one terrain combination, and coarse and fine policies. A plan with a reference
 march over a large bright crop can take substantially longer than an interactive render.
 
-## Read the results
+## 3. Read the results
 
 - Each scene records the local Sun altitude and azimuth, the observer's altitude above the target and
   the **projected** pitch. Close to the limb, a pixel covers more ground in the direction toward the limb.
@@ -64,5 +118,28 @@ keeps Hermite A's projected pixel pitch and uses a smaller crop at the same inst
 uniform marches.
 
 The [WAC_EMP pilot plan](LUNAR-WAC-EMP-PILOT.md) describes the registered, coverage-aware source
-adapter and the matched views for the 152 ppd north polar colour comparison. Kaguya remains a
-separate photographic layer experiment.
+adapter and the matched views for the 152 ppd north polar colour comparison. Use the plan's
+`Overlays` list and `UNPHASED_LUNAR_BENCH_OVERLAYS` to select the local pilot cache even when
+it is stored separately from installed Atlas caches. The report includes the sidecar and
+coverage metrics. Kaguya remains a separate photographic layer experiment.
+
+## 4. Replay checklist for people and agents
+
+1. Record the question to test, the Git revision and any uncommitted changes, machine, preset,
+   cache directories and intended A/B difference. Use a fresh output directory and keep the original
+   run intact.
+2. Keep the UTC instant, observer, viewport and other inputs fixed within each A/B. Compare photo
+   variants using the same march policy. Compare march variants at the same edge setting. For
+   timing runs, use at least three repeats and record medians for photo plus slope and shadows
+   separately.
+3. Check that the exact explicit test passed and that `Results` contains every requested
+   scene × elevation × cap combination. Each combination should contain the requested policies
+   and photo variants. A partial report can exist after a failed test. Use the first error to
+   correct the missing cache or invalid preset and retry in a fresh directory.
+4. Inspect the matching PNGs at native size. For WAC, check the photo, final composite and
+   `*-polar-weight.png` together. Confirm visible coverage in the polar views and zero coverage
+   with unchanged photo bytes in the Copernicus control. For march quality, use alpha mask
+   differences and the small-crop dense reference as well as timings.
+5. Link `plan.json`, `results.json` and the relevant PNGs in the handoff. State whether the run
+   measured the renderer or the live N.I.N.A. viewport. Follow the [current Desktop-first scope](HANDOFF.md)
+   before scheduling runs on a second machine.
