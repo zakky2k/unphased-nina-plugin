@@ -736,7 +736,7 @@ namespace Zakfo.Unphased.Features.atlas {
             StartDownload<LunarWacBatchProgress>(button, plan.InstallAsync, ActivateFullWacSet,
                 "WAC_EMP full-set installation stopped. Completed sectors are available in Base photo.",
                 step => step.Fraction >= 1 ? $"WAC {step.Current}/{step.Total} · Building…"
-                    : $"WAC {step.Current}/{step.Total} · {step.Sector} {step.Fraction:P0}");
+                    : $"WAC {step.Current}/{step.Total} · {step.Sector} {step.Fraction:P0}", showDetails: true);
         }
 
         private void ActivateFullWacSet() {
