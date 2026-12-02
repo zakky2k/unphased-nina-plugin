@@ -182,7 +182,8 @@ which is what the plan already said to use.
 
 **Against LOLA terrain: decisive.** `matched_filter_registration` ring-filters both fields (annulus
 matched filter at radii 8/16/32/64 px, i.e. 1.6-12.8 km rims, after a 19.2 km high-pass) and averages
-the four correlations. LOLA reference: `C:/Users/zakfo/Documents/Strata/Workspace/lola-polar/ldem_75n_120m.img`
+the four correlations. LOLA reference: `C:/Users/zakfo/Documents/Lunar Atlas Source Archive/LOLA/PDS/polar/120m/ldem_75n_120m.img`
+(the workspace copy under `Strata/Workspace/lola-polar/` was removed on 2 Dec 2026; the archived file is SHA-256 identical)
 (7624^2 int16, 120 m, half-metre units). Window: 2048 x 2048 WAC pixels centred on Hermite A
 (87.9403 N, 51.0219 W). At zero shift:
 

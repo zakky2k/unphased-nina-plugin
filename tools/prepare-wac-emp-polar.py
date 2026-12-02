@@ -128,7 +128,7 @@ def read_label(path):
         "minimumLatitude": number(pairs, projection + "minimum_latitude"),
         "productId": pairs["product_id"], "version": pairs["product_version_id"],
         "creationTime": pairs["product_creation_time"],
-        "filterName": pairs["image.filter_name"], "bandwidthNm": pairs["image.bandwidth"],
+        "filterName": pairs["image.filter_name"], "bandwidthNm": pairs.get("image.bandwidth"),
     }
 
 
@@ -337,7 +337,9 @@ def main():
         r"%LOCALAPPDATA%\Unphased\lunar-atlas\color-2025-full.tiles"),
         help="installed equirectangular photo cache: registration target and colour reference")
     parser.add_argument("--photo-size", default="27360,13680")
-    parser.add_argument("--lola", default=r"C:\Users\zakfo\Documents\Strata\Workspace\lola-polar\ldem_75n_120m.img")
+    parser.add_argument("--lola", default=os.path.expandvars(
+        r"%USERPROFILE%\Documents\Lunar Atlas Source Archive\LOLA\PDS\polar\120m\ldem_75n_120m.img"),
+        help="LOLA polar cap the mosaic is registered against; defaults to the source archive copy")
     parser.add_argument("--lola-size", type=int, default=7624)
     parser.add_argument("--lola-scale-m", type=float, default=120.0)
     parser.add_argument("--stages", default="inspect,register,match,convert")

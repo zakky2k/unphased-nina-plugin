@@ -50,6 +50,15 @@ Kaguya resolved the most detail and retained source lighting. The 304 ppd red co
 is measured locally at Copernicus. The 0.11.13.0 Beta exposes WAC with 304 ppd brightness
 detail and Kaguya as separate opt-in local imports in the same plugin. See the [N.I.N.A. test steps](LUNAR-MIDLATITUDE-PHOTO-PILOT.md#try-it-in-nina).
 Full-sector WAC and wider Kaguya are separate decisions.
+The owner approved both Copernicus test views in N.I.N.A. and chose full-coverage WAC_EMP next.
+Kaguya is parked. The [full-coverage WAC plan](LUNAR-WAC-EMP-FULL-COVERAGE.md) lists the 33 missing
+originals and the registration work. The PDS label survey and north cap spot check are complete.
+The four original Copernicus sector files have arrived. A downloader replay verified them and
+skipped all four. Run `tools/Get-WacEmpSources.ps1 -Remaining` to acquire the 29 still pending.
+The first full-sector registration pass has run on `E300N3150`, `E300N0450`, and `E300S3150`.
+The [measurements](LUNAR-WAC-EMP-FULL-COVERAGE.md#initial-registration-on-the-full-sector-originals)
+favour the stated-bounds pixel centres for relative alignment. A smaller location-dependent
+residual remains. Absolute alignment and tile seams are open.
 The [0.11.13.0 Beta](https://github.com/zakky2k/unphased-nina-plugin/releases/tag/v0.11.13.0)
 is published and installed locally from the same ZIP. The real-cache test verified both imports,
 switching, a mismatched-package rejection, and the renderer output. The live comparison is
