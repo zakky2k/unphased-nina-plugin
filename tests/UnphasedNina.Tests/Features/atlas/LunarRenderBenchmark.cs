@@ -29,7 +29,7 @@ public sealed class LunarRenderBenchmark {
     }
 
     public sealed record Plan(Scene[] Scenes, string[] Elevation, string[] Photos, string[] Caps, Policy[] Policies,
-        int Repeats = 3, Site? Observer = null, string[]? Overlays = null);
+        int Repeats = 3, Site? Observer = null, string[]? Overlays = null, string[]? WacSectors = null);
 
     /// <summary>A photo cache, optionally with a polar colour map laid over the caps.</summary>
     private sealed record PhotoVariant(LunarAtlasAssets.NasaAsset? Asset, string Id, string Overlay) {
@@ -40,6 +40,8 @@ public sealed class LunarRenderBenchmark {
     }
 
     private static readonly Site Prague = new(50.0755, 14.4378, 250);
+    private const string WacColourOnly = "wac-sectors-152";
+    private const string WacWithDetail = "wac-sectors-best";
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
     private static readonly Policy[] Policies = [
         new("coarse", false, false), new("coarse-edges", false, true),
@@ -144,13 +146,19 @@ public sealed class LunarRenderBenchmark {
         var photos = plan.Photos.Select(key => Asset(key, LunarAtlasAssets.PhotoOptions)).ToArray();
         var caps = plan.Caps.Select(key => key == "off" ? null : LunarAtlasAssets.PolarTiers.Single(tier => tier.Key == key)).ToArray();
         var overlays = plan.Overlays ?? Array.Empty<string>();
+        var wacProducts = (plan.WacSectors ?? Array.Empty<string>()).Select(key =>
+            LunarWacPhoto.Products.Single(product => product.Key == key)).ToArray();
+        var wacVariants = new List<string>();
+        if (wacProducts.Any(product => product.Pitch == 152)) wacVariants.Add(WacColourOnly);
+        if (wacProducts.Any(product => product.Pitch == 304)) wacVariants.Add(WacWithDetail);
         string overlaySource = Path.GetFullPath(Environment.GetEnvironmentVariable("UNPHASED_LUNAR_BENCH_OVERLAYS") ?? source);
         var files = elevations.Concat(photos).Concat(caps.OfType<LunarAtlasAssets.PolarTier>().SelectMany(tier => tier.Caps))
             .OfType<LunarAtlasAssets.NasaAsset>().Select(asset => asset.Cache).Distinct();
         var inputs = files.Select(file => new FileInfo(Path.Combine(source, file)))
             .Concat(overlays.SelectMany(key => new[] { key + ".tiles", key + ".json" })
                 .Select(file => new FileInfo(Path.Combine(overlaySource, file)))).ToArray();
-        foreach (var input in inputs)
+        var wacInputs = wacProducts.Select(product => new FileInfo(Path.Combine(overlaySource, product.Key + ".tiles"))).ToArray();
+        foreach (var input in inputs.Concat(wacInputs))
             Assert.That(input.Exists, $"Missing benchmark cache: {input.FullName}");
         Assert.That(!Directory.Exists(output) || !Directory.EnumerateFileSystemEntries(output).Any(),
             "Use a fresh benchmark output directory.");
@@ -166,13 +174,15 @@ public sealed class LunarRenderBenchmark {
         try {
             foreach (var input in inputs) input.CopyTo(Path.Combine(scratch, input.Name));
             LunarAtlasAssets.FolderPath = scratch;
+            for (int i = 0; i < wacProducts.Length; i++)
+                wacProducts[i].ImportAsync(wacInputs[i].FullName, null!, CancellationToken.None).GetAwaiter().GetResult();
             foreach (var key in overlays) {
                 var photo = LunarPolarPhoto.OpenRequired(key, allowRegional: true);
                 polar.Add(key, photo);
                 TestContext.Progress.WriteLine("Polar overlay " + photo.Description);
             }
             var variants = photos.SelectMany(photo => new[] { PhotoVariant.Plain(photo) }
-                .Concat(overlays.Select(key => PhotoVariant.WithOverlay(photo, key)))).ToArray();
+                .Concat(overlays.Concat(wacVariants).Select(key => PhotoVariant.WithOverlay(photo, key)))).ToArray();
             foreach (var cap in caps.OfType<LunarAtlasAssets.PolarTier>()) {
                 using var terrain = LunarPolarTerrain.TryOpen(cap);
                 Assert.That(terrain, Is.Not.Null, $"Could not open {cap.Name}.");
@@ -223,7 +233,7 @@ public sealed class LunarRenderBenchmark {
                         File.WriteAllText(Path.Combine(output, "results.json"),
                             JsonSerializer.Serialize(new { Machine = Environment.MachineName, Observer = observer,
                                 Renderer = typeof(LunarShadowRelief).Assembly.GetName().Version?.ToString(),
-                                Inputs = inputs.Select(file => new { file.Name, file.Length, file.LastWriteTimeUtc }),
+                                Inputs = inputs.Concat(wacInputs).Select(file => new { file.Name, file.Length, file.LastWriteTimeUtc }),
                                 OverlayManifests = overlays.ToDictionary(key => key, key =>
                                     JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(LunarPolarPhoto.SidecarPath(key)))),
                                 Scenes = scenes, Results = results }, Json));
@@ -287,8 +297,10 @@ public sealed class LunarRenderBenchmark {
             string baseId = id.Contains('+') ? id[..id.IndexOf('+')] : id;
             LunarAtlasAssets.Select(false, variant.Asset);
             LunarAtlasRenderer.InvalidateColor();
-            var overlay = variant.Overlay.Length == 0 ? null : polar[variant.Overlay];
-            var contribution = overlay == null ? null : new byte[scene.Width * scene.Height * 4];
+            var overlay = polar.GetValueOrDefault(variant.Overlay);
+            using var wac = variant.Overlay is WacColourOnly or WacWithDetail
+                ? LunarWacPhoto.OpenInstalled(colourOnly: variant.Overlay == WacColourOnly) : null;
+            var contribution = overlay == null && wac == null ? null : new byte[scene.Width * scene.Height * 4];
             var time = Time(plan.Repeats, () => DrawPhoto(null));
             var scenePhoto = DrawPhoto(contribution);
             Save(scenePhoto.Unlit, folder, id + "-photo");
@@ -333,7 +345,7 @@ public sealed class LunarRenderBenchmark {
 
             LunarAtlasRenderer.PhotoFrame DrawPhoto(byte[]? diagnostic) => LunarAtlasRenderer.RenderWithSlopeLighting(
                 frame, crop, scene.Width, scene.Height, CancellationToken.None, nightVision: false,
-                detail: true, contrast: scene.Contrast, polarPhoto: overlay, polarContribution: diagnostic);
+                detail: true, contrast: scene.Contrast, polarPhoto: overlay, polarContribution: diagnostic, wacPhoto: wac);
         }
         return new Combination(scene.Name, elevationId, capId, shadowResults, photoResults.ToArray());
     }
@@ -440,6 +452,8 @@ public sealed class LunarRenderBenchmark {
         var overlays = plan.Overlays ?? Array.Empty<string>();
         Assert.That(overlays, Is.Unique);
         foreach (string overlay in overlays) Assert.That(overlay, Does.Match("^[a-z0-9][a-z0-9-]*$"));
+        Assert.That(overlays.Intersect(new[] { WacColourOnly, WacWithDetail }), Is.Empty);
+        Assert.That(plan.WacSectors ?? Array.Empty<string>(), Is.Unique);
         Assert.That(plan.Policies, Is.Not.Empty);
         if (plan.Observer is { } site) {
             Assert.That(site.Lat, Is.InRange(-90, 90));

@@ -1,0 +1,25 @@
+{
+  "Scenes": [
+    { "Name": "copernicus-grazing", "Instant": "2026-01-27T18:00:00Z", "Latitude": 9.62, "Longitude": -20.08, "Zoom": 72, "Width": 720, "Height": 480, "ExpectPolarColour": true },
+    { "Name": "copernicus-higher-sun", "Instant": "2026-01-27T18:00:00Z", "SunInstant": "2026-01-29T10:00:00Z", "Latitude": 9.62, "Longitude": -20.08, "Zoom": 72, "Width": 720, "Height": 480, "ExpectPolarColour": true },
+    { "Name": "prime-meridian", "Instant": "2026-01-29T10:00:00Z", "Latitude": 20, "Longitude": 0, "Zoom": 72, "Width": 720, "Height": 480, "ExpectPolarColour": true },
+    { "Name": "equator", "Instant": "2026-01-29T10:00:00Z", "Latitude": 0, "Longitude": -20, "Zoom": 72, "Width": 720, "Height": 480, "ExpectPolarColour": true },
+    { "Name": "south-transition", "Instant": "2026-01-29T10:00:00Z", "Latitude": -60, "Longitude": -25, "Zoom": 72, "Width": 720, "Height": 480, "ExpectPolarColour": true },
+    { "Name": "south-polar", "Instant": "2026-01-29T10:00:00Z", "Latitude": -77, "Longitude": -15, "Zoom": 72, "Width": 720, "Height": 480, "ExpectPolarColour": true },
+    { "Name": "north-polar-detail", "Instant": "2027-03-18T19:00:00Z", "Latitude": 74, "Longitude": -50, "Zoom": 72, "Width": 720, "Height": 480, "ExpectPolarColour": true },
+    { "Name": "hermite-a-colour", "Instant": "2027-03-18T19:00:00Z", "Latitude": 87.9403, "Longitude": -51.0219, "Zoom": 72, "Width": 720, "Height": 480, "ExpectPolarColour": true }
+  ],
+  "Elevation": ["elevation-64.tiles"],
+  "Photos": ["color-2025-full.tiles"],
+  "Caps": ["off"],
+  "Policies": [{ "Name": "coarse", "Fine": false, "Edges": false }],
+  "WacSectors": [
+    "wac-emp-e300n0450-152", "wac-emp-e300n1350-152", "wac-emp-e300n2250-152", "wac-emp-e300n3150-152",
+    "wac-emp-e300s0450-152", "wac-emp-e300s1350-152", "wac-emp-e300s2250-152", "wac-emp-e300s3150-152",
+    "wac-emp-p900n0000-152", "wac-emp-p900s0000-152",
+    "wac-emp-e300n0450-304", "wac-emp-e300n1350-304", "wac-emp-e300n2250-304", "wac-emp-e300n3150-304",
+    "wac-emp-e300s0450-304", "wac-emp-e300s1350-304", "wac-emp-e300s2250-304", "wac-emp-e300s3150-304",
+    "wac-emp-p900n0000-304", "wac-emp-p900s0000-304"
+  ],
+  "Repeats": 2
+}

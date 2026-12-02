@@ -53,18 +53,27 @@ Full-sector WAC and wider Kaguya are separate decisions.
 The owner approved both Copernicus test views in N.I.N.A. and chose full-coverage WAC_EMP next.
 Kaguya is parked. The [full-coverage WAC plan](LUNAR-WAC-EMP-FULL-COVERAGE.md) lists the 33 missing
 originals and the registration work. The PDS label survey and north cap spot check are complete.
-The four original Copernicus sector files have arrived. A downloader replay verified them and
-skipped all four. Run `tools/Get-WacEmpSources.ps1 -Remaining` to acquire the 29 still pending.
-The first full-sector registration pass has run on `E300N3150`, `E300N0450`, and `E300S3150`.
+The read-only archive check on 2026-12-02 found all 33 follow-on files complete. All eight sector
+RGB sets, both polar RGB sets and all 304 ppd red originals are present. The relative registration
+pass has run on all eight equirectangular sectors. All eight passed held-out checks.
 The [measurements](LUNAR-WAC-EMP-FULL-COVERAGE.md#initial-registration-on-the-full-sector-originals)
-favour the stated-bounds pixel centres for relative alignment. A smaller location-dependent
-residual remains. Absolute alignment and tile seams are open.
-The shared manual `.tiles` importer is hardened in the working tree before full-coverage
+favour the stated-bounds pixel centres. Registration against the original NASA texture found a
+common half-pixel residual. Converted longitude and equatorial joins showed ordinary adjacent-pixel
+brightness steps. The ±60° checks found missing edge pixels in some polar sectors, so the renderer
+feathers exposed edges to the selected base photo.
+Commit `052ff49` hardened the shared manual `.tiles` importer before full-coverage
 implementation. It caps the archive and directory before opening, bounds ZIP entry reads, and
 checks PNG format and expected dimensions before decoding. Imports replace the installed cache only
 after validation. Standard and prepared-cache tests verify that rejected imports preserve the last
 good file and its selection. The [security report](SECURITY-VALIDATION.md#manual-import-limits)
-records the current pilot limits. Set equivalent limits from each full-coverage product's geometry.
+records the importer limits. The WAC sector implementation derives file, directory and entry budgets
+from fixed product geometries and uses the same importer. The opt-in entry is under Photo → Base photo.
+All 20 packages are prepared locally, with 152 ppd colour in every coverage area and a companion
+304 ppd package for each. An eight-scene production-renderer replay with the Copernicus and
+north-polar 304 ppd packs showed 1.95× the 152 ppd adjacent-pixel contrast at Copernicus, with less
+than 0.1 level change in mean brightness. Both polar detail packages use 152 ppd colour in bands
+where fine-red registration was inconclusive. The converter and benchmark commands live in the
+[WAC package runbook](LUNAR-WAC-EMP-FULL-COVERAGE.md#prepare-and-test-local-sector-packages).
 The [0.11.13.0 Beta](https://github.com/zakky2k/unphased-nina-plugin/releases/tag/v0.11.13.0)
 is published and installed locally from the same ZIP. The real-cache test verified both imports,
 switching, a mismatched-package rejection, and the renderer output. The live comparison is

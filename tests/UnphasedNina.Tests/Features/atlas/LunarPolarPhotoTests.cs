@@ -153,6 +153,22 @@ public sealed class LunarPolarPhotoTests {
         Assert.That(photo.TrySample(11, -21, out _, out _, out _, out _), Is.False);
     }
 
+    [Test]
+    public void FullCoverageProductsUsePublishedCodesAndBoundedTileGrids() {
+        string[] codes = ["E300N0450", "E300N1350", "E300N2250", "E300N3150", "P900N0000",
+            "E300S0450", "E300S1350", "E300S2250", "E300S3150", "P900S0000"];
+        Assert.That(LunarWacPhoto.Products.GroupBy(product => product.Code).Select(group => group.Key), Is.EqualTo(codes));
+        foreach (var group in LunarWacPhoto.Products.GroupBy(product => product.Code))
+            Assert.That(group.Select(product => product.Pitch), Is.EqualTo(new[] { 304, 152 }));
+        var sector = LunarWacPhoto.Products.Single(product => product.Key == "wac-emp-e300n3150-304");
+        var south = LunarWacPhoto.Products.Single(product => product.Key == "wac-emp-p900s0000-152");
+        Assert.Multiple(() => {
+            Assert.That((sector.Width, sector.Height, sector.EntryLimit), Is.EqualTo((27360, 18240, 1945)));
+            Assert.That((south.Width, south.Height, south.EntryLimit), Is.EqualTo((9312, 9312, 362)));
+            Assert.That(LunarWacPhoto.Products.Max(product => product.FileLimit), Is.LessThan(1L << 32));
+        });
+    }
+
     [TestCase("file size", "unexpected file size")]
     [TestCase("directory", "unsupported ZIP directory")]
     [TestCase("tile count", "unexpected number of entries")]

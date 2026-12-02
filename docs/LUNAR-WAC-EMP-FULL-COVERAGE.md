@@ -2,7 +2,8 @@
 
 The user approved the Copernicus views in N.I.N.A. Continue with WAC_EMP colour and 304 ppd
 brightness detail across the Moon. Park Kaguya after the useful regional test. The published
-Atlas still has north polar colour and the opt-in Copernicus test. Wider coverage is planned work.
+Atlas still has north polar colour and the opt-in Copernicus test. The sector implementation in the
+working tree is opt-in through the same plugin and uses the hardened `.tiles` installer.
 
 ## Download checklist
 
@@ -139,5 +140,84 @@ $archive = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Lunar Atlas 
 python tools/check-wac-emp-sector-registration.py --archive $archive --sector E300N3150 --out artifacts/wac-emp-full/registration/E300N3150.json
 ```
 
-The three reports are in `artifacts/wac-emp-full/registration`. No source downloads are needed
-to replay these three sectors, and partial download files are excluded.
+The reports for all eight sectors are now in `artifacts/wac-emp-full/registration`. All eight
+relative fits passed held-out checks. Their median residuals after correction were 0.08–0.20
+152 ppd pixels. Against the 2019 NASA photo, all eight sectors had nominal median correlations
+of 0.76–0.82. Residual shifts relative to the NASA texture were about half a 152 ppd pixel.
+The absolute comparison with that texture is recorded in `sector-alignment-nasa.json`.
+
+The first seam preflight compared opposing edge samples with nearby one-pixel steps in
+eight-pixel strips. At the 0° meridian north of the equator and across the equator from
+270–360°E, all checked pairs had valid samples. The median absolute step at the boundary
+was 0.97–1.01 times the nearby step for the 152 ppd RGB bands and 0.99–1.20 times for
+304 ppd red. The signed median remained within 0.00004 reflectance units. These checks
+found no large brightness jump in the two raw boundaries. The converted, registered
+seams still need a rendered check. Metrics are in
+`artifacts/wac-emp-full/registration/initial-boundary-check.json`.
+
+## Prepare and test local sector packages
+
+On 2026-12-02, all 33 follow-on originals passed the local size and PDS product-ID checks. All ten
+152 ppd colour packages and ten registered 304 ppd companion packages were prepared.
+The originals stay in the [local source archive](LUNAR-ATLAS-SOURCE-ARCHIVE.md).
+
+The 152 ppd sector converter uses one colour transform across all packages. It reads the published
+IMGs as memory-mapped inputs and writes PNG tiles with a data-validity mask. Each archive records
+the original product IDs, URLs, sizes and measured SHA-256 values. A measured hash is a replay
+record. Compare it with a trusted expected digest where one is available.
+
+For equatorial 304 ppd, the converter fits the red-band shift on alternating survey windows and
+gates it on independent windows. The Copernicus sector's median held-out residual fell from 0.59
+to 0.11 pixels on the 152 ppd grid. The fine red band's high-pass component transfers small-scale
+brightness detail while preserving the 152 ppd colour and large-scale brightness. The detail fades
+at sector edges and the underlying colour is used where fine red is invalid. The polar converter fits longitude-varying shifts in
+latitude rings and checks separate longitudes. Rings at 64°, 68°, 72° and 76° passed in both caps. Higher
+rings lacked reliable matches, so those areas use the native 152 ppd colour as the source. An
+independent orientation comparison at ±65° against the NASA base gave median high-pass correlation
+of 0.552 north and 0.579 south for the label orientation. Other rotations and mirrors were at most
+0.013. The comparison is stored in `artifacts/wac-emp-full/registration/polar-orientation-nasa.json`.
+
+After conversion, all eight longitude joins and four equatorial joins had a zero median brightness
+step on the 8-bit tiles. Their mean absolute steps were 0.95–1.06 times the nearby interior steps.
+The checks around ±60° found both shared data and stretches with missing edge pixels in the polar
+products. The renderer feathers exposed edges to the base photo. Metrics are in
+`artifacts/wac-emp-full/registration/converted-152-seams.json`.
+
+The eight-scene render replay in `artifacts/wac-emp-full/benchmark-aaad1a84` used fixed 720 × 480
+crops at about 100 m per projected pixel. Comparing 304 to 152 ppd at Copernicus gave 1.95× mean
+horizontal adjacent-pixel contrast and a mean brightness change of −0.08 levels on the 8-bit
+scale. The north-polar crop at 74° gave 1.36×. Hermite A gave 1.03× where native 152 ppd supplies
+the source detail. These are rendered texture measurements. The harness also outputs paired
+photos, slope lighting, shadow composites and coverage masks.
+
+Run the converter from the repository root. Change `--sector` to another published product code
+from the table above or to `P900N0000` / `P900S0000`. Polar 304 ppd performs its own registration.
+
+```powershell
+$wacArchive = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Lunar Atlas Source Archive/LROC/WAC_EMP'
+$wacOutput = 'artifacts/wac-emp-full/overlays'
+python tools/prepare-wac-emp-sector.py --archive $wacArchive --sector E300N3150 --ppd 152 --out $wacOutput
+python tools/check-wac-emp-sector-registration.py --archive $wacArchive --sector E300N3150 --out artifacts/wac-emp-full/registration/E300N3150.json
+python tools/prepare-wac-emp-sector.py --archive $wacArchive --sector E300N3150 --ppd 304 --registration artifacts/wac-emp-full/registration/E300N3150.json --out $wacOutput
+```
+
+In N.I.N.A., open **Lunar Atlas → Photo → Base photo → WAC_EMP sector photos**, choose a coverage
+area and pitch, and import the corresponding `.tiles` file. The confirmation shows the staged-copy
+space and the original source link. Selecting a 304 ppd package also supplies 152 ppd colour for
+the area. The renderer prefers the 304 ppd package where present and uses installed 152 ppd colour,
+the existing north overlay, or the selected NASA photo for gaps. An explicitly selected Copernicus
+photo still takes precedence around Copernicus. The sector layer activates at deep zoom and can be
+turned off from the same menu while keeping its cached files.
+
+Run the [sector benchmark plan](../tests/UnphasedNina.Tests/Features/atlas/lunar-wac-emp-sector-plan.json)
+to import the named archives into scratch space through the production importer and compare the selected
+NASA photo, 152 ppd colour and best installed WAC tier at fixed geometry and illumination. Prepare
+all 20 packages before invoking the full plan. A smaller replay can list just the packages used
+by its scenes in `WacSectors`.
+
+```powershell
+$env:UNPHASED_LUNAR_BENCH_PLAN = (Resolve-Path tests/UnphasedNina.Tests/Features/atlas/lunar-wac-emp-sector-plan.json).Path
+$env:UNPHASED_LUNAR_BENCH_OVERLAYS = (Resolve-Path artifacts/wac-emp-full/overlays).Path
+$env:UNPHASED_LUNAR_BENCH_OUTPUT = Join-Path $PWD ('artifacts/wac-emp-full/benchmark-' + [Guid]::NewGuid().ToString('N'))
+dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarRenderBenchmark.RenderLunarBenchmark'
+```

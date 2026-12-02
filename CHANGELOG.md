@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.14.0 Beta
+
+- Added optional **WAC_EMP sector photos** for deep zoom in Lunar Atlas Photo mode. Import selected
+  areas from prepared local caches for 152 ppd colour and registered 304 ppd brightness detail.
+  The selected base photo covers areas without installed WAC imagery. See the [sector runbook](docs/LUNAR-WAC-EMP-FULL-COVERAGE.md#prepare-and-test-local-sector-packages).
+- Hardened manual `.tiles` imports with archive and decompression limits and PNG checks before
+  decoding. A rejected import leaves the existing cache installed.
+
 ## 0.11.13.0 Beta
 
 - Added the optional **Copernicus regional photos (test)** menu in Lunar Atlas Photo mode.
