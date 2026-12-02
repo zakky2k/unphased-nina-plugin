@@ -123,6 +123,73 @@ namespace Zakfo.Unphased.Features.atlas {
         private static Stream OpenEntry(ZipArchive archive, string name) =>
             (archive.GetEntry(name) ?? throw new InvalidDataException($"Lunar cache entry {name} is missing.")).Open();
 
+        internal static void VerifyPortable(string path, LunarAtlasAssets.NasaAsset asset, long fileLimit,
+            CancellationToken token) {
+            if (!asset.Tiled) {
+                using var file = File.OpenRead(path);
+                if (asset.Elevation) {
+                    using var zlib = new ZLibStream(file, CompressionMode.Decompress);
+                    VerifyLength(zlib, (long)asset.Width * asset.Height * 2, token);
+                } else VerifyJpeg(file, asset.Width, asset.Height);
+                return;
+            }
+
+            int columns = (asset.Width + Side - 1) / Side;
+            int rows = (asset.Height + Side - 1) / Side;
+            int count = columns * rows + (asset.Elevation ? 2 : 1);
+            using var archive = LunarPhotoArchive.Open(path, fileLimit, count);
+            if (archive.Entries.Count != count)
+                throw new InvalidDataException("The raster cache has an unexpected number of entries.");
+            int previewWidth = asset.Width / PreviewFactor, previewHeight = asset.Height / PreviewFactor;
+            if (asset.Elevation) {
+                byte[] maximum = LunarPhotoArchive.ReadEntry(archive, "maximum", sizeof(int));
+                if (maximum.Length != sizeof(int) || BitConverter.ToUInt32(maximum) > ushort.MaxValue)
+                    throw new InvalidDataException("The elevation cache has an invalid maximum.");
+                using var preview = OpenEntry(archive, "preview");
+                using var zlib = new ZLibStream(preview, CompressionMode.Decompress);
+                VerifyLength(zlib, (long)previewWidth * previewHeight * 2, token);
+            } else {
+                using var preview = new MemoryStream(LunarPhotoArchive.ReadEntry(archive, "preview",
+                    (long)previewWidth * previewHeight * 4 + (1 << 20)));
+                VerifyJpeg(preview, previewWidth, previewHeight);
+            }
+
+            var rawTile = asset.Elevation ? new byte[Side * Side * 2] : null;
+            for (int row = 0; row < rows; row++) {
+                int height = Math.Min(Side, asset.Height - row * Side);
+                for (int col = 0; col < columns; col++) {
+                    token.ThrowIfCancellationRequested();
+                    int width = Math.Min(Side, asset.Width - col * Side);
+                    string name = TileName(col, row);
+                    if (asset.Elevation) {
+                        using var tile = OpenEntry(archive, name);
+                        tile.ReadExactly(rawTile.AsSpan(0, width * height * 2));
+                        if (tile.ReadByte() != -1) throw new InvalidDataException("An elevation tile has unexpected data.");
+                    } else {
+                        using var tile = new MemoryStream(LunarPhotoArchive.ReadEntry(archive, name, 2 << 20));
+                        VerifyJpeg(tile, width, height);
+                    }
+                }
+            }
+        }
+
+        private static void VerifyLength(Stream stream, long length, CancellationToken token) {
+            Span<byte> block = stackalloc byte[8192];
+            while (length > 0) {
+                token.ThrowIfCancellationRequested();
+                int size = (int)Math.Min(length, block.Length);
+                stream.ReadExactly(block[..size]);
+                length -= size;
+            }
+            if (stream.ReadByte() != -1) throw new InvalidDataException("The elevation cache has unexpected data.");
+        }
+
+        private static void VerifyJpeg(Stream stream, int width, int height) {
+            var decoder = new JpegBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnDemand);
+            if (decoder.Frames.Count != 1 || decoder.Frames[0].PixelWidth != width || decoder.Frames[0].PixelHeight != height)
+                throw new InvalidDataException("A lunar JPEG cache has unexpected dimensions.");
+        }
+
         internal sealed class Reader : IDisposable {
             private readonly ZipArchive archive;
             private readonly int channels;

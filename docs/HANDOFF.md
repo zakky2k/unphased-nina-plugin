@@ -1,5 +1,15 @@
 # Handoff
 
+## Portable Lunar Atlas caches
+
+The 0.11.18.0 Beta adds **Cache transfer** under **Elevation map** and **Base photo**.
+Export writes a dated, flat folder with all recognised installed Atlas caches and a
+versioned SHA-256 manifest. The common local root remains
+`%LOCALAPPDATA%\Unphased\lunar-atlas`. The transfer excludes source files, benchmark
+fixtures, and the receiving machine's map selections. Import stages and checks missing
+files before installing them, reuses the bounded WAC and Copernicus archive validators,
+and preserves existing caches. [Cache transfer runbook](LUNAR-ATLAS-CACHE-TRANSFER.md)
+
 ## WAC sector installation
 
 The 0.11.17.0 Beta adds **Full set** under **Base photo → WAC_EMP sector photos**. It can

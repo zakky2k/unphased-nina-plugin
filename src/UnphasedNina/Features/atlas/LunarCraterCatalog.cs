@@ -70,7 +70,7 @@ namespace Zakfo.Unphased.Features.atlas {
             int.Parse(field.Slice(3, 1), CultureInfo.InvariantCulture) * 1_000_000 +
             int.Parse(field[5..], CultureInfo.InvariantCulture);
 
-        internal static LunarCraterCatalog? Load(string cache) {
+        internal static LunarCraterCatalog? Load(string cache, CancellationToken token = default) {
             if (!File.Exists(cache)) return null;
             using var file = File.Open(cache, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             using var compressed = new GZipStream(file, CompressionMode.Decompress);
@@ -80,6 +80,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
             var groups = new List<Crater>?[LatitudeTiles * LongitudeTiles];
             for (int i = 0; i < CatalogCount; i++) {
+                if (i % 4096 == 0) token.ThrowIfCancellationRequested();
                 float latitude = reader.ReadSingle();
                 float longitude = reader.ReadSingle();
                 float diameter = reader.ReadSingle();

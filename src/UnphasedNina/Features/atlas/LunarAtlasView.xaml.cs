@@ -508,6 +508,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 AddWacPhotoRows(menu, button);
                 AddRegionalPhotoRows(menu, button);
             }
+            menu.Items.Add(new Separator());
+            menu.Items.Add(CacheTransferMenu(button));
             OpenMenu(button, menu);
         }
 
@@ -1077,7 +1079,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 fraction => fraction >= 1 ? "Converting… (click to cancel)" : $"{fraction * 100:F0}%");
 
         private async void StartDownload<T>(Button active,
-            Func<IProgress<T>, CancellationToken, Task> run, Action apply, string failure, Func<T, string> describe) {
+            Func<IProgress<T>, CancellationToken, Task> run, Action apply, string failure, Func<T, string> describe,
+            bool showDetails = false) {
             var label = (TextBlock)active.Content;
             var menuLabel = label.Text;
             using var job = new CancellationTokenSource();
@@ -1097,6 +1100,8 @@ namespace Zakfo.Unphased.Features.atlas {
             } catch (Exception ex) {
                 Status.Text = failure;
                 Logger.Error("Unphased could not install the optional lunar detail file.", ex);
+                if (showDetails)
+                    System.Windows.MessageBox.Show(ex.Message, failure, MessageBoxButton.OK, MessageBoxImage.Information);
             } finally {
                 downloadJob = null;
                 label.Text = menuLabel;

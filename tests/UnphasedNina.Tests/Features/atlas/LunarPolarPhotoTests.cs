@@ -252,6 +252,102 @@ public sealed class LunarPolarPhotoTests {
         }
     }
 
+    [Test]
+    public void ExportsAllInstalledCachesAndImportsOnlyMissingCaches() {
+        string bundle = Path.Combine(folder, "bundle");
+        string target = Directory.CreateDirectory(Path.Combine(folder, "receiver")).FullName;
+        var elevation = LunarAtlasAssets.ElevationOptions[0];
+        WriteElevationCache(elevation);
+        WriteRegionalImport(LunarRegionalPhoto.Wac.InstalledPath);
+        File.WriteAllText(LunarAtlasAssets.SourcePath(elevation), "source TIFF");
+        File.WriteAllText(Path.Combine(folder, "photo-selected.txt"), "bundled");
+        File.WriteAllText(Path.Combine(folder, "wac-photo.enabled"), "");
+        var existing = Path.Combine(target, elevation.Cache);
+        var choice = Path.Combine(target, "photo-selected.txt");
+        File.WriteAllText(existing, "receiver elevation");
+        File.WriteAllText(choice, "receiver choice");
+
+        var installed = LunarAtlasCacheBundle.Installed(folder);
+        LunarAtlasCacheBundle.ExportAsync(folder, bundle, installed, null, CancellationToken.None).GetAwaiter().GetResult();
+        var entries = LunarAtlasCacheBundle.Read(bundle);
+        string regional = Path.GetFileName(LunarRegionalPhoto.Wac.InstalledPath);
+        Assert.That(entries.Select(file => file.Name), Is.EquivalentTo(new[] { elevation.Cache, regional }));
+        LunarAtlasCacheBundle.ImportAsync(bundle, target, entries, null, CancellationToken.None).GetAwaiter().GetResult();
+        Assert.That(File.ReadAllText(existing), Is.EqualTo("receiver elevation"));
+        Assert.That(File.ReadAllText(choice), Is.EqualTo("receiver choice"));
+        Assert.That(File.ReadAllBytes(Path.Combine(target, regional)), Is.EqualTo(File.ReadAllBytes(Path.Combine(bundle, regional))));
+        Assert.That(LunarAtlasCacheBundle.Missing(target, entries), Is.Empty);
+    }
+
+    [TestCase("checksum")]
+    [TestCase("dimensions")]
+    public void RejectsBrokenBundlesBeforeApplyingAnyCache(string fault) {
+        string bundle = Path.Combine(folder, "bundle");
+        string target = Directory.CreateDirectory(Path.Combine(folder, "receiver")).FullName;
+        var elevation = LunarAtlasAssets.ElevationOptions[0];
+        WriteElevationCache(elevation);
+        WriteRegionalImport(LunarRegionalPhoto.Wac.InstalledPath, fault == "dimensions" ? fault : null);
+        string regional = Path.GetFileName(LunarRegionalPhoto.Wac.InstalledPath);
+        LunarAtlasCacheBundle.ExportAsync(folder, bundle, LunarAtlasCacheBundle.Installed(folder), null, CancellationToken.None)
+            .GetAwaiter().GetResult();
+        var entries = LunarAtlasCacheBundle.Read(bundle);
+        if (fault == "checksum") {
+            using var broken = File.OpenWrite(Path.Combine(bundle, regional));
+            broken.WriteByte(0);
+        }
+
+        string previous = Path.Combine(target, LunarAtlasAssets.PhotoOptions[0].Cache);
+        File.WriteAllText(previous, "existing");
+        Assert.That(() => LunarAtlasCacheBundle.ImportAsync(bundle, target, entries, null, CancellationToken.None)
+            .GetAwaiter().GetResult(), Throws.TypeOf<InvalidDataException>().With.Message.Contains(fault));
+        Assert.That(Directory.EnumerateFiles(target), Is.EqualTo(new[] { previous }));
+        Assert.That(File.ReadAllText(previous), Is.EqualTo("existing"));
+        Assert.That(Directory.EnumerateDirectories(target), Is.Empty);
+    }
+
+    [Test]
+    public void BundleIndexAcceptsOnlyKnownInstalledFileNames() {
+        File.WriteAllText(Path.Combine(folder, LunarAtlasCacheBundle.ManifestName), JsonSerializer.Serialize(new {
+            Version = 1, Files = new[] { new LunarAtlasCacheBundle.Entry("../color-16k.jpg", 1, new string('A', 64)) }
+        }));
+        Assert.That(() => LunarAtlasCacheBundle.Read(folder), Throws.TypeOf<InvalidDataException>());
+    }
+
+    [Test, Explicit("Set UNPHASED_LUNAR_CACHE_TRANSFER_FIXTURE to an installed Lunar Atlas cache folder.")]
+    public void TransfersRealAtlasCachesWithoutRebuilding() {
+        string fixture = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_CACHE_TRANSFER_FIXTURE")
+            ?? throw new InvalidOperationException("Set UNPHASED_LUNAR_CACHE_TRANSFER_FIXTURE first.");
+        string source = Directory.CreateDirectory(Path.Combine(folder, "source")).FullName;
+        foreach (var file in LunarAtlasCacheBundle.Installed(fixture))
+            File.Copy(Path.Combine(fixture, file.Name), Path.Combine(source, file.Name));
+        string overlays = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_BENCH_OVERLAYS");
+        if (Directory.Exists(overlays)) {
+            foreach (var sector in LunarWacPhoto.Products.Where(product => product.Pitch == 304)) {
+                string installed = Path.Combine(source, Path.GetFileName(sector.InstalledPath));
+                if (!File.Exists(installed)) File.Copy(Path.Combine(overlays, sector.Key + ".tiles"), installed);
+            }
+        }
+        string bundle = Path.Combine(folder, "bundle"), target = Path.Combine(folder, "receiver");
+        var files = LunarAtlasCacheBundle.Installed(source);
+        Assert.That(files, Is.Not.Empty);
+        LunarAtlasCacheBundle.ExportAsync(source, bundle, files, null, CancellationToken.None).GetAwaiter().GetResult();
+        var entries = LunarAtlasCacheBundle.Read(bundle);
+        LunarAtlasCacheBundle.ImportAsync(bundle, target, entries, null, CancellationToken.None).GetAwaiter().GetResult();
+        Assert.That(LunarAtlasCacheBundle.Missing(target, entries), Is.Empty);
+        foreach (var file in entries) {
+            using var cache = File.OpenRead(Path.Combine(target, file.Name));
+            Assert.That(Convert.ToHexString(SHA256.HashData(cache)), Is.EqualTo(file.Sha256));
+        }
+        TestContext.Progress.WriteLine($"Transferred {entries.Length} real caches ({entries.Sum(file => file.Bytes):N0} bytes).");
+    }
+
+    private static void WriteElevationCache(LunarAtlasAssets.NasaAsset elevation) {
+        using var file = File.Create(elevation.Path);
+        using var zlib = new ZLibStream(file, CompressionLevel.Fastest);
+        var row = new byte[elevation.Width * 2];
+        for (int i = 0; i < elevation.Height; i++) zlib.Write(row);
+    }
+
     [TestCase("wac-emp-e300n3150-152", Explicit = true)]
     [TestCase("wac-emp-e300n3150-304", Explicit = true)]
     [TestCase("wac-emp-p900s0000-304", Explicit = true)]

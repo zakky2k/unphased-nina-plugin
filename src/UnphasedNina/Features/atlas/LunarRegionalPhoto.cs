@@ -19,7 +19,7 @@ namespace Zakfo.Unphased.Features.atlas {
             524288d / 360);
         internal static readonly LunarRegionalPhoto[] Options = [Wac, Kaguya];
         private static string SelectionPath => Path.Combine(LunarAtlasAssets.FolderPath, "regional-photo-selected.txt");
-        private string InstalledPath => LunarPolarPhoto.CachePath(Key + "-installed");
+        internal string InstalledPath => LunarPolarPhoto.CachePath(Key + "-installed");
         internal long InstalledBytes => LunarAtlasAssets.CacheBytes(InstalledPath);
 
         internal static LunarRegionalPhoto Selected() {
