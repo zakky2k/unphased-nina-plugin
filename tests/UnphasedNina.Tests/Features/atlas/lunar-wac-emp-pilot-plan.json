@@ -1,0 +1,14 @@
+{
+  "Scenes": [
+    { "Name": "hermite-a-grazing", "Instant": "2027-03-18T19:00:00Z", "Latitude": 87.9403, "Longitude": -51.0219, "Zoom": 48, "ExpectPolarColour": true },
+    { "Name": "hermite-a-higher-sun", "Instant": "2026-06-04T11:15:00Z", "Latitude": 87.9403, "Longitude": -51.0219, "Zoom": 48, "ExpectPolarColour": true },
+    { "Name": "north-transition", "Instant": "2026-06-04T11:15:00Z", "Latitude": 70, "Longitude": -30, "Zoom": 16, "ExpectPolarColour": true },
+    { "Name": "copernicus-control", "Instant": "2026-01-27T12:00:00Z", "Latitude": 9.62, "Longitude": -20.08, "Zoom": 12, "ExpectPolarColour": false }
+  ],
+  "Elevation": ["elevation-64.tiles"],
+  "Photos": ["color-2025-full.tiles"],
+  "Caps": ["polar-120"],
+  "Policies": [{ "Name": "fine-edges", "Fine": true, "Edges": true }],
+  "Overlays": ["wac-emp-north-152"],
+  "Repeats": 3
+}

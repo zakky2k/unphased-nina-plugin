@@ -45,7 +45,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private readonly DispatcherTimer resizeTimer;
         private DispatcherOperation overlayUpdate;
         private CancellationTokenSource imagePending;
-        private (DateTimeOffset Instant, Site Site, bool Horizon, bool NightVision, bool Photo)? displayed;
+        private (DateTimeOffset Instant, Site Site, bool Horizon, bool NightVision, bool Photo, bool PolarPhoto)? displayed;
         private LunarProjection? projection;
         private Vector pan;
         private Point dragPosition;
@@ -214,7 +214,8 @@ namespace Zakfo.Unphased.Features.atlas {
             if (dock == null) return;
             var site = dock.AtlasSettings.EffectiveAtlasSite();
             var request = (Instant: dock.AtlasInstant, Site: site.GetValueOrDefault(), Horizon: horizonUp,
-                NightVision: dock.AtlasSettings.Scheme == ChartScheme.Night, Photo: IsPhoto);
+                NightVision: dock.AtlasSettings.Scheme == ChartScheme.Night, Photo: IsPhoto,
+                PolarPhoto: IsPhoto && LunarPolarPhoto.Enabled);
             if (site.HasValue && displayed == request) return;
             pending?.Cancel();
             pending = null;
@@ -246,8 +247,8 @@ namespace Zakfo.Unphased.Features.atlas {
                     var geometry = LunarAtlasGeometry.Calculate(request.Instant, request.Site);
                     var projection = new LunarProjection(geometry, request.Horizon);
                     var photo = request.Photo
-                        ? LunarAtlasRenderer.RenderWithSlopeLighting(projection, new Rect(-1, -1, 2, 2),
-                            LunarAtlasRenderer.FrameSize, LunarAtlasRenderer.FrameSize, job.Token, request.NightVision, contrast: contrast)
+                        ? RenderViewPhoto(projection, new Rect(-1, -1, 2, 2), LunarAtlasRenderer.FrameSize,
+                            LunarAtlasRenderer.FrameSize, job.Token, request.NightVision, request.PolarPhoto, contrast)
                         : default;
                     return (Projection: projection, Photo: photo,
                         Readout: ConsoleReadouts(request.Instant, request.Site, geometry));
@@ -332,6 +333,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private void SetPhotoMode(bool photo) {
             IsPhoto = photo;
             PhotoContrast.Visibility = photo ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+            UpdateZoomCap();
         }
 
         private void OnResetOptions(object sender, RoutedEventArgs e) {
@@ -477,7 +479,78 @@ namespace Zakfo.Unphased.Features.atlas {
             // not an alternative to the elevation grid: it replaces the coarse rows the grid has between
             // 75 and 90 degrees, and stays chosen independently of which grid is active everywhere else.
             if (elevation) AddPolarRows(menu, button);
+            else AddPolarPhotoRow(menu, button);
             OpenMenu(button, menu);
+        }
+
+        private void AddPolarPhotoRow(ContextMenu menu, Button button) {
+            menu.Items.Add(new Separator());
+            bool enabled = LunarPolarPhoto.Enabled;
+            long bytes = LunarPolarPhoto.InstalledBytes;
+            var entry = MenuEntry("WAC_EMP north polar colour · 200 m/pixel"
+                + (enabled ? " (active)" : bytes > 0 ? " (installed)" : ""),
+                "Uses WAC colour north of 68° where valid. The selected base photo fills gaps.");
+            if (bytes == 0) {
+                bool local = LunarPolarPhoto.LocalNorthSourcesPresent;
+                entry.Items.Add(MenuAction(local ? "Verify and install local IMG files…" : "Download north polar colour…",
+                    "Review the source, size and free space before installing.", () => DownloadPolarPhoto(button, local)));
+            }
+            entry.Items.Add(MenuAction(bytes > 0 ? "Replace local cache…" : "Import local cache…",
+                "Select the .tiles archive prepared from the published WAC_EMP bands.",
+                () => ImportPolarPhoto(button)));
+            if (bytes > 0) {
+                entry.Items.Add(MenuAction(enabled ? "Turn off" : "Use north polar colour",
+                    "The Atlas remembers this choice.", () => ApplyPolarPhoto(!enabled)));
+                entry.Items.Add(MenuAction($"Remove cache ({FormatBytes(bytes)})",
+                    "Free the installed copy and return to the selected base photo.",
+                    () => RemovePolarPhoto(bytes)));
+            }
+            menu.Items.Add(entry);
+        }
+
+        private void DownloadPolarPhoto(Button button, bool local) {
+            string transfer = local ? "Uses the three original IMG files in the Atlas cache folder and keeps them there."
+                : "Downloads the original 643, 566 and 415 nm north bands from LROC PDS (about 993 MiB total). "
+                  + "The source page lists each filename for manual downloading.";
+            string free = local ? "160 MiB" : FormatBytes(LunarPolarPhoto.NorthFreeBytes);
+            if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), "WAC_EMP north polar colour",
+                    $"{transfer}\n\nAllow {free} of free space. The offline cache is about 90 MiB. "
+                    + "Colour blends in from 68° to 72° north and uses the selected base photo where data is missing. "
+                    + "Conversion may take longer on slower PCs. You can turn the layer off at any time.\n\n"
+                    + LunarPolarPhoto.NorthCredit, LunarPolarPhoto.NorthSource, local ? "Verify and install" : "Download")) return;
+            StartDownload(button, (progress, token) => LunarPolarPhoto.DownloadNorthAsync(local, progress, token),
+                () => ApplyPolarPhoto(true), "Could not install WAC_EMP north polar colour.");
+        }
+
+        private void ImportPolarPhoto(Button button) {
+            var picker = new Microsoft.Win32.OpenFileDialog {
+                Title = "Choose the prepared WAC_EMP north colour cache",
+                Filter = "Lunar polar colour cache (*.tiles)|*.tiles",
+                CheckFileExists = true,
+                FileName = LunarPolarPhoto.NorthPilotKey + ".tiles",
+            };
+            var owner = Window.GetWindow(this);
+            if (picker.ShowDialog(owner) != true) return;
+            if (!LunarAtlasDetailDialog.Confirm(owner, "WAC_EMP north polar colour",
+                    "Verify and install this local cache? The Atlas keeps the original file and enables "
+                    + "the installed copy in Photo mode.\n\n" + LunarPolarPhoto.NorthCredit,
+                    LunarPolarPhoto.NorthSource, "Verify and install")) return;
+            StartDownload(button, (progress, token) => LunarPolarPhoto.ImportNorthAsync(picker.FileName, progress, token),
+                () => ApplyPolarPhoto(true), "Could not import the WAC_EMP north cache.");
+        }
+
+        private void RemovePolarPhoto(long bytes) {
+            if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), "WAC_EMP north polar colour",
+                    $"Remove the installed {FormatBytes(bytes)} cache? Photo mode will use the selected base image.",
+                    LunarPolarPhoto.NorthSource, "Remove")) return;
+            LunarPolarPhoto.RemoveInstalled();
+            ApplyPolarPhoto(false);
+        }
+
+        private void ApplyPolarPhoto(bool enabled) {
+            LunarPolarPhoto.SelectInstalled(enabled);
+            UpdateZoomCap();
+            if (IsPhoto) InvalidateScene();
         }
 
         private void AddPolarRows(ContextMenu menu, Button button) {
@@ -714,6 +787,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 factor = Math.Max(factor, elevationAsset.Width / (double)LunarAtlasAssets.ElevationWidth);
             if (LunarAtlasAssets.Selected(false) is { } photoAsset)
                 factor = Math.Max(factor, photoAsset.Width / 8192d);
+            if (IsPhoto && LunarPolarPhoto.Enabled)
+                factor = 4;
             dock.SetAtlasZoomCap(12 * Math.Min(4, factor));
         }
         private const string RobbinsCredit = "Stuart J. Robbins (Southwest Research Institute), Moon Crater Database v1 (2018), published by the USGS Astrogeology Science Center for NASA's Planetary Data System Annex. DOI 10.1029/2018JE005592.";
@@ -942,8 +1017,9 @@ namespace Zakfo.Unphased.Features.atlas {
             imagePending = job;
             try {
                 double contrast = ImageContrast.Value;
-                var photo = await renders.RunAsync(() => LunarAtlasRenderer.RenderWithSlopeLighting(frame, new Rect(-1, -1, 2, 2),
-                    LunarAtlasRenderer.FrameSize, LunarAtlasRenderer.FrameSize, job.Token, key.NightVision, contrast: contrast),
+                var photo = await renders.RunAsync(() => RenderViewPhoto(frame, new Rect(-1, -1, 2, 2),
+                    LunarAtlasRenderer.FrameSize, LunarAtlasRenderer.FrameSize, job.Token, key.NightVision,
+                    key.PolarPhoto, contrast),
                     job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (imagePending != job || job.IsCancellationRequested || displayed != key) return;
@@ -991,8 +1067,8 @@ namespace Zakfo.Unphased.Features.atlas {
             detailPending = job;
             try {
                 double contrast = ImageContrast.Value;
-                var photo = await renders.RunAsync(() => LunarAtlasRenderer.RenderWithSlopeLighting(frame, crop.Bounds,
-                    crop.Width, crop.Height, job.Token, key.NightVision, detail: true, contrast: contrast),
+                var photo = await renders.RunAsync(() => RenderViewPhoto(frame, crop.Bounds, crop.Width,
+                    crop.Height, job.Token, key.NightVision, key.PolarPhoto, contrast, detail: true),
                     job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (detailPending != job || job.IsCancellationRequested || displayed != key) return;
@@ -1007,6 +1083,14 @@ namespace Zakfo.Unphased.Features.atlas {
                     if (detailPending == job) detailPending = null;
                 });
             }
+        }
+
+        private static LunarAtlasRenderer.PhotoFrame RenderViewPhoto(LunarProjection frame, Rect bounds,
+            int width, int height, CancellationToken token, bool nightVision, bool usePolarPhoto,
+            double contrast, bool detail = false) {
+            using var polar = usePolarPhoto ? LunarPolarPhoto.TryOpenInstalled() : null;
+            return LunarAtlasRenderer.RenderWithSlopeLighting(frame, bounds, width, height, token, nightVision,
+                detail: detail, contrast: contrast, polarPhoto: polar);
         }
 
         private static void PlaceDetail(Image image, System.Windows.Media.Imaging.BitmapSource source, Rect bounds) {

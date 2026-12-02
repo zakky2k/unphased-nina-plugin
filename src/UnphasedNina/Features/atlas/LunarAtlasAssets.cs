@@ -430,7 +430,7 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
-        private static async Task FetchAsync(string url, string part, long total, string checksum,
+        internal static async Task FetchAsync(string url, string part, long total, string checksum,
             IProgress<double> progress, CancellationToken token) {
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(1) };
             await using var output = File.Create(part);

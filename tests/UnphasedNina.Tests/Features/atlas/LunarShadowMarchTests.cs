@@ -410,14 +410,25 @@ namespace UnphasedNina.Tests.Features.atlas {
         /// pitches would be marching three different fields and the two suns different ground.
         /// </summary>
         private static PitchField BuildPitchField(LunarElevation.HeightGrid grid, LunarPolarTerrain caps,
-            LunarAtlasAssets.PolarTier tier, double pitchKm) {
+            LunarAtlasAssets.PolarTier tier, double pitchKm) =>
+            BuildFieldOnCap(grid, caps, tier, pitchKm, (int)Math.Round(PitchFieldWidthKm / pitchKm),
+                (int)Math.Round(PitchFieldHeightKm / pitchKm), 0, 0);
+
+        /// <summary>
+        /// The sample lattice for one mask pitch, built on the cap's own plane: <paramref name="columns"/> by
+        /// <paramref name="rows"/> points <paramref name="pitchKm"/> apart in cap metres, centred on
+        /// <see cref="PitchCentreLatitude"/> and shifted by the given kilometres. Building the lattice from a
+        /// point count rather than a ground size is what lets a test hold the pixel count fixed while the
+        /// ground rectangle shrinks, which is exactly how a viewport behaves as the zoom changes.
+        /// </summary>
+        private static PitchField BuildFieldOnCap(LunarElevation.HeightGrid grid, LunarPolarTerrain caps,
+            LunarAtlasAssets.PolarTier tier, double pitchKm, int columns, int rows,
+            double shiftXKm, double shiftYKm) {
             const double Radians = Math.PI / 180;
             bool north = PitchCentreLatitude >= 0;
-            int columns = (int)Math.Round(PitchFieldWidthKm / pitchKm);
-            int rows = (int)Math.Round(PitchFieldHeightKm / pitchKm);
             double rhoCentre = 2 * LunarAtlasGeometry.RadiusKm * Math.Tan((90 - Math.Abs(PitchCentreLatitude)) / 2 * Radians);
-            double xCentre = rhoCentre * Math.Sin(PitchCentreLongitude * Radians);
-            double yCentre = (north ? 1 : -1) * rhoCentre * Math.Cos(PitchCentreLongitude * Radians);
+            double xCentre = rhoCentre * Math.Sin(PitchCentreLongitude * Radians) + shiftXKm;
+            double yCentre = (north ? 1 : -1) * rhoCentre * Math.Cos(PitchCentreLongitude * Radians) + shiftYKm;
 
             int points = columns * rows;
             var normals = new Vector3[points];
@@ -786,6 +797,262 @@ namespace UnphasedNina.Tests.Features.atlas {
 
         private static void Fill(float[] values, float value) {
             for (int i = 0; i < values.Length; i++) values[i] = value;
+        }
+
+        // A full-resolution shadow mask is one viewport of pixels whatever the zoom, so a redraw that gets
+        // slower as the owner zooms in is not paying for more pixels. The other thing zoom changes is how
+        // much relief one pixel resolves, and therefore how many pixels the subpixel edge rule inside
+        // LunarShadowRelief.Render flags: every flagged pixel costs four more full ray marches, at the same
+        // near-field stride its own centre used. This counts that at a fixed pixel count with the ground
+        // rectangle scaled by the pitch, which is how a viewport behaves.
+        private const int EdgeColumns = 240, EdgeRows = 117, EdgeThreshold = 48;
+        private static readonly double[] EdgeMaskPitches = [.444, .224, .103];
+        private static readonly double[] DeepCapPitches = [.103];
+
+        /// <summary>
+        /// The rule being counted, read out of the product: with refineEdges on, Render copies the mask bytes
+        /// to an immutable array and re-evaluates a pixel at the four quarter-pixel offsets unless all four
+        /// cardinal neighbours are within 48 of it on the 0 to 255 scale. The border never qualifies, and the
+        /// four re-evaluations each run the whole shadow march again with the same rayStep, the same
+        /// nearField flag and the same nearFloorPixel, so a flagged pixel costs five marches to an
+        /// unflagged pixel's one. Only the cast-shadow term is marched here: the slope shading, the limb
+        /// feather and the daylight feather that also feed the real mask byte are not, and all three add
+        /// high-frequency variation, so these flag rates are a lower bound on what the product flags.
+        /// </summary>
+        [Test, Explicit("Converts both published polar cap tiers and counts how many pixel centres the subpixel edge rule flags in a full-resolution cast-shadow mask at three mask pitches.")]
+        public void CountsTheSubpixelEdgePassThatZoomScales() {
+            var fixtures = Environment.GetEnvironmentVariable("UNPHASED_NASA_FIXTURES");
+            Assert.That(fixtures, Is.Not.Null.And.Not.Empty,
+                "point UNPHASED_NASA_FIXTURES at the folder holding the published ldem_75*_120m.img and ldem_75*_60m.img caps");
+            var scratch = Path.Combine(TestContext.CurrentContext.WorkDirectory, "edge-pass-count",
+                Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(scratch);
+            var previousFolder = LunarAtlasAssets.FolderPath;
+            LunarAtlasAssets.FolderPath = scratch;
+            var tiers = new[] { LunarAtlasAssets.PolarTiers[0], LunarAtlasAssets.PolarTiers[1] };
+            var measured = new List<EdgeCount>();
+            try {
+                foreach (var tier in tiers)
+                    foreach (var asset in tier.Caps)
+                        Assert.That(File.Exists(Path.Combine(fixtures, asset.File)), Is.True,
+                            $"{asset.File} ({asset.Name}) has to be in {fixtures} for this test");
+                foreach (var tier in tiers)
+                    foreach (var asset in tier.Caps)
+                        using (var source = File.OpenRead(Path.Combine(fixtures, asset.File)))
+                            LunarAtlasAssets.ConvertNasa(source, asset.Path, asset, CancellationToken.None);
+
+                foreach (var tier in tiers) {
+                    using var caps = LunarPolarTerrain.TryOpen(tier);
+                    Assert.That(caps, Is.Not.Null, $"the {tier.Name} caps this test just converted have to open");
+                    // The dimensions of the installed "NASA LOLA 64 ppd" map, so the coarse stride is the one
+                    // production picks; the caps are what set the near-field stride.
+                    var grid = new LunarElevation.HeightGrid(
+                        Floats(LunarAtlasAssets.ElevationWidth, LunarAtlasAssets.ElevationHeight),
+                        LunarAtlasAssets.ElevationWidth, LunarAtlasAssets.ElevationHeight);
+                    grid.AttachPolar(caps);
+                    float coarse = LunarShadowRelief.RayStep(grid, false);
+                    TestContext.WriteLine($"{tier.Name}, {caps.MapScaleKm * 1000:F0} m per sample, highest "
+                        + $"{grid.HighestKm:F3} km; base grid {grid.Width} x {grid.Height} flat at {BaseKm} km, cell "
+                        + $"{grid.CellKm:F3} km, coarse march stride {coarse * ElevationDatumKm:F4} km");
+                    foreach (var pitch in ReferenceEquals(tier, tiers[0]) ? EdgeMaskPitches : DeepCapPitches) {
+                        Assert.That(pitch, Is.AtMost(coarse * ElevationDatumKm * .5),
+                            $"a {pitch * 1000:F0} m mask pixel has to sit inside the refineHorizon gate at half "
+                            + $"the {coarse * ElevationDatumKm:F4} km march step, or the product would not run the "
+                            + "edge pass here at all");
+                        foreach (var elevation in SunElevationsDegrees)
+                            measured.Add(CountEdgePassAtPitch(grid, caps, tier, coarse, pitch, elevation));
+                    }
+                }
+
+                // The numbers the owner's timings turn on: the same pixel count, three pitches, the middle and
+                // deepest of them marching identically. Expressed as the extra subpixel marches a field pays
+                // over its own centre pass, so it can be read straight against 11.5 s becoming 18.5 s.
+                foreach (var elevation in SunElevationsDegrees) {
+                    TestContext.WriteLine($"sun {elevation:F0} degrees up toward local east, extra subpixel marches "
+                        + "as a multiple of the centre pass:");
+                    foreach (var tier in tiers) {
+                        var line = $"{tier.Name}: ";
+                        foreach (var m in measured)
+                            if (m.TierName == tier.Name && m.SunElevationDegrees == elevation)
+                                line += $"{m.PitchKm * 1000:F0} m {m.ExtraMultiple - 1:F3} (flagging "
+                                    + $"{100 * m.Flagged / (double)m.Pixels:F1} percent), ";
+                        TestContext.WriteLine("  " + line.TrimEnd(' ', ','));
+                    }
+
+                    var deep120 = Find(measured, tiers[0].Name, .103, elevation);
+                    var mid120 = Find(measured, tiers[0].Name, .224, elevation);
+                    var deep60 = Find(measured, tiers[1].Name, .103, elevation);
+                    TestContext.WriteLine($"  103 m over 224 m on the {tiers[0].Name}: counts "
+                        + $"{Ratio(deep120, mid120):F3}, measured marching {RatioMs(deep120, mid120):F3}; flag "
+                        + $"rate {mid120.Flagged} rising to {deep120.Flagged} of {mid120.Pixels} pixels");
+                    TestContext.WriteLine($"  60 m caps over 120 m caps at 103 m: counts {Ratio(deep60, deep120):F3}, "
+                        + $"measured marching {RatioMs(deep60, deep120):F3}");
+                }
+
+                foreach (var m in measured) {
+                    string at = $"at a {m.PitchKm * 1000:F0} m mask pixel, {m.TierName}, sun "
+                        + $"{m.SunElevationDegrees:F0} degrees up";
+                    int interior = (EdgeColumns - 2) * (EdgeRows - 2);
+                    Assert.That(m.Flagged, Is.GreaterThanOrEqualTo(0).And.AtMost(interior),
+                        $"{at}: only interior pixels can qualify, so at most {interior} of {m.Pixels}");
+                    Assert.That(m.HorizontalOnly + m.VerticalOnly + m.Both, Is.EqualTo(m.Flagged),
+                        $"{at}: every flagged pixel is horizontal-only, vertical-only or both");
+                    Assert.That(m.ExtraMultiple, Is.EqualTo(1 + 4 * m.Flagged / (double)m.Pixels).Within(1e-9),
+                        $"{at}: four more marches per flagged pixel, over {m.Pixels} pixels, is the whole of "
+                            + "the edge pass's ray count");
+                }
+            } finally {
+                LunarElevation.Invalidate();
+                LunarAtlasAssets.FolderPath = previousFolder;
+                try {
+                    Directory.Delete(scratch, true);
+                } catch (IOException) {
+                    // The scratch folder goes with the run.
+                }
+            }
+        }
+
+        private static EdgeCount Find(List<EdgeCount> measured, string tierName, double pitchKm, double sunDegrees) {
+            foreach (var m in measured)
+                if (m.TierName == tierName && m.PitchKm == pitchKm && m.SunElevationDegrees == sunDegrees) return m;
+            Assert.Fail($"no measurement recorded for {tierName} at {pitchKm * 1000:F0} m under a {sunDegrees:F0} degree sun");
+            return default;
+        }
+
+        private static double Ratio(EdgeCount a, EdgeCount b) => (a.ExtraMultiple - 1) / (b.ExtraMultiple - 1);
+
+        private static double RatioMs(EdgeCount a, EdgeCount b) => (double)a.WithEdgePassMs / a.WithoutEdgePassMs
+            / ((double)b.WithEdgePassMs / b.WithoutEdgePassMs);
+
+        private readonly record struct EdgeCount(string TierName, double PitchKm, double SunElevationDegrees,
+            int Pixels, int Flagged, int HorizontalOnly, int VerticalOnly, int Both, double ExtraMultiple,
+            double MeanOcclusion, int Shadowed, long WithoutEdgePassMs, long WithEdgePassMs,
+            float NearStrideKm, float CoarseStrideKm);
+
+        /// <summary>
+        /// Marches one fixed pixel count at one mask pitch under one sun the way the full-resolution path
+        /// does - coarse stride with the near field floored at half a mask pixel - then applies the edge rule
+        /// to the bytes that march produces and counts the extra ray evaluations it implies. The timings are a
+        /// single attempt each: the counts are the measurement, and the stopwatch column only says whether the
+        /// counts move the wall clock in the same direction.
+        /// </summary>
+        private static EdgeCount CountEdgePassAtPitch(LunarElevation.HeightGrid grid, LunarPolarTerrain caps,
+            LunarAtlasAssets.PolarTier tier, float coarse, double pitchKm, double sunElevationDegrees) {
+            int columns = EdgeColumns, rows = EdgeRows, points = columns * rows;
+            var centre = BuildFieldOnCap(grid, caps, tier, pitchKm, columns, rows, 0, 0);
+            // The same four quarter-pixel offsets Render uses, in the cap plane's own kilometres.
+            double quarter = pitchKm * .25;
+            var offsets = new[] {
+                BuildFieldOnCap(grid, caps, tier, pitchKm, columns, rows, -quarter, -quarter),
+                BuildFieldOnCap(grid, caps, tier, pitchKm, columns, rows, quarter, -quarter),
+                BuildFieldOnCap(grid, caps, tier, pitchKm, columns, rows, -quarter, quarter),
+                BuildFieldOnCap(grid, caps, tier, pitchKm, columns, rows, quarter, quarter)
+            };
+            // nearFloorPixel is in the projection plane's units, exactly as in MarchPitchUnderSun.
+            float floorPixel = (float)(pitchKm * .5 / ElevationDatumKm);
+            var (suns, incidences) = SunsAt(centre, sunElevationDegrees);
+            var offsetSuns = new (Vector3[] Suns, float[] Incidences)[offsets.Length];
+            for (int o = 0; o < offsets.Length; o++) offsetSuns[o] = SunsAt(offsets[o], sunElevationDegrees);
+
+            float[] March(PitchField field, Vector3[] at, float[] angle) {
+                var values = new float[points];
+                for (int i = 0; i < points; i++)
+                    values[i] = LunarShadowRelief.CastOcclusion(grid, field.Normals[i], at[i], angle[i],
+                        field.Locals[i], coarse, ReliefKernel.Legacy, refineHorizon: true, nearField: true,
+                        nearFloorPixel: floorPixel);
+                return values;
+            }
+
+            var values0 = March(centre, suns, incidences);
+            // The byte the edge rule actually compares, in the product's own quantization.
+            var bytes = new byte[points];
+            double occlusionSum = 0;
+            int shadowed = 0;
+            for (int i = 0; i < points; i++) {
+                occlusionSum += values0[i];
+                if (values0[i] >= .5f) shadowed++;
+                bytes[i] = (byte)Math.Round(255 * Math.Clamp(values0[i], 0, 1));
+            }
+
+            var flagged = new bool[points];
+            int count = 0, horizontalOnly = 0, verticalOnly = 0, both = 0;
+            for (int y = 1; y < rows - 1; y++)
+                for (int x = 1; x < columns - 1; x++) {
+                    int i = y * columns + x;
+                    byte a = bytes[i];
+                    bool horizontal = Math.Abs(a - bytes[i - 1]) >= EdgeThreshold
+                        || Math.Abs(a - bytes[i + 1]) >= EdgeThreshold;
+                    bool vertical = Math.Abs(a - bytes[i - columns]) >= EdgeThreshold
+                        || Math.Abs(a - bytes[i + columns]) >= EdgeThreshold;
+                    if (!horizontal && !vertical) continue;
+                    flagged[i] = true;
+                    count++;
+                    if (horizontal && vertical) both++;
+                    else if (horizontal) horizontalOnly++;
+                    else verticalOnly++;
+                }
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            watch.Restart();
+            March(centre, suns, incidences);
+            long without = watch.ElapsedMilliseconds;
+            watch.Restart();
+            March(centre, suns, incidences);
+            for (int i = 0; i < points; i++) {
+                if (!flagged[i]) continue;
+                for (int o = 0; o < offsets.Length; o++) {
+                    var normal = offsets[o].Normals[i];
+                    LunarShadowRelief.CastOcclusion(grid, normal, offsetSuns[o].Suns[i],
+                        offsetSuns[o].Incidences[i], offsets[o].Locals[i], coarse, ReliefKernel.Legacy,
+                        refineHorizon: true, nearField: true, nearFloorPixel: floorPixel);
+                }
+            }
+            long with = watch.ElapsedMilliseconds;
+
+            // Arithmetic strides, the same clamp the product applies: the cap's own spacing, no finer than
+            // half a mask pixel nor the thirty metre floor, no coarser than the stride it improves on.
+            float ceilingKm = coarse * ElevationDatumKm;
+            float halfPixelFloor = (float)(pitchKm * .5);
+            float nearStride = Math.Max(.03f, halfPixelFloor) >= ceilingKm
+                ? 0f : Math.Clamp(caps.MapScaleKm, Math.Max(.03f, halfPixelFloor), ceilingKm);
+            TestContext.WriteLine($"{pitchKm * 1000:F0} m mask pixel, {tier.Name}, sun {sunElevationDegrees:F0} "
+                + $"degrees up toward local east: {columns} by {rows} = {points} pixels at {pitchKm * 1000:F0} m "
+                + $"steps = {pitchKm * columns:F1} by {pitchKm * rows:F1} km centred {PitchCentreLatitude}, "
+                + $"{PitchCentreLongitude}; the ground there {centre.LowestKm:F3} to {centre.HighestKm:F3} km, "
+                + $"mean {centre.MeanKm:F3} km above the datum");
+            TestContext.WriteLine($"  centre pass: mean occlusion {occlusionSum / points:F4}, shadowed at or "
+                + $"above 0.5 {shadowed} of {points} ({100 * shadowed / (double)points:F1} percent); near-field "
+                + $"stride {nearStride * 1000:F0} m against the cap's {caps.MapScaleKm * 1000:F0} m and the "
+                + $"{pitchKm * 500:F0} m half-pixel floor, coarse stride {ceilingKm:F4} km");
+            TestContext.WriteLine($"  edge rule, any cardinal neighbour {EdgeThreshold} or more of 255 away: "
+                + $"flagged {count} of {points} pixels ({100 * count / (double)points:F1} percent), horizontal-only "
+                + $"{horizontalOnly}, vertical-only {verticalOnly}, both {both}");
+            TestContext.WriteLine($"  ray evaluations: {points} without the edge pass, {points + 4 * count} with "
+                + $"it, a multiple of {1 + 4 * count / (double)points:F3}; the four subpixel marches alone are "
+                + $"{4 * count}, {4 * count / (double)points:F3} of the centre pass");
+            TestContext.WriteLine($"  marching this field: {without} ms without the edge pass, {with} ms with it, "
+                + $"{(double)with / Math.Max(1, without):F2}x");
+            return new EdgeCount(tier.Name, pitchKm, sunElevationDegrees, points, count, horizontalOnly,
+                verticalOnly, both, 1 + 4 * count / (double)points, occlusionSum / points, shadowed, without,
+                with, nearStride, ceilingKm);
+        }
+
+        /// <summary>The sun one elevation above local east at every point of a field, as the march sees it.</summary>
+        private static (Vector3[] Suns, float[] Incidences) SunsAt(PitchField field, double sunElevationDegrees) {
+            const double Radians = Math.PI / 180;
+            int points = field.Normals.Length;
+            var suns = new Vector3[points];
+            var incidences = new float[points];
+            double elevation = sunElevationDegrees * Radians;
+            for (int i = 0; i < points; i++) {
+                var normal = field.Normals[i];
+                double longitude = Math.Atan2(normal.Y, normal.X);
+                var east = new Vector3((float)-Math.Sin(longitude), (float)Math.Cos(longitude), 0);
+                suns[i] = Vector3.Normalize(normal * (float)Math.Sin(elevation)
+                    + east * (float)Math.Cos(elevation));
+                incidences[i] = Vector3.Dot(normal, suns[i]);
+            }
+            return (suns, incidences);
         }
     }
 }

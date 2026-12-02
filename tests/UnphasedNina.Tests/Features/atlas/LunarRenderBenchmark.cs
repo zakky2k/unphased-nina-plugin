@@ -5,6 +5,7 @@
 
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Numerics;
 using System.Text.Json;
 using System.Windows;
@@ -19,7 +20,8 @@ namespace UnphasedNina.Tests.Features.atlas;
 [NonParallelizable, Apartment(ApartmentState.STA)]
 public sealed class LunarRenderBenchmark {
     public sealed record Scene(string Name, DateTimeOffset Instant, double Latitude, double Longitude, double Zoom,
-        int Width = 1024, int Height = 640, double Contrast = 1.25, double ShadowStrength = .7);
+        int Width = 1024, int Height = 640, double Contrast = 1.25, double ShadowStrength = .7,
+        bool? ExpectPolarColour = null);
 
     public sealed record Policy(string Name, bool Fine, bool Edges, float ReachKm = 5, float PixelFloor = .5f,
         float? ReferenceMetres = null) {
@@ -27,7 +29,15 @@ public sealed class LunarRenderBenchmark {
     }
 
     public sealed record Plan(Scene[] Scenes, string[] Elevation, string[] Photos, string[] Caps, Policy[] Policies,
-        int Repeats = 3, Site? Observer = null);
+        int Repeats = 3, Site? Observer = null, string[]? Overlays = null);
+
+    /// <summary>A photo cache, optionally with a polar colour map laid over the caps.</summary>
+    private sealed record PhotoVariant(LunarAtlasAssets.NasaAsset? Asset, string Id, string Overlay) {
+        internal static PhotoVariant Plain(LunarAtlasAssets.NasaAsset? asset) =>
+            new(asset, LunarRenderBenchmark.Id(asset?.Cache ?? "bundled"), "");
+        internal static PhotoVariant WithOverlay(LunarAtlasAssets.NasaAsset? asset, string overlay) =>
+            new(asset, LunarRenderBenchmark.Id(asset?.Cache ?? "bundled") + "+" + overlay, overlay);
+    }
 
     private static readonly Site Prague = new(50.0755, 14.4378, 250);
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
@@ -46,12 +56,62 @@ public sealed class LunarRenderBenchmark {
     private sealed record Difference(double Mean, double PctAtLeast16, double PctAtLeast32, int Darker, int Lighter);
     private sealed record ShadowResult(string Policy, double[] Milliseconds, double MedianMs, long Rays, long Probes,
         long EarlyExits, int EdgePixels, Difference? AgainstCoarse, Difference? AgainstReference, Difference? AgainstCapsOff);
-    private sealed record PhotoResult(string Photo, double[] Milliseconds, double MedianMs,
-        Difference? AgainstFirstPhoto, Difference? SlopeLightingAgainstCapsOff);
+    private sealed record PhotoResult(string Photo, string Overlay, double[] Milliseconds, double MedianMs,
+        Difference? AgainstFirstPhoto, Difference? SlopeLightingAgainstCapsOff, bool SameBytesAsNoOverlay,
+        int PolarPixels, double MeanPolarWeight, double MaxPolarWeight, Difference? AgainstNoOverlay);
     private sealed record Combination(string Scene, string Elevation, string Caps, ShadowResult[] Shadows,
         PhotoResult[] Photos);
     private sealed record SceneInfo(Scene Preset, double SunAltitudeDegrees, double SunAzimuthDegrees,
         double ObserverAltitudeDegrees, double ProjectedMetresPerPixel, int VisiblePixels);
+
+    [Test]
+    public void PolarPhotoSamplesPixelCentresAcrossTilesAndLeavesHolesAndTheSouthAlone() {
+        string previous = LunarAtlasAssets.FolderPath;
+        string scratch = Path.Combine(Path.GetTempPath(), "unphased-polar-photo-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(scratch);
+        LunarAtlasAssets.FolderPath = scratch;
+        const string key = "test-north";
+        try {
+            File.WriteAllText(LunarPolarPhoto.SidecarPath(key), """
+                {"format":"unphased-polar-photo-v1","key":"test-north","width":4,"height":4,"tileSize":2,
+                 "geometry":{"mapScaleKm":0.1,"centreColumn":2,"centreRow":1.5,"orientation":"identity",
+                             "north":true,"matrix":{"a":1,"b":0,"c":0,"d":1}},
+                 "coverageLatitudeDegrees":60,"blendFromDegrees":68,"blendToDegrees":72,"colourMatch":{"gains":[1,1,1]}}
+                """);
+            using (var zip = ZipFile.Open(LunarPolarPhoto.CachePath(key), ZipArchiveMode.Create)) {
+                for (int tileY = 0; tileY < 2; tileY++)
+                    for (int tileX = 0; tileX < 2; tileX++) {
+                        var bytes = new byte[16];
+                        for (int pixel = 0; pixel < 4; pixel++) {
+                            bytes[pixel * 4] = tileX == 1 ? (byte)200 : (byte)0;
+                            bytes[pixel * 4 + 2] = tileX == 0 ? (byte)100 : (byte)0;
+                            bytes[pixel * 4 + 3] = tileX == 0 && tileY == 1 ? (byte)0 : (byte)255;
+                        }
+                        var bitmap = BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgra32, null, bytes, 8);
+                        var encoder = new PngBitmapEncoder();
+                        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                        using var png = new MemoryStream();
+                        encoder.Save(png);
+                        png.Position = 0;
+                        using var tile = zip.CreateEntry($"{tileX}-{tileY}").Open();
+                        png.CopyTo(tile);
+                    }
+            }
+            using var photo = LunarPolarPhoto.OpenRequired(key);
+            Assert.That(photo.TrySample(90, 0, out float red, out float green, out float blue, out float weight));
+            Assert.That((red, green, blue, weight), Is.EqualTo((50f, 0f, 100f, 1f)));
+            double latitude = 90 - 2 * Math.Atan(.1 / (2 * LunarAtlasGeometry.RadiusKm)) * 180 / Math.PI;
+            Assert.That(photo.TrySample(latitude, 0, out red, out green, out blue, out weight));
+            Assert.That(blue, Is.EqualTo(200f).Within(.001f));
+            Assert.That(red, Is.EqualTo(0f).Within(.001f));
+            Assert.That(weight, Is.EqualTo(.5f).Within(.001f));
+            Assert.That(photo.TrySample(-90, 0, out _, out _, out _, out weight), Is.False);
+            Assert.That(weight, Is.Zero);
+        } finally {
+            LunarAtlasAssets.FolderPath = previous;
+            Directory.Delete(scratch, recursive: true);
+        }
+    }
 
     [Test]
     public void DefaultBenchmarkPolicyMatchesProduction() {
@@ -83,9 +143,13 @@ public sealed class LunarRenderBenchmark {
         var elevations = plan.Elevation.Select(key => Asset(key, LunarAtlasAssets.ElevationOptions)).ToArray();
         var photos = plan.Photos.Select(key => Asset(key, LunarAtlasAssets.PhotoOptions)).ToArray();
         var caps = plan.Caps.Select(key => key == "off" ? null : LunarAtlasAssets.PolarTiers.Single(tier => tier.Key == key)).ToArray();
+        var overlays = plan.Overlays ?? Array.Empty<string>();
+        string overlaySource = Path.GetFullPath(Environment.GetEnvironmentVariable("UNPHASED_LUNAR_BENCH_OVERLAYS") ?? source);
         var files = elevations.Concat(photos).Concat(caps.OfType<LunarAtlasAssets.PolarTier>().SelectMany(tier => tier.Caps))
-            .OfType<LunarAtlasAssets.NasaAsset>().Select(asset => asset.Cache).Distinct().ToArray();
-        var inputs = files.Select(file => new FileInfo(Path.Combine(source, file))).ToArray();
+            .OfType<LunarAtlasAssets.NasaAsset>().Select(asset => asset.Cache).Distinct();
+        var inputs = files.Select(file => new FileInfo(Path.Combine(source, file)))
+            .Concat(overlays.SelectMany(key => new[] { key + ".tiles", key + ".json" })
+                .Select(file => new FileInfo(Path.Combine(overlaySource, file)))).ToArray();
         foreach (var input in inputs)
             Assert.That(input.Exists, $"Missing benchmark cache: {input.FullName}");
         Assert.That(!Directory.Exists(output) || !Directory.EnumerateFileSystemEntries(output).Any(),
@@ -98,9 +162,17 @@ public sealed class LunarRenderBenchmark {
         Directory.CreateDirectory(scratch);
         var scenes = new List<SceneInfo>();
         var results = new List<Combination>();
+        var polar = new Dictionary<string, LunarPolarPhoto>();
         try {
             foreach (var input in inputs) input.CopyTo(Path.Combine(scratch, input.Name));
             LunarAtlasAssets.FolderPath = scratch;
+            foreach (var key in overlays) {
+                var photo = LunarPolarPhoto.OpenRequired(key);
+                polar.Add(key, photo);
+                TestContext.Progress.WriteLine("Polar overlay " + photo.Description);
+            }
+            var variants = photos.SelectMany(photo => new[] { PhotoVariant.Plain(photo) }
+                .Concat(overlays.Select(key => PhotoVariant.WithOverlay(photo, key)))).ToArray();
             foreach (var cap in caps.OfType<LunarAtlasAssets.PolarTier>()) {
                 using var terrain = LunarPolarTerrain.TryOpen(cap);
                 Assert.That(terrain, Is.Not.Null, $"Could not open {cap.Name}.");
@@ -144,16 +216,19 @@ public sealed class LunarRenderBenchmark {
                         string folder = Path.Combine(output, scene.Name, elevationId, capId);
                         Directory.CreateDirectory(folder);
                         results.Add(RenderCombination(plan, scene, frame, crop, shown, folder,
-                            elevationId, capId, photos, offSlopes, offMasks));
+                            elevationId, capId, variants, polar, offSlopes, offMasks));
                         File.WriteAllText(Path.Combine(output, "results.json"),
                             JsonSerializer.Serialize(new { Machine = Environment.MachineName, Observer = observer,
                                 Renderer = typeof(LunarShadowRelief).Assembly.GetName().Version?.ToString(),
                                 Inputs = inputs.Select(file => new { file.Name, file.Length, file.LastWriteTimeUtc }),
+                                OverlayManifests = overlays.ToDictionary(key => key, key =>
+                                    JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(LunarPolarPhoto.SidecarPath(key)))),
                                 Scenes = scenes, Results = results }, Json));
                     }
                 }
             }
         } finally {
+            foreach (var photo in polar.Values) photo.Dispose();
             LunarElevation.Invalidate();
             LunarAtlasRenderer.InvalidateColor();
             LunarAtlasAssets.FolderPath = previousFolder;
@@ -162,8 +237,9 @@ public sealed class LunarRenderBenchmark {
     }
 
     private static Combination RenderCombination(Plan plan, Scene scene, LunarProjection frame, Rect crop,
-        bool[] shown, string folder, string elevationId, string capId, LunarAtlasAssets.NasaAsset?[] photos,
-        Dictionary<string, byte[]> offSlopes, Dictionary<string, byte[]> offMasks) {
+        bool[] shown, string folder, string elevationId, string capId, PhotoVariant[] variants,
+        Dictionary<string, LunarPolarPhoto> polar, Dictionary<string, byte[]> offSlopes,
+        Dictionary<string, byte[]> offMasks) {
         var masks = new Dictionary<string, BitmapSource>();
         var timings = new Dictionary<string, double[]>();
         var counts = new Dictionary<string, LunarShadowRelief.MarchCounters>();
@@ -201,27 +277,60 @@ public sealed class LunarRenderBenchmark {
         }).ToArray();
 
         var photoResults = new List<PhotoResult>();
+        var plainUnlit = new Dictionary<string, byte[]>();
         byte[]? first = null;
-        foreach (var photo in photos) {
-            string id = Id(photo?.Cache ?? "bundled");
-            LunarAtlasAssets.Select(false, photo);
+        foreach (var variant in variants) {
+            string id = variant.Id;
+            string baseId = id.Contains('+') ? id[..id.IndexOf('+')] : id;
+            LunarAtlasAssets.Select(false, variant.Asset);
             LunarAtlasRenderer.InvalidateColor();
-            var time = Time(plan.Repeats, DrawPhoto);
-            var scenePhoto = DrawPhoto();
+            var overlay = variant.Overlay.Length == 0 ? null : polar[variant.Overlay];
+            var contribution = overlay == null ? null : new byte[scene.Width * scene.Height * 4];
+            var time = Time(plan.Repeats, () => DrawPhoto(null));
+            var scenePhoto = DrawPhoto(contribution);
             Save(scenePhoto.Unlit, folder, id + "-photo");
             Save(scenePhoto.Lit, folder, id + "-slopes");
             var unlit = Pixels(scenePhoto.Unlit);
             var slopes = Pixels(scenePhoto.Lit);
             first ??= unlit;
+            plainUnlit.TryAdd(baseId, unlit);
             if (capId == "off") offSlopes[id] = slopes;
-            photoResults.Add(new PhotoResult(id, time, Median(time), Compare(unlit, first, shown, mask: false),
-                offSlopes.TryGetValue(id, out var original) ? Compare(slopes, original, shown, mask: false) : null));
+            bool sameBytes = true;
+            int polarPixels = 0, visiblePixels = shown.Count(visible => visible), changedOutsideOverlay = 0;
+            double weightSum = 0, weightMax = 0;
+            if (contribution != null) {
+                Save(Contribution(contribution, scene), folder, id + "-polar-weight");
+                sameBytes = unlit.AsSpan().SequenceEqual(plainUnlit[baseId]);
+                for (int i = 0; i < shown.Length; i++) {
+                    if (!shown[i]) continue;
+                    byte weight = contribution[i * 4];
+                    if (weight > 0) polarPixels++;
+                    else if (!unlit.AsSpan(i * 4, 4).SequenceEqual(plainUnlit[baseId].AsSpan(i * 4, 4)))
+                        changedOutsideOverlay++;
+                    weightSum += weight;
+                    weightMax = Math.Max(weightMax, weight);
+                }
+                // An overlay that reaches nowhere has to be inert: where its weight is zero the render
+                // must come out of the same bytes as the plain photo, or the control view proves nothing.
+                Assert.That(changedOutsideOverlay, Is.Zero, $"{id} changed on-disc pixels at zero weight.");
+                if (weightMax == 0) Assert.That(sameBytes, Is.True, $"{id} changed a zero-coverage render.");
+                if (scene.ExpectPolarColour is { } expected)
+                    Assert.That(polarPixels > 0, Is.EqualTo(expected), $"{id} coverage in {scene.Name}");
+            }
+            photoResults.Add(new PhotoResult(id, variant.Overlay, time, Median(time),
+                Compare(unlit, first, shown, mask: false),
+                offSlopes.TryGetValue(id, out var original) ? Compare(slopes, original, shown, mask: false) : null,
+                sameBytes, polarPixels, weightSum / visiblePixels / 255, weightMax / 255,
+                Compare(unlit, plainUnlit[baseId], shown, mask: false)));
             foreach (var (policy, mask) in masks)
                 Save(Compose(scene, scenePhoto, mask), folder, id + "-" + policy);
+            TestContext.Progress.WriteLine($"{scene.Name}/{elevationId}/{capId}/{id} photo {Median(time):F0} ms, "
+                + $"{polarPixels} polar pixels, mean weight {weightSum / visiblePixels / 255:F3}, "
+                + $"max weight {weightMax / 255:F2}");
 
-            LunarAtlasRenderer.PhotoFrame DrawPhoto() => LunarAtlasRenderer.RenderWithSlopeLighting(
+            LunarAtlasRenderer.PhotoFrame DrawPhoto(byte[]? diagnostic) => LunarAtlasRenderer.RenderWithSlopeLighting(
                 frame, crop, scene.Width, scene.Height, CancellationToken.None, nightVision: false,
-                detail: true, contrast: scene.Contrast);
+                detail: true, contrast: scene.Contrast, polarPhoto: overlay, polarContribution: diagnostic);
         }
         return new Combination(scene.Name, elevationId, capId, shadowResults, photoResults.ToArray());
     }
@@ -255,6 +364,17 @@ public sealed class LunarRenderBenchmark {
         return new Difference((double)sum / count, 100.0 * p16 / count, 100.0 * p32 / count, darker, lighter);
     }
 
+    /// <summary>
+    /// The polar map's own weight per pixel as an opaque grayscale frame, so a run can show where the
+    /// overlay actually drove the colour and how it fades out around holes and at the blend edge.
+    /// </summary>
+    private static BitmapSource Contribution(byte[] data, Scene scene) {
+        var bitmap = BitmapSource.Create(scene.Width, scene.Height, 96, 96, PixelFormats.Bgra32, null, data,
+            scene.Width * 4);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
     private static BitmapSource Compose(Scene scene, LunarAtlasRenderer.PhotoFrame photo, BitmapSource mask) {
         var bounds = new Rect(0, 0, scene.Width, scene.Height);
         var visual = new DrawingVisual();
@@ -279,8 +399,7 @@ public sealed class LunarRenderBenchmark {
         return pixels;
     }
 
-    private static void Save(BitmapSource bitmap, string folder, string file) {
-        using var stream = File.Create(Path.Combine(folder, file + ".png"));
+    private static void Save(BitmapSource bitmap, string folder, string file) {        using var stream = File.Create(Path.Combine(folder, file + ".png"));
         var png = new PngBitmapEncoder();
         png.Frames.Add(BitmapFrame.Create(bitmap));
         png.Save(stream);
@@ -315,6 +434,9 @@ public sealed class LunarRenderBenchmark {
         Assert.That(plan.Elevation, Is.Not.Empty.And.Unique);
         Assert.That(plan.Photos, Is.Not.Empty.And.Unique);
         Assert.That(plan.Caps, Is.Not.Empty.And.Unique);
+        var overlays = plan.Overlays ?? Array.Empty<string>();
+        Assert.That(overlays, Is.Unique);
+        foreach (string overlay in overlays) Assert.That(overlay, Does.Match("^[a-z0-9][a-z0-9-]*$"));
         Assert.That(plan.Policies, Is.Not.Empty);
         if (plan.Observer is { } site) {
             Assert.That(site.Lat, Is.InRange(-90, 90));

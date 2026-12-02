@@ -1,0 +1,277 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#nullable enable annotations
+
+using System.IO;
+using System.IO.Compression;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using NUnit.Framework;
+using Zakfo.Unphased.Core;
+using Zakfo.Unphased.Features.atlas;
+
+namespace UnphasedNina.Tests.Features.atlas;
+
+/// <summary>
+/// A polar colour map is only useful if it lands where the terrain already does, so these tests drive
+/// the sampler with a synthetic grid whose every pixel says which grid cell it came from. The pilot
+/// mosaic itself is measured by tools/prepare-wac-emp-polar.py and by the render benchmark; this file
+/// checks the sampler against generated data it can predict exactly.
+/// </summary>
+[NonParallelizable, Apartment(ApartmentState.STA)]
+public sealed class LunarPolarPhotoTests {
+    private const double RadiusKm = 1737.4;
+    // Coarser than the pilot product on purpose: the grid has to be big enough that its own edge sits
+    // below the blend range, so a sample that returns false is failing for the reason under test.
+    private const double ScaleKm = 2.0;
+    private const int Size = 1024, Tile = 512;
+    private const double Centre = Size / 2.0 - 0.5;
+
+    private string folder = "";
+    private string previousFolder = "";
+
+    [SetUp]
+    public void SetUp() {
+        previousFolder = LunarAtlasAssets.FolderPath;
+        folder = Path.Combine(Path.GetTempPath(), "unphased-polar-photo-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        LunarAtlasAssets.FolderPath = folder;
+    }
+
+    [TearDown]
+    public void TearDown() {
+        LunarAtlasAssets.FolderPath = previousFolder;
+        if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+    }
+
+    [Test]
+    public void SamplesTheGridCellItsOwnGeometryPointsAt() {
+        Write("exact", (column, row) => (column % 251, row % 249, (column * 7 + row * 13) % 253, 255));
+        using var photo = LunarPolarPhoto.OpenRequired("exact");
+        // Grid coordinates are continuous, so cell 642 is centred at 642.5. Landing exactly on a cell
+        // centre leaves the bilinear weights zero and any offset in the projection shows up at once.
+        var (latitude, longitude) = Projection(642.5, 554.5);
+        Assert.That(photo.TrySample(latitude, longitude, out float red, out float green, out float blue,
+            out float weight), Is.True);
+        Assert.That(red, Is.EqualTo(642 % 251).Within(0.01), "wrong column");
+        Assert.That(green, Is.EqualTo(554 % 249).Within(0.01), "wrong row");
+        Assert.That(blue, Is.EqualTo((642 * 7 + 554 * 13) % 253).Within(0.01), "wrong channel");
+        Assert.That(weight, Is.EqualTo(1f).Within(0.001));
+        Assert.That(latitude, Is.GreaterThan(photo.BlendToDegrees).And.LessThan(90));
+        Assert.That(photo.CoverageLatitudeDegrees, Is.EqualTo(60));
+    }
+
+    [Test]
+    public void AppliesTheLatitudeBlendAndStaysOutsideTheCap() {
+        Write("ramp", (_, _) => (10, 20, 30, 255));
+        using var photo = LunarPolarPhoto.OpenRequired("ramp");
+        // Inside coverage but before the blend starts the mosaic keeps the pixel, so the map reports
+        // nothing rather than a zero it would have to blend.
+        Assert.That(photo.TrySample(65, 0, out _, out _, out _, out _), Is.False);
+        Assert.That(photo.TrySample(70, 0, out _, out _, out _, out float middle), Is.True);
+        Assert.That(middle, Is.EqualTo(.5f).Within(0.01), "half way through the blend should be half weight");
+        Assert.That(photo.TrySample(80, 0, out _, out _, out _, out float full), Is.True);
+        Assert.That(full, Is.EqualTo(1f).Within(0.001));
+        // The grid itself only reaches 60 degrees, so a point beyond its edge has nothing to offer.
+        Assert.That(photo.TrySample(59.5, 0, out _, out _, out _, out _), Is.False);
+    }
+
+    [Test]
+    public void FallsBackToTheMosaicInsideAHoleAndFadesAroundIt() {
+        Write("holes", (column, row) => column is >= 500 and <= 509 && row is >= 500 and <= 509
+            ? (0, 0, 0, 0) : (200, 100, 50, 255));
+        using var photo = LunarPolarPhoto.OpenRequired("holes");
+        // In the middle of a ten by ten hole none of the four taps survives, so the caller keeps the
+        // mosaic sample it already had instead of a hole punching through the composite.
+        Assert.That(SampleAt(photo, 504.5, 504.5), Is.False);
+        // At the hole's edge only the taps over real data survive. They keep their proportions, so the
+        // colour is undistorted and the weight says how little of the map is really there.
+        var (latitude, longitude) = Projection(509.9, 504.5);
+        Assert.That(photo.TrySample(latitude, longitude, out float red, out _, out _, out float weight), Is.True);
+        Assert.That(red, Is.EqualTo(200f).Within(0.01));
+        Assert.That(weight, Is.InRange(.3f, .5f));
+    }
+
+    [Test]
+    public void InterpolatesAcrossTileEdgesWithoutAStep() {
+        Write("seam", (column, _) => (column < Tile ? 20 : 220, 0, 0, 255));
+        using var photo = LunarPolarPhoto.OpenRequired("seam");
+        // Column 511 is the last cell of one tile and 512 the first of the next. At 511.9 the weight
+        // of the second cell is 0.4 because the sample centres are 511.5 and 512.5.
+        var (latitude, longitude) = Projection(511.9, Centre + 300);
+        Assert.That(photo.TrySample(latitude, longitude, out float red, out _, out _, out _), Is.True);
+        Assert.That(red, Is.EqualTo(20 * .6f + 220 * .4f).Within(0.5), "the seam broke the interpolation");
+    }
+
+    [Test]
+    public void KeepsTheChannelsInCacheOrderAndScalesByTheMatch() {
+        Write("gains", (_, _) => (200, 100, 50, 255), gains: [1.25, 1.0, 0.5]);
+        using var photo = LunarPolarPhoto.OpenRequired("gains");
+        Assert.That(photo.TrySample(80, 0, out float red, out float green, out float blue, out _), Is.True);
+        Assert.That(red, Is.EqualTo(250f).Within(0.01));
+        Assert.That(green, Is.EqualTo(100f).Within(0.01));
+        Assert.That(blue, Is.EqualTo(25f).Within(0.01));
+        Write("clipped", (_, _) => (250, 250, 250, 255), gains: [2, 2, 2]);
+        using var clipped = LunarPolarPhoto.OpenRequired("clipped");
+        Assert.That(clipped.TrySample(80, 0, out float over, out _, out _, out _), Is.True);
+        Assert.That(over, Is.EqualTo(255f), "a gain past the cache range clips rather than wraps");
+    }
+
+    [Test]
+    public void RefusesASidecarItCannotTrust() {
+        Write("broken", (_, _) => (1, 2, 3, 255));
+        string sidecar = Path.Combine(folder, "broken.json");
+        File.WriteAllText(sidecar, File.ReadAllText(sidecar).Replace(LunarPolarPhoto.Format, "unphased-polar-photo-v9"));
+        Assert.That(() => LunarPolarPhoto.OpenRequired("broken"), Throws.TypeOf<InvalidDataException>());
+        Write("reversed", (_, _) => (1, 2, 3, 255), blendFrom: 75, blendTo: 72);
+        Assert.That(() => LunarPolarPhoto.OpenRequired("reversed"), Throws.TypeOf<InvalidDataException>());
+        Assert.That(LunarPolarPhoto.TryOpen("never-installed"), Is.Null);
+    }
+
+    [Test, Explicit("Set UNPHASED_WAC_EMP_TEST_ARCHIVE to the prepared north cache.")]
+    public void ImportsThePreparedNorthArchiveAndKeepsTheLastGoodCopy() {
+        string source = Environment.GetEnvironmentVariable("UNPHASED_WAC_EMP_TEST_ARCHIVE")
+            ?? throw new InvalidOperationException("Set UNPHASED_WAC_EMP_TEST_ARCHIVE.");
+        LunarPolarPhoto.ImportNorthAsync(source, null!, CancellationToken.None).GetAwaiter().GetResult();
+        Assert.That(LunarPolarPhoto.InstalledBytes, Is.EqualTo(new FileInfo(source).Length));
+        Assert.That(LunarPolarPhoto.Enabled, Is.False);
+        LunarPolarPhoto.SelectInstalled(true);
+        Assert.That(LunarPolarPhoto.Enabled, Is.True);
+
+        string partial = Path.Combine(folder, "partial.tiles");
+        using (var original = ZipFile.OpenRead(source))
+        using (var broken = ZipFile.Open(partial, ZipArchiveMode.Create)) {
+            foreach (string name in new[] { "manifest.json", "0-0" }) {
+                using var input = original.GetEntry(name)!.Open();
+                using var output = broken.CreateEntry(name).Open();
+                input.CopyTo(output);
+            }
+        }
+        Assert.That(() => LunarPolarPhoto.ImportNorthAsync(partial, null!, CancellationToken.None).GetAwaiter().GetResult(),
+            Throws.TypeOf<InvalidDataException>());
+        Assert.That(LunarPolarPhoto.InstalledBytes, Is.EqualTo(new FileInfo(source).Length));
+        Assert.That(Directory.EnumerateFiles(folder, "*.part"), Is.Empty);
+
+        using var installed = LunarPolarPhoto.TryOpenInstalled();
+        Assert.That(installed, Is.Not.Null);
+        Assert.That(installed!.CentreRow, Is.EqualTo(4655));
+        LunarPolarPhoto.SelectInstalled(false);
+        Assert.That(LunarPolarPhoto.Enabled, Is.False);
+        LunarPolarPhoto.RemoveInstalled();
+        Assert.That(LunarPolarPhoto.InstalledBytes, Is.Zero);
+        Assert.That(LunarPolarPhoto.TryOpenInstalled(), Is.Null);
+    }
+
+    [Test, Explicit("Set UNPHASED_WAC_EMP_TEST_ARCHIVE and UNPHASED_WAC_EMP_TEST_SOURCES.")]
+    public void ConvertsThePublishedNorthBandsLikeTheApprovedPilot() {
+        string source = Environment.GetEnvironmentVariable("UNPHASED_WAC_EMP_TEST_SOURCES")
+            ?? throw new InvalidOperationException("Set UNPHASED_WAC_EMP_TEST_SOURCES.");
+        string reference = Environment.GetEnvironmentVariable("UNPHASED_WAC_EMP_TEST_ARCHIVE")
+            ?? throw new InvalidOperationException("Set UNPHASED_WAC_EMP_TEST_ARCHIVE.");
+        string output = Path.Combine(folder, "native.tiles");
+        LunarPolarPhoto.BuildNorthArchiveAsync(output, source, CancellationToken.None).GetAwaiter().GetResult();
+        using var native = ZipFile.OpenRead(output);
+        using var pilot = ZipFile.OpenRead(reference);
+        Assert.That(native.Entries.Count, Is.EqualTo(pilot.Entries.Count));
+        foreach (var tile in pilot.Entries.Where(tile => tile.Name != "manifest.json")) {
+            var actual = Decode(native.GetEntry(tile.Name)!);
+            var expected = Decode(tile);
+            Assert.That(actual.AsSpan().SequenceEqual(expected), Is.True, tile.Name);
+        }
+        TestContext.Progress.WriteLine($"Native WAC archive uses {new FileInfo(output).Length:N0} bytes.");
+
+        static byte[] Decode(ZipArchiveEntry tile) {
+            using var input = tile.Open();
+            using var stream = new MemoryStream();
+            input.CopyTo(stream);
+            stream.Position = 0;
+            var frame = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            return Bytes(new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0));
+        }
+    }
+
+    [Test]
+    public void AnOverlayThatNeverReachesTheCropLeavesTheRenderByteIdentical() {
+        var geometry = LunarAtlasGeometry.Calculate(new DateTimeOffset(2026, 1, 27, 12, 0, 0, TimeSpan.Zero),
+            new Site(50.0755, 14.4378, 250));
+        var projection = new LunarProjection(geometry, horizonUp: false);
+        Assert.That(projection.TryProject(LunarProjection.Direction(9.62, -20.08), out var centre), Is.True);
+        var crop = new Rect(centre.X - .01, centre.Y - .01, .02, .02);
+        // Coverage at 88 degrees: the map is installed and loaded, it simply has nowhere to apply in an
+        // equatorial crop.
+        Write("distant", (_, _) => (255, 0, 0, 255), coverage: 88, blendFrom: 89, blendTo: 90);
+        using var photo = LunarPolarPhoto.OpenRequired("distant");
+        var contribution = new byte[64 * 64 * 4];
+        var with = LunarAtlasRenderer.RenderWithSlopeLighting(projection, crop, 64, 64, CancellationToken.None,
+            nightVision: false, polarPhoto: photo, polarContribution: contribution);
+        var without = LunarAtlasRenderer.RenderWithSlopeLighting(projection, crop, 64, 64, CancellationToken.None,
+            nightVision: false);
+        Assert.That(Bytes(with.Unlit), Is.EqualTo(Bytes(without.Unlit)),
+            "an installed polar map that reaches nothing must not disturb the mosaic");
+        Assert.That(Enumerable.Range(0, 64 * 64).All(i =>
+            contribution[i * 4] == 0 && contribution[i * 4 + 1] == 0 &&
+            contribution[i * 4 + 2] == 0 && contribution[i * 4 + 3] == 255),
+            Is.True, "zero contribution is opaque black on the visible disc");
+    }
+
+    private static bool SampleAt(LunarPolarPhoto photo, double column, double row) {
+        var (latitude, longitude) = Projection(column, row);
+        return photo.TrySample(latitude, longitude, out _, out _, out _, out _);
+    }
+
+    /// <summary>Grid coordinates in the sidecar's continuous convention to planetocentric degrees.</summary>
+    private static (double Latitude, double Longitude) Projection(double column, double row) {
+        double x = (column - Centre) * ScaleKm, y = (row - Centre) * ScaleKm;
+        double latitude = 90 - 2 * Math.Atan(Math.Sqrt(x * x + y * y) / (2 * RadiusKm)) * 180 / Math.PI;
+        double longitude = Math.Atan2(x, y) * 180 / Math.PI % 360;
+        return (latitude, longitude < 0 ? longitude + 360 : longitude);
+    }
+
+    private static byte[] Bytes(BitmapSource bitmap) {
+        var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+        bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
+        return pixels;
+    }
+
+    /// <summary>Write the pair a pilot install would carry: the tile archive and its sidecar.</summary>
+    private void Write(string key, Func<int, int, (int Red, int Green, int Blue, int Alpha)> pattern,
+        double[]? gains = null, double coverage = 60, double blendFrom = 68, double blendTo = 72) {
+        using (var archive = ZipFile.Open(Path.Combine(folder, key + ".tiles"), ZipArchiveMode.Create)) {
+            for (int row = 0; row * Tile < Size; row++) {
+                for (int column = 0; column * Tile < Size; column++) {
+                    int width = Math.Min(Tile, Size - column * Tile), height = Math.Min(Tile, Size - row * Tile);
+                    var data = new byte[width * height * 4];
+                    for (int y = 0; y < height; y++) {
+                        for (int x = 0; x < width; x++) {
+                            var (red, green, blue, alpha) = pattern(column * Tile + x, row * Tile + y);
+                            int at = (y * width + x) * 4;
+                            data[at] = (byte)blue;
+                            data[at + 1] = (byte)green;
+                            data[at + 2] = (byte)red;
+                            data[at + 3] = (byte)alpha;
+                        }
+                    }
+                    var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, data, width * 4);
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    using var stream = new MemoryStream();
+                    encoder.Save(stream);
+                    using var entry = archive.CreateEntry($"{column}-{row}").Open();
+                    entry.Write(stream.ToArray());
+                }
+            }
+        }
+        File.WriteAllText(Path.Combine(folder, key + ".json"), JsonSerializer.Serialize(new {
+            format = LunarPolarPhoto.Format, key, width = Size, height = Size, tileSize = Tile,
+            geometry = new {
+                size = Size, mapScaleKm = ScaleKm, centreColumn = Centre, centreRow = Centre,
+                orientation = "identity", north = true, matrix = new { a = 1, b = 0, c = 0, d = 1 }
+            },
+            coverageLatitudeDegrees = coverage, blendFromDegrees = blendFrom, blendToDegrees = blendTo,
+            colourMatch = new { gains = gains ?? new double[] { 1, 1, 1 } }
+        }));
+    }
+}

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.12.0 Beta
+
+- **North polar colour in Lunar Atlas.** Open **Base photo → WAC_EMP north polar colour** to
+  download three LROC bands and install an optional 200 m/pixel colour layer. The confirmation
+  shows the source link, storage needed and coverage. The menu also accepts verified local IMG
+  files or a prepared cache. The selected base photo fills gaps in WAC coverage.
+
 ## 0.11.11.0 Beta
 
 - Added a reusable [Lunar Atlas render benchmark](docs/LUNAR-RENDER-BENCHMARK.md). It uses installed
