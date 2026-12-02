@@ -15,6 +15,14 @@ The default archive is `Documents\Lunar Atlas Source Archive\LROC\WAC_EMP`. Use
 create the directories for manual placement. A local replay verified all 40 original
 files and skipped every download. [First-time installation](LUNAR-WAC-EMP-FULL-COVERAGE.md#first-time-installation)
 
+The explicit full-set test imported ten 304 ppd caches from the 40 archived originals in
+4 minutes 29 seconds. It wrote 4,446,838,776 bytes (4.14 GiB) and confirmed all ten are
+skipped on the next run. The downloader's `-All -CheckOnly` verified the live PDS headers
+and byte counts for all 40 files. The standard Beta path passed 316 tests from commit
+`64abc54`. All six local plugin files matched the verified 0.11.17.0 ZIP after deployment. The rollback
+is `artifacts/deployment-backups/local-0.11.16.0-before-0.11.17.0-20261202-235841783`.
+The live Atlas cache was left for the user's own import.
+
 The 0.11.16.0 Beta replaces the sector menu's benchmark `.tiles` picker with the usual Atlas
 workflows. **Verify and build cache** uses published IMG originals from the Documents source
 archive or the Atlas cache folder. **Download and build cache** uses the pinned LROC files for

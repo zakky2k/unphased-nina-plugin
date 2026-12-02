@@ -10,6 +10,8 @@ Open **Lunar Atlas → Photo → Base photo → WAC_EMP sector photos → Full s
 **304 ppd · colour + brightness detail** for the most detail or **152 ppd · colour** for a
 smaller install. The 304 ppd option already includes the 152 ppd colour. A fresh install
 requires up to 30.56 GiB of originals at 304 ppd (40 files) or 13.09 GiB at 152 ppd (30 files).
+The full 304 ppd test produced 4.14 GiB of installed caches. The confirmation includes a
+conservative allowance for free space while building.
 
 ### Let N.I.N.A. download and build
 
@@ -21,7 +23,8 @@ in place. Temporary downloads are removed when the sector job ends. The Atlas us
 tiles at deep zoom and renders the view for the selected date and lighting on demand.
 
 Click **Base photo** again while the job runs to cancel. Completed sectors stay available. Run
-the same action again to continue with the sectors that still need a cache.
+the same action again to continue with the sectors that still need a cache. A sector whose
+download was interrupted fetches its missing originals again.
 
 ### Import a collection you downloaded yourself
 
@@ -207,6 +210,15 @@ seams still need a rendered check. Metrics are in
 `artifacts/wac-emp-full/registration/initial-boundary-check.json`.
 
 ## Prepare and test local sector packages
+
+To recheck the first-time 304 ppd import from the original archive, run the explicit
+test below. It builds and validates the ten caches in a temporary directory, then checks
+that a repeated import skips them.
+
+```powershell
+$env:UNPHASED_WAC_SOURCE_ARCHIVE = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Lunar Atlas Source Archive/LROC/WAC_EMP'
+dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarPolarPhotoTests.BuildsTheFullWacSetFromOneArchiveFolder'
+```
 
 On 2026-12-02, all 33 follow-on originals passed the local size and PDS product-ID checks. All ten
 152 ppd colour packages and ten registered 304 ppd companion packages were prepared.
