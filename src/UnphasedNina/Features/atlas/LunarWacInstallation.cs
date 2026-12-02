@@ -33,14 +33,16 @@ namespace Zakfo.Unphased.Features.atlas {
         private readonly LunarWacRecipe recipe;
         private readonly SourceInput[] inputs;
         internal long DownloadBytes { get; }
+        internal LunarWacProduct Product => product;
+        internal static string DefaultArchive => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            "Lunar Atlas Source Archive", "LROC", "WAC_EMP");
         internal long FreeBytes => DownloadBytes + product.FileLimit;
         internal IEnumerable<string> LocalPaths => inputs.Where(input => input.LocalPath != null).Select(input => input.LocalPath);
         internal IEnumerable<LunarWacSource> Missing => inputs.Where(input => input.LocalPath == null).Select(input => input.Source);
 
-        internal LunarWacInstallation(LunarWacProduct product, string archiveRoot = null) {
+        internal LunarWacInstallation(LunarWacProduct product, string archiveRoot = null, bool archiveOnly = false) {
             this.product = product;
-            archiveRoot ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "Lunar Atlas Source Archive", "LROC", "WAC_EMP");
+            archiveRoot ??= DefaultArchive;
             recipe = Recipes.Value[product.Code];
             int[] wavelengths = product.Pitch == 304 ? [643, 566, 415, 643] : [643, 566, 415];
             inputs = wavelengths.Select((wavelength, index) => {
@@ -52,9 +54,18 @@ namespace Zakfo.Unphased.Features.atlas {
                     folder, grid.Width, grid.Height);
                 string archived = Path.Combine(archiveRoot, source.ArchiveFolder, source.FileName);
                 string inbox = Path.Combine(LunarAtlasAssets.FolderPath, source.FileName);
-                return new SourceInput(source, File.Exists(archived) ? archived : File.Exists(inbox) ? inbox : null);
+                return new SourceInput(source, File.Exists(archived) ? archived : !archiveOnly && File.Exists(inbox) ? inbox : null);
             }).ToArray();
             DownloadBytes = Missing.Sum(source => source.Length);
+        }
+
+        internal IEnumerable<string> ArchiveProblems() {
+            foreach (var input in inputs) {
+                string path = Path.Combine(input.Source.ArchiveFolder, input.Source.FileName);
+                var file = input.LocalPath == null ? null : new FileInfo(input.LocalPath);
+                if (file == null || !file.Exists) yield return "Missing " + path;
+                else if (file.Length != input.Source.Length) yield return "Unexpected size for " + path;
+            }
         }
 
         internal async Task InstallAsync(IProgress<double> progress, CancellationToken token) {

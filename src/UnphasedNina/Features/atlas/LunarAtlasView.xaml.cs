@@ -619,6 +619,18 @@ namespace Zakfo.Unphased.Features.atlas {
                 "Keep installed caches available for later use.", () => ApplyWacPhoto(!enabled));
             toggle.IsEnabled = enabled || LunarWacPhoto.HasInstalled;
             group.Items.Add(toggle);
+            var full = MenuEntry("Full set", "Build all eight sectors and both polar caps in one job.");
+            foreach (int pitch in new[] { 304, 152 }) {
+                var tier = MenuEntry(pitch == 304 ? "304 ppd · colour + brightness detail" : "152 ppd · colour",
+                    "Completed sectors are kept and skipped on the next run.");
+                tier.Items.Add(MenuAction("Import full set from folder…", "Choose the WAC_EMP folder created by the download script.",
+                    () => InstallWacFullSet(button, pitch, import: true)));
+                tier.Items.Add(MenuAction("Download and build full set…", "Use local originals and fetch the missing bands.",
+                    () => InstallWacFullSet(button, pitch, import: false)));
+                full.Items.Add(tier);
+            }
+            group.Items.Add(full);
+            group.Items.Add(new Separator());
             foreach (var sector in LunarWacPhoto.Products.GroupBy(product => product.Code)) {
                 var area = MenuEntry(sector.First().Name, "Choose a WAC_EMP photo tier for this area.");
                 foreach (var product in sector) {
@@ -645,6 +657,50 @@ namespace Zakfo.Unphased.Features.atlas {
                 group.Items.Add(area);
             }
             menu.Items.Add(group);
+        }
+
+        private void InstallWacFullSet(Button button, int pitch, bool import) {
+            var owner = Window.GetWindow(this);
+            string archive = null;
+            if (import) {
+                var picker = new Microsoft.Win32.OpenFolderDialog {
+                    Title = "Choose the WAC_EMP folder created by the downloader",
+                    InitialDirectory = Directory.Exists(LunarWacInstallation.DefaultArchive) ? LunarWacInstallation.DefaultArchive
+                        : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+                };
+                if (picker.ShowDialog(owner) != true) return;
+                archive = picker.FolderName;
+            }
+
+            var plan = new LunarWacBatch(pitch, archive);
+            if (plan.Pending == 0) {
+                ApplyWacPhoto(true);
+                return;
+            }
+            var problems = plan.ArchiveProblems();
+            if (problems.Length > 0) {
+                string rest = problems.Length > 4 ? $"\n… plus {problems.Length - 4} more" : "";
+                System.Windows.MessageBox.Show("Select the WAC_EMP folder containing equatorial and the polar folders.\n\n"
+                    + string.Join("\n", problems.Take(4)) + rest + "\n\nRerun the downloader for this folder to finish the set.",
+                    "Incomplete WAC_EMP archive", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            string input = import ? $"Use the IMG originals in\n{archive}\n\n"
+                : plan.DownloadBytes > 0 ? $"Download {FormatBytes(plan.DownloadBytes)} of missing LROC originals.\n\n"
+                : "Use the local IMG originals.\n\n";
+            string detail = pitch == 304 ? " These caches include 152 ppd colour. Polar fine detail uses the measured registration." : "";
+            string message = input + $"Build {plan.Pending} sector caches. {plan.AlreadyInstalled} already installed will be skipped."
+                + detail + $"\n\nAllow up to {FormatBytes(plan.MaximumFreeBytes)} of free space based on the cache limits. "
+                + "The Atlas builds one sector at a time. Click Base photo again to cancel and keep completed caches. "
+                + "Existing originals stay in place.";
+            if (!LunarAtlasDetailDialog.Confirm(owner, $"WAC_EMP full set · {pitch} ppd", message,
+                    LunarPolarPhoto.NorthSource, plan.DownloadBytes > 0 ? "Download and build" : "Verify and build",
+                    showSource: plan.DownloadBytes > 0)) return;
+            StartDownload<LunarWacBatchProgress>(button, plan.InstallAsync, () => ApplyWacPhoto(true),
+                "WAC_EMP full-set installation stopped. Completed sectors are available in Base photo.",
+                step => step.Fraction >= 1 ? $"WAC {step.Current}/{step.Total} · Building…"
+                    : $"WAC {step.Current}/{step.Total} · {step.Sector} {step.Fraction:P0}");
         }
 
         private void InstallWacPhoto(Button button, LunarWacProduct product) {
@@ -1015,9 +1071,13 @@ namespace Zakfo.Unphased.Features.atlas {
         private static string FormatBytes(long bytes) =>
             bytes >= 1L << 30 ? $"{bytes / 1073741824.0:F1} GiB" : $"{bytes / 1048576.0:F0} MiB";
 
-        private async void StartDownload(Button active,
+        private void StartDownload(Button active,
             Func<IProgress<double>, CancellationToken, Task> run, Action apply,
-            string failure = "Download failed") {
+            string failure = "Download failed") => StartDownload<double>(active, run, apply, failure,
+                fraction => fraction >= 1 ? "Converting… (click to cancel)" : $"{fraction * 100:F0}%");
+
+        private async void StartDownload<T>(Button active,
+            Func<IProgress<T>, CancellationToken, Task> run, Action apply, string failure, Func<T, string> describe) {
             var label = (TextBlock)active.Content;
             var menuLabel = label.Text;
             using var job = new CancellationTokenSource();
@@ -1026,9 +1086,9 @@ namespace Zakfo.Unphased.Features.atlas {
             Button[] others = [DownloadElevation, DownloadColor, OverlayOptions];
             foreach (var button in others)
                 if (button != active) button.IsEnabled = false;
-            var progress = new Progress<double>(p => {
+            var progress = new Progress<T>(p => {
                 if (downloadJob == job && !job.IsCancellationRequested)
-                    label.Text = p >= 1 ? "Converting… (click to cancel)" : $"{p * 100:F0}%";
+                    label.Text = describe(p);
             });
             try {
                 await Task.Run(() => run(progress, job.Token));

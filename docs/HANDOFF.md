@@ -2,6 +2,19 @@
 
 ## WAC sector installation
 
+The 0.11.17.0 Beta adds **Full set** under **Base photo → WAC_EMP sector photos**. It can
+download missing originals or import one selected WAC_EMP archive root, then check the
+originals and build 10 caches sequentially. The 304 ppd set uses all 40 originals and
+includes the 152 ppd colour. The 152 ppd set uses 30. Completed sectors are skipped on
+retry. Single-sector install and removal remain available.
+
+`tools/Get-WacEmpSources.ps1 -All` builds the complete archive hierarchy from a fresh
+folder, validates SHA-256 against the pinned catalogue and can resume partial downloads.
+The default archive is `Documents\Lunar Atlas Source Archive\LROC\WAC_EMP`. Use
+`-Archive` to choose another folder, `-ColourOnly` for 152 ppd, or `-LayoutOnly` to
+create the directories for manual placement. A local replay verified all 40 original
+files and skipped every download. [First-time installation](LUNAR-WAC-EMP-FULL-COVERAGE.md#first-time-installation)
+
 The 0.11.16.0 Beta replaces the sector menu's benchmark `.tiles` picker with the usual Atlas
 workflows. **Verify and build cache** uses published IMG originals from the Documents source
 archive or the Atlas cache folder. **Download and build cache** uses the pinned LROC files for

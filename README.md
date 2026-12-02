@@ -83,6 +83,11 @@ both to the current instant. Use the zoom buttons or scroll over the disk to zoo
 **Fit** restores the centered view. The **Options** group after **Lunar Console** holds the
 display mode, orientation, map menus, sliders and toggles. The night palette gives the Moon
 a red tint. The surface, lighting and relief work offline.
+
+For optional deep-zoom WAC_EMP colour and brightness detail, open **Base photo →
+WAC_EMP sector photos**. You can install one area or use **Full set** for all eight sectors
+and both polar caps. [WAC_EMP first-time installation](docs/LUNAR-WAC-EMP-FULL-COVERAGE.md#first-time-installation)
+
 **Print**, beside **Copy** in the console, puts the view as displayed on paper with the console
 readouts and a legend, trimming the empty space beside the disk instead of printing it as margin.
 Before the printer dialog opens, **print options** offer a lightening - 25 % or 50 %, and both atlas

@@ -1,9 +1,60 @@
 # WAC_EMP full-coverage download and validation plan
 
-The user approved the Copernicus views in N.I.N.A. Continue with WAC_EMP colour and 304 ppd
-brightness detail across the Moon. Park Kaguya after the useful regional test. The published
-Atlas still has north polar colour and the opt-in Copernicus test. The local `0.11.14.0` Beta
-candidate adds sector coverage to the same plugin through the hardened `.tiles` installer.
+WAC_EMP adds colour and optional finer brightness detail across all eight equatorial sectors
+and both polar caps. The Copernicus comparisons led to the WAC_EMP coverage below. Kaguya
+remains a separate regional test.
+
+## First-time installation
+
+Open **Lunar Atlas → Photo → Base photo → WAC_EMP sector photos → Full set**. Choose
+**304 ppd · colour + brightness detail** for the most detail or **152 ppd · colour** for a
+smaller install. The 304 ppd option already includes the 152 ppd colour. A fresh install
+requires up to 30.56 GiB of originals at 304 ppd (40 files) or 13.09 GiB at 152 ppd (30 files).
+
+### Let N.I.N.A. download and build
+
+Choose **Download and build full set…** and review the transfer and free-space estimate before
+confirming. N.I.N.A. reuses originals in the standard local locations and downloads any missing
+bands from LROC. It verifies each original, applies the measured registration for those files,
+and builds the offline image tiles one sector at a time. Any original already on your PC stays
+in place. Temporary downloads are removed when the sector job ends. The Atlas uses the installed
+tiles at deep zoom and renders the view for the selected date and lighting on demand.
+
+Click **Base photo** again while the job runs to cancel. Completed sectors stay available. Run
+the same action again to continue with the sectors that still need a cache.
+
+### Import a collection you downloaded yourself
+
+1. Use a matching repository checkout or extract the release’s **Source code (zip)**. The
+   downloader reads the product catalogue included in that source tree. Run it from the
+   source folder in PowerShell 7.
+
+   ```powershell
+   pwsh -NoProfile -File .\tools\Get-WacEmpSources.ps1 -All
+   ```
+
+2. The script creates the complete hierarchy under
+   `Documents\Lunar Atlas Source Archive\LROC\WAC_EMP`, including
+   `equatorial\E300N3150` and the other seven sector folders, `north-152`, `south-152`,
+   `north-304` and `south-304`. Use `-Archive 'D:\Lunar Maps\WAC_EMP'` for another location.
+   Add `-ColourOnly` to `-All` for the 152 ppd set, `-ListOnly` to check what is left,
+   or `-LayoutOnly` to create the directories for files you download by hand. Keep each
+   original `.IMG` filename. Rerunning the download skips verified originals and resumes
+   partial transfers.
+3. Back in the corresponding **Full set** tier in N.I.N.A., choose **Import full set from
+   folder…**, select the `WAC_EMP` root containing `equatorial` and the polar folders, and
+   confirm once. The Atlas lists any missing or wrong-size originals for sectors it still needs
+   to build. Once the layout check passes, it verifies the originals and builds each cache from
+   that folder offline. The originals stay in the archive.
+
+### Install one sector
+
+Under **WAC_EMP sector photos**, choose a coverage area and a tier. Use **Download and build
+cache…** to fetch missing originals, or put the named files in the sector's default Documents
+archive subfolders and choose **Verify and build cache…**. The sector menu also accepts named
+originals directly in `%LOCALAPPDATA%\Unphased\lunar-atlas`. To create the standard archive
+folders for manual placement, run `-All -LayoutOnly`. Use the full-set folder picker to
+import from a custom archive root.
 
 ## Download checklist
 
@@ -20,7 +71,8 @@ Add `-CheckOnly` to verify the PDS header and byte count with an 8 KiB request p
 Completed downloads retain their published filenames. The script prints a SHA-256 after
 checking the file length and product ID, and rerunning the same command resumes partial files.
 
-After the current downloader exits, run the remaining sectors sequentially:
+For an archive that already contains the original polar pilot files, the earlier
+`-Remaining` mode still checks the 33 follow-on files sequentially.
 
 ```powershell
 pwsh -NoProfile -File tools/Get-WacEmpSources.ps1 -Remaining -ListOnly
@@ -32,10 +84,9 @@ pwsh -NoProfile -File tools/Get-WacEmpSources.ps1 -Remaining
 and skips completed files, resumes partial transfers, and continues to other files if one fails.
 Rerun the same command to retry the failures. Run one downloader at a time against the archive.
 
-Use the original PDS `.IMG` files in this table and preserve their published names. The three
-north 152 ppd bands, three south 152 ppd bands and north 304 ppd red are already in the
-[local source archive](LUNAR-ATLAS-SOURCE-ARCHIVE.md). Copernicus used partial byte ranges.
-Acquire the original files below before preparing the full sector.
+Use the original PDS `.IMG` files in this table and preserve their published names. The
+[project source archive](LUNAR-ATLAS-SOURCE-ARCHIVE.md) contains all 40 originals. The
+Copernicus pilot used partial byte ranges. Sector installations use the full files.
 
 | Coverage | Sector folder | 152 ppd red | 152 ppd green | 152 ppd blue | 304 ppd detail |
 |---|---|---|---|---|---|
@@ -206,13 +257,14 @@ python tools/check-wac-emp-sector-registration.py --archive $wacArchive --sector
 python tools/prepare-wac-emp-sector.py --archive $wacArchive --sector E300N3150 --ppd 304 --registration artifacts/wac-emp-full/registration/E300N3150.json --out $wacOutput
 ```
 
-In N.I.N.A. 0.11.16.0 Beta, open **Lunar Atlas → Photo → Base photo → WAC_EMP sector photos** and
+In N.I.N.A. 0.11.16.0 Beta or later, open **Lunar Atlas → Photo → Base photo → WAC_EMP sector photos** and
 select a coverage area and pitch. The sector menu looks for the published `.IMG` filenames in the
 Documents source archive under `LROC/WAC_EMP`, and in `%LOCALAPPDATA%\Unphased\lunar-atlas`.
 Choose **Verify and build cache** when the originals are present, or **Download and build cache**
 to fetch missing files from LROC PDS. The confirmation lists the required files, transfer size and
 free space. Existing originals stay in place. The native converter uses the measured hashes and
 registration from `LunarWacRecipes.json`, then checks the staged cache before activating it.
+See [first-time installation](#first-time-installation) for the full-set workflow.
 
 In 0.11.15.0 and earlier sector builds, **Import local cache** accepted the prepared files under
 `artifacts/wac-emp-full/overlays`. The filenames follow `wac-emp-<lowercase sector code>-<pitch>.tiles`,

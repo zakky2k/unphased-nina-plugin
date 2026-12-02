@@ -199,6 +199,59 @@ public sealed class LunarPolarPhotoTests {
         Assert.That(Directory.EnumerateFiles(folder, "*.part"), Is.Empty);
     }
 
+    [TestCase(152, 30, 14059770624L)]
+    [TestCase(304, 40, 32818532784L)]
+    public void FullWacArchiveRequiresTheScriptLayoutAndSkipsInstalledSectors(int pitch, int files, long bytes) {
+        string archive = Path.Combine(folder, "WAC_EMP");
+        var product = LunarWacPhoto.Products.First(p => p.Pitch == pitch);
+        var source = new LunarWacInstallation(product, archive).Missing.First();
+        File.WriteAllText(Path.Combine(folder, source.FileName), "This file belongs to the single-sector inbox.");
+
+        var empty = new LunarWacBatch(pitch, archive);
+        Assert.That(empty.Pending, Is.EqualTo(10));
+        Assert.That(empty.DownloadBytes, Is.EqualTo(bytes));
+        Assert.That(empty.ArchiveProblems(), Has.Length.EqualTo(files));
+        Assert.That(() => empty.InstallAsync(null!, CancellationToken.None).GetAwaiter().GetResult(),
+            Throws.TypeOf<InvalidDataException>().With.Message.Contains(source.FileName));
+
+        string destination = Path.Combine(archive, source.ArchiveFolder, source.FileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        File.WriteAllText(destination, "An incomplete archived original.");
+        var partial = new LunarWacBatch(pitch, archive);
+        Assert.That(partial.ArchiveProblems(), Has.Some.EqualTo("Unexpected size for " + Path.GetRelativePath(archive, destination)));
+
+        File.WriteAllText(product.InstalledPath, "Completed sector from an earlier batch.");
+        var resumed = new LunarWacBatch(pitch, archive);
+        Assert.That(resumed.AlreadyInstalled, Is.EqualTo(1));
+        Assert.That(resumed.Pending, Is.EqualTo(9));
+        Assert.That(resumed.ArchiveProblems(), Has.Length.EqualTo(files - (pitch == 304 ? 4 : 3)));
+        Assert.That(Directory.EnumerateFiles(folder, "*.part"), Is.Empty);
+    }
+
+    [Test, Explicit("Set UNPHASED_WAC_SOURCE_ARCHIVE to the original WAC_EMP archive to build all ten sectors.")]
+    public void BuildsTheFullWacSetFromOneArchiveFolder() {
+        string archive = Environment.GetEnvironmentVariable("UNPHASED_WAC_SOURCE_ARCHIVE")
+            ?? throw new InvalidOperationException("Set UNPHASED_WAC_SOURCE_ARCHIVE to the original WAC_EMP archive.");
+        var plan = new LunarWacBatch(304, archive);
+        Assert.That(plan.ArchiveProblems(), Is.Empty);
+        var progress = new List<LunarWacBatchProgress>();
+        plan.InstallAsync(new WacProgress(progress), CancellationToken.None).GetAwaiter().GetResult();
+
+        var complete = LunarWacPhoto.Products.Where(product => product.Pitch == 304).ToArray();
+        Assert.That(complete.All(product => product.InstalledBytes > 0), Is.True);
+        Assert.That(progress.Where(step => step.Fraction == 1).Select(step => step.Current), Is.EqualTo(Enumerable.Range(1, 10)));
+        Assert.That(new LunarWacBatch(304, archive).AlreadyInstalled, Is.EqualTo(10));
+        Assert.That(Directory.EnumerateFiles(folder, "*.part"), Is.Empty);
+        TestContext.Progress.WriteLine($"Installed {complete.Length} caches using {complete.Sum(product => product.InstalledBytes):N0} bytes.");
+    }
+
+    private sealed record WacProgress(List<LunarWacBatchProgress> Progress) : IProgress<LunarWacBatchProgress> {
+        public void Report(LunarWacBatchProgress step) {
+            Progress.Add(step);
+            if (step.Fraction == 1) TestContext.Progress.WriteLine($"Building {step.Current}/{step.Total} {step.Sector}.");
+        }
+    }
+
     [TestCase("wac-emp-e300n3150-152", Explicit = true)]
     [TestCase("wac-emp-e300n3150-304", Explicit = true)]
     [TestCase("wac-emp-p900s0000-304", Explicit = true)]

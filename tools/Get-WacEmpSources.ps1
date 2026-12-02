@@ -6,35 +6,56 @@ param(
     [string]$Sector,
     [Parameter(Mandatory, ParameterSetName = 'Remaining')]
     [switch]$Remaining,
+    [Parameter(Mandatory, ParameterSetName = 'All')]
+    [switch]$All,
+    [Parameter(ParameterSetName = 'All')]
+    [switch]$ColourOnly,
     [string]$Archive = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Lunar Atlas Source Archive/LROC/WAC_EMP'),
     [switch]$CheckOnly,
-    [switch]$ListOnly
+    [switch]$ListOnly,
+    [switch]$LayoutOnly
 )
 
 $ErrorActionPreference = 'Stop'
 $directory = 'https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/DATA/MDR/WAC_EMP/'
-if ($CheckOnly -and $ListOnly) { throw 'Choose either -CheckOnly or -ListOnly.' }
-$sectors = if ($Remaining) {
+if (@($CheckOnly, $ListOnly, $LayoutOnly).Where({ $_ }).Count -gt 1) {
+    throw 'Choose at most one of -CheckOnly, -ListOnly and -LayoutOnly.'
+}
+$Archive = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Archive)
+$recipesPath = Join-Path $PSScriptRoot '../src/UnphasedNina/Features/atlas/LunarWacRecipes.json'
+$recipes = Get-Content -LiteralPath $recipesPath -Raw | ConvertFrom-Json -AsHashtable
+$sectors = if ($All -or $Remaining) {
     'E300N3150','E300N0450','E300S3150','E300S0450','E300N1350',
     'E300N2250','E300S1350','E300S2250','P900S0000'
+    if ($All) { 'P900N0000' }
 } else { $Sector.ToUpperInvariant() }
 
 function Get-SectorFiles([string]$Code) {
-    if ($Code -eq 'P900S0000') {
-        @{ Id = 'WAC_EMP_643NM_P900S0000_304P'; Bytes = 1394200920 }
-    } else {
-        @{ Id = "WAC_EMP_643NM_${Code}_152P"; Bytes = 499101120 }
-        @{ Id = "WAC_EMP_566NM_${Code}_152P"; Bytes = 499101120 }
-        @{ Id = "WAC_EMP_415NM_${Code}_152P"; Bytes = 499101120 }
-        @{ Id = "WAC_EMP_643NM_${Code}_304P"; Bytes = 1996295040 }
+    $polar = $Code.StartsWith('P')
+    $hemisphere = if ($Code -eq 'P900N0000') { 'north' } else { 'south' }
+    $wavelengths = 643, 566, 415, 643
+    $indices = if ($ColourOnly) { 0..2 } elseif ($Code -eq 'P900S0000' -and !$All) { 3 } else { 0..3 }
+    foreach ($index in $indices) {
+        $pitch = if ($index -eq 3) { 304 } else { 152 }
+        $folder = if ($polar) { "$hemisphere-$pitch" } else { "equatorial/$Code" }
+        $size = if ($polar) {
+            if ($pitch -eq 304) { 18669 } else { 9312 }
+        } else { 90 * $pitch }
+        $rows = if ($polar) { $size } else { 60 * $pitch }
+        @{
+            Id = 'WAC_EMP_{0}NM_{1}_{2}P' -f $wavelengths[$index], $Code, $pitch
+            Bytes = [long]$size * ($rows + 1) * 4
+            Folder = $folder
+            Hash = $recipes[$Code].hashes[$index]
+        }
     }
 }
 
 function Assert-PdsProduct([string]$Path, [string]$Id, [long]$ExpectedBytes) {
-    $header = New-Object byte[] 8192
-    $stream = [IO.File]::OpenRead($Path)
-    try { $stream.ReadExactly($header) }
-    finally { $stream.Dispose() }
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Path))
+    try { $header = $reader.ReadBytes(8192) }
+    finally { $reader.Dispose() }
+    if ($header.Length -ne 8192) { throw "Incomplete PDS header for $Id." }
     $label = [Text.Encoding]::ASCII.GetString($header)
     $actualId = [regex]::Match($label, '(?m)^PRODUCT_ID\s*=\s*"?([A-Z0-9_]+)').Groups[1].Value
     $record = [regex]::Match($label, '(?m)^RECORD_BYTES\s*=\s*(\d+)').Groups[1].Value
@@ -49,6 +70,15 @@ function Assert-PdsFile([string]$Path, $File) {
         throw "Unexpected byte count for '$Path'. Check the file before retrying."
     }
     Assert-PdsProduct $Path $File.Id $File.Bytes
+}
+
+if ($LayoutOnly) {
+    $folders = $sectors | ForEach-Object { Get-SectorFiles $_ } | ForEach-Object { $_.Folder } | Sort-Object -Unique
+    foreach ($folder in $folders) {
+        [IO.Directory]::CreateDirectory((Join-Path $Archive $folder)) | Out-Null
+    }
+    Write-Output "Created $($folders.Count) product folders under $Archive"
+    return
 }
 
 function Test-PdsDownload([string]$Url, $File) {
@@ -70,13 +100,10 @@ $queued = 0
 $failed = 0
 [long]$bytesRemaining = 0
 foreach ($code in $sectors) {
-    $folder = if ($code -eq 'P900S0000') { Join-Path $Archive 'south-304' }
-              else { Join-Path $Archive "equatorial/$code" }
-    if (!$CheckOnly -and !$ListOnly) { New-Item -ItemType Directory -Path $folder -Force | Out-Null }
-
     foreach ($file in (Get-SectorFiles $code)) {
         $name = $file.Id + '.IMG'
         $url = $directory + $name
+        $folder = Join-Path $Archive $file.Folder
         $destination = Join-Path $folder $name
         try {
             if ($CheckOnly) {
@@ -87,11 +114,12 @@ foreach ($code in $sectors) {
             }
             if (Test-Path -LiteralPath $destination) {
                 Assert-PdsFile $destination $file
+                if (!$ListOnly -and (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash -ne $file.Hash) {
+                    throw "SHA-256 mismatch for '$destination'. Move that file aside before retrying."
+                }
                 Write-Output "Already downloaded, skipping $name"
                 $already++
-                if (!$ListOnly) {
-                    Write-Output "$name  $((Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash)"
-                }
+                if (!$ListOnly) { Write-Output "$name  $($file.Hash)" }
                 continue
             }
             $partial = $destination + '.part'
@@ -105,17 +133,22 @@ foreach ($code in $sectors) {
                 continue
             }
             if ($length -lt $file.Bytes) {
+                [IO.Directory]::CreateDirectory($folder) | Out-Null
                 if ($length -gt 0) { Write-Host "Resuming $name at byte $length" }
                 else { Write-Host "Downloading $name" }
                 & curl.exe -fL --retry 2 --connect-timeout 30 --continue-at - --output $partial $url
                 if ($LASTEXITCODE -ne 0) { throw "Transfer paused. Rerun the same command to resume." }
             }
             Assert-PdsFile $partial $file
+            if ((Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash -ne $file.Hash) {
+                throw "SHA-256 mismatch for '$partial'. Move that partial file aside before retrying."
+            }
             Move-Item -LiteralPath $partial -Destination $destination
-            Write-Output "Downloaded $name  $((Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash)"
+            Write-Output "Downloaded and verified $name"
+            Write-Output "$name  $($file.Hash)"
             $finished++
         } catch {
-            if (!$Remaining) { throw }
+            if (!$Remaining -and !$All) { throw }
             $failed++
             Write-Warning "$name - $($_.Exception.Message)"
         }
@@ -128,5 +161,6 @@ if ($ListOnly) {
     Write-Output "$finished source headers verified."
 } else {
     Write-Output "$already already downloaded, $finished completed."
+    if ($All -and !$failed) { Write-Output "In N.I.N.A., choose Import full set from folder and select $Archive" }
 }
 if ($failed) { throw "$failed file checks or transfers failed. See the warnings above." }

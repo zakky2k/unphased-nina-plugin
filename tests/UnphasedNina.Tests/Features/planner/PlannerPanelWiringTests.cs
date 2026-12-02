@@ -1538,6 +1538,19 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(photoChoices, Has.Some.Contains("4,096 × 2,048"),
                 "the bundled row prints the map that actually ships - it kept claiming 8,192 × 4,096 after 0.11.8.0 shrank it");
             Assert.That(photoChoices, Has.Some.Contains("8,192 × 4,096"), "the 8K mosaic is offered as a download");
+            var wac = atlas.DownloadColor.ContextMenu.Items.OfType<MenuItem>()
+                .Single(item => item.Header.ToString().StartsWith("WAC_EMP sector photos"));
+            var fullSet = wac.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Full set"));
+            var fullTiers = fullSet.Items.OfType<MenuItem>().ToArray();
+            Assert.That(fullTiers.Select(item => item.Header), Is.EquivalentTo(new[] {
+                "304 ppd · colour + brightness detail", "152 ppd · colour"
+            }));
+            foreach (var tier in fullTiers) {
+                Assert.That(tier.Items.OfType<MenuItem>().Select(item => item.Header), Is.EquivalentTo(new[] {
+                    "Import full set from folder…", "Download and build full set…"
+                }));
+            }
+            Assert.That(wac.Items.OfType<MenuItem>().Select(item => item.Header), Does.Contain("North polar cap"));
             var eightKRow = atlas.DownloadColor.ContextMenu.Items.OfType<MenuItem>()
                 .Single(item => item.Header.ToString().Contains("8,192 × 4,096"));
             Assert.That(((System.Windows.Controls.TextBlock)eightKRow.ToolTip).Text,
