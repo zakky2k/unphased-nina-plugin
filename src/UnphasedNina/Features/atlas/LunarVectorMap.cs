@@ -76,8 +76,11 @@ namespace Zakfo.Unphased.Features.atlas {
             InvalidateVisual();
         }
 
-        internal void SetFrame(LunarProjection? frame, bool atlas, bool night) {
+        private bool movingGlobe;
+
+        internal void SetFrame(LunarProjection? frame, bool atlas, bool night, bool movingGlobe = false) {
             projection = frame;
+            this.movingGlobe = movingGlobe;
             resizePreview.Clear();
             robbinsDrawing = null;
             this.atlas = atlas;
@@ -280,12 +283,12 @@ namespace Zakfo.Unphased.Features.atlas {
             var gridDay = new Pen(Brush(gridColour), .8);
             var gridNight = invertNight ? new Pen(Brush(Invert(gridColour)), .8) : null;
             drawing.DrawEllipse(atlas && layer != PrintLayer.Ink ? land : null, null, center, radius, radius);
-            if (atlas || outlines) {
+            if (atlas || (outlines && (!movingGlobe || print))) {
                 foreach (var polygon in Data.Value.Maria) {
                     // The mare fill is ground and takes the brightness; its rim is ink and does not.
                     if (layer != PrintLayer.Ink)
                         DrawPolygon(drawing, frame, polygon, atlas ? mare : null, null, null);
-                    if (layer != PrintLayer.Terrain)
+                    if (layer != PrintLayer.Terrain && (!movingGlobe || print))
                         DrawPolygon(drawing, frame, polygon, null,
                             !atlas || outlines ? ink.Rim : null, nightInk.Rim);
                 }
@@ -311,6 +314,7 @@ namespace Zakfo.Unphased.Features.atlas {
             }
             if (layer != PrintLayer.Terrain) drawing.DrawEllipse(null, line, center, radius, radius);
 
+            if (movingGlobe && !print) return;
             if (grid && layer != PrintLayer.Terrain) DrawGrid(drawing, frame, gridDay, gridNight);
             var visible = new Rect(0, 0, ActualWidth, ActualHeight);
             var padded = visible;

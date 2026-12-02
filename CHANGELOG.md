@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.19.0 Beta
+
+- Moved Lunar Atlas cache transfer to the plugin Options page. Import activates the
+  best installed caches, and the same page can activate an existing collection or open its folder.
+- The WAC full-set menu identifies the offline build from downloaded originals.
+- **Globe view** opens the vector globe. **Globe photo** shares its camera, uses a light
+  preview while rotating, and restores detail after release. **Fit** restores the Earth-facing view.
+
 ## 0.11.18.0 Beta
 
 - **Cache transfer** exports all installed Lunar Atlas caches to one folder. Import

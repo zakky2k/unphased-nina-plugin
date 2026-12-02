@@ -268,6 +268,12 @@
                 </StackPanel>
             </planner:ControlGroup>
 
+            <planner:ControlGroup Header="LUNAR ATLAS CACHES" Status="{x:Null}" IsExpanded="False" Margin="0,12,0,0"
+                                  ToolTip="Export, import, or activate installed Lunar Atlas maps."
+                                  HorizontalAlignment="Left" MaxWidth="840" Style="{StaticResource ControlGroupStyle}">
+                <local:LunarAtlasCacheSettings />
+            </planner:ControlGroup>
+
             <Border Height="1" Margin="0,16,0,16" Background="{DynamicResource BorderBrush}" />
 
             <!-- The three perspectives, standing outside the groups above and below so the page

@@ -1332,14 +1332,19 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             string phase = panel.AtlasConsolePhase;
 
             SelectDisplayMode(atlas, "Globe view");
-            WaitForAtlas(() => atlas.Surface.Source != null && atlas.CapturePrintJob() != null, atlas);
+            WaitForAtlas(() => !atlas.Orientation.IsEnabled && atlas.CapturePrintJob() != null, atlas);
             Assert.Multiple(() => {
                 Assert.That(ContentOf(atlas.DisplayMode), Is.EqualTo("Globe ▾"));
                 Assert.That(atlas.Orientation.IsEnabled, Is.False);
+                Assert.That(atlas.Surface.Source, Is.Null);
                 Assert.That(atlas.SlopeSurface.Source, Is.Null);
                 Assert.That(atlas.Map.ShadowMask, Is.Null);
                 Assert.That(panel.AtlasConsolePhase, Is.EqualTo(phase));
             });
+
+            SelectDisplayMode(atlas, "Globe photo");
+            WaitForAtlas(() => atlas.Surface.Source != null && atlas.CapturePrintJob() != null, atlas);
+            Assert.That(ContentOf(atlas.DisplayMode), Is.EqualTo("Globe photo ▾"));
 
             panel.SetAtlasZoom(3);
             panel.ResetZoomCommand.Execute(null);
@@ -1528,7 +1533,6 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             AssertBriefTooltips(atlas.DownloadElevation.ContextMenu);
             Assert.That(atlas.DownloadElevation.ContextMenu.Items.OfType<MenuItem>()
                 .Select(item => item.Header.ToString()), Has.Some.Contains("506.3 MiB"));
-            AssertCacheTransferMenu(atlas.DownloadElevation.ContextMenu);
             atlas.DownloadElevation.ContextMenu.IsOpen = false;
             atlas.DownloadColor.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             AssertMenuTooltips(atlas.DownloadColor.ContextMenu);
@@ -1548,7 +1552,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             }));
             foreach (var tier in fullTiers) {
                 Assert.That(tier.Items.OfType<MenuItem>().Select(item => item.Header), Is.EquivalentTo(new[] {
-                    "Import full set from folder…", "Download and build full set…"
+                    "Build full set from downloaded files…", "Download and build full set…"
                 }));
             }
             Assert.That(wac.Items.OfType<MenuItem>().Select(item => item.Header), Does.Contain("North polar cap"));
@@ -1558,7 +1562,6 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Does.Contain("NASA").And.Contain("Select"),
                 "the row says where it comes from and that selecting it opens the review, nothing more");
             AssertBriefTooltips(atlas.DownloadColor.ContextMenu);
-            AssertCacheTransferMenu(atlas.DownloadColor.ContextMenu);
             atlas.DownloadColor.ContextMenu.IsOpen = false;
             // The photo presentation brings the Contrast slider into the toolbar, which re-fits
             // the disc a few pixels differently - so the click point is recomputed against the
@@ -2473,7 +2476,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var menu = button.ContextMenu;
             AssertMenuTooltips(menu);
             var options = menu.Items.OfType<MenuItem>().ToList();
-            Assert.That(options.Select(item => item.Header), Is.EqualTo(new[] { "Atlas", "Photo", "Globe view" }));
+            Assert.That(options.Select(item => item.Header), Is.EqualTo(new[] { "Atlas", "Photo", "Globe view", "Globe photo" }));
             options.Single(item => Equals(item.Header, mode)).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.IsOpen = false;
 
@@ -2487,13 +2490,6 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         /// The owner's rule for the map and cache menus: a tooltip names the row, the confirm dialog
         /// carries the size, free space and usage. Long tooltips hid the one line that mattered.
         /// </summary>
-        private static void AssertCacheTransferMenu(ItemsControl menu) {
-            var transfer = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Cache transfer"));
-            Assert.That(transfer.Items.OfType<MenuItem>().Select(item => item.Header), Is.EquivalentTo(new[] {
-                "Export all built caches…", "Import built caches…"
-            }));
-        }
-
         private static void AssertBriefTooltips(ItemsControl menu, int limit = 110) {
             foreach (var item in menu.Items.OfType<MenuItem>()) {
                 var text = ((System.Windows.Controls.TextBlock)item.ToolTip)?.Text;
