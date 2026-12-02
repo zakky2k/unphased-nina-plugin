@@ -82,11 +82,14 @@ namespace Zakfo.Unphased.Tests {
         /// </summary>
         private static void AssertTheOptionsPageIsStillInTheRoundEightShape(DependencyObject root) {
             var all = Descendants(root).ToList();
+            var cacheSettings = all.OfType<Zakfo.Unphased.Features.settings.LunarAtlasCacheSettings>().Single();
+            var cacheButtons = Descendants(cacheSettings).OfType<System.Windows.Controls.Button>().ToArray();
             var fields = all.OfType<System.Windows.Controls.TextBox>().Where(field => !field.IsReadOnly).ToList();
             var buttons = all
                 .OfType<System.Windows.Controls.Primitives.ButtonBase>()
                 // The chart defaults use switches with their own checked state.
                 .Where(b => b is not System.Windows.Controls.Primitives.ToggleButton)
+                .Where(b => !cacheButtons.Contains(b))
                 .ToList();
             // The template is loaded without a DataContext, so the commands are still just
             // bindings - which is what to look at, since the point is which lever each
@@ -126,13 +129,11 @@ namespace Zakfo.Unphased.Tests {
                 Assert.That(preset.ContentTemplate, Is.Not.Null, "the default visibility editor uses the chart element controls");
                 var groups = all.OfType<Zakfo.Unphased.Features.planner.ControlGroup>().ToList();
                 Assert.That(groups.Select(group => group.Header),
-                    Is.EquivalentTo(new[] { "NIGHT PLANNER DEFAULTS", "LUNAR ATLAS DEFAULTS",
+                    Is.EquivalentTo(new[] { "NIGHT PLANNER DEFAULTS", "LUNAR ATLAS DEFAULTS", "LUNAR ATLAS CACHES",
                         "ABOUT", "PERFORMANCE COMPARISON" }));
-                // ABOUT is the page's last section and the comparison table is a group inside it, so four
-                // groups means three blocks at the top level plus the table nested in About. The paragraphs
-                // and feature lists the page used to carry in a DESCRIPTION group are the manifest's long
-                // description now, which N.I.N.A. draws below this template - PillarIdentityTests pins that
-                // copy, and pins that the page does not repeat it.
+                Assert.That(cacheButtons.Select(button => button.Content), Is.EquivalentTo(new[] {
+                    "Export caches…", "Import caches…", "Use best installed caches", "Open cache folder", "Cancel transfer"
+                }));
                 var about = groups.Single(group => (group.Header as string) == "ABOUT");
                 var comparison = groups.Single(group => (group.Header as string) == "PERFORMANCE COMPARISON");
                 Assert.That(AncestorChain(comparison).Contains(about), Is.True,

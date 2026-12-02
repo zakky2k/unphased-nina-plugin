@@ -141,6 +141,27 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal static string FolderPath { get; set; } = System.IO.Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Unphased", "lunar-atlas");
+        internal static event Action CacheSelectionChanged;
+        internal static int CacheSelectionRevision { get; private set; }
+
+        internal static void UseBestInstalledCaches() {
+            Select(false, PhotoOptions.LastOrDefault(option => File.Exists(option.Path)));
+            Select(true, ElevationOptions.LastOrDefault(option => File.Exists(option.Path)));
+            SelectPolar(PolarTiers.LastOrDefault(tier => tier.Installed));
+            LunarPolarPhoto.SelectInstalled(LunarPolarPhoto.InstalledBytes > 0);
+            LunarWacPhoto.Select(LunarWacPhoto.HasInstalled);
+            PreferWacAtCopernicus();
+            LunarElevation.Invalidate();
+            LunarAtlasRenderer.InvalidateColor();
+            CacheSelectionRevision++;
+            CacheSelectionChanged?.Invoke();
+        }
+
+        internal static void PreferWacAtCopernicus() {
+            if (LunarWacPhoto.Enabled && LunarWacPhoto.Products.Any(product =>
+                    product.Code == "E300N3150" && product.InstalledBytes > 0))
+                LunarRegionalPhoto.Select(null);
+        }
 
         // Named rather than indexed: the menu now runs smallest to largest, so the first entry is no
         // longer the deep cache the render smoke test pins.

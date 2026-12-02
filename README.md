@@ -88,8 +88,8 @@ For optional deep-zoom WAC_EMP colour and brightness detail, open **Base photo â
 WAC_EMP sector photos**. You can install one area or use **Full set** for all eight sectors
 and both polar caps. [WAC_EMP first-time installation](docs/LUNAR-WAC-EMP-FULL-COVERAGE.md#first-time-installation)
 
-To copy all prebuilt Atlas caches to another N.I.N.A. installation, use **Cache transfer**
-under **Elevation map** or **Base photo**. [Cache transfer instructions](docs/LUNAR-ATLAS-CACHE-TRANSFER.md)
+To copy all prebuilt Atlas caches to another N.I.N.A. installation, open **Lunar Atlas
+Caches** on the pluginâ€™s Options page. [Cache transfer instructions](docs/LUNAR-ATLAS-CACHE-TRANSFER.md)
 
 **Print**, beside **Copy** in the console, puts the view as displayed on paper with the console
 readouts and a legend, trimming the empty space beside the disk instead of printing it as margin.

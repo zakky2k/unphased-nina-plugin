@@ -44,11 +44,12 @@ download was interrupted fetches its missing originals again.
    or `-LayoutOnly` to create the directories for files you download by hand. Keep each
    original `.IMG` filename. Rerunning the download skips verified originals and resumes
    partial transfers.
-3. Back in the corresponding **Full set** tier in N.I.N.A., choose **Import full set from
-   folder…**, select the `WAC_EMP` root containing `equatorial` and the polar folders, and
+3. Back in the corresponding **Full set** tier in N.I.N.A., choose **Build full set from
+   downloaded files…**, select the `WAC_EMP` root containing `equatorial` and the polar folders, and
    confirm once. The Atlas lists any missing or wrong-size originals for sectors it still needs
    to build. Once the layout check passes, it verifies the originals and builds each cache from
-   that folder offline. The originals stay in the archive.
+   that folder offline, and activates the installed WAC sectors when finished. The originals
+   stay in the archive. For prebuilt caches, use the [cache transfer options](LUNAR-ATLAS-CACHE-TRANSFER.md).
 
 ### Install one sector
 
@@ -302,9 +303,10 @@ dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=Unp
 
 ## Explore the far side
 
-In 0.11.15.0 Beta, choose **Display mode → Globe view**. Drag to rotate, Shift-drag to pan and
-scroll to zoom. **Fit** returns to the Earth-facing view for the selected site and instant and
-restores the previous Atlas or Photo mode. Globe photos are shown without simulated lunar shadows.
+Choose **Display mode → Globe view** for vector maps or **Globe photo** for the WAC layer.
+Drag to rotate, Shift-drag to pan and scroll to zoom. **Fit** returns to the Earth-facing view
+for the selected site and instant and restores the previous Atlas or Photo mode. Both globe
+modes show the entire visible hemisphere without simulated shadows.
 
 For a far-side test, open **Base photo → WAC_EMP sector photos → 0–60°N, 90–180°E → 304 ppd** and
 build the cache in N.I.N.A. In 0.11.15.0, use `wac-emp-e300n1350-304.tiles` from

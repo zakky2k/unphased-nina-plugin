@@ -1,5 +1,18 @@
 # Handoff
 
+## Cache controls and globe performance
+
+The 0.11.19.0 Beta moves transfer to **Unphased Nights Options → Lunar Atlas Caches**.
+Import activates the best installed maps and preserves existing cache files. The same
+selection can be applied independently. **Open cache folder** exposes the live folder in
+Explorer. The WAC **Full set → Build full set from downloaded files…** path activates WAC
+once it has finished. The sector and tier menus remain available.
+
+**Globe view** now opens in vector mode. **Globe photo** is an independent choice
+on the same camera. Rotation uses a light preview and defers the labels and high detail.
+The Earth-facing view retains its previous zoom limits and the globe has a 12× vector
+or 24× photo limit. [Acceleration benchmark and playback](LUNAR-ATLAS-ACCELERATION.md)
+
 ## Portable Lunar Atlas caches
 
 The 0.11.18.0 Beta adds **Cache transfer** under **Elevation map** and **Base photo**.

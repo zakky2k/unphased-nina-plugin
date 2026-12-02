@@ -253,6 +253,31 @@ public sealed class LunarPolarPhotoTests {
     }
 
     [Test]
+    public void ActivatingBestCachesSelectsAvailableMapsAndLeavesWacFallbacks() {
+        foreach (var asset in LunarAtlasAssets.PhotoOptions.Concat(LunarAtlasAssets.ElevationOptions))
+            File.WriteAllText(asset.Path, "available");
+        foreach (var cap in LunarAtlasAssets.PolarTiers[0].Caps)
+            File.WriteAllText(cap.Path, "available");
+        File.WriteAllText(LunarAtlasAssets.PolarNorth60.Path, "only one cap");
+        File.WriteAllText(LunarRegionalPhoto.Kaguya.InstalledPath, "available");
+        File.WriteAllText(LunarPolarPhoto.InstalledPath, "available");
+        LunarRegionalPhoto.Select(LunarRegionalPhoto.Kaguya);
+        File.WriteAllText(LunarWacPhoto.Products.First().InstalledPath, "available");
+        LunarAtlasAssets.UseBestInstalledCaches();
+        Assert.That(LunarAtlasAssets.Selected(false), Is.EqualTo(LunarAtlasAssets.PhotoOptions.Last()));
+        Assert.That(LunarAtlasAssets.Selected(true), Is.EqualTo(LunarAtlasAssets.ElevationOptions.Last()));
+        Assert.That(LunarAtlasAssets.SelectedPolar(), Is.EqualTo(LunarAtlasAssets.PolarTiers[0]));
+        Assert.That(LunarWacPhoto.Enabled && LunarPolarPhoto.Enabled, Is.True);
+        Assert.That(LunarRegionalPhoto.Selected(), Is.EqualTo(LunarRegionalPhoto.Kaguya));
+
+        var copernicus = LunarWacPhoto.Products.First(product => product.Code == "E300N3150" && product.Pitch == 304);
+        File.WriteAllText(copernicus.InstalledPath, "available");
+        LunarAtlasAssets.UseBestInstalledCaches();
+        Assert.That(LunarRegionalPhoto.Selected(), Is.Null);
+        Assert.That(LunarWacPhoto.Enabled, Is.True);
+    }
+
+    [Test]
     public void ExportsAllInstalledCachesAndImportsOnlyMissingCaches() {
         string bundle = Path.Combine(folder, "bundle");
         string target = Directory.CreateDirectory(Path.Combine(folder, "receiver")).FullName;

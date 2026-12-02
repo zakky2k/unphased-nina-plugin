@@ -1,0 +1,66 @@
+# Lunar Atlas globe and acceleration benchmark
+
+**Globe view** opens the vector map. **Globe photo** uses the same rotating camera
+with a 512-pixel photo while moving and restores a 1024-pixel overview and the available
+close-up tiles on release. The globe limits zoom to 12× in vector mode or 24× in photo
+mode. Labels, the grid and catalogue rims return when rotation stops. **Fit** restores
+the previous Earth-facing mode and resets zoom.
+
+The global LOLA elevation grids cover both hemispheres and the polar caps add finer terrain.
+The bundled vector catalogue has 9,031 entries, including 2,376 beyond ±90° longitude.
+Named features and the optional Robbins catalogue project on either side. The globe
+currently draws both sides without dynamic lighting. Cast shadows remain in the
+Earth-facing views.
+
+## Run the benchmark
+
+Run in the Windows desktop session with the monitor refresh rate fixed. Select and record
+the same Atlas photo, elevation and polar tier for repeated runs. Close N.I.N.A. while
+benchmarking to avoid other Atlas work. The test opens a small window for each measured
+presentation mode and writes its results in the chosen folder.
+
+```powershell
+$env:UNPHASED_LUNAR_ACCEL_OUTPUT = Join-Path $PWD 'artifacts/lunar-acceleration'
+dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.MeasureGlobePresentationAndCompareShadowBackend' --logger 'console;verbosity=normal'
+```
+
+**Globe.** `globe-motion.json` reports composition-paced frame rate and median and
+95th-percentile frame intervals. Each run uses the same 48 camera steps after warmup and
+tests both the vector and 512-pixel photo previews. WPF **Default** permits hardware
+composition. **SoftwareOnly** forces software composition for the benchmark window.
+Both use the production CPU projection and texture sampling. The numbers are from the
+controlled benchmark window and will vary with the monitor and the rest of the N.I.N.A. UI.
+
+**Shadows.** The harness records the current CPU ray marcher on a fixed 1024 × 640
+Hermite A crop at 48×. It writes the input IDs, SHA-256 digests and viewport in
+`shadow-case.json`, the CPU mask in `cpu-shadow.png`, and three timings in
+`shadow-timing.json`. Computing that mask is CPU work in both WPF modes.
+
+To compare a future GPU shadow backend, replay the case and save its `gpu-shadow.png` and
+`gpu-timing.json` in a separate folder. The JSON uses `CaseSha256` from the CPU report,
+`Device`, and `Milliseconds` with at least three wall-clock times. Include resource or
+texture transfers and readback in the times if they are needed per frame. Rerun with
+`UNPHASED_LUNAR_ACCEL_SHADOW_RESULT` set to that folder. The report checks the case ID
+and output dimensions and reports median speedup, mean shadow-alpha error, and the
+percentage of pixels with error of at least 16 levels.
+
+## What to accelerate
+
+An acceleration toggle should select a terrain or globe rendering backend. Changing WPF's
+composition mode leaves the shadow ray marcher and photo sampling on the CPU. Benchmark a
+GPU globe against the same camera path with the texture resident on the device. For shadows,
+start with the same projection, elevations, sampling policy and solar-disk treatment and
+compare the mask before comparing speed. Keep the CPU path available for hardware without
+a suitable graphics adapter and use the vector globe as the low-cost option.
+
+## Desktop result
+
+| Preview | WPF default | Forced software | Default p95 | Software p95 |
+|---|---:|---:|---:|---:|
+| Vector | 120.1 fps | 120.0 fps | 8.7 ms | 8.8 ms |
+| Photo | 56.8 fps | 68.2 fps | 22.0 ms | 15.5 ms |
+
+This desktop reported WPF tier 2. The CPU Hermite A cast-shadow median was 6.80 s
+with the 64 ppd global DEM and 120 m caps. The benchmark artifacts are under
+`artifacts/lunar-acceleration-0.11.19.0`. The current renderer has no GPU shadow
+backend, so the GPU mask comparison is ready for a candidate implementation.

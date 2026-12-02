@@ -1,0 +1,22 @@
+<!--
+  This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+  If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+-->
+<UserControl x:Class="Zakfo.Unphased.Features.settings.LunarAtlasCacheSettings"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <TextBlock TextWrapping="Wrap" Text="Export the installed maps to a USB drive, then select that folder on the other computer. Import verifies and copies the files offline and activates the best installed maps." />
+        <WrapPanel x:Name="Actions" Margin="0,6,0,0">
+            <Button Content="Export caches…" Click="ExportCaches" Padding="6,2" Margin="0,0,6,4" />
+            <Button Content="Import caches…" Click="ImportCaches" Padding="6,2" Margin="0,0,6,4" />
+            <Button Content="Use best installed caches" Click="ActivateCaches" Padding="6,2" Margin="0,0,6,4" />
+            <Button Content="Open cache folder" Click="OpenCacheFolder" Padding="6,2" Margin="0,0,6,4"
+                    ToolTip="Open the installed cache location in File Explorer. Use Import caches to validate a transferred bundle." />
+        </WrapPanel>
+        <TextBlock TextWrapping="Wrap" Text="For downloaded WAC originals, use Lunar Atlas → Base photo → WAC_EMP sector photos → Full set to build all sectors at once." />
+        <TextBlock x:Name="TransferStatus" Margin="0,5,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <Button x:Name="CancelTransfer" HorizontalAlignment="Left" Content="Cancel transfer" Click="Cancel" Padding="6,2"
+                Visibility="Collapsed" />
+    </StackPanel>
+</UserControl>

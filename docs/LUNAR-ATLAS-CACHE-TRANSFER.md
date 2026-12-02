@@ -1,31 +1,39 @@
 # Transfer Lunar Atlas caches between N.I.N.A. installations
 
-Use Unphased Nights 0.11.18.0 Beta or later on both computers.
+Use Unphased Nights 0.11.19.0 Beta or later on both computers.
 
-1. On the computer that already has the maps installed, open **Lunar Atlas → Options →
-   Elevation map → Cache transfer → Export all built caches…**. The same controls are also
-   under **Base photo** in Photo mode.
+1. On the computer that already has the maps installed, open the Unphased Nights **Options**
+   page in N.I.N.A. and expand **Lunar Atlas Caches**. Choose **Export caches…**.
 2. Select your USB drive or another destination folder. N.I.N.A. confirms the file count,
    size, and destination, then creates a dated **Lunar Atlas caches** folder. You can move
    that whole folder in File Explorer. Keep `atlas-cache-bundle.json` beside the cache files.
-3. On the other computer, choose **Cache transfer → Import built caches…**. Select the
+3. On the other computer, choose **Import caches…** in the same Options section. Select the
    dated folder containing `atlas-cache-bundle.json` and confirm. N.I.N.A. checks and copies
    the missing caches to `%LOCALAPPDATA%\Unphased\lunar-atlas`. The copy runs offline and
-   uses the prebuilt files as-is. After import, choose the maps and overlays in the normal
-   Atlas menus. For WAC detail choose **Base photo → WAC_EMP sector photos →
-   Use installed WAC sectors**.
+   uses the prebuilt files as-is. Import selects the best installed maps. You can apply the
+   same policy to an existing collection with **Use best installed caches**.
+
+**Open cache folder** opens the live folder in File Explorer. The bundled copy uses the same
+flat cache filenames. Use the guided import for USB transfers so the Atlas can check the
+manifest and cache formats before applying them.
+
+Activation prefers WAC 304 ppd where installed, then 152 ppd and the best installed NASA photo
+for gaps. The installed north colour overlay can still fill gaps. The finest complete polar
+elevation pair and the finest global elevation are selected independently. A selected
+Copernicus test photo yields where a WAC Copernicus sector is installed. Regional files remain
+available to select manually.
 
 The bundle includes installed NASA photos, LOLA global elevation and polar caps, WAC_EMP
 sectors and the installed north overlay, Copernicus regional photos, and the optional Robbins
 crater catalogue. Originals such as PDS IMG and NASA TIFF files, benchmark fixtures, and
-map choices stay on their respective machines. Everything the Atlas installs already has a
+map choices stay outside the bundle. Everything the Atlas installs already has a
 common local root, so existing installations need no file moves.
 
 The confirmation shows how much data will be copied. Import verifies the listed sizes,
 SHA-256 checksums, and cache formats before applying missing files. If a file fails
 validation or the import is cancelled while copying, the current caches are preserved.
 Installed files are skipped, so running import again can add new caches from a newer export.
-Click the active menu button during a transfer to cancel.
+Use **Cancel transfer** while the copy is running.
 
 ## Developer verification
 

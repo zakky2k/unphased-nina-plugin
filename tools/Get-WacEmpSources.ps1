@@ -161,6 +161,6 @@ if ($ListOnly) {
     Write-Output "$finished source headers verified."
 } else {
     Write-Output "$already already downloaded, $finished completed."
-    if ($All -and !$failed) { Write-Output "In N.I.N.A., choose Import full set from folder and select $Archive" }
+    if ($All -and !$failed) { Write-Output "In N.I.N.A., choose Build full set from downloaded files and select $Archive" }
 }
 if ($failed) { throw "$failed file checks or transfers failed. See the warnings above." }
