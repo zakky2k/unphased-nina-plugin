@@ -1528,6 +1528,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             AssertBriefTooltips(atlas.DownloadElevation.ContextMenu);
             Assert.That(atlas.DownloadElevation.ContextMenu.Items.OfType<MenuItem>()
                 .Select(item => item.Header.ToString()), Has.Some.Contains("506.3 MiB"));
+            AssertCacheTransferMenu(atlas.DownloadElevation.ContextMenu);
             atlas.DownloadElevation.ContextMenu.IsOpen = false;
             atlas.DownloadColor.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             AssertMenuTooltips(atlas.DownloadColor.ContextMenu);
@@ -1557,6 +1558,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Does.Contain("NASA").And.Contain("Select"),
                 "the row says where it comes from and that selecting it opens the review, nothing more");
             AssertBriefTooltips(atlas.DownloadColor.ContextMenu);
+            AssertCacheTransferMenu(atlas.DownloadColor.ContextMenu);
             atlas.DownloadColor.ContextMenu.IsOpen = false;
             // The photo presentation brings the Contrast slider into the toolbar, which re-fits
             // the disc a few pixels differently - so the click point is recomputed against the
@@ -2485,6 +2487,13 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         /// The owner's rule for the map and cache menus: a tooltip names the row, the confirm dialog
         /// carries the size, free space and usage. Long tooltips hid the one line that mattered.
         /// </summary>
+        private static void AssertCacheTransferMenu(ItemsControl menu) {
+            var transfer = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Cache transfer"));
+            Assert.That(transfer.Items.OfType<MenuItem>().Select(item => item.Header), Is.EquivalentTo(new[] {
+                "Export all built caches…", "Import built caches…"
+            }));
+        }
+
         private static void AssertBriefTooltips(ItemsControl menu, int limit = 110) {
             foreach (var item in menu.Items.OfType<MenuItem>()) {
                 var text = ((System.Windows.Controls.TextBlock)item.ToolTip)?.Text;

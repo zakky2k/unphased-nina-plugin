@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.18.0 Beta
+
+- **Cache transfer** exports all installed Lunar Atlas caches to one folder. Import
+  verifies and copies the missing caches offline without rebuilding them or overwriting
+  installed files. [Cache transfer instructions](docs/LUNAR-ATLAS-CACHE-TRANSFER.md)
+
 ## 0.11.17.0 Beta
 
 - **WAC_EMP sector photos → Full set** installs all eight sectors and both polar caps from

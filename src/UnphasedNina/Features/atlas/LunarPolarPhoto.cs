@@ -44,7 +44,7 @@ namespace Zakfo.Unphased.Features.atlas {
         ];
         internal const string NorthCredit = "NASA/GSFC and the LROC team. PDS WAC_EMP 643, 566 and 415 nm. "
             + "Boyd et al. (2012), Mazarico et al. (2012), Scholten et al. (2012), Speyerer et al. (2014).";
-        private static string InstalledPath => CachePath(NorthPilotKey + "-installed");
+        internal static string InstalledPath => CachePath(NorthPilotKey + "-installed");
         private static string SelectionPath => InstalledPath + ".enabled";
         internal static long InstalledBytes => LunarAtlasAssets.CacheBytes(InstalledPath);
         internal static bool Enabled => File.Exists(InstalledPath) && File.Exists(SelectionPath);
@@ -360,6 +360,13 @@ namespace Zakfo.Unphased.Features.atlas {
         internal static Task ImportWacAsync(string source, string destination, LunarWacProduct product,
             IProgress<double> progress, CancellationToken token) =>
             ImportArchiveAsync(source, destination, product.FileLimit, path => Open(path, null, wac: product), progress, token);
+
+        internal static void VerifyInstalledArchive(string path, CancellationToken token,
+            LunarWacProduct wac = null, LunarRegionalPhoto regional = null) {
+            using var photo = regional != null ? OpenRegional(path, regional)
+                : Open(path, null, installedNorth: wac == null, wac: wac);
+            photo.ValidateTiles(null, token);
+        }
 
         internal static Task BuildAndInstallWacAsync(LunarWacProduct product, Func<string, Task> build, CancellationToken token) =>
             StageAndInstallAsync(product.InstalledPath, build, path => Open(path, null, wac: product), null, token);
