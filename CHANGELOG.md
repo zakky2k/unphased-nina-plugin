@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.17.0 Beta
+
+- **WAC_EMP sector photos → Full set** installs all eight sectors and both polar caps from
+  an archive folder or by downloading missing originals in N.I.N.A. Choose 152 ppd colour
+  or 304 ppd with brightness detail. Rerunning the job skips completed caches.
+- The WAC_EMP PowerShell downloader can create and populate the complete archive from a
+  fresh folder. See the [WAC_EMP installation guide](docs/LUNAR-WAC-EMP-FULL-COVERAGE.md#first-time-installation).
+
 ## 0.11.16.0 Beta
 
 - WAC_EMP sector photos use the Atlas download and local-file workflow. Choose a sector and tier
