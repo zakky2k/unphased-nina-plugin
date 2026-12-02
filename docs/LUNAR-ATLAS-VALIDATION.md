@@ -212,8 +212,8 @@ dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filt
 The free-space check in `LunarAtlasAssets` is built from measured figures rather than estimates. Every cache
 column below is a conversion this repository produced from the published NASA source: four are copies
 installed on a machine that still holds them, and the 8K and 16K rows came from `ConvertsPublishedNasaSource`
-and `InstallsAHandFetchedMapWithoutDownloading`, whose sources are kept in `assets/nasa` and
-`artifacts/atlas-sources`.
+and `InstallsAHandFetchedMapWithoutDownloading`. The original 8K and 16K TIFFs are in
+`NASA-SVS/4720/colour` under the [local source archive](LUNAR-ATLAS-SOURCE-ARCHIVE.md).
 
 | Map | NASA source | Converted cache | Converted to |
 | --- | ---: | ---: | --- |

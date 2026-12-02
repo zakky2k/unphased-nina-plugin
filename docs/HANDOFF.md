@@ -79,9 +79,15 @@ The sector implementation is in `0ce817d`. The standard release script built and
 local `0.11.14.0` Beta ZIP and manifest under `artifacts/release` with 44 core and 267 plugin tests
 passing. The full replay at `artifacts/wac-emp-full/benchmark-all-810bc8b5` imported all 20 packages
 through the production importer and rendered all eight scenes. This candidate uses the same N.I.N.A.
-install path. Its live UI check is pending.
+install path. It was deployed locally on 2 December 2026 against N.I.N.A. 3.2.1.3002. All six
+installed files matched the verified ZIP. The previous installation is in
+`artifacts/deployment-backups/local-0.11.13.0-before-0.11.14.0-20261202-232741040`.
+The live UI check is pending.
+The artifact cleanup sent 2.02 GiB of generated staging and build output, extracted benchmark
+runtime files and verified duplicate source files to the Windows Recycle Bin. The release archives,
+rollback copies, prepared WAC packages and benchmark results are available under `artifacts`.
 The [0.11.13.0 Beta](https://github.com/zakky2k/unphased-nina-plugin/releases/tag/v0.11.13.0)
-is published and installed locally from the same ZIP. The real-cache test verified both imports,
+was published and is the previous local installation. The real-cache test verified both imports,
 switching, a mismatched-package rejection, and the renderer output. The live comparison is
 for the owner to run. The MeLE SMB endpoint was unreachable.
 

@@ -120,7 +120,8 @@ Three canonical PDS3 IMG products, each 346,890,624 bytes (9313 records x 37,248
 | 566 nm -> green | `WAC_EMP_566NM_P900N0000_152P` | `EEB92E224EF12C90199700F4478D94ED70D40F5E7A550FE2F5476267714E0103` |
 | 415 nm -> blue | `WAC_EMP_415NM_P900N0000_152P` | `A1ACF452F4361C8F30600BA69D9E3CA33B21A0DAA32628296D59BBF045DD631A` |
 
-Files are in `artifacts/wac-emp-north-152/sources/`. The `pds.lroc.im-ldi.com` URLs in the plan answer
+The originals are in `LROC/WAC_EMP/north-152` under the [local source archive](LUNAR-ATLAS-SOURCE-ARCHIVE.md).
+The `pds.lroc.im-ldi.com` URLs in the plan answer
 with a 302; the working form is
 `https://pds.mcp.nasa.gov/data/store/img/lunar_reconnaissance_orbiter/pds4/lroc/lro-l-lroc-5-rdr/LROLRC_2001/DATA/MDR/WAC_EMP/<PRODUCT>.IMG`
 and needs `curl -L`.
@@ -149,15 +150,16 @@ Run from the repo root:
 
 ```powershell
 $root = 'C:/Users/zakfo/Documents/unphased-nina-plugin'
-python "$root/tools/prepare-wac-emp-polar.py" --sources "$root/artifacts/wac-emp-north-152/sources" `
+$northSources = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Lunar Atlas Source Archive/LROC/WAC_EMP/north-152'
+python "$root/tools/prepare-wac-emp-polar.py" --sources "$northSources" `
   --stages inspect,register `
   --report "$root/artifacts/wac-emp-north-152/report-inspect.json" `
   --state "$root/artifacts/wac-emp-north-152/state.json" `
   --previews "$root/artifacts/wac-emp-north-152/previews"
 # then, once state.json carries orientation + centre + whites + gains:
-python "$root/tools/prepare-wac-emp-polar.py" --sources "$root/artifacts/wac-emp-north-152/sources" `
+python "$root/tools/prepare-wac-emp-polar.py" --sources "$northSources" `
   --stages match --report .../report-match.json --state .../state.json
-python "$root/tools/prepare-wac-emp-polar.py" --sources "$root/artifacts/wac-emp-north-152/sources" `
+python "$root/tools/prepare-wac-emp-polar.py" --sources "$northSources" `
   --stages convert --out "$root/artifacts/wac-emp-north-152/cache" --key wac-emp-north-152 `
   --report .../report-convert.json --state .../state.json
 ```
