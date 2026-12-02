@@ -657,29 +657,41 @@ namespace Zakfo.Unphased.Features.atlas {
             group.Items.Add(toggle);
             var full = MenuEntry("Full set", "Build all eight sectors and both polar caps in one job.");
             foreach (int pitch in new[] { 304, 152 }) {
-                var tier = MenuEntry(pitch == 304 ? "304 ppd · colour + brightness detail" : "152 ppd · colour",
-                    "Completed sectors are kept and skipped on the next run.");
-                tier.Items.Add(MenuAction("Build full set from downloaded files…", "Choose the WAC_EMP folder created by the download script.",
-                    () => InstallWacFullSet(button, pitch, import: true)));
-                tier.Items.Add(MenuAction("Download and build full set…", "Use local originals and fetch the missing bands.",
-                    () => InstallWacFullSet(button, pitch, import: false)));
+                var plan = new LunarWacBatch(pitch);
+                string title = pitch == 304 ? "304 ppd · colour + brightness detail" : "152 ppd · colour";
+                var tier = MenuEntry(title + (plan.Pending == 0 ? " (covered)" : ""),
+                    plan.Pending == 0 ? "All ten zones are already covered by installed caches."
+                        : "Completed sectors are kept and skipped on the next run.");
+                if (plan.Pending > 0) {
+                    if (plan.DownloadBytes > 0)
+                        tier.Items.Add(MenuAction("Download and build full set…", "Fetch the missing LROC bands and build the remaining caches.",
+                            () => InstallWacFullSet(button, pitch, import: false)));
+                    else
+                        tier.Items.Add(MenuAction("Build from local files…", "Use the originals already in the standard local folders.",
+                            () => InstallWacFullSet(button, pitch, import: false)));
+                    tier.Items.Add(MenuAction("Build full set from downloaded files…", "Choose the WAC_EMP folder created by the download script.",
+                        () => InstallWacFullSet(button, pitch, import: true)));
+                }
                 full.Items.Add(tier);
             }
             group.Items.Add(full);
             group.Items.Add(new Separator());
             foreach (var sector in LunarWacPhoto.Products.GroupBy(product => product.Code)) {
                 var area = MenuEntry(sector.First().Name, "Choose a WAC_EMP photo tier for this area.");
+                var active = enabled ? sector.FirstOrDefault(product => product.InstalledBytes > 0) : null;
                 foreach (var product in sector) {
                     long bytes = product.InstalledBytes;
+                    if (bytes == 0 && LunarWacPhoto.IncludedWithDetail(product)) continue;
                     var plan = new LunarWacInstallation(product);
                     var row = MenuEntry((product.Pitch == 304 ? "304 ppd · colour + brightness detail" : "152 ppd · colour")
-                        + (bytes > 0 ? " (installed)" : ""), bytes > 0 ? $"Offline cache · {FormatBytes(bytes)}."
+                        + (product == active ? " (active)" : bytes > 0 ? " (installed)" : ""), bytes > 0 ? $"Offline cache · {FormatBytes(bytes)}."
                             : plan.DownloadBytes == 0 ? "All original IMG files are available locally."
                             : $"LROC originals still needed · {FormatBytes(plan.DownloadBytes)}.");
                     string buildText = plan.DownloadBytes > 0 ? "Download and build cache…"
                         : bytes > 0 ? "Verify and rebuild cache…" : "Verify and build cache…";
-                    row.Items.Add(MenuAction(buildText, "Review the LROC files and available storage before installing.",
-                        () => InstallWacPhoto(button, product)));
+                    if (bytes == 0 || plan.DownloadBytes == 0)
+                        row.Items.Add(MenuAction(buildText, "Review the LROC files and available storage before installing.",
+                            () => InstallWacPhoto(button, product)));
                     if (bytes > 0)
                         row.Items.Add(MenuAction($"Remove cache ({FormatBytes(bytes)})", "Delete the installed copy.", () => {
                             if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), product.Name,
@@ -692,7 +704,13 @@ namespace Zakfo.Unphased.Features.atlas {
                 }
                 group.Items.Add(area);
             }
+            UseWacMenuForeground(group);
             menu.Items.Add(group);
+        }
+
+        private static void UseWacMenuForeground(MenuItem item) {
+            if (item.IsEnabled) item.SetResourceReference(ForegroundProperty, "PrimaryBrush");
+            foreach (var child in item.Items.OfType<MenuItem>()) UseWacMenuForeground(child);
         }
 
         private void InstallWacFullSet(Button button, int pitch, bool import) {
@@ -1251,9 +1269,9 @@ namespace Zakfo.Unphased.Features.atlas {
                 var renderCrop = request.Detail is { } visible ? AtlasRenderCoordinator.ShadowCrop(visible.Bounds, visible.Width, visible.Height, fullResolution) : default;
                 var mask = await renders.RunAsync(() => request.Detail.HasValue
                     ? LunarShadowRelief.Render(frame, renderCrop.Bounds, renderCrop.Width, renderCrop.Height, job.Token,
-                        refineEdges: true, includeSlope: includeSlope, grazingSunlight: true)
+                        refineEdges: true, includeSlope: includeSlope, grazingSunlight: true, daySideDetail: true)
                     : LunarShadowRelief.Render(frame, request.PreviewSize, job.Token,
-                        includeSlope: includeSlope, grazingSunlight: true),
+                        includeSlope: includeSlope, grazingSunlight: true, daySideDetail: true),
                     job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (shadowPending != job || job.IsCancellationRequested || NeededShadow() != request) return;
@@ -1374,15 +1392,19 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private static LunarAtlasRenderer.PhotoFrame RenderViewPhoto(LunarProjection frame, Rect bounds,
             int width, int height, CancellationToken token, bool nightVision, bool usePolarPhoto,
-            LunarRegionalPhoto regionalPhoto, double contrast, bool detail = false, bool useWacPhoto = false) {
-            using var polar = usePolarPhoto ? LunarPolarPhoto.TryOpenInstalled() : null;
-            using var regional = regionalPhoto?.TryOpen();
-            using var wac = useWacPhoto ? LunarWacPhoto.OpenInstalled() : null;
-            if (frame.IsGlobe)
+            LunarRegionalPhoto regionalPhoto, double contrast, bool detail = false, bool useWacPhoto = false,
+            bool slopeLighting = true) {
+            bool includeDetail = frame.MayContainDaylight(bounds);
+            using var polar = includeDetail && usePolarPhoto ? LunarPolarPhoto.TryOpenInstalled() : null;
+            using var regional = includeDetail ? regionalPhoto?.TryOpen() : null;
+            using var wac = includeDetail && useWacPhoto ? LunarWacPhoto.OpenInstalled() : null;
+            if (frame.IsGlobe || !slopeLighting || !includeDetail)
                 return new(LunarAtlasRenderer.Render(frame, bounds, width, height, token, nightVision,
-                    detail: detail, contrast: contrast, polarPhoto: polar, regionalPhoto: regional, wacPhoto: wac), null);
+                    detail: detail && includeDetail, contrast: contrast, polarPhoto: polar, regionalPhoto: regional,
+                    wacPhoto: wac, daySideDetail: !frame.IsGlobe && includeDetail), null);
             return LunarAtlasRenderer.RenderWithSlopeLighting(frame, bounds, width, height, token, nightVision,
-                detail: detail, contrast: contrast, polarPhoto: polar, regionalPhoto: regional, wacPhoto: wac);
+                detail: detail, contrast: contrast, polarPhoto: polar, regionalPhoto: regional, wacPhoto: wac,
+                daySideDetail: true);
         }
 
         private static void PlaceDetail(Image image, System.Windows.Media.Imaging.BitmapSource source, Rect bounds) {

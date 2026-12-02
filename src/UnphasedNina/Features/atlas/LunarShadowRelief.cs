@@ -60,32 +60,33 @@ namespace Zakfo.Unphased.Features.atlas {
                 (dephase ? DephaseRatio : 1) / ElevationDatumKm);
 
         internal static BitmapSource Render(LunarProjection frame, int size, CancellationToken token,
-            LunarElevation.HeightGrid grid = null, bool includeSlope = true, bool grazingSunlight = false) =>
+            LunarElevation.HeightGrid grid = null, bool includeSlope = true, bool grazingSunlight = false,
+            bool daySideDetail = false) =>
             Render(frame, new Rect(-1, -1, 2, 2), size, size, token, grid: grid, includeSlope: includeSlope,
-                grazingSunlight: grazingSunlight);
+                grazingSunlight: grazingSunlight, daySideDetail: daySideDetail);
 
         internal static BitmapSource Render(LunarProjection frame, Rect bounds, int width, int height,
             CancellationToken token, bool refineEdges = false, LunarElevation.HeightGrid grid = null,
             bool includeSlope = true, bool grazingSunlight = false, ReliefKernel relief = ReliefKernel.Legacy,
-            bool dephaseRelief = false, int smoothShadows = 0, MarchSettings march = null, MarchCounters counters = null) {
+            bool dephaseRelief = false, int smoothShadows = 0, MarchSettings march = null, MarchCounters counters = null,
+            bool daySideDetail = false) {
             token.ThrowIfCancellationRequested();
-            using var terrain = grid == null && refineEdges
+            bool nightOnly = daySideDetail && !frame.MayContainDaylight(bounds);
+            using var terrain = !nightOnly && grid == null && refineEdges
                 ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
                 : null;
             // A deep zoom opens its own pair of polar caps beside its own tile cache, so the caps close
             // with the render and never outlive it; the overview path keeps using the pair the static
             // grid holds.
             using var caps = terrain == null ? null : LunarPolarTerrain.TryOpen(LunarAtlasAssets.SelectedPolar());
-            grid ??= terrain == null
-                ? LunarElevation.Current
-                : LunarElevation.DetailGrid(terrain, caps);
+            if (!nightOnly) grid ??= terrain == null ? LunarElevation.Current : LunarElevation.DetailGrid(terrain, caps);
             var sun = frame.Geometry.Sun;
             var pixels = new byte[width * height * 4];
             float dx = (float)(bounds.Width / width), dy = (float)(bounds.Height / height);
             float left = (float)bounds.X, top = (float)bounds.Y;
             float pixel = Math.Max(dx, dy), minimumEmission = MathF.Sqrt(pixel);
             float featherSearch = 2 * StandardTerminatorPixels * (dx + dy);
-            float rayStep = RayStep(grid, dephaseRelief);
+            float rayStep = nightOnly ? 0 : RayStep(grid, dephaseRelief);
             // At deep zoom the march spacing spans several mask pixels, so the exact
             // position of the strongest obstruction matters along a sharp shadow edge.
             bool refineHorizon = refineEdges && pixel <= rayStep * .5f;
@@ -141,9 +142,12 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (!frame.TryNormalAt(sx, sy, out var normal, out float emission)) return 0;
                 float incidence = Vector3.Dot(normal, sun);
                 float limb = Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) / (pixel * footprint) + .5f, 0, 1);
-                if (grazingSunlight && incidence > -GrazingIncidenceLimit && incidence < TerminatorBlendLimit)
-                    return TerminatorShade(grid, normal, sun, incidence, rayStep, includeSlope, emission, relief,
-                        refineHorizon, nearField, dephaseRelief, nearFloorPixel, nearReachKm, counters) * limb;
+                if (nightOnly || (daySideDetail && incidence <= 0)) return limb;
+                if (grazingSunlight && incidence > -GrazingIncidenceLimit && incidence < TerminatorBlendLimit) {
+                    float shade = TerminatorShade(grid, normal, sun, incidence, rayStep, includeSlope, emission, relief,
+                        refineHorizon, nearField, dephaseRelief, nearFloorPixel, nearReachKm, counters);
+                    return (daySideDetail ? 1 - (1 - shade) * SmoothStep(incidence / TerminatorBlendLimit) : shade) * limb;
+                }
 
                 if (incidence <= 0) return limb;
                 // Feather on the day side so the standard pass never lights terrain outside

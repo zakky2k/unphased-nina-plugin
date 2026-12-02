@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.20.0 Beta
+
+- WAC_EMP menus use the active theme foreground and show which tier is active.
+  Installed or covered zones no longer offer duplicate downloads.
+- Earth-facing Atlas detail is sampled on the daylight side. Fully dark crops use the
+  base-photo overview and skip elevation and polar ray marching. Globe photo retains detail
+  around the Moon.
+
 ## 0.11.19.0 Beta
 
 - Moved Lunar Atlas cache transfer to the plugin Options page. Import activates the

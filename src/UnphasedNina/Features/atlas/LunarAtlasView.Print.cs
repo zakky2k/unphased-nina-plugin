@@ -134,25 +134,17 @@ namespace Zakfo.Unphased.Features.atlas {
             int width = (int)Math.Ceiling(paper.Width * scale), height = (int)Math.Ceiling(paper.Height * scale);
             BitmapSource basePhoto = null, slopes = null, shadows = null;
             if (photo) {
-                using var polar = usePolarPhoto ? LunarPolarPhoto.TryOpenInstalled() : null;
-                using var regional = regionalPhoto?.TryOpen();
-                using var wac = useWacPhoto ? LunarWacPhoto.OpenInstalled() : null;
-                if (shadowStrength > 0) {
-                    var scene = LunarAtlasRenderer.RenderWithSlopeLighting(view, crop, width, height, token,
-                        nightVision, detail: true, contrast: contrast, polarPhoto: polar, regionalPhoto: regional, wacPhoto: wac);
-                    basePhoto = scene.Unlit;
-                    slopes = scene.Lit;
-                } else {
-                    basePhoto = LunarAtlasRenderer.Render(view, crop, width, height, token,
-                        nightVision, contrast: contrast, detail: true, polarPhoto: polar, regionalPhoto: regional, wacPhoto: wac);
-                }
+                var scene = RenderViewPhoto(view, crop, width, height, token, nightVision, usePolarPhoto,
+                    regionalPhoto, contrast, detail: true, useWacPhoto: useWacPhoto, slopeLighting: shadowStrength > 0);
+                basePhoto = scene.Unlit;
+                slopes = scene.Lit;
             }
             if (shadowStrength > 0) {
                 double shadowScale = Math.Min(Math.Min(1, scale), fullShadows ? 3200 / Math.Max(paper.Width, paper.Height)
                     : Math.Sqrt(AtlasRenderCoordinator.BalancedShadowPixels / (paper.Width * paper.Height)));
                 shadows = LunarShadowRelief.Render(view, crop, Math.Max(1, (int)(paper.Width * shadowScale)),
                     Math.Max(1, (int)(paper.Height * shadowScale)), token,
-                    refineEdges: true, includeSlope: !photo, grazingSunlight: true);
+                    refineEdges: true, includeSlope: !photo, grazingSunlight: true, daySideDetail: true);
             }
             return new PrintRasters(basePhoto, slopes, shadows);
         }

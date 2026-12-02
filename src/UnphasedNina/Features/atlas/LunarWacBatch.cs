@@ -19,7 +19,7 @@ namespace Zakfo.Unphased.Features.atlas {
             this.archive = archive;
             var products = LunarWacPhoto.Products.Where(product => product.Pitch == pitch).ToArray();
             total = products.Length;
-            pending = products.Where(product => product.InstalledBytes == 0)
+            pending = products.Where(product => product.InstalledBytes == 0 && !LunarWacPhoto.IncludedWithDetail(product))
                 .Select(product => new LunarWacInstallation(product, archive, archiveOnly: archive != null)).ToArray();
             long previous = 0;
             foreach (var step in pending) {

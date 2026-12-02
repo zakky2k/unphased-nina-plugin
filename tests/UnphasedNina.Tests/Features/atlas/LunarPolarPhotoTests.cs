@@ -253,6 +253,68 @@ public sealed class LunarPolarPhotoTests {
     }
 
     [Test]
+    public void CompleteWacCoverageHasReadableNavigationAndNoDownloadActions() {
+        foreach (var product in LunarWacPhoto.Products.Where(product => product.Pitch == 304))
+            File.WriteAllText(product.InstalledPath, "installed");
+        LunarWacPhoto.Select(true);
+        Assert.That(new LunarWacBatch(152).Pending, Is.Zero);
+        var atlas = new LunarAtlasView();
+        atlas.DownloadColor.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        var menu = atlas.DownloadColor.ContextMenu;
+        try {
+            var group = menu.Items.OfType<System.Windows.Controls.MenuItem>()
+                .Single(item => item.Header.ToString().StartsWith("WAC_EMP sector photos"));
+            var rows = Descendants(group).Prepend(group).ToArray();
+            Assert.That(rows, Has.All.Property("IsEnabled").EqualTo(true));
+            Assert.That(rows.All(row => DependencyPropertyHelper.GetValueSource(row,
+                System.Windows.Controls.Control.ForegroundProperty).IsExpression), Is.True);
+            Assert.That(rows.Select(item => item.Header.ToString()), Has.None.Contains("Download"));
+            Assert.That(rows.Select(item => item.Header.ToString()), Has.Some.Contains("304 ppd · colour + brightness detail (active)"));
+        } finally {
+            menu.IsOpen = false;
+        }
+
+        static IEnumerable<System.Windows.Controls.MenuItem> Descendants(System.Windows.Controls.MenuItem root) =>
+            root.Items.OfType<System.Windows.Controls.MenuItem>().SelectMany(child => Descendants(child).Prepend(child));
+    }
+
+    [Test]
+    public void EarthFacingNightPixelsUseOnlyTheOverviewWhileGlobeRetainsDetail() {
+        Write("day-side-test", (_, _) => (255, 0, 0, 255));
+        using var polar = LunarPolarPhoto.OpenRequired("day-side-test");
+        var geometry = new LunarAtlasGeometry(new(0, 0, 1), new(-1, 0, 0), new(0, 1, 0), new(0, 1, 0), new(0, 1, 0), 384400);
+        var frame = new LunarProjection(geometry, false);
+        var crop = new Rect(-.12, -.08, .24, .16);
+        const int width = 64, height = 48;
+        var overview = new LunarAtlasRenderer.PhotoTexture(Enumerable.Repeat((byte)80, 8 * 4 * 3).ToArray(), 8, 4);
+        byte[] basePixels = Bytes(LunarAtlasRenderer.Render(frame, crop, width, height, CancellationToken.None, source: overview));
+        byte[] restricted = Bytes(LunarAtlasRenderer.Render(frame, crop, width, height, CancellationToken.None,
+            source: overview, polarPhoto: polar, daySideDetail: true));
+        Assert.That(frame.MayContainDaylight(new Rect(.08, -.04, .02, .08)), Is.False);
+        Assert.That(frame.MayContainDaylight(crop), Is.True);
+        var globe = new LunarProjection(geometry, false, new LunarGlobeView(90, -90));
+        byte[] global = Bytes(LunarAtlasRenderer.Render(globe, crop, width, height, CancellationToken.None,
+            source: overview, polarPhoto: polar, daySideDetail: true));
+        bool changedDay = false, retainedGlobeDetail = false;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int i = (y * width + x) * 4;
+                bool equal = restricted.AsSpan(i, 4).SequenceEqual(basePixels.AsSpan(i, 4));
+                if (x >= width / 2) {
+                    Assert.That(equal, Is.True, $"night pixel ({x},{y})");
+                    retainedGlobeDetail |= !global.AsSpan(i, 4).SequenceEqual(basePixels.AsSpan(i, 4));
+                } else changedDay |= !equal;
+            }
+        }
+        Assert.That(changedDay && retainedGlobeDetail, Is.True);
+        var counts = new LunarShadowRelief.MarchCounters();
+        LunarShadowRelief.Render(frame, new Rect(.005, -.025, .02, .05), width, height, CancellationToken.None,
+            refineEdges: true, grazingSunlight: true, counters: counts, daySideDetail: true);
+        Assert.That(counts.Rays, Is.Zero);
+        Assert.That(counts.Probes, Is.Zero);
+    }
+
+    [Test]
     public void ActivatingBestCachesSelectsAvailableMapsAndLeavesWacFallbacks() {
         foreach (var asset in LunarAtlasAssets.PhotoOptions.Concat(LunarAtlasAssets.ElevationOptions))
             File.WriteAllText(asset.Path, "available");
