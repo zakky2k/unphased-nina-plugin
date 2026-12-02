@@ -1,0 +1,96 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.Buffers.Binary;
+using System.IO;
+using System.IO.Compression;
+
+namespace Zakfo.Unphased.Features.atlas {
+    internal static class LunarPhotoArchive {
+        // The largest current import is a 19 x 19 north grid plus its manifest. Its PNG budget
+        // fits within the archive limit even if the tiles don't compress well.
+        internal const long NorthFileLimit = 448L << 20;
+        internal const long RegionalFileLimit = 32L << 20;
+        internal const int ManifestLimit = 64 << 10;
+        private const int MaxEntries = 19 * 19 + 1;
+
+        internal static ZipArchive Open(string path, long? fileLimit) {
+            var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            try {
+                if (fileLimit.HasValue) {
+                    CheckFileLength(file.Length, fileLimit.Value);
+                    CheckDirectory(file);
+                }
+                return new ZipArchive(file, ZipArchiveMode.Read);
+            } catch {
+                file.Dispose();
+                throw;
+            }
+        }
+
+        internal static void CheckFileLength(long length, long limit) {
+            if (length <= 0 || length > limit)
+                throw new InvalidDataException("The photo cache archive has an unexpected file size.");
+        }
+
+        private static void CheckDirectory(FileStream file) {
+            // Both cache writers emit a single-disk ZIP with an uncommented, classic directory.
+            // Bound the directory on disk before ZipArchive allocates and indexes its entries.
+            Span<byte> end = stackalloc byte[22];
+            if (file.Length < end.Length)
+                throw new InvalidDataException("The photo cache archive is incomplete.");
+            file.Position = file.Length - end.Length;
+            file.ReadExactly(end);
+            int entries = BinaryPrimitives.ReadUInt16LittleEndian(end[10..]);
+            long directoryLength = BinaryPrimitives.ReadUInt32LittleEndian(end[12..]);
+            long directoryOffset = BinaryPrimitives.ReadUInt32LittleEndian(end[16..]);
+            if (BinaryPrimitives.ReadUInt32LittleEndian(end) != 0x06054b50
+                || BinaryPrimitives.ReadUInt32LittleEndian(end[4..]) != 0
+                || BinaryPrimitives.ReadUInt16LittleEndian(end[8..]) != entries
+                || entries is < 2 or > MaxEntries
+                || BinaryPrimitives.ReadUInt16LittleEndian(end[20..]) != 0
+                || directoryLength < entries * 46 || directoryLength > (128 << 10)
+                || directoryOffset + directoryLength != file.Length - end.Length)
+                throw new InvalidDataException("The photo cache archive has an unsupported ZIP directory.");
+            file.Position = 0;
+        }
+
+        internal static byte[] ReadEntry(ZipArchive archive, string name, long limit) {
+            var entry = archive.GetEntry(name);
+            if (entry == null || entry.Length <= 0 || entry.Length > limit)
+                throw new InvalidDataException($"Photo cache entry {name} is missing or oversized.");
+            var bytes = new byte[checked((int)entry.Length)];
+            using var input = entry.Open();
+            if (input.ReadAtLeast(bytes, bytes.Length, false) != bytes.Length || input.ReadByte() != -1)
+                throw new InvalidDataException($"Photo cache entry {name} does not match its declared size.");
+            return bytes;
+        }
+
+        internal static void ValidatePng(ReadOnlySpan<byte> png, string name, int width, int height) {
+            ReadOnlySpan<byte> signature = [137, 80, 78, 71, 13, 10, 26, 10];
+            if (png.Length < 33 || !png[..8].SequenceEqual(signature)
+                || BinaryPrimitives.ReadUInt32BigEndian(png[8..]) != 13 || !png[12..16].SequenceEqual("IHDR"u8))
+                throw new InvalidDataException($"Photo cache tile {name} is not a PNG with a valid header.");
+            if (BinaryPrimitives.ReadUInt32BigEndian(png[16..]) != width
+                || BinaryPrimitives.ReadUInt32BigEndian(png[20..]) != height)
+                throw new InvalidDataException($"Photo cache tile {name} has unexpected PNG dimensions.");
+
+            // Text/profile chunks and animation frames can inflate independently of the tile geometry.
+            // Cache tiles contain a single image with raw colour and alpha.
+            var chunks = png[33..];
+            while (chunks.Length >= 12) {
+                uint length = BinaryPrimitives.ReadUInt32BigEndian(chunks);
+                if (length > chunks.Length - 12) break;
+                var kind = chunks[4..8];
+                if (kind.SequenceEqual("IHDR"u8) || kind.SequenceEqual("iCCP"u8)
+                    || kind.SequenceEqual("zTXt"u8) || kind.SequenceEqual("iTXt"u8)
+                    || kind.SequenceEqual("acTL"u8) || kind.SequenceEqual("fcTL"u8) || kind.SequenceEqual("fdAT"u8))
+                    throw new InvalidDataException($"Photo cache tile {name} has an unsupported PNG chunk.");
+                if (kind.SequenceEqual("IEND"u8) && length == 0 && chunks.Length == 12) return;
+                if (kind.SequenceEqual("IEND"u8)) break;
+                chunks = chunks[(12 + (int)length)..];
+            }
+            throw new InvalidDataException($"Photo cache tile {name} has an invalid PNG chunk layout.");
+        }
+    }
+}
