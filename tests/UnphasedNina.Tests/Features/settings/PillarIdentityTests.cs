@@ -440,8 +440,8 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 root.Arrange(new Rect(0, 0, 900, 1600));
                 root.UpdateLayout();
             }
-            Assert.That(opened.Count, Is.EqualTo(4),
-                "the page is made of four collapsible groups, one of them a section inside another");
+            Assert.That(opened.Count, Is.EqualTo(5),
+                "the groups include Lunar Atlas Caches and the performance section nested inside About");
 
             root.Measure(new Size(900, 1600));
             root.Arrange(new Rect(0, 0, 900, 1600));
