@@ -66,14 +66,17 @@ namespace Zakfo.Unphased.Features.atlas {
         internal static BitmapSource Render(LunarProjection projection, Rect bounds, int width, int height,
             CancellationToken token, bool nightVision = false, PhotoTexture source = null, double contrast = 1,
             bool detail = false, LunarPolarPhoto polarPhoto = null, LunarPolarPhoto regionalPhoto = null,
-            LunarWacPhoto wacPhoto = null) =>
+            LunarWacPhoto wacPhoto = null, bool daySideDetail = false) =>
             RenderPhoto(projection, bounds, width, height, token, nightVision, source, null, detail, contrast,
-                polarPhoto: polarPhoto, regionalPhoto: regionalPhoto, wacPhoto: wacPhoto).Unlit;
+                polarPhoto: polarPhoto, regionalPhoto: regionalPhoto, wacPhoto: wacPhoto, daySideDetail: daySideDetail).Unlit;
 
         internal static PhotoFrame RenderWithSlopeLighting(LunarProjection projection, Rect bounds, int width,
             int height, CancellationToken token, bool nightVision, bool detail = false, double contrast = 1,
             ReliefKernel relief = ReliefKernel.Legacy, LunarPolarPhoto polarPhoto = null,
-            byte[] polarContribution = null, LunarPolarPhoto regionalPhoto = null, LunarWacPhoto wacPhoto = null) {
+            byte[] polarContribution = null, LunarPolarPhoto regionalPhoto = null, LunarWacPhoto wacPhoto = null,
+            bool daySideDetail = false) {
+            if (daySideDetail && !projection.MayContainDaylight(bounds))
+                return RenderPhoto(projection, bounds, width, height, token, nightVision, null, null, contrast: contrast);
             using var terrain = detail
                 ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
                 : null;
@@ -82,15 +85,22 @@ namespace Zakfo.Unphased.Features.atlas {
                 terrain == null
                     ? LunarElevation.Current
                     : LunarElevation.DetailGrid(terrain, caps), detail, contrast, relief, polarPhoto,
-                polarContribution, regionalPhoto, wacPhoto);
+                polarContribution, regionalPhoto, wacPhoto, daySideDetail);
         }
 
         private static PhotoFrame RenderPhoto(LunarProjection projection, Rect bounds, int width, int height,
             CancellationToken token, bool nightVision, PhotoTexture source, LunarElevation.HeightGrid grid,
             bool detail = false, double contrast = 1, ReliefKernel relief = ReliefKernel.Legacy,
             LunarPolarPhoto polarPhoto = null, byte[] polarContribution = null, LunarPolarPhoto regionalPhoto = null,
-            LunarWacPhoto wacPhoto = null) {
+            LunarWacPhoto wacPhoto = null, bool daySideDetail = false) {
             token.ThrowIfCancellationRequested();
+            daySideDetail &= !projection.IsGlobe;
+            if (daySideDetail && !projection.MayContainDaylight(bounds)) {
+                detail = false;
+                polarPhoto = regionalPhoto = null;
+                wacPhoto = null;
+                daySideDetail = false;
+            }
             var texture = source ?? Color();
             var tone = Combine(ContrastLut(contrast), texture.Tone);
             // The overview already contains enough samples until the projection can show
@@ -124,7 +134,12 @@ namespace Zakfo.Unphased.Features.atlas {
                     float u = .5f + longitude / Tau;
                     float v = .5f - latitude / MathF.PI;
                     float alphaFactor = pixels[index + 3] / 255f;
-                    if (polarPhoto == null && regionalPhoto == null && wacPhoto == null) {
+                    float incidence = daySideDetail || lit != null ? Vector3.Dot(normal, sun) : 0;
+                    float dayWeight = !daySideDetail || incidence >= LunarShadowRelief.TerminatorBlendLimit ? 1
+                        : incidence <= 0 ? 0 : LunarShadowRelief.SmoothStep(incidence / LunarShadowRelief.TerminatorBlendLimit);
+                    if (dayWeight <= 0) {
+                        SampleColor(texture, u, v, alphaFactor, pixels, index, tone);
+                    } else if (polarPhoto == null && regionalPhoto == null && wacPhoto == null) {
                         if (tiles == null) SampleColor(texture, u, v, alphaFactor, pixels, index, tone);
                         else SampleColor(tiles, u, v, alphaFactor, pixels, index, tone);
                     } else {
@@ -140,10 +155,17 @@ namespace Zakfo.Unphased.Features.atlas {
                         if (tiles == null) SampleOverlayColor(texture, u, v, sample, alphaFactor, pixels, index, tone);
                         else SampleOverlayColor(tiles, u, v, sample, alphaFactor, pixels, index, tone);
                         if (polarContribution != null) {
-                            byte mark = (byte)Math.Clamp((int)MathF.Ceiling(weight * 255), 0, 255);
+                            byte mark = (byte)Math.Clamp((int)MathF.Ceiling(weight * dayWeight * 255), 0, 255);
                             polarContribution[index] = polarContribution[index + 1] = polarContribution[index + 2] = mark;
                             polarContribution[index + 3] = 255;
                         }
+                    }
+                    if (dayWeight > 0 && dayWeight < 1 && (tiles != null || polarPhoto != null || regionalPhoto != null || wacPhoto != null)) {
+                        byte b = pixels[index], g = pixels[index + 1], r = pixels[index + 2];
+                        SampleColor(texture, u, v, alphaFactor, pixels, index, tone);
+                        pixels[index] = Blend(pixels[index], b, dayWeight);
+                        pixels[index + 1] = Blend(pixels[index + 1], g, dayWeight);
+                        pixels[index + 2] = Blend(pixels[index + 2], r, dayWeight);
                     }
                     if (nightVision) {
                         float luma = .0722f * pixels[index] + .7152f * pixels[index + 1] + .2126f * pixels[index + 2];
@@ -151,8 +173,11 @@ namespace Zakfo.Unphased.Features.atlas {
                         pixels[index + 2] = (byte)(.7f * luma);
                     }
                     if (lit != null) {
+                        if (dayWeight <= 0) {
+                            pixels.AsSpan(index, 4).CopyTo(lit.AsSpan(index, 4));
+                            continue;
+                        }
                         float gain = 1;
-                        float incidence = Vector3.Dot(normal, sun);
                         if (incidence > -LunarShadowRelief.TerminatorBlendLimit && emission > .06f) {
                             var east = new Vector3(-MathF.Sin(longitude), MathF.Cos(longitude), 0);
                             var north = Vector3.Cross(normal, east);
@@ -161,6 +186,7 @@ namespace Zakfo.Unphased.Features.atlas {
                             gain = SlopeLightingGain(incidence, Vector3.Dot(terrain, sun), emission);
                             if (incidence < 0)
                                 gain = 1 + (gain - 1) * LunarShadowRelief.SmoothStep(1 + incidence / LunarShadowRelief.TerminatorBlendLimit);
+                            if (daySideDetail) gain = 1 + (gain - 1) * dayWeight;
                         }
                         byte alpha = pixels[index + 3];
                         lit[index + 3] = alpha;
@@ -176,6 +202,9 @@ namespace Zakfo.Unphased.Features.atlas {
                 return bitmap;
             }
             return new(Freeze(pixels), lit == null ? null : Freeze(lit));
+
+            static byte Blend(byte overview, byte detail, float weight) =>
+                (byte)MathF.Round(overview + (detail - overview) * weight);
         }
 
         internal static float SlopeLightingGain(float sphereIncidence, float terrainIncidence, float emission) {

@@ -64,3 +64,15 @@ This desktop reported WPF tier 2. The CPU Hermite A cast-shadow median was 6.80 
 with the 64 ppd global DEM and 120 m caps. The benchmark artifacts are under
 `artifacts/lunar-acceleration-0.11.19.0`. The current renderer has no GPU shadow
 backend, so the GPU mask comparison is ready for a candidate implementation.
+
+## Daylight detail benchmark
+
+The Earth-facing Atlas uses the base-photo overview on the geometric night side and fades
+extra detail in on the daylight side. A dark crop can skip optional photo caches, terrain
+slopes and cast-shadow rays entirely. Globe photo keeps its unlit coverage on both sides.
+The benchmark compares the former and current rules over the same 768 × 512 Hermite A
+crop using a mixed and fully dark replay of the Sun direction.
+
+```powershell
+dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.MeasureDaySideOnlyDetail' --logger 'console;verbosity=normal'
+```

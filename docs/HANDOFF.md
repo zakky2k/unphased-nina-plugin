@@ -1,5 +1,17 @@
 # Handoff
 
+## WAC menu and daylight rendering
+
+The 0.11.20.0 Beta uses the theme foreground for WAC_EMP navigation and marks the active
+tier per sector. An installed 304 ppd cache covers its 152 ppd zone. The 152 ppd full-set job
+skips those zones, and completed sets have a coverage status in place of downloads.
+
+Earth-facing renders use the base-photo overview on the geometric night side. High-resolution
+photo sampling, local slopes and cast-shadow rays start on the daylight side, with a fade just
+inside the terminator. This omits small illuminated peaks beyond the geometric terminator.
+An entirely dark crop avoids opening optional detail sources. Globe photo keeps its full
+coverage. [Repeatable CPU measurements](LUNAR-ATLAS-ACCELERATION.md#daylight-detail-benchmark)
+
 ## Cache controls and globe performance
 
 The 0.11.19.0 Beta moves transfer to **Unphased Nights Options → Lunar Atlas Caches**.

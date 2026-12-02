@@ -64,11 +64,34 @@ namespace Zakfo.Unphased.Features.atlas {
                 emission = 0;
                 return false;
             }
-            float slope2 = r2 * tangent * tangent;
-            float z = (distance * slope2 + MathF.Sqrt(1 - r2)) / (1 + slope2);
+            float z = AxialAt(r2);
             normal = ViewDirection * z + (Right * x - Up * y) * ((distance - z) * tangent);
             emission = z - 1 / distance;
             return true;
+        }
+
+        internal bool MayContainDaylight(Rect bounds) {
+            if (IsGlobe) return true;
+            float minX = (float)bounds.Left, maxX = (float)bounds.Right;
+            float minY = (float)bounds.Top, maxY = (float)bounds.Bottom;
+            float nearX = Math.Max(0, Math.Max(minX, -maxX)), nearY = Math.Max(0, Math.Max(minY, -maxY));
+            float nearR2 = nearX * nearX + nearY * nearY;
+            if (nearR2 > 1 + 1e-6f) return false;
+            float farX = Math.Max(Math.Abs(minX), Math.Abs(maxX)), farY = Math.Max(Math.Abs(minY), Math.Abs(maxY));
+            float nearZ = AxialAt(Math.Min(1, nearR2)), farZ = AxialAt(Math.Min(1, farX * farX + farY * farY));
+            var sun = Geometry.Sun;
+            float axial = Vector3.Dot(sun, ViewDirection), x = Vector3.Dot(sun, Right), y = -Vector3.Dot(sun, Up);
+            float screen = Math.Max(x * minX, x * maxX) + Math.Max(y * minY, y * maxY);
+            // Bound the axial and screen terms separately. A rectangle crossing the limb
+            // can overestimate daylight, but the bound must never discard a lit pixel.
+            float upper = axial * (axial >= 0 ? nearZ : farZ)
+                + screen * ((distance - (screen >= 0 ? farZ : nearZ)) * tangent);
+            return upper >= -1e-6f;
+        }
+
+        private float AxialAt(float radiusSquared) {
+            float slope2 = radiusSquared * tangent * tangent;
+            return (distance * slope2 + MathF.Sqrt(1 - radiusSquared)) / (1 + slope2);
         }
     }
 }

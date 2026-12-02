@@ -40,6 +40,8 @@ namespace Zakfo.Unphased.Features.atlas {
         private static string SelectionPath => Path.Combine(LunarAtlasAssets.FolderPath, "wac-photo.enabled");
         internal static bool Enabled => File.Exists(SelectionPath) && HasInstalled;
         internal static bool HasInstalled => Products.Any(product => product.InstalledBytes > 0);
+        internal static bool IncludedWithDetail(LunarWacProduct product) => product.Pitch == 152
+            && Products.Any(detail => detail.Pitch == 304 && detail.Code == product.Code && detail.InstalledBytes > 0);
         private readonly LunarWacProduct[] products;
         private readonly LunarPolarPhoto[] photos = new LunarPolarPhoto[Products.Length];
         private readonly bool[] opened = new bool[Products.Length];

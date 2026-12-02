@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.IO;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows;
@@ -25,6 +26,39 @@ public sealed class LunarAccelerationBenchmark {
     private sealed record Motion(string View, string Presentation, int WpfTier, int Frames,
         double FramesPerSecond, double MedianFrameMs, double P95FrameMs);
     private sealed record Candidate(string CaseSha256, string Device, double[] Milliseconds);
+
+    [Test, Explicit("Replays two polar viewport crops and reports the CPU savings from skipping night-side detail.")]
+    public void MeasureDaySideOnlyDetail() {
+        var geometry = LunarAtlasGeometry.Calculate(Instant, Prague);
+        var target = LunarProjection.Direction(87.9403, -51.0219);
+        var originalFrame = new LunarProjection(geometry, false);
+        Assert.That(originalFrame.TryProject(target, out var centre), Is.True);
+        var sun = Vector3.Normalize(originalFrame.Right - Vector3.Dot(originalFrame.Right, target) * target);
+        const int width = 768, height = 512;
+        var crop = new Rect(centre.X - .024, centre.Y - .016, .048, .032);
+        foreach (var replay in new[] {
+            (Name: "mixed", Sun: sun), (Name: "night", Sun: Vector3.Normalize(sun - target * .03f))
+        }) {
+            var frame = new LunarProjection(geometry with { Sun = replay.Sun }, false);
+            var times = new Dictionary<bool, List<double>> { [false] = [], [true] = [] };
+            foreach (bool dayOnly in new[] { false, true, true, false }) {
+                var counts = new LunarShadowRelief.MarchCounters();
+                var watch = Stopwatch.StartNew();
+                LunarShadowRelief.Render(frame, crop, width, height, CancellationToken.None,
+                    refineEdges: true, includeSlope: false, grazingSunlight: true, counters: counts,
+                    daySideDetail: dayOnly);
+                double shadowMs = watch.Elapsed.TotalMilliseconds;
+                watch.Restart();
+                using var wac = LunarWacPhoto.OpenInstalled();
+                LunarAtlasRenderer.RenderWithSlopeLighting(frame, crop, width, height, CancellationToken.None,
+                    false, detail: true, wacPhoto: wac, daySideDetail: dayOnly);
+                times[dayOnly].Add(watch.Elapsed.TotalMilliseconds);
+                TestContext.Progress.WriteLine($"{replay.Name} dayOnly={dayOnly}: {shadowMs:F1} ms shadow, "
+                    + $"{times[dayOnly][^1]:F1} ms photo, {counts.Rays:N0} rays, {counts.Probes:N0} probes.");
+                if (dayOnly && replay.Name == "night") Assert.That(counts.Rays, Is.Zero);
+            }
+        }
+    }
 
     [Test, Explicit("Uses a live WPF window and writes the motion results and a CPU shadow reference.")]
     public void MeasureGlobePresentationAndCompareShadowBackend() {
@@ -56,7 +90,7 @@ public sealed class LunarAccelerationBenchmark {
             Bounds = new { crop.X, crop.Y, crop.Width, crop.Height },
             Elevation = elevation?.Cache ?? "bundled", Caps = caps?.Key ?? "off",
             Inputs = inputs.Select(asset => new { asset.Cache, Sha256 = Digest(asset.Path) }).ToArray(),
-            IncludeSlope = false, RefineEdges = true, GrazingSunlight = true
+            IncludeSlope = false, RefineEdges = true, GrazingSunlight = true, DaySideDetail = true
         };
         var caseBytes = JsonSerializer.SerializeToUtf8Bytes(shadowCase, Json);
         string caseHash = Convert.ToHexString(SHA256.HashData(caseBytes));
@@ -66,7 +100,7 @@ public sealed class LunarAccelerationBenchmark {
         for (int i = 0; i < times.Length; i++) {
             var clock = Stopwatch.StartNew();
             mask = LunarShadowRelief.Render(frame, crop, width, height, CancellationToken.None,
-                refineEdges: true, includeSlope: false, grazingSunlight: true);
+                refineEdges: true, includeSlope: false, grazingSunlight: true, daySideDetail: true);
             times[i] = clock.Elapsed.TotalMilliseconds;
         }
         var encoder = new PngBitmapEncoder();
