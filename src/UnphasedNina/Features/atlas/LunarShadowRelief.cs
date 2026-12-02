@@ -28,19 +28,26 @@ namespace Zakfo.Unphased.Features.atlas {
         // becomes a horizon at all. Near the ground that is where crater rims live, so the near field
         // gets the fine stride and the long range keeps the floor.
         private const float NearFieldArcKm = 5f;
-        // Both are benchmark starting values, not tuned results: 30 m is finer than any published lunar
-        // map, so the grid's own spacing, not this, decides the cost in practice.
+        // Bound samples near the pole, where an equirectangular column can have a tiny ground pitch.
         private const float MinimumNearStepKm = .03f;
         // The near stride is never finer than this fraction of a mask pixel. Sampling at half a pixel is
         // as sharp an edge as the mask can commit to - the edge pass below already evaluates each sharp
         // pixel at quarter-pixel offsets - and measuring it against walking the terrain's own spacing to
         // the last metre says what the difference is worth. Over the same Hermite ground with the 60 m
         // caps, sun 12 degrees up so almost nothing exits early: marching at 60 m cost 2.9 to 4.0 times
-        // the coarse march and recovered 186 of 187 shadow crossings a dense 50 m reference found; at
-        // half a pixel it cost 2.0 to 2.5 times and recovered 183; at the whole pixel, 1.5 to 1.7 times
-        // and 159. Half a pixel keeps the gain and gives back about a third of the cost.
+        // the coarse march. A half-pixel floor brought that to 2.0 to 2.5 times with a small increase
+        // in mean error against the 50 m reference. These are isolated ray timings on a synthetic field.
         private const float NearFieldPixelRatio = .5f;
-        private const float NearFieldArc = NearFieldArcKm / ElevationDatumKm;
+
+        internal sealed record MarchSettings(bool Fine = true, bool SupersampleEdges = true,
+            float NearReachKm = NearFieldArcKm, float PixelFloor = NearFieldPixelRatio, float? ReferenceStepKm = null);
+
+        internal sealed class MarchCounters {
+            public long Rays { get; internal set; }
+            public long Probes { get; internal set; }
+            public long EarlyExits { get; internal set; }
+            public int EdgePixels { get; internal set; }
+        }
 
         // The plain march step is an exact whole number of elevation cells at every zoom, so
         // every pixel walks the same subset of grid nodes and the cell pitch shows up as a
@@ -60,7 +67,7 @@ namespace Zakfo.Unphased.Features.atlas {
         internal static BitmapSource Render(LunarProjection frame, Rect bounds, int width, int height,
             CancellationToken token, bool refineEdges = false, LunarElevation.HeightGrid grid = null,
             bool includeSlope = true, bool grazingSunlight = false, ReliefKernel relief = ReliefKernel.Legacy,
-            bool dephaseRelief = false, int smoothShadows = 0) {
+            bool dephaseRelief = false, int smoothShadows = 0, MarchSettings march = null, MarchCounters counters = null) {
             token.ThrowIfCancellationRequested();
             using var terrain = grid == null && refineEdges
                 ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
@@ -82,13 +89,14 @@ namespace Zakfo.Unphased.Features.atlas {
             // At deep zoom the march spacing spans several mask pixels, so the exact
             // position of the strongest obstruction matters along a sharp shadow edge.
             bool refineHorizon = refineEdges && pixel <= rayStep * .5f;
-            // The fine near field is a full-resolution option only: it multiplies the sample count of
-            // every sunlit pixel it touches, which is a trade worth making when a mask is being drawn
-            // finer than half a march step - the deep-zoom crop and print - and not one the interactive
-            // overview should pay. It is also the only case where the stride, rather than the mask, is
-            // what limits a shadow edge: at a coarser mask a rim the near field would find cannot be
-            // drawn anyway.
-            bool nearField = refineHorizon;
+            bool nearField = refineHorizon && (march?.Fine ?? true);
+            float nearFloorPixel = pixel * (march?.PixelFloor ?? NearFieldPixelRatio);
+            float nearReachKm = march?.NearReachKm ?? NearFieldArcKm;
+            if (march?.ReferenceStepKm is { } referenceStep) {
+                rayStep = referenceStep / ElevationDatumKm;
+                nearField = false;
+                refineHorizon = false;
+            }
             for (int y = 0; y < height; y++) {
                 token.ThrowIfCancellationRequested();
                 float sy = top + (y + .5f) * dy;
@@ -101,7 +109,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     pixels[(y * width + x) * 4 + 3] = (byte)MathF.Round(255 * Coverage(sx, sy, 1));
                 }
             }
-            if (refineEdges) {
+            if (refineEdges && (march?.SupersampleEdges ?? true)) {
                 // Re-evaluate high-contrast pixels at four subpixel locations. Keep the
                 // source pass immutable so edge detection is independent of scan order.
                 var coarse = new byte[width * height];
@@ -114,6 +122,7 @@ namespace Zakfo.Unphased.Features.atlas {
                         int a = coarse[i];
                         if (Math.Abs(a - coarse[i - 1]) < 48 && Math.Abs(a - coarse[i + 1]) < 48 &&
                             Math.Abs(a - coarse[i - width]) < 48 && Math.Abs(a - coarse[i + width]) < 48) continue;
+                        if (counters != null) counters.EdgePixels++;
                         float sx = left + (x + .5f) * dx;
                         float qx = dx * .25f, qy = dy * .25f;
                         float sum = Coverage(sx - qx, sy - qy, .5f) + Coverage(sx + qx, sy - qy, .5f)
@@ -134,7 +143,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 float limb = Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) / (pixel * footprint) + .5f, 0, 1);
                 if (grazingSunlight && incidence > -GrazingIncidenceLimit && incidence < TerminatorBlendLimit)
                     return TerminatorShade(grid, normal, sun, incidence, rayStep, includeSlope, emission, relief,
-                        refineHorizon, nearField, dephaseRelief, pixel * NearFieldPixelRatio) * limb;
+                        refineHorizon, nearField, dephaseRelief, nearFloorPixel, nearReachKm, counters) * limb;
 
                 if (incidence <= 0) return limb;
                 // Feather on the day side so the standard pass never lights terrain outside
@@ -144,7 +153,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     ? StandardDaylight(frame, sx, sy, dx / 2, dy / 2, incidence)
                     : 1;
                 float blocked = TerrainShade(grid, normal, sun, incidence, rayStep, includeSlope, emission, relief,
-                    refineHorizon, nearField, dephaseRelief, pixel * NearFieldPixelRatio);
+                    refineHorizon, nearField, dephaseRelief, nearFloorPixel, nearReachKm, counters);
                 return (1 - daylight * (1 - blocked)) * limb;
             }
         }
@@ -162,12 +171,13 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private static float TerrainShade(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
             float incidence, float step, bool includeSlope, float emission, ReliefKernel relief, bool refineHorizon,
-            bool nearField, bool dephase, float nearFloorPixel) {
+            bool nearField, bool dephase, float nearFloorPixel, float nearReachKm, MarchCounters counters) {
             float longitude = MathF.Atan2(normal.Y, normal.X);
             float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
             float u = .5f + longitude / MathF.Tau, v = .5f - latitude / MathF.PI;
             float occlusion = CastOcclusion(grid, normal, sun, incidence, grid.SampleKm(u, v, relief), step, relief,
-                refineHorizon, nearField: nearField, dephase: dephase, nearFloorPixel: nearFloorPixel);
+                refineHorizon, nearField: nearField, dephase: dephase, nearFloorPixel: nearFloorPixel,
+                nearReachKm: nearReachKm, counters: counters);
             // Photo lights its slopes directly, so its shared mask only adds cast shadows.
             if (!includeSlope || occlusion >= 1) return occlusion;
             float localIncidence = TerrainIncidence(grid, normal, sun, longitude, latitude, u, v, relief);
@@ -176,7 +186,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private static float TerminatorShade(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
             float incidence, float step, bool includeSlope, float emission, ReliefKernel relief, bool refineHorizon,
-            bool nearField, bool dephase, float nearFloorPixel) {
+            bool nearField, bool dephase, float nearFloorPixel, float nearReachKm, MarchCounters counters) {
             float longitude = MathF.Atan2(normal.Y, normal.X);
             float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
             float u = .5f + longitude / MathF.Tau, v = .5f - latitude / MathF.PI;
@@ -191,7 +201,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 return 1;
 
             float occlusion = CastOcclusion(grid, normal, sun, incidence, localKm, step, relief, refineHorizon,
-                signedHorizon: true, nearField: nearField, dephase: dephase, nearFloorPixel: nearFloorPixel);
+                signedHorizon: true, nearField: nearField, dephase: dephase, nearFloorPixel: nearFloorPixel,
+                nearReachKm: nearReachKm, counters: counters);
             float sunlight = (1 - occlusion) * Math.Clamp(localIncidence * 5, 0, 1);
             if (incidence <= 0)
                 return 1 - sunlight * SmoothStep((incidence + GrazingIncidenceLimit) / .008f);
@@ -308,7 +319,9 @@ namespace Zakfo.Unphased.Features.atlas {
         // everything above it is the mask that gets drawn.
         internal static float CastOcclusion(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
             float incidence, float localKm, float step, ReliefKernel relief, bool refineHorizon,
-            bool signedHorizon = false, bool nearField = false, bool dephase = false, float nearFloorPixel = 0) {
+            bool signedHorizon = false, bool nearField = false, bool dephase = false, float nearFloorPixel = 0,
+            float nearReachKm = NearFieldArcKm, MarchCounters counters = null) {
+            if (counters != null) counters.Rays++;
             float heightRoom = (grid.HighestKm - localKm) / ElevationDatumKm;
             float cosine = MathF.Sqrt(Math.Max(0, 1 - incidence * incidence));
             if (cosine < 1e-6f) return 0;
@@ -336,29 +349,37 @@ namespace Zakfo.Unphased.Features.atlas {
             // costs more than it used to. With the near field off this is the same sequence of samples
             // as before, step for step.
             float fine = nearField && nearStep > 0 && nearStep < step ? nearStep : 0;
+            float nearFieldArc = nearReachKm / ElevationDatumKm;
             for (float arc = fine > 0 ? fine : step; arc <= reach;
-                 arc += (fine > 0 && arc < NearFieldArc) ? fine : step) {
+                 arc += (fine > 0 && arc < nearFieldArc) ? fine : step) {
                 float obstruction = Obstruction(arc);
                 if (obstruction > deepest) {
-                    if (obstruction >= 1) return 1;
+                    if (obstruction >= 1) {
+                        if (counters != null) counters.EarlyExits++;
+                        return 1;
+                    }
                     deepest = obstruction;
                     bestArc = arc;
                 }
             }
             // Refine a partially blocked ray around its strongest sample. Keep the
             // original start and reach of the march, and its early exit in full shadow.
-            float strideAtBest = fine > 0 && bestArc < NearFieldArc ? fine : step;
+            float strideAtBest = fine > 0 && bestArc < nearFieldArc ? fine : step;
             if (refineHorizon && bestArc > strideAtBest) {
                 float halfStep = .5f * strideAtBest;
                 deepest = Math.Max(deepest, Obstruction(bestArc - halfStep));
                 if (bestArc + halfStep <= reach)
                     deepest = Math.Max(deepest, Obstruction(bestArc + halfStep));
-                if (deepest >= 1) return 1;
+                if (deepest >= 1) {
+                    if (counters != null) counters.EarlyExits++;
+                    return 1;
+                }
             }
             // Fraction of the circular solar disk below the highest sampled obstruction.
             return deepest == -1 ? 0 : .5f + (MathF.Asin(deepest) + deepest * MathF.Sqrt(1 - deepest * deepest)) / MathF.PI;
 
             float Obstruction(float arc) {
+                if (counters != null) counters.Probes++;
                 var (sin, cos) = MathF.SinCos(arc);
                 var sample = normal * cos + sunward * sin;
                 float u = .5f + MathF.Atan2(sample.Y, sample.X) / MathF.Tau;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.11.0 Beta
+
+- Added a reusable [Lunar Atlas render benchmark](docs/LUNAR-RENDER-BENCHMARK.md). It uses installed
+  caches and fixed observing geometry to compare terrain tiers, shadow ray steps and edge sampling.
+  It exports matched renders, stage timings and probe counts.
+- Added a [152 ppd WAC_EMP polar colour pilot plan](docs/LUNAR-WAC-EMP-PILOT.md) for subsequent imagery
+  comparisons. This release adds the benchmark and preserves the Atlas's render defaults.
+
 ## 0.11.10.1 Beta
 
 ### The near-field march stops at half a mask pixel
