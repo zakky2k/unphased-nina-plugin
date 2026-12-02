@@ -5,10 +5,17 @@
 The 0.11.18.0 Beta adds **Cache transfer** under **Elevation map** and **Base photo**.
 Export writes a dated, flat folder with all recognised installed Atlas caches and a
 versioned SHA-256 manifest. The common local root remains
-`%LOCALAPPDATA%\Unphased\lunar-atlas`. The transfer excludes source files, benchmark
-fixtures, and the receiving machine's map selections. Import stages and checks missing
+`%LOCALAPPDATA%\Unphased\lunar-atlas`. Source files, benchmark fixtures, and selection
+markers stay outside the bundle. Import stages and checks missing
 files before installing them, reuses the bounded WAC and Copernicus archive validators,
 and preserves existing caches. [Cache transfer runbook](LUNAR-ATLAS-CACHE-TRANSFER.md)
+
+Commit `b71dd16` passed 320 standard tests. The explicit test exported and reimported a
+20-file, 6,401,419,601-byte bundle with NASA photos, LOLA elevations, regional imagery
+and all ten 304 ppd WAC zones. The round trip took 68 seconds on the local drive and
+every destination SHA-256 matched. The 0.11.18.0 Beta was installed locally after
+N.I.N.A. closed and all six deployed files matched the verified ZIP. The rollback is
+`artifacts/deployment-backups/local-0.11.17.0-before-0.11.18.0-20261203-000908020`.
 
 ## WAC sector installation
 

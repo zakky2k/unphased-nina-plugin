@@ -1,5 +1,7 @@
 # Transfer Lunar Atlas caches between N.I.N.A. installations
 
+Use Unphased Nights 0.11.18.0 Beta or later on both computers.
+
 1. On the computer that already has the maps installed, open **Lunar Atlas → Options →
    Elevation map → Cache transfer → Export all built caches…**. The same controls are also
    under **Base photo** in Photo mode.
@@ -8,8 +10,8 @@
    that whole folder in File Explorer. Keep `atlas-cache-bundle.json` beside the cache files.
 3. On the other computer, choose **Cache transfer → Import built caches…**. Select the
    dated folder containing `atlas-cache-bundle.json` and confirm. N.I.N.A. checks and copies
-   the missing caches to `%LOCALAPPDATA%\Unphased\lunar-atlas`. No network access or source
-   conversion is required. After import, choose the maps and overlays you want in the normal
+   the missing caches to `%LOCALAPPDATA%\Unphased\lunar-atlas`. The copy runs offline and
+   uses the prebuilt files as-is. After import, choose the maps and overlays in the normal
    Atlas menus. For WAC detail choose **Base photo → WAC_EMP sector photos →
    Use installed WAC sectors**.
 
