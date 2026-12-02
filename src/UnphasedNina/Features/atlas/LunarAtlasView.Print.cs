@@ -60,13 +60,14 @@ namespace Zakfo.Unphased.Features.atlas {
             };
             if (Map.Selected != null) details.Add($"Target  {dock.AtlasConsoleTarget.Replace("\n", "  ·  ")}");
             if (frame.PolarPhoto) details.Add(LunarPolarPhoto.NorthCredit);
+            if (frame.RegionalPhoto != null) details.Add(frame.RegionalPhoto.Credit);
 
             var legend = printMap.PrintLegend(shadowStrength > 0);
             ChartPrintPage Page(PrintOptions options) => new("Lunar Atlas", details, legend, (dc, bounds) => {
                 var crop = ExpandPrintBounds(reference, bounds.Size);
                 double scale = Math.Min(2, 3200 / Math.Max(bounds.Width, bounds.Height));
                 var rasters = RenderPrintRasters(view, crop, bounds.Size, scale, frame.Photo, frame.NightVision,
-                    frame.PolarPhoto, contrast, shadowStrength, fullShadows, CancellationToken.None);
+                    frame.PolarPhoto, frame.RegionalPhoto, contrast, shadowStrength, fullShadows, CancellationToken.None);
                 var terrain = PrintGround(printMap, crop, bounds.Size, scale, rasters, shadowStrength);
                 dc.DrawImage(ComposePrintSurface(printMap, terrain, rasters.Shadows, bounds.Size, scale,
                     shadowStrength, options), bounds);
@@ -94,7 +95,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (previewGround == null) {
                     var crop = ExpandPrintBounds(reference, mapBounds.Size);
                     var rasters = await Task.Run(() => RenderPrintRasters(view, crop, mapBounds.Size, previewScale,
-                        frame.Photo, frame.NightVision, frame.PolarPhoto, contrast, shadowStrength, fullShadows,
+                        frame.Photo, frame.NightVision, frame.PolarPhoto, frame.RegionalPhoto, contrast, shadowStrength, fullShadows,
                         token), token);
                     token.ThrowIfCancellationRequested();
                     previewGround = PrintGround(printMap, crop, mapBounds.Size, previewScale, rasters, shadowStrength);
@@ -124,20 +125,21 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private static PrintRasters RenderPrintRasters(LunarProjection view, Rect crop, Size paper, double scale,
-            bool photo, bool nightVision, bool usePolarPhoto, double contrast, double shadowStrength,
+            bool photo, bool nightVision, bool usePolarPhoto, LunarRegionalPhoto regionalPhoto, double contrast, double shadowStrength,
             bool fullShadows, CancellationToken token) {
             int width = (int)Math.Ceiling(paper.Width * scale), height = (int)Math.Ceiling(paper.Height * scale);
             BitmapSource basePhoto = null, slopes = null, shadows = null;
             if (photo) {
                 using var polar = usePolarPhoto ? LunarPolarPhoto.TryOpenInstalled() : null;
+                using var regional = regionalPhoto?.TryOpen();
                 if (shadowStrength > 0) {
                     var scene = LunarAtlasRenderer.RenderWithSlopeLighting(view, crop, width, height, token,
-                        nightVision, detail: true, contrast: contrast, polarPhoto: polar);
+                        nightVision, detail: true, contrast: contrast, polarPhoto: polar, regionalPhoto: regional);
                     basePhoto = scene.Unlit;
                     slopes = scene.Lit;
                 } else {
                     basePhoto = LunarAtlasRenderer.Render(view, crop, width, height, token,
-                        nightVision, contrast: contrast, detail: true, polarPhoto: polar);
+                        nightVision, contrast: contrast, detail: true, polarPhoto: polar, regionalPhoto: regional);
                 }
             }
             if (shadowStrength > 0) {

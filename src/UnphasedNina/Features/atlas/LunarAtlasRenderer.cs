@@ -65,14 +65,14 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal static BitmapSource Render(LunarProjection projection, Rect bounds, int width, int height,
             CancellationToken token, bool nightVision = false, PhotoTexture source = null, double contrast = 1,
-            bool detail = false, LunarPolarPhoto polarPhoto = null) =>
+            bool detail = false, LunarPolarPhoto polarPhoto = null, LunarPolarPhoto regionalPhoto = null) =>
             RenderPhoto(projection, bounds, width, height, token, nightVision, source, null, detail, contrast,
-                polarPhoto: polarPhoto).Unlit;
+                polarPhoto: polarPhoto, regionalPhoto: regionalPhoto).Unlit;
 
         internal static PhotoFrame RenderWithSlopeLighting(LunarProjection projection, Rect bounds, int width,
             int height, CancellationToken token, bool nightVision, bool detail = false, double contrast = 1,
             ReliefKernel relief = ReliefKernel.Legacy, LunarPolarPhoto polarPhoto = null,
-            byte[] polarContribution = null) {
+            byte[] polarContribution = null, LunarPolarPhoto regionalPhoto = null) {
             using var terrain = detail
                 ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
                 : null;
@@ -81,13 +81,13 @@ namespace Zakfo.Unphased.Features.atlas {
                 terrain == null
                     ? LunarElevation.Current
                     : LunarElevation.DetailGrid(terrain, caps), detail, contrast, relief, polarPhoto,
-                polarContribution);
+                polarContribution, regionalPhoto);
         }
 
         private static PhotoFrame RenderPhoto(LunarProjection projection, Rect bounds, int width, int height,
             CancellationToken token, bool nightVision, PhotoTexture source, LunarElevation.HeightGrid grid,
             bool detail = false, double contrast = 1, ReliefKernel relief = ReliefKernel.Legacy,
-            LunarPolarPhoto polarPhoto = null, byte[] polarContribution = null) {
+            LunarPolarPhoto polarPhoto = null, byte[] polarContribution = null, LunarPolarPhoto regionalPhoto = null) {
             token.ThrowIfCancellationRequested();
             var texture = source ?? Color();
             var tone = Combine(ContrastLut(contrast), texture.Tone);
@@ -120,15 +120,19 @@ namespace Zakfo.Unphased.Features.atlas {
                     float u = .5f + longitude / Tau;
                     float v = .5f - latitude / MathF.PI;
                     float alphaFactor = pixels[index + 3] / 255f;
-                    if (polarPhoto == null) {
+                    if (polarPhoto == null && regionalPhoto == null) {
                         if (tiles == null) SampleColor(texture, u, v, alphaFactor, pixels, index, tone);
                         else SampleColor(tiles, u, v, alphaFactor, pixels, index, tone);
                     } else {
-                        float weight = tiles == null
-                            ? SamplePolarColor(texture, u, v, latitude, longitude, polarPhoto, alphaFactor, pixels,
-                                index, tone)
-                            : SamplePolarColor(tiles, u, v, latitude, longitude, polarPhoto, alphaFactor, pixels,
-                                index, tone);
+                        double latitudeDegrees = latitude * RadiansToDegrees, longitudeDegrees = longitude * RadiansToDegrees;
+                        float red = 0, green = 0, blue = 0, weight = 0;
+                        bool useRegion = regionalPhoto != null && regionalPhoto.TrySample(latitudeDegrees,
+                            longitudeDegrees, out red, out green, out blue, out weight);
+                        if (!useRegion && polarPhoto != null)
+                            polarPhoto.TrySample(latitudeDegrees, longitudeDegrees, out red, out green, out blue, out weight);
+                        var sample = (Red: red, Green: green, Blue: blue, Weight: weight);
+                        if (tiles == null) SampleOverlayColor(texture, u, v, sample, alphaFactor, pixels, index, tone);
+                        else SampleOverlayColor(tiles, u, v, sample, alphaFactor, pixels, index, tone);
                         if (polarContribution != null) {
                             byte mark = (byte)Math.Clamp((int)MathF.Ceiling(weight * 255), 0, 255);
                             polarContribution[index] = polarContribution[index + 1] = polarContribution[index + 2] = mark;
@@ -186,41 +190,37 @@ namespace Zakfo.Unphased.Features.atlas {
         /// untouched, byte for byte, which is what lets an equatorial control render prove that an
         /// installed polar overlay costs nothing where it does not apply.
         /// </summary>
-        private static float SamplePolarColor(PhotoTexture texture, float u, float v, float latitude,
-            float longitude, LunarPolarPhoto polar, float light, byte[] pixels, int index, byte[] tone) {
+        private static void SampleOverlayColor(PhotoTexture texture, float u, float v,
+            (float Red, float Green, float Blue, float Weight) overlay, float light, byte[] pixels, int index,
+            byte[] tone) {
             GetSample(u, v, texture.Width, texture.Height, out int a, out int b, out int c, out int d, out float x, out float y);
             var values = texture.Color;
-            polar.TrySample(latitude * RadiansToDegrees, longitude * RadiansToDegrees, out float red,
-                out float green, out float blue, out float weight);
             for (int channel = 0; channel < 3; channel++) {
                 float top = values[3 * a + channel] * (1 - x) + values[3 * b + channel] * x;
                 float bottom = values[3 * c + channel] * (1 - x) + values[3 * d + channel] * x;
                 float mosaic = top * (1 - y) + bottom * y;
-                float polarSample = channel == 0 ? blue : channel == 1 ? green : red;
-                pixels[index + channel] = (byte)(tone[MixPolarColor(mosaic, polarSample, weight)] * light);
+                float detail = channel == 0 ? overlay.Blue : channel == 1 ? overlay.Green : overlay.Red;
+                pixels[index + channel] = (byte)(tone[MixPolarColor(mosaic, detail, overlay.Weight)] * light);
             }
-            return weight;
         }
 
-        private static float SamplePolarColor(LunarRasterCache.Reader tiles, float u, float v, float latitude,
-            float longitude, LunarPolarPhoto polar, float light, byte[] pixels, int index, byte[] tone) {
+        private static void SampleOverlayColor(LunarRasterCache.Reader tiles, float u, float v,
+            (float Red, float Green, float Blue, float Weight) overlay, float light, byte[] pixels, int index,
+            byte[] tone) {
             int width = tiles.Width;
             GetSample(u, v, width, tiles.Height, out int a, out int b, out int c, out int d, out float x, out float y);
             a = tiles.ColorAt(a % width, a / width);
             b = tiles.ColorAt(b % width, b / width);
             c = tiles.ColorAt(c % width, c / width);
             d = tiles.ColorAt(d % width, d / width);
-            polar.TrySample(latitude * RadiansToDegrees, longitude * RadiansToDegrees, out float red,
-                out float green, out float blue, out float weight);
             for (int channel = 0; channel < 3; channel++) {
                 int shift = channel * 8;
                 float top = (a >> shift & 255) * (1 - x) + (b >> shift & 255) * x;
                 float bottom = (c >> shift & 255) * (1 - x) + (d >> shift & 255) * x;
                 float mosaic = top * (1 - y) + bottom * y;
-                float polarSample = channel == 0 ? blue : channel == 1 ? green : red;
-                pixels[index + channel] = (byte)(tone[MixPolarColor(mosaic, polarSample, weight)] * light);
+                float detail = channel == 0 ? overlay.Blue : channel == 1 ? overlay.Green : overlay.Red;
+                pixels[index + channel] = (byte)(tone[MixPolarColor(mosaic, detail, overlay.Weight)] * light);
             }
-            return weight;
         }
 
         private static byte MixPolarColor(float mosaic, float polar, float weight) {
