@@ -1,5 +1,20 @@
 # Handoff
 
+## WAC sector installation
+
+The 0.11.16.0 Beta replaces the sector menu's benchmark `.tiles` picker with the usual Atlas
+workflows. **Verify and build cache** uses published IMG originals from the Documents source
+archive or the Atlas cache folder. **Download and build cache** uses the pinned LROC files for
+any missing bands. Conversion runs in N.I.N.A., and the hardened cache validator checks the output
+before it replaces an installed sector. Existing IMG originals stay in place. The 20 prepared
+packages remain available for the render benchmark. See the [sector runbook](LUNAR-WAC-EMP-FULL-COVERAGE.md#prepare-and-test-local-sector-packages).
+
+Native conversions from the local originals passed for Copernicus at 152 and 304 ppd and the
+south cap at 304 ppd. The three checks compared 50.84 million colour channel values to the prepared
+packages. All sampled valid-data masks agreed, and 482 channel values differed by one level.
+The direct PDS range check passed for all four Copernicus originals. A multi-gigabyte download
+was unnecessary with the originals already archived.
+
 ## Optional lunar globe
 
 The 0.11.15.0 Beta adds **Display mode → Globe view**. Drag rotates a Moon-fixed camera and keeps

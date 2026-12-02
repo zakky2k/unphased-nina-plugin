@@ -206,10 +206,19 @@ python tools/check-wac-emp-sector-registration.py --archive $wacArchive --sector
 python tools/prepare-wac-emp-sector.py --archive $wacArchive --sector E300N3150 --ppd 304 --registration artifacts/wac-emp-full/registration/E300N3150.json --out $wacOutput
 ```
 
-In N.I.N.A., open **Lunar Atlas → Photo → Base photo → WAC_EMP sector photos**, choose a coverage
-area and pitch, and import the corresponding `.tiles` file. The confirmation shows the staged-copy
-space and the original source link. Selecting a 304 ppd package also supplies 152 ppd colour for
-the area. The renderer prefers the 304 ppd package where present and uses installed 152 ppd colour,
+In N.I.N.A. 0.11.16.0 Beta, open **Lunar Atlas → Photo → Base photo → WAC_EMP sector photos** and
+select a coverage area and pitch. The sector menu looks for the published `.IMG` filenames in the
+Documents source archive under `LROC/WAC_EMP`, and in `%LOCALAPPDATA%\Unphased\lunar-atlas`.
+Choose **Verify and build cache** when the originals are present, or **Download and build cache**
+to fetch missing files from LROC PDS. The confirmation lists the required files, transfer size and
+free space. Existing originals stay in place. The native converter uses the measured hashes and
+registration from `LunarWacRecipes.json`, then checks the staged cache before activating it.
+
+In 0.11.15.0 and earlier sector builds, **Import local cache** accepted the prepared files under
+`artifacts/wac-emp-full/overlays`. The filenames follow `wac-emp-<lowercase sector code>-<pitch>.tiles`,
+using the codes in the download checklist and `p900n0000` / `p900s0000` for the caps. Those packages
+are still fixtures for the renderer benchmark. Selecting a 304 ppd package also supplies 152 ppd colour
+for the area. The renderer prefers the 304 ppd package where present and uses installed 152 ppd colour,
 the existing north overlay, or the selected NASA photo for gaps. An explicitly selected Copernicus
 photo still takes precedence around Copernicus. The sector layer activates at deep zoom and can be
 turned off from the same menu while keeping its cached files.
@@ -233,7 +242,8 @@ In 0.11.15.0 Beta, choose **Display mode → Globe view**. Drag to rotate, Shift
 scroll to zoom. **Fit** returns to the Earth-facing view for the selected site and instant and
 restores the previous Atlas or Photo mode. Globe photos are shown without simulated lunar shadows.
 
-For a far-side test, open **Base photo → WAC_EMP sector photos → 0–60°N, 90–180°E** and import
-`wac-emp-e300n1350-304.tiles` from `artifacts/wac-emp-full/overlays`. Rotate to about 20°N, 140°E
-and zoom in so the Atlas uses the WAC layer. The base photo fills uninstalled areas and supplies
+For a far-side test, open **Base photo → WAC_EMP sector photos → 0–60°N, 90–180°E → 304 ppd** and
+build the cache in N.I.N.A. In 0.11.15.0, use `wac-emp-e300n1350-304.tiles` from
+`artifacts/wac-emp-full/overlays` in the import dialog. Rotate to about 20°N, 140°E and zoom in so
+the Atlas uses the WAC layer. The base photo fills uninstalled areas and supplies
 the overview. The globe uses the same optional cache settings as Photo mode.

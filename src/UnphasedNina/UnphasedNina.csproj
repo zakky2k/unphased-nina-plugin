@@ -24,6 +24,7 @@
     <EmbeddedResource Include="../../assets/lroc_color_4k.jpg" LogicalName="LunarAtlas.Color.jpg" />
     <EmbeddedResource Include="../../assets/lunar-elevation-1024.zlib" LogicalName="LunarAtlas.Elevation.zlib" />
     <EmbeddedResource Include="../../assets/lunar-map.tsv.gz" LogicalName="LunarAtlas.Map.gz" />
+    <EmbeddedResource Include="Features/atlas/LunarWacRecipes.json" LogicalName="LunarAtlas.WacRecipes.json" />
   </ItemGroup>
   <Import Project="../../build/Nina.targets" />
   <Import Project="../../build/Plugin.targets" />

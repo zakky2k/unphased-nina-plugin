@@ -170,6 +170,85 @@ public sealed class LunarPolarPhotoTests {
     }
 
     [Test]
+    public void WacSectorFindsArchivedAndHandFetchedBandsAndPreservesTheCacheOnFailure() {
+        var product = LunarWacPhoto.Products.Single(p => p.Key == "wac-emp-e300n0450-304");
+        string sourceRoot = Path.Combine(folder, "sources");
+        var empty = new LunarWacInstallation(product, sourceRoot);
+        Assert.That(empty.DownloadBytes, Is.EqualTo(3493598400L));
+        var missing = empty.Missing.ToArray();
+        Assert.That(missing.Select(source => source.FileName), Is.EqualTo(new[] {
+            "WAC_EMP_643NM_E300N0450_152P.IMG", "WAC_EMP_566NM_E300N0450_152P.IMG",
+            "WAC_EMP_415NM_E300N0450_152P.IMG", "WAC_EMP_643NM_E300N0450_304P.IMG"
+        }));
+
+        string archived = Path.Combine(sourceRoot, missing[0].ArchiveFolder);
+        Directory.CreateDirectory(archived);
+        File.WriteAllText(Path.Combine(archived, missing[0].FileName), "invalid original");
+        File.WriteAllText(Path.Combine(folder, missing[1].FileName), "invalid original");
+        var partial = new LunarWacInstallation(product, sourceRoot);
+        Assert.That(partial.DownloadBytes, Is.EqualTo(2495396160L));
+        Assert.That(partial.LocalPaths.Count(), Is.EqualTo(2));
+
+        foreach (var source in missing.Skip(2)) File.WriteAllText(Path.Combine(folder, source.FileName), "invalid original");
+        File.WriteAllText(product.InstalledPath, "previous cache");
+        var complete = new LunarWacInstallation(product, sourceRoot);
+        Assert.That(complete.DownloadBytes, Is.Zero);
+        Assert.That(() => complete.InstallAsync(null!, CancellationToken.None).GetAwaiter().GetResult(),
+            Throws.TypeOf<InvalidDataException>().With.Message.Contains(missing[0].FileName));
+        Assert.That(File.ReadAllText(product.InstalledPath), Is.EqualTo("previous cache"));
+        Assert.That(Directory.EnumerateFiles(folder, "*.part"), Is.Empty);
+    }
+
+    [TestCase("wac-emp-e300n3150-152", Explicit = true)]
+    [TestCase("wac-emp-e300n3150-304", Explicit = true)]
+    [TestCase("wac-emp-p900s0000-304", Explicit = true)]
+    public void BuildsWacSectorFromOriginalsToMatchTheApprovedPhoto(string key) {
+        string sources = Environment.GetEnvironmentVariable("UNPHASED_WAC_SOURCE_ARCHIVE")
+            ?? throw new InvalidOperationException("Set UNPHASED_WAC_SOURCE_ARCHIVE to the original WAC_EMP archive.");
+        string fixtures = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_BENCH_OVERLAYS")
+            ?? throw new InvalidOperationException("Set UNPHASED_LUNAR_BENCH_OVERLAYS to the approved WAC caches.");
+        var product = LunarWacPhoto.Products.Single(p => p.Key == key);
+        var plan = new LunarWacInstallation(product, sources);
+        Assert.That(plan.DownloadBytes, Is.Zero, "This test uses the archived originals.");
+        plan.InstallAsync(null!, CancellationToken.None).GetAwaiter().GetResult();
+
+        using var actual = ZipFile.OpenRead(product.InstalledPath);
+        using var expected = ZipFile.OpenRead(Path.Combine(fixtures, key + ".tiles"));
+        Assert.That(actual.Entries.Count, Is.EqualTo(expected.Entries.Count));
+        int samples = 0, differences = 0, maximum = 0;
+        foreach (var tile in expected.Entries.Where((entry, i) => entry.Name != "manifest.json" && i % 53 == 0)) {
+            var reference = PngPixels(tile);
+            var built = PngPixels(actual.GetEntry(tile.Name)!);
+            Assert.That(built.Length, Is.EqualTo(reference.Length));
+            for (int i = 0; i < reference.Length; i += 4) {
+                if (built[i + 3] != reference[i + 3]) Assert.Fail($"Alpha differs in {tile.Name} at {i / 4}.");
+                if (reference[i + 3] == 0) continue;
+                for (int ch = 0; ch < 3; ch++) {
+                    int error = Math.Abs(built[i + ch] - reference[i + ch]);
+                    maximum = Math.Max(maximum, error);
+                    differences += error > 0 ? 1 : 0;
+                    samples++;
+                }
+            }
+        }
+        Assert.That(samples, Is.GreaterThan(100_000));
+        Assert.That(maximum, Is.LessThanOrEqualTo(1));
+        Assert.That((double)differences / samples, Is.LessThan(.001));
+        TestContext.Progress.WriteLine($"{key}: {product.InstalledBytes:N0} cache bytes. Compared {samples:N0} channels, "
+            + $"{differences:N0} differ by one level.");
+        Assert.That(Directory.EnumerateFiles(folder, "*.part"), Is.Empty);
+
+        static byte[] PngPixels(ZipArchiveEntry tile) {
+            using var input = tile.Open();
+            using var stream = new MemoryStream();
+            input.CopyTo(stream);
+            stream.Position = 0;
+            var frame = new PngBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
+            return Bytes(new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0));
+        }
+    }
+
+    [Test]
     public void GlobeDragReachesTheFarSideAndKeepsAStableBasisAtThePoles() {
         var geometry = LunarAtlasGeometry.Calculate(new DateTimeOffset(2026, 1, 29, 10, 0, 0, TimeSpan.Zero),
             new Site(50.0755, 14.4378, 250));
