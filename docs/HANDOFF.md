@@ -41,6 +41,16 @@ alone. Dense uniform marches are opt-in. The full viewport pilot spent substanti
 reference than on the interactive policies, so the accuracy check runs on a separate small crop at the
 same projected pitch.
 
+The released colour upgrade remains north-polar only. The
+[Copernicus regional pilot](LUNAR-MIDLATITUDE-PHOTO-PILOT.md) uses bounded WAC_EMP PDS crops and
+a Kaguya Moon Trek crop in the harness. It holds terrain and shadows fixed while comparing
+152 ppd colour, 304 ppd red detail over that colour, and Kaguya.
+The fixed-view comparison held every viewport sample constant at 2.51° and 22.44° Sun.
+Kaguya resolved the most detail and retained source lighting. The 304 ppd red correction
+is measured locally at Copernicus. The 0.11.13.0 Beta exposes WAC with 304 ppd brightness
+detail and Kaguya as separate opt-in local imports in the same plugin. See the [N.I.N.A. test steps](LUNAR-MIDLATITUDE-PHOTO-PILOT.md#try-it-in-nina).
+Full-sector WAC and wider Kaguya are separate decisions.
+
 The first completed Desktop rows separate cost from appearance. With the 120 m caps at Hermite A,
 coarse + edges took 4.69 s, fine without edges 3.39 s, fine + edges 7.20 s, and fine + edges with a
 2.5 km reach 6.64 s. The shorter march changed at least 16 levels in only 0.36% of visible pixels in

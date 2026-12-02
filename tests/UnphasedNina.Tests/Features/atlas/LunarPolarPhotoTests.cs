@@ -131,6 +131,70 @@ public sealed class LunarPolarPhotoTests {
         Assert.That(LunarPolarPhoto.TryOpen("never-installed"), Is.Null);
     }
 
+    [Test]
+    public void RegionalBenchmarkUsesPixelCentresAndLongitudeWrapping() {
+        const string key = "regional";
+        Write(key, (column, row) => (column % 251, row % 249, 30, 255));
+        File.WriteAllText(LunarPolarPhoto.SidecarPath(key), JsonSerializer.Serialize(new {
+            format = "unphased-regional-photo-v1", key, width = Size, height = Size, tileSize = Tile,
+            geometry = new { westSampleCentre = -21.0, northSampleCentre = 10.0, pixelsPerDegree = 304 },
+            colourMatch = new { gains = new[] { 1, 1, 1 } },
+        }));
+        Assert.That(() => LunarPolarPhoto.OpenRequired(key), Throws.TypeOf<InvalidDataException>());
+        using var photo = LunarPolarPhoto.OpenRequired(key, allowRegional: true);
+        Assert.That(photo.TrySample(10 - 26d / 304, 339 + 43d / 304, out float red, out float green,
+            out float blue, out float weight), Is.True);
+        Assert.That(red, Is.EqualTo(43f).Within(.0001));
+        Assert.That(green, Is.EqualTo(26f).Within(.0001));
+        Assert.That(blue, Is.EqualTo(30f));
+        Assert.That(weight, Is.EqualTo(1f));
+        Assert.That(photo.TrySample(10, -22, out _, out _, out _, out _), Is.False);
+        Assert.That(photo.TrySample(11, -21, out _, out _, out _, out _), Is.False);
+    }
+
+    [Test, Explicit("Set UNPHASED_LUNAR_BENCH_OVERLAYS to the prepared Copernicus packages.")]
+    public void InstallsAndSwitchesTheCopernicusPhotos() {
+        string fixtures = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_BENCH_OVERLAYS")
+            ?? throw new InvalidOperationException("Set UNPHASED_LUNAR_BENCH_OVERLAYS.");
+        var wac = LunarRegionalPhoto.Wac;
+        var kaguya = LunarRegionalPhoto.Kaguya;
+        string wacPath = Path.Combine(fixtures, wac.Key + ".tiles");
+        string kaguyaPath = Path.Combine(fixtures, kaguya.Key + ".tiles");
+        wac.ImportAsync(wacPath, null!, CancellationToken.None).GetAwaiter().GetResult();
+        Assert.That(LunarRegionalPhoto.Selected(), Is.Null);
+        LunarRegionalPhoto.Select(wac);
+        Assert.That(LunarRegionalPhoto.Selected(), Is.EqualTo(wac));
+        Assert.That(() => wac.ImportAsync(kaguyaPath, null!, CancellationToken.None).GetAwaiter().GetResult(),
+            Throws.TypeOf<InvalidDataException>());
+        Assert.That(LunarRegionalPhoto.Selected(), Is.EqualTo(wac));
+        kaguya.ImportAsync(kaguyaPath, null!, CancellationToken.None).GetAwaiter().GetResult();
+        LunarRegionalPhoto.Select(kaguya);
+        Assert.That(LunarRegionalPhoto.Selected(), Is.EqualTo(kaguya));
+
+        var projection = new LunarProjection(LunarAtlasGeometry.Calculate(
+            new DateTimeOffset(2026, 1, 29, 10, 0, 0, TimeSpan.Zero), new Site(50.0755, 14.4378, 250)), false);
+        Assert.That(projection.TryProject(LunarProjection.Direction(9.62, -20.08), out var centre), Is.True);
+        var crop = new Rect(centre.X - .005, centre.Y - .004, .01, .008);
+        using var wacPhoto = wac.TryOpen();
+        using var kaguyaPhoto = kaguya.TryOpen();
+        Assert.That(wacPhoto, Is.Not.Null);
+        Assert.That(kaguyaPhoto, Is.Not.Null);
+        var plain = LunarAtlasRenderer.Render(projection, crop, 96, 80, CancellationToken.None);
+        var colour = LunarAtlasRenderer.Render(projection, crop, 96, 80, CancellationToken.None,
+            detail: true, regionalPhoto: wacPhoto);
+        var mono = LunarAtlasRenderer.Render(projection, crop, 96, 80, CancellationToken.None,
+            detail: true, regionalPhoto: kaguyaPhoto);
+        Assert.That(Bytes(colour), Is.Not.EqualTo(Bytes(plain)));
+        Assert.That(Bytes(mono), Is.Not.EqualTo(Bytes(colour)));
+        var pixels = Bytes(mono);
+        int at = (40 * 96 + 48) * 4;
+        Assert.That(pixels[at], Is.EqualTo(pixels[at + 1]).And.EqualTo(pixels[at + 2]));
+        kaguya.Remove();
+        Assert.That(LunarRegionalPhoto.Selected(), Is.Null);
+        Assert.That(wac.InstalledBytes, Is.Positive);
+        Assert.That(Directory.EnumerateFiles(folder, "*.part"), Is.Empty);
+    }
+
     [Test, Explicit("Set UNPHASED_WAC_EMP_TEST_ARCHIVE to the prepared north cache.")]
     public void ImportsThePreparedNorthArchiveAndKeepsTheLastGoodCopy() {
         string source = Environment.GetEnvironmentVariable("UNPHASED_WAC_EMP_TEST_ARCHIVE")

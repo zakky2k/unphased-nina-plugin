@@ -45,7 +45,8 @@ namespace Zakfo.Unphased.Features.atlas {
         private readonly DispatcherTimer resizeTimer;
         private DispatcherOperation overlayUpdate;
         private CancellationTokenSource imagePending;
-        private (DateTimeOffset Instant, Site Site, bool Horizon, bool NightVision, bool Photo, bool PolarPhoto)? displayed;
+        private (DateTimeOffset Instant, Site Site, bool Horizon, bool NightVision, bool Photo, bool PolarPhoto,
+            LunarRegionalPhoto RegionalPhoto)? displayed;
         private LunarProjection? projection;
         private Vector pan;
         private Point dragPosition;
@@ -215,7 +216,7 @@ namespace Zakfo.Unphased.Features.atlas {
             var site = dock.AtlasSettings.EffectiveAtlasSite();
             var request = (Instant: dock.AtlasInstant, Site: site.GetValueOrDefault(), Horizon: horizonUp,
                 NightVision: dock.AtlasSettings.Scheme == ChartScheme.Night, Photo: IsPhoto,
-                PolarPhoto: IsPhoto && LunarPolarPhoto.Enabled);
+                PolarPhoto: IsPhoto && LunarPolarPhoto.Enabled, RegionalPhoto: IsPhoto ? LunarRegionalPhoto.Selected() : null);
             if (site.HasValue && displayed == request) return;
             pending?.Cancel();
             pending = null;
@@ -248,7 +249,8 @@ namespace Zakfo.Unphased.Features.atlas {
                     var projection = new LunarProjection(geometry, request.Horizon);
                     var photo = request.Photo
                         ? RenderViewPhoto(projection, new Rect(-1, -1, 2, 2), LunarAtlasRenderer.FrameSize,
-                            LunarAtlasRenderer.FrameSize, job.Token, request.NightVision, request.PolarPhoto, contrast)
+                            LunarAtlasRenderer.FrameSize, job.Token, request.NightVision, request.PolarPhoto,
+                            request.RegionalPhoto, contrast)
                         : default;
                     return (Projection: projection, Photo: photo,
                         Readout: ConsoleReadouts(request.Instant, request.Site, geometry));
@@ -479,7 +481,10 @@ namespace Zakfo.Unphased.Features.atlas {
             // not an alternative to the elevation grid: it replaces the coarse rows the grid has between
             // 75 and 90 degrees, and stays chosen independently of which grid is active everywhere else.
             if (elevation) AddPolarRows(menu, button);
-            else AddPolarPhotoRow(menu, button);
+            else {
+                AddPolarPhotoRow(menu, button);
+                AddRegionalPhotoRows(menu, button);
+            }
             OpenMenu(button, menu);
         }
 
@@ -551,6 +556,84 @@ namespace Zakfo.Unphased.Features.atlas {
             LunarPolarPhoto.SelectInstalled(enabled);
             UpdateZoomCap();
             if (IsPhoto) InvalidateScene();
+        }
+
+        private void AddRegionalPhotoRows(ContextMenu menu, Button button) {
+            var selected = LunarRegionalPhoto.Selected();
+            var section = MenuEntry("Copernicus regional photos (test)", "Optional local photo crops for deep zoom.");
+            foreach (var option in LunarRegionalPhoto.Options) {
+                long bytes = option.InstalledBytes;
+                var row = MenuEntry(option.Name + (option == selected ? " (active)" : bytes > 0 ? " (installed)" : ""),
+                    option == LunarRegionalPhoto.Kaguya ? "Detailed grayscale photo with source lighting."
+                        : "WAC colour with fine brightness detail around Copernicus.");
+                row.Items.Add(MenuAction(bytes > 0 ? "Replace local cache…" : "Import local cache…",
+                    "Choose the matching prepared regional .tiles package.", () => ImportRegionalPhoto(button, option)));
+                if (bytes > 0) {
+                    if (option != selected)
+                        row.Items.Add(MenuAction("Use this regional photo", "The Atlas remembers which regional photo you select.",
+                            () => ApplyRegionalPhoto(option)));
+                    row.Items.Add(MenuAction($"Remove cache ({FormatBytes(bytes)})", "Remove the installed copy.",
+                        () => RemoveRegionalPhoto(option, bytes)));
+                }
+                section.Items.Add(row);
+            }
+            if (selected != null) {
+                var centre = MenuAction("Centre on Copernicus", "Centre the current view at 9.62°N, 20.08°W.",
+                    CentreOnCopernicus);
+                centre.IsEnabled = IsPhoto && projection.HasValue;
+                section.Items.Add(centre);
+                section.Items.Add(MenuAction("Turn off regional photo", "Keep both caches for later use.",
+                    () => ApplyRegionalPhoto(null)));
+            }
+            menu.Items.Add(section);
+        }
+
+        private void ImportRegionalPhoto(Button button, LunarRegionalPhoto option) {
+            var owner = Window.GetWindow(this);
+            var picker = new Microsoft.Win32.OpenFileDialog {
+                Title = "Choose the prepared Copernicus photo cache",
+                Filter = "Lunar regional photo cache (*.tiles)|*.tiles",
+                CheckFileExists = true,
+                FileName = option.Key + ".tiles",
+            };
+            if (picker.ShowDialog(owner) != true) return;
+            string size = FormatBytes(new FileInfo(picker.FileName).Length);
+            if (!LunarAtlasDetailDialog.Confirm(owner, option.Name,
+                    option.Description + $"\n\nThe {size} local package is verified and copied for offline use. "
+                    + "The selected base photo fills gaps. At the highest zoom, full-resolution shadows may take longer."
+                    + "\n\n" + option.Credit, option.Source, "Verify and install")) return;
+            StartDownload(button, (progress, token) => option.ImportAsync(picker.FileName, progress, token),
+                () => ApplyRegionalPhoto(option), "Could not import the Copernicus photo cache.");
+        }
+
+        private void RemoveRegionalPhoto(LunarRegionalPhoto option, long bytes) {
+            if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), option.Name,
+                    $"Remove the installed {FormatBytes(bytes)} regional photo?", option.Source, "Remove")) return;
+            option.Remove();
+            RefreshRegionalPhoto();
+        }
+
+        private void ApplyRegionalPhoto(LunarRegionalPhoto option) {
+            LunarRegionalPhoto.Select(option);
+            RefreshRegionalPhoto();
+        }
+
+        private void RefreshRegionalPhoto() {
+            UpdateZoomCap();
+            if (IsPhoto) InvalidateScene();
+        }
+
+        private void CentreOnCopernicus() {
+            if (dock == null || projection is not { } frame) return;
+            if (!frame.TryProject(LunarProjection.Direction(9.62, -20.08), out var target)) {
+                Status.Text = "Copernicus is behind the lunar limb at the selected time.";
+                return;
+            }
+            double zoom = dock.BoundAtlasZoom(192);
+            double radius = FitDiameter * zoom / 2;
+            pan = new Vector(-target.X * radius, -target.Y * radius);
+            dock.SetAtlasZoom(zoom);
+            UpdateViewport();
         }
 
         private void AddPolarRows(ContextMenu menu, Button button) {
@@ -782,6 +865,10 @@ namespace Zakfo.Unphased.Features.atlas {
         // Deep zoom is only useful while a NASA map finer than the bundled ones is active.
         private void UpdateZoomCap() {
             if (dock == null) return;
+            if (IsPhoto && LunarRegionalPhoto.Selected() != null) {
+                dock.SetAtlasZoomCap(192, regionalPhoto: true);
+                return;
+            }
             double factor = 1;
             if (LunarAtlasAssets.Selected(true) is { Tiled: true } elevationAsset)
                 factor = Math.Max(factor, elevationAsset.Width / (double)LunarAtlasAssets.ElevationWidth);
@@ -1019,7 +1106,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 double contrast = ImageContrast.Value;
                 var photo = await renders.RunAsync(() => RenderViewPhoto(frame, new Rect(-1, -1, 2, 2),
                     LunarAtlasRenderer.FrameSize, LunarAtlasRenderer.FrameSize, job.Token, key.NightVision,
-                    key.PolarPhoto, contrast),
+                    key.PolarPhoto, key.RegionalPhoto, contrast),
                     job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (imagePending != job || job.IsCancellationRequested || displayed != key) return;
@@ -1068,7 +1155,7 @@ namespace Zakfo.Unphased.Features.atlas {
             try {
                 double contrast = ImageContrast.Value;
                 var photo = await renders.RunAsync(() => RenderViewPhoto(frame, crop.Bounds, crop.Width,
-                    crop.Height, job.Token, key.NightVision, key.PolarPhoto, contrast, detail: true),
+                    crop.Height, job.Token, key.NightVision, key.PolarPhoto, key.RegionalPhoto, contrast, detail: true),
                     job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (detailPending != job || job.IsCancellationRequested || displayed != key) return;
@@ -1087,10 +1174,11 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private static LunarAtlasRenderer.PhotoFrame RenderViewPhoto(LunarProjection frame, Rect bounds,
             int width, int height, CancellationToken token, bool nightVision, bool usePolarPhoto,
-            double contrast, bool detail = false) {
+            LunarRegionalPhoto regionalPhoto, double contrast, bool detail = false) {
             using var polar = usePolarPhoto ? LunarPolarPhoto.TryOpenInstalled() : null;
+            using var regional = regionalPhoto?.TryOpen();
             return LunarAtlasRenderer.RenderWithSlopeLighting(frame, bounds, width, height, token, nightVision,
-                detail: detail, contrast: contrast, polarPhoto: polar);
+                detail: detail, contrast: contrast, polarPhoto: polar, regionalPhoto: regional);
         }
 
         private static void PlaceDetail(Image image, System.Windows.Media.Imaging.BitmapSource source, Rect bounds) {

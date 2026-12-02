@@ -58,3 +58,39 @@ These original files have arrived. Their measured byte counts and SHA-256 hashes
 | `LROC/WAC_EMP/south-152` | [WAC_EMP_566NM_P900S0000_152P.IMG](https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/DATA/MDR/WAC_EMP/WAC_EMP_566NM_P900S0000_152P.IMG) |
 | `LROC/WAC_EMP/south-152` | [WAC_EMP_415NM_P900S0000_152P.IMG](https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/DATA/MDR/WAC_EMP/WAC_EMP_415NM_P900S0000_152P.IMG) |
 | `LROC/WAC_EMP/north-304` | [WAC_EMP_643NM_P900N0000_304P.IMG](https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/DATA/MDR/WAC_EMP/WAC_EMP_643NM_P900N0000_304P.IMG) |
+
+## Equatorial and mid-latitude options
+
+[WAC_EMP](https://data.lroc.im-ldi.com/lroc/view_rdr/WAC_EMP) covers 60°S to 60°N with eight
+equirectangular tiles per band. Use the four longitude sectors below in both latitude halves.
+The polar source already archived at 304 ppd uses the separate `P900N0000` grid for 60–90°N.
+
+| Longitude, east-positive | 0–60°N tile | 0–60°S tile |
+|---|---|---|
+| 0–90°E | `E300N0450` | `E300S0450` |
+| 90–180°E | `E300N1350` | `E300S1350` |
+| 180–270°E | `E300N2250` | `E300S2250` |
+| 270–360°E | `E300N3150` | `E300S3150` |
+
+For 152 ppd RGB, fetch `WAC_EMP_{643,566,415}NM_<tile>_152P.IMG` per region. The same
+152 ppd grid is available in all seven bands. The 304 ppd tier uses `643NM` alone. Full
+mid-latitude coverage is 24 RGB IMG files (about 11 GiB), plus eight red IMG files (about
+15 GiB) if adding the 304 ppd layer. Estimates use the [152 ppd](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_EMP_643NM_E300N3150_152P)
+and [304 ppd](https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_EMP_643NM_E300N3150_304P)
+Copernicus sector products. Use this same sector first for a matched-view benchmark.
+
+The original IMG preserves calibrated samples and PDS metadata for ingest. The sampled 152 ppd
+plain TIF and PYR.TIF both have 13,680 × 9,120 8-bit grayscale base images. The sampled pyramid
+adds 256 × 256 block storage and reduced-resolution views of the same imagery. Use it for
+viewport reads or quick visual checks. An offline Atlas layer can build its own tile pyramid
+from the calibrated originals and keep the selected NASA photo as a fallback.
+
+Beyond WAC, the [Kaguya TC mosaics](https://www.hou.usra.edu/meetings/lpsc2014/pdf/2268.pdf)
+provide near-global monochrome imagery sampled at 7.4 m/pixel. The original source includes
+3° tiles with gaps, and a complete 16-bit mosaic grid is about 2 TB. The
+[Moon Trek tile service](https://trek.nasa.gov/tiles/Moon/EQ/Kaguya_TCortho_Mosaic_Global_4096ppd/1.0.0/WMTSCapabilities.xml)
+serves up to about 21 m/pixel at the equator and provides an inexpensive regional preview.
+[Controlled LROC NAC mosaics](https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_CONTROLLED_MOSAICS)
+provide finer photographic detail at specific targets. Keep photographic sources separate from
+the [SLDEM2015 512 ppd terrain](https://pgda.gsfc.nasa.gov/products/54) test so changes in
+simulated slopes and shadows can be attributed to the elevation grid.

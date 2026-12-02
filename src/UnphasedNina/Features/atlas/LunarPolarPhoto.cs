@@ -30,6 +30,7 @@ namespace Zakfo.Unphased.Features.atlas {
     /// </summary>
     internal sealed class LunarPolarPhoto : IDisposable {
         internal const string Format = "unphased-polar-photo-v1";
+        private const string RegionalFormat = "unphased-regional-photo-v1";
         internal const string NorthPilotKey = "wac-emp-north-152";
         internal const string NorthSource = "https://data.lroc.im-ldi.com/lroc/view_rdr/WAC_EMP";
         private const string PdsDirectory = "https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/DATA/MDR/WAC_EMP/";
@@ -56,7 +57,8 @@ namespace Zakfo.Unphased.Features.atlas {
         private readonly Dictionary<int, DecodedTile> tiles = new();
         private readonly Queue<int> order = new();
         private readonly int tileColumns;
-        private readonly bool installedNorth;
+        private readonly double regionPpd, westSampleCentre, northSampleCentre;
+        private readonly bool tolerateUnreadableTiles;
         private readonly double matrixA, matrixB, matrixC, matrixD;
         private int lastKey = -1;
         private DecodedTile lastTile;
@@ -80,6 +82,7 @@ namespace Zakfo.Unphased.Features.atlas {
         /// <summary>One line naming the source, for the run report and the atlas status text.</summary>
         internal string Description {
             get {
+                if (regionPpd > 0) return $"{Key}: {Width}x{Height} regional photo at {regionPpd:F2} px/degree";
                 string hemisphere = North ? "north" : "south";
                 return $"{Key}: {Width}x{Height} polar stereographic {hemisphere} cap, "
                     + $"{(MapScaleKm * 1000).ToString("0.#", CultureInfo.InvariantCulture)} m per pixel from "
@@ -90,44 +93,88 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
-        private LunarPolarPhoto(string path, string sidecar, bool installedNorth = false) {
-            this.installedNorth = installedNorth;
+        private LunarPolarPhoto(string path, string sidecar, bool installedNorth = false, bool allowRegional = false,
+            LunarRegionalPhoto regional = null) {
+            tolerateUnreadableTiles = installedNorth || regional != null;
             using var document = ReadManifest(path, sidecar);
             var root = document.RootElement;
-            if (root.GetProperty("format").GetString() != Format)
+            string format = root.GetProperty("format").GetString();
+            if (format != Format && !(allowRegional && format == RegionalFormat))
                 throw new InvalidDataException($"Polar photo {sidecar} has an unexpected format.");
             Key = root.GetProperty("key").GetString();
             Width = root.GetProperty("width").GetInt32();
             Height = root.GetProperty("height").GetInt32();
             TileSize = root.GetProperty("tileSize").GetInt32();
             var geometry = root.GetProperty("geometry");
-            MapScaleKm = geometry.GetProperty("mapScaleKm").GetDouble();
-            CentreColumn = geometry.GetProperty("centreColumn").GetDouble();
-            CentreRow = geometry.GetProperty("centreRow").GetDouble();
-            Orientation = geometry.GetProperty("orientation").GetString();
-            North = geometry.GetProperty("north").GetBoolean();
-            var matrix = geometry.GetProperty("matrix");
-            matrixA = matrix.GetProperty("a").GetDouble();
-            matrixB = matrix.GetProperty("b").GetDouble();
-            matrixC = matrix.GetProperty("c").GetDouble();
-            matrixD = matrix.GetProperty("d").GetDouble();
-            CoverageLatitudeDegrees = root.GetProperty("coverageLatitudeDegrees").GetDouble();
-            BlendFromDegrees = root.GetProperty("blendFromDegrees").GetDouble();
-            BlendToDegrees = root.GetProperty("blendToDegrees").GetDouble();
+            if (format == RegionalFormat) {
+                westSampleCentre = geometry.GetProperty("westSampleCentre").GetDouble();
+                northSampleCentre = geometry.GetProperty("northSampleCentre").GetDouble();
+                regionPpd = geometry.GetProperty("pixelsPerDegree").GetDouble();
+                if (!double.IsFinite(regionPpd) || regionPpd <= 0 || Width / regionPpd >= 180
+                    || !double.IsFinite(westSampleCentre) || Math.Abs(westSampleCentre) > 360
+                    || !double.IsFinite(northSampleCentre) || Math.Abs(northSampleCentre) > 90)
+                    throw new InvalidDataException($"Regional photo {sidecar} has an unusable grid.");
+            } else {
+                MapScaleKm = geometry.GetProperty("mapScaleKm").GetDouble();
+                CentreColumn = geometry.GetProperty("centreColumn").GetDouble();
+                CentreRow = geometry.GetProperty("centreRow").GetDouble();
+                Orientation = geometry.GetProperty("orientation").GetString();
+                North = geometry.GetProperty("north").GetBoolean();
+                var matrix = geometry.GetProperty("matrix");
+                matrixA = matrix.GetProperty("a").GetDouble();
+                matrixB = matrix.GetProperty("b").GetDouble();
+                matrixC = matrix.GetProperty("c").GetDouble();
+                matrixD = matrix.GetProperty("d").GetDouble();
+                CoverageLatitudeDegrees = root.GetProperty("coverageLatitudeDegrees").GetDouble();
+                BlendFromDegrees = root.GetProperty("blendFromDegrees").GetDouble();
+                BlendToDegrees = root.GetProperty("blendToDegrees").GetDouble();
+                if (!double.IsFinite(MapScaleKm) || MapScaleKm <= 0
+                    || BlendToDegrees <= BlendFromDegrees || CoverageLatitudeDegrees > BlendFromDegrees)
+                    throw new InvalidDataException($"Polar photo {sidecar} has an unusable grid or blend range.");
+            }
             var gains = root.GetProperty("colourMatch").GetProperty("gains");
             GainRed = (float)gains[0].GetDouble();
             GainGreen = (float)gains[1].GetDouble();
             GainBlue = (float)gains[2].GetDouble();
-            if (Width <= 0 || Height <= 0 || TileSize <= 0 || !double.IsFinite(MapScaleKm) || MapScaleKm <= 0)
+            if (Width <= 0 || Height <= 0 || TileSize <= 0)
                 throw new InvalidDataException($"Polar photo {sidecar} has an unusable grid.");
-            if (BlendToDegrees <= BlendFromDegrees || CoverageLatitudeDegrees > BlendFromDegrees)
-                throw new InvalidDataException($"Polar photo {sidecar} has an unusable blend range.");
+            if (regional != null && (Key != regional.Key || Math.Abs(regionPpd - regional.PixelsPerDegree) > .00001
+                    || TileSize != 256 || Width / regionPpd > 2 || Height / regionPpd > 2
+                    || westSampleCentre is < -22 or > -20.08 || northSampleCentre is < 9.62 or > 11
+                    || westSampleCentre + (Width - 1) / regionPpd < -20.08
+                    || northSampleCentre - (Height - 1) / regionPpd > 9.62
+                    || GainRed != 1 || GainGreen != 1 || GainBlue != 1))
+                throw new InvalidDataException("The archive does not match the selected Copernicus photo option.");
             tileColumns = (Width + TileSize - 1) / TileSize;
             if (installedNorth) VerifyNorthManifest(root);
             archive = OpenArchive(path);
             if (archive.GetEntry(TileName(0, 0)) == null) {
                 archive.Dispose();
                 throw new InvalidDataException($"Polar photo {path} is missing its first tile.");
+            }
+        }
+
+        internal static LunarPolarPhoto OpenRegional(string path, LunarRegionalPhoto option) =>
+            new(path, null, allowRegional: true, regional: option);
+
+        internal static LunarPolarPhoto TryOpenRegional(string path, LunarRegionalPhoto option) {
+            try {
+                return OpenRegional(path, option);
+            } catch (Exception ex) when (IsCacheError(ex)) {
+                Logger.Error($"Unphased could not open the {option.Name} cache.", ex);
+                return null;
+            }
+        }
+
+        internal void ValidateTiles(IProgress<double> progress, CancellationToken token) {
+            int rows = (Height + TileSize - 1) / TileSize;
+            for (int row = 0; row < rows; row++) {
+                for (int col = 0; col < tileColumns; col++) {
+                    token.ThrowIfCancellationRequested();
+                    Decode(TileName(col, row), Math.Min(TileSize, Width - col * TileSize),
+                        Math.Min(TileSize, Height - row * TileSize));
+                }
+                progress?.Report((row + 1d) / rows);
             }
         }
 
@@ -285,17 +332,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 await using (var input = File.OpenRead(source))
                 await using (var output = File.Create(staging))
                     await input.CopyToAsync(output, token).ConfigureAwait(false);
-                using (var photo = new LunarPolarPhoto(staging, null, installedNorth: true)) {
-                    int rows = (photo.Height + photo.TileSize - 1) / photo.TileSize;
-                    for (int row = 0; row < rows; row++) {
-                        for (int col = 0; col < photo.tileColumns; col++) {
-                            token.ThrowIfCancellationRequested();
-                            photo.Decode(TileName(col, row), Math.Min(photo.TileSize, photo.Width - col * photo.TileSize),
-                                Math.Min(photo.TileSize, photo.Height - row * photo.TileSize));
-                        }
-                        progress?.Report((row + 1d) / rows);
-                    }
-                }
+                using (var photo = new LunarPolarPhoto(staging, null, installedNorth: true))
+                    photo.ValidateTiles(progress, token);
                 token.ThrowIfCancellationRequested();
                 File.Move(staging, InstalledPath, overwrite: true);
             } finally {
@@ -350,15 +388,15 @@ namespace Zakfo.Unphased.Features.atlas {
         /// Open a pilot cache by key and fail loudly if it is not there. A benchmark asks for a named
         /// source, and silently falling back to the mosaic would measure the wrong thing.
         /// </summary>
-        internal static LunarPolarPhoto OpenRequired(string key) {
+        internal static LunarPolarPhoto OpenRequired(string key, bool allowRegional = false) {
             string path = CachePath(key), sidecar = SidecarPath(key);
             if (!File.Exists(path))
                 throw new FileNotFoundException($"Polar photo cache {path} is missing. "
-                    + "Run tools/prepare-wac-emp-polar.py with --stages convert and place the output in the "
-                    + "atlas cache folder, or point UNPHASED_ATLAS_CACHE_FIXTURES at it.", path);
+                    + "Prepare the named overlay with the relevant benchmark runbook and point "
+                    + "UNPHASED_LUNAR_BENCH_OVERLAYS at it.", path);
             if (!File.Exists(sidecar))
                 throw new FileNotFoundException($"Polar photo sidecar {sidecar} is missing.", sidecar);
-            return new LunarPolarPhoto(path, sidecar);
+            return new LunarPolarPhoto(path, sidecar, allowRegional: allowRegional);
         }
 
         internal static string CachePath(string key) => Path.Combine(LunarAtlasAssets.FolderPath, key + ".tiles");
@@ -374,6 +412,18 @@ namespace Zakfo.Unphased.Features.atlas {
             out float blue, out float weight) {
             red = green = blue = 0;
             weight = 0;
+            if (regionPpd > 0) {
+                double east = Math.IEEERemainder(longitudeDegrees - westSampleCentre, 360);
+                double column = east * regionPpd + .5;
+                double row = (northSampleCentre - latitudeDegrees) * regionPpd + .5;
+                if (column < -.5 || column > Width + .5 || row < -.5 || row > Height + .5) return false;
+                double edgeRamp = 1;
+                if (tolerateUnreadableTiles) {
+                    double edge = Math.Min(Math.Min(column, Width - column), Math.Min(row, Height - row));
+                    edgeRamp = LunarShadowRelief.SmoothStep((float)(edge / (.02 * regionPpd)));
+                }
+                return TrySampleAt(column, row, edgeRamp, out red, out green, out blue, out weight);
+            }
             double absolute = North ? latitudeDegrees : -latitudeDegrees;
             if (absolute < CoverageLatitudeDegrees) return false;
             if (absolute < BlendFromDegrees) return false;
@@ -381,8 +431,10 @@ namespace Zakfo.Unphased.Features.atlas {
             double angle = longitudeDegrees * DegreesToRadians;
             double x = rho * Math.Sin(angle) / MapScaleKm;
             double y = (North ? 1 : -1) * rho * Math.Cos(angle) / MapScaleKm;
+            double ramp = LunarShadowRelief.SmoothStep((float)((absolute - BlendFromDegrees)
+                / (BlendToDegrees - BlendFromDegrees)));
             return TrySampleAt(CentreColumn + matrixA * x + matrixB * y,
-                CentreRow + matrixC * x + matrixD * y, absolute, out red, out green, out blue, out weight);
+                CentreRow + matrixC * x + matrixD * y, ramp, out red, out green, out blue, out weight);
         }
 
         /// <summary>
@@ -391,7 +443,7 @@ namespace Zakfo.Unphased.Features.atlas {
         /// remaining taps keep their proportions; the surviving weight is what makes the patch fade out
         /// around holes instead of dropping to the mosaic in one step.
         /// </summary>
-        private bool TrySampleAt(double column, double row, double absoluteLatitude, out float red, out float green,
+        private bool TrySampleAt(double column, double row, double ramp, out float red, out float green,
             out float blue, out float weight) {
             red = green = blue = 0;
             weight = 0;
@@ -414,8 +466,6 @@ namespace Zakfo.Unphased.Features.atlas {
                 }
             }
             if (sum <= 0) return false;
-            double ramp = LunarShadowRelief.SmoothStep((float)((absoluteLatitude - BlendFromDegrees)
-                / (BlendToDegrees - BlendFromDegrees)));
             if (ramp <= 0) return false;
             weight = (float)(Math.Min(sum, 1) * ramp);
             red = (float)Math.Clamp(channelRed / sum * GainRed, 0, 255);
@@ -439,8 +489,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 int height = Math.Min(TileSize, Height - tileRow * TileSize);
                 try {
                     tile = Decode(TileName(tileColumn, tileRow), width, height);
-                } catch (Exception ex) when (installedNorth && IsCacheError(ex)) {
-                    Logger.Error($"Unphased could not read WAC_EMP tile {tileColumn}-{tileRow}.", ex);
+                } catch (Exception ex) when (tolerateUnreadableTiles && IsCacheError(ex)) {
+                    Logger.Error($"Unphased could not read photo tile {tileColumn}-{tileRow} in {Key}.", ex);
                     tile = new DecodedTile(new uint[width * height], width);
                 }
                 if (tiles.Count == TileLimit) tiles.Remove(order.Dequeue());

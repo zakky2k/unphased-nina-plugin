@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.13.0 Beta
+
+- Added the optional **Copernicus regional photos (test)** menu in Lunar Atlas Photo mode.
+  Import a prepared local cache to try WAC colour with 304 ppd brightness detail or the Kaguya
+  grayscale photo. One regional choice is active at a time. Existing polar colour and the
+  selected base photo still provide coverage around the regional crop.
+- Added a centre-on-Copernicus action and up to 19,200% zoom while a regional photo is selected.
+  Kaguya retains source lighting. Set Shadow intensity to 0% for the source-photo view.
+
 ## 0.11.12.0 Beta
 
 - **North polar colour in Lunar Atlas.** Open **Base photo → WAC_EMP north polar colour** to

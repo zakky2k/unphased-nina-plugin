@@ -21,7 +21,7 @@ namespace UnphasedNina.Tests.Features.atlas;
 public sealed class LunarRenderBenchmark {
     public sealed record Scene(string Name, DateTimeOffset Instant, double Latitude, double Longitude, double Zoom,
         int Width = 1024, int Height = 640, double Contrast = 1.25, double ShadowStrength = .7,
-        bool? ExpectPolarColour = null);
+        bool? ExpectPolarColour = null, DateTimeOffset? SunInstant = null);
 
     public sealed record Policy(string Name, bool Fine, bool Edges, float ReachKm = 5, float PixelFloor = .5f,
         float? ReferenceMetres = null) {
@@ -167,7 +167,7 @@ public sealed class LunarRenderBenchmark {
             foreach (var input in inputs) input.CopyTo(Path.Combine(scratch, input.Name));
             LunarAtlasAssets.FolderPath = scratch;
             foreach (var key in overlays) {
-                var photo = LunarPolarPhoto.OpenRequired(key);
+                var photo = LunarPolarPhoto.OpenRequired(key, allowRegional: true);
                 polar.Add(key, photo);
                 TestContext.Progress.WriteLine("Polar overlay " + photo.Description);
             }
@@ -188,6 +188,9 @@ public sealed class LunarRenderBenchmark {
             }
             foreach (var scene in plan.Scenes) {
                 var geometry = LunarAtlasGeometry.Calculate(scene.Instant, observer);
+                // A fixed-view A/B can replay the Sun direction while preserving every viewport sample.
+                if (scene.SunInstant is { } sunInstant)
+                    geometry = geometry with { Sun = LunarAtlasGeometry.Calculate(sunInstant, observer).Sun };
                 var frame = new LunarProjection(geometry, horizonUp: false);
                 var target = LunarProjection.Direction(scene.Latitude, scene.Longitude);
                 Assert.That(frame.TryProject(target, out var centre), $"Target is behind the limb in {scene.Name}.");
