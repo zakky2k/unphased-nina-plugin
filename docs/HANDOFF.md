@@ -22,6 +22,10 @@ photos, global elevation, four LOLA polar grids with labels, and the next WAC_EM
 South RGB and north 304 ppd are now archived. The global 64 ppd SVS elevation TIFF remains pending.
 North WAC_EMP uses the [standard Atlas download flow](LUNAR-WAC-EMP-PILOT.md#release-download-workflow).
 The native converter reproduced the decoded pixels of all 361 pilot tiles.
+The [0.11.12.0 Beta](https://github.com/zakky2k/unphased-nina-plugin/releases/tag/v0.11.12.0)
+was deployed locally from the published archive, with the installed files checked against the ZIP.
+The MeLE host `astroq4` was unreachable during deployment. Use the same release archive when
+it becomes available.
 
 The explicit test [LunarRenderBenchmark](../tests/UnphasedNina.Tests/Features/atlas/LunarRenderBenchmark.cs)
 is built. The Desktop matrix completed under `artifacts/lunar-render-benchmark-desktop`. See the
