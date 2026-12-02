@@ -2,8 +2,8 @@
 
 The user approved the Copernicus views in N.I.N.A. Continue with WAC_EMP colour and 304 ppd
 brightness detail across the Moon. Park Kaguya after the useful regional test. The published
-Atlas still has north polar colour and the opt-in Copernicus test. The sector implementation in the
-working tree is opt-in through the same plugin and uses the hardened `.tiles` installer.
+Atlas still has north polar colour and the opt-in Copernicus test. The local `0.11.14.0` Beta
+candidate adds sector coverage to the same plugin through the hardened `.tiles` installer.
 
 ## Download checklist
 
@@ -65,8 +65,8 @@ in `LROC/WAC_EMP/south-304`.
 A PDS range survey confirmed each of these 33 product IDs and byte counts. The raw label windows
 and manifest are in `artifacts/wac-emp-full/survey`. Measure and record full-file SHA-256 after
 download. The size of an archive file alone does not verify its content. This is the complete
-download list for WAC_EMP colour plus red detail. The pending 64 ppd elevation original is
-a separate archive item. The experiment already has a converted 64 ppd elevation cache.
+download list for WAC_EMP colour plus red detail. The 64 ppd elevation original is a separate
+item recorded in the [source archive](LUNAR-ATLAS-SOURCE-ARCHIVE.md#nasa-svs-base-photos-and-global-elevation).
 These products provide full geographic tile coverage. Invalid pixels can still occur and use
 the existing imagery fallback.
 
@@ -164,7 +164,10 @@ The originals stay in the [local source archive](LUNAR-ATLAS-SOURCE-ARCHIVE.md).
 The 152 ppd sector converter uses one colour transform across all packages. It reads the published
 IMGs as memory-mapped inputs and writes PNG tiles with a data-validity mask. Each archive records
 the original product IDs, URLs, sizes and measured SHA-256 values. A measured hash is a replay
-record. Compare it with a trusted expected digest where one is available.
+record. Compare it with a trusted expected digest where one is available. The local inventory
+`artifacts/wac-emp-full/source-provenance.json` lists all 40 originals and 20 packages. The ten
+152 ppd packages total 1.26 GiB, and the ten 304 ppd packages total 4.56 GiB. You can install by
+area, and each 304 ppd package includes its area's colour so it can be used on its own.
 
 For equatorial 304 ppd, the converter fits the red-band shift on alternating survey windows and
 gates it on independent windows. The Copernicus sector's median held-out residual fell from 0.59
@@ -187,8 +190,10 @@ The eight-scene render replay in `artifacts/wac-emp-full/benchmark-aaad1a84` use
 crops at about 100 m per projected pixel. Comparing 304 to 152 ppd at Copernicus gave 1.95× mean
 horizontal adjacent-pixel contrast and a mean brightness change of −0.08 levels on the 8-bit
 scale. The north-polar crop at 74° gave 1.36×. Hermite A gave 1.03× where native 152 ppd supplies
-the source detail. These are rendered texture measurements. The harness also outputs paired
-photos, slope lighting, shadow composites and coverage masks.
+the source detail. These are rendered texture measurements. The full release-candidate replay
+in `artifacts/wac-emp-full/benchmark-all-810bc8b5` imported all 20 packages and passed the same
+eight scenes. The harness outputs paired photos, slope lighting, shadow composites and coverage
+masks.
 
 Run the converter from the repository root. Change `--sector` to another published product code
 from the table above or to `P900N0000` / `P900S0000`. Polar 304 ppd performs its own registration.

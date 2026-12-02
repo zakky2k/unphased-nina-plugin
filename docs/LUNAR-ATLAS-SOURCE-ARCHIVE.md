@@ -4,8 +4,9 @@ The Desktop archive is `C:\Users\zakfo\Documents\Lunar Atlas Source Archive`, ou
 repository. On another workstation, use that machine's Documents folder or an explicit source
 path when running a converter. The plugin uses its own Atlas cache directory.
 Keep published filenames and retain detached PDS labels next to the IMG files. Converted caches
-belong in the Atlas cache or benchmark work directories. The [WAC_EMP inventory](LUNAR-WAC-EMP-PILOT.md#original-download-archive)
-records the seven colour originals already archived and their checksums.
+belong in the Atlas cache or benchmark work directories. The [WAC_EMP pilot inventory](LUNAR-WAC-EMP-PILOT.md#original-download-archive)
+records the first seven originals and their checksums. The [full-coverage runbook](LUNAR-WAC-EMP-FULL-COVERAGE.md#prepare-and-test-local-sector-packages)
+records the completed set of 40 originals and the local provenance inventory.
 
 The archive holds the project's published source files and provenance. The download locations
 listed here are the public URLs for product documentation and manual retrieval. A local copy
@@ -24,7 +25,7 @@ by the plugin.
 | `NASA-SVS/4720/colour` | [lroc_color_poles_8k.tif](https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_8k.tif) | 50,641,970 | `4af8b0cd4d50c30851359d98e7e72040240dd8d03256b58b345b5b76e9edb4ef` |
 | `NASA-SVS/4720/colour` | [lroc_color_poles_16k.tif](https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_16k.tif) | 187,004,094 | `dbff4356479764d89f9fd7722140043eeddbc2cafbad4dec5950858e2df77ac54` |
 | `NASA-SVS/4720/elevation` | [ldem_16_uint.tif](https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_16_uint.tif) | 33,201,026 | `45a2b32d56e81ed30db07fead8abc842b249b6511219d9ca2c53f81bc2dc5d62` |
-| `NASA-SVS/4720/elevation` | [ldem_64_uint.tif](https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_64_uint.tif) | 530,934,146 expected | `0f40bce8b42864deddb6943a38474879e691d5b20647aa5e54c2612b23106499` expected from plugin pin |
+| `NASA-SVS/4720/elevation` | [ldem_64_uint.tif](https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_64_uint.tif) | 530,934,146 | `0f40bce8b42864deddb6943a38474879e691d5b20647aa5e54c2612b23106499` |
 
 The 16 ppd TIFF was copied from the repository. The two full-resolution colour TIFFs were
 provided by the owner and moved from the local `LROC` folder into the SVS folder, their
@@ -32,9 +33,8 @@ publishing source. The 8K and 16K polar colour maps joined them on 2 December 20
 of the Strata workspace `nasa-full` folder; both hash-match the values the plugin pins in
 `THIRD-PARTY-NOTICES.txt`, and the workspace copies were then removed.
 
-The 64 ppd TIFF is still pending. The NASA transfer timed out before it finished. Save the
-complete original in `NASA-SVS/4720/elevation` and verify it against the byte count and hash above.
-The installed Atlas already has its converted 64 ppd cache.
+The 64 ppd TIFF was moved from the repository's `artifacts` folder into `NASA-SVS/4720/elevation`
+on 2 December 2026. Its archived size and SHA-256 match the plugin pin.
 
 ## LOLA PDS polar elevation
 
@@ -66,7 +66,7 @@ These original files have arrived. Their measured byte counts and SHA-256 hashes
 ## Equatorial and mid-latitude options
 
 The [full-coverage checklist](LUNAR-WAC-EMP-FULL-COVERAGE.md#download-checklist) links each
-remaining original and gives its archive folder and verified byte count.
+follow-on original and gives its archive folder and verified byte count.
 
 [WAC_EMP](https://data.lroc.im-ldi.com/lroc/view_rdr/WAC_EMP) covers 60°S to 60°N with eight
 equirectangular tiles per band. Use the four longitude sectors below in both latitude halves.

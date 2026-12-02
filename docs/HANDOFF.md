@@ -19,7 +19,8 @@ Hardware suitability is the user's choice. Start further source work with the
 The original north RGB and south red IMG files are archived outside Git under Documents.
 The [source archive inventory](LUNAR-ATLAS-SOURCE-ARCHIVE.md) records the full-size NASA SVS
 photos, global elevation, four LOLA polar grids with labels, and the next WAC_EMP downloads.
-South RGB and north 304 ppd are now archived. The global 64 ppd SVS elevation TIFF remains pending.
+The global 64 ppd SVS elevation TIFF is archived under `NASA-SVS/4720/elevation` and its size and
+SHA-256 match the plugin pin.
 North WAC_EMP uses the [standard Atlas download flow](LUNAR-WAC-EMP-PILOT.md#release-download-workflow).
 The native converter reproduced the decoded pixels of all 361 pilot tiles.
 The [0.11.12.0 Beta](https://github.com/zakky2k/unphased-nina-plugin/releases/tag/v0.11.12.0)
@@ -74,6 +75,11 @@ north-polar 304 ppd packs showed 1.95× the 152 ppd adjacent-pixel contrast at C
 than 0.1 level change in mean brightness. Both polar detail packages use 152 ppd colour in bands
 where fine-red registration was inconclusive. The converter and benchmark commands live in the
 [WAC package runbook](LUNAR-WAC-EMP-FULL-COVERAGE.md#prepare-and-test-local-sector-packages).
+The sector implementation is in `0ce817d`. The standard release script built and verified the
+local `0.11.14.0` Beta ZIP and manifest under `artifacts/release` with 44 core and 267 plugin tests
+passing. The full replay at `artifacts/wac-emp-full/benchmark-all-810bc8b5` imported all 20 packages
+through the production importer and rendered all eight scenes. This candidate uses the same N.I.N.A.
+install path. Its live UI check is pending.
 The [0.11.13.0 Beta](https://github.com/zakky2k/unphased-nina-plugin/releases/tag/v0.11.13.0)
 is published and installed locally from the same ZIP. The real-cache test verified both imports,
 switching, a mismatched-package rejection, and the renderer output. The live comparison is
