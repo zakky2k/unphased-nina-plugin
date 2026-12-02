@@ -110,7 +110,7 @@ namespace Zakfo.Unphased.Features.atlas {
             normalizedViewport.Inflate(tileMargin, tileMargin);
             foreach (var tile in tiles) {
                 if (tile.Craters[0].Diameter < minimumDiameter ||
-                    Vector3.Dot(frame.Geometry.Observer, tile.Center) < -tileMargin) continue;
+                    Vector3.Dot(frame.ViewDirection, tile.Center) < -tileMargin) continue;
                 frame.TryProject(tile.Center, out var center);
                 if (!normalizedViewport.Contains(center)) continue;
                 foreach (var crater in tile.Craters) {

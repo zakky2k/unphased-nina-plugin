@@ -102,7 +102,7 @@
                         <Border Style="{StaticResource AtlasSelectorFrame}">
                             <Button x:Name="DisplayMode" Height="24" Padding="0"
                                     Click="OnDisplayMode" AutomationProperties.Name="Display mode"
-                                    ToolTip="Choose Atlas or Photo mode."><TextBlock Text="Display mode ▾" Margin="5,0"/></Button>
+                                    ToolTip="Choose Atlas, Photo or Globe view."><TextBlock Text="Display mode ▾" Margin="5,0"/></Button>
                         </Border>
                         <Border Style="{StaticResource AtlasSelectorFrame}">
                             <Button x:Name="OverlayOptions" Height="24" Padding="0"

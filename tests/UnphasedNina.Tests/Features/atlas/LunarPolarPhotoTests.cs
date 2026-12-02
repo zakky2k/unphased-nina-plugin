@@ -169,6 +169,53 @@ public sealed class LunarPolarPhotoTests {
         });
     }
 
+    [Test]
+    public void GlobeDragReachesTheFarSideAndKeepsAStableBasisAtThePoles() {
+        var geometry = LunarAtlasGeometry.Calculate(new DateTimeOffset(2026, 1, 29, 10, 0, 0, TimeSpan.Zero),
+            new Site(50.0755, 14.4378, 250));
+        var earth = new LunarProjection(geometry, horizonUp: false);
+        var initial = LunarGlobeView.FromObserver(geometry.Observer);
+        var rotated = initial.Drag(new Vector(400, 0), diskRadius: 200);
+        var globe = new LunarProjection(geometry, horizonUp: false, rotated);
+        Assert.That(earth.TryProject(globe.ViewDirection, out _), Is.False);
+        Assert.That(globe.TryProject(globe.ViewDirection, out Point centre), Is.True);
+        Assert.That((centre - new Point()).Length, Is.LessThan(1e-6));
+        Assert.That(globe.Geometry, Is.EqualTo(geometry));
+
+        foreach (int height in new[] { -800, 800 }) {
+            var polar = new LunarProjection(geometry, horizonUp: false, rotated.Drag(new Vector(0, height), 200));
+            Assert.That(polar.ViewDirection.Z, Is.EqualTo(Math.Sign(height)).Within(1e-6));
+            Assert.That(polar.Up.Length(), Is.EqualTo(1).Within(1e-6));
+            Assert.That(polar.Right.Length(), Is.EqualTo(1).Within(1e-6));
+            Assert.That(polar.TryNormalAt(.4f, -.3f, out var normal, out _), Is.True);
+            Assert.That(polar.TryProject(normal, out Point point), Is.True);
+            Assert.That((point - new Point(.4, -.3)).Length, Is.LessThan(1e-6));
+        }
+    }
+
+    [Test, Explicit("Set UNPHASED_LUNAR_BENCH_OVERLAYS to the prepared full-coverage WAC packages.")]
+    public void GlobeRendersTheInstalledWacFarSideSector() {
+        string fixtures = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_BENCH_OVERLAYS")
+            ?? throw new InvalidOperationException("Set UNPHASED_LUNAR_BENCH_OVERLAYS.");
+        var product = LunarWacPhoto.Products.Single(p => p.Key == "wac-emp-e300n1350-304");
+        product.ImportAsync(Path.Combine(fixtures, product.Key + ".tiles"), null!, CancellationToken.None)
+            .GetAwaiter().GetResult();
+        var geometry = LunarAtlasGeometry.Calculate(new DateTimeOffset(2026, 1, 29, 10, 0, 0, TimeSpan.Zero),
+            new Site(50.0755, 14.4378, 250));
+        var centre = new LunarGlobeView(20, 140);
+        var earth = new LunarProjection(geometry, horizonUp: false);
+        var globe = new LunarProjection(geometry, horizonUp: false, centre);
+        Assert.That(earth.TryProject(globe.ViewDirection, out _), Is.False);
+        using var wac = LunarWacPhoto.OpenInstalled();
+        Assert.That(wac.TrySample(centre.Latitude, centre.Longitude, out _, out _, out _, out var weight), Is.True);
+        Assert.That(weight, Is.EqualTo(1).Within(1e-6));
+
+        var crop = new Rect(-.01, -.01, .02, .02);
+        var fallback = LunarAtlasRenderer.Render(globe, crop, 256, 256, CancellationToken.None, detail: true);
+        var photo = LunarAtlasRenderer.Render(globe, crop, 256, 256, CancellationToken.None, detail: true, wacPhoto: wac);
+        Assert.That(Bytes(photo), Is.Not.EqualTo(Bytes(fallback)));
+    }
+
     [TestCase("file size", "unexpected file size")]
     [TestCase("directory", "unsupported ZIP directory")]
     [TestCase("tile count", "unexpected number of entries")]

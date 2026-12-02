@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.15.0 Beta
+
+- Added **Display mode → Globe view** in Lunar Atlas. Drag to rotate past the limb and explore
+  imported WAC sectors. Shift-drag pans and the mouse wheel zooms. The globe displays the photo
+  without simulated shadows. **Fit** restores the Earth-facing view and its previous display mode.
+
 ## 0.11.14.0 Beta
 
 - Added optional **WAC_EMP sector photos** for deep zoom in Lunar Atlas Photo mode. Import selected
