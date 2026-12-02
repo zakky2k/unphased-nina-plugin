@@ -1,0 +1,12 @@
+test(atlas): measure what the 8K download buys over the bundled map
+
+The owner asked whether the 8K entry is worth keeping in the Base photo menu now that the bundled
+texture is 4K. Rendered through real print geometry - A4 landscape at zoom 3.45, a 2,172 x 1,532
+raster over a crop 0.580 map units wide - the two agree on tone (2.28 levels mean difference, no
+pixel beyond 24) and differ on resolution: mean absolute Laplacian 1.13 against 1.62 across the
+sheet, 1.28 against 2.58 in the busiest patch. The 4K map puts 1,188 lunar pixels across that sheet
+against 2,376 from the 8K, so the extra download pays off exactly where it was said to: deep zoom on
+paper, not on screen and not for a whole-disc print. The entry stays; the explicit test and these
+numbers are kept so the decision does not have to be re-argued.
+
+No shipped change, so the version stays 0.11.8.0.

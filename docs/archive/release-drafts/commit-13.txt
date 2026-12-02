@@ -1,0 +1,14 @@
+test(atlas): measure what the two full-size colour mosaics carry
+
+Both are 27,360 x 13,680, but they are not equally detailed. Streaming sampled
+scanlines through the same readers the installer uses, adjacent-pixel luma steps
+in the 2025 file average 0.03-0.05 out of 255 above +/-70 degrees, against
+0.6-1.1 in the 2019 "poles" mosaic: its polar caps carry almost no local detail
+at all, and it is 15-20% softer than the older map in mid latitudes. Its chroma
+is higher only at mid and high latitudes (9-12 against 8-9), so the near-
+monochrome look of the 2019 map is level and bit depth rather than an absence
+of colour.
+
+ComparesTheTwoFullSizeColourMosaics prints chroma, level, gradient and
+clipped-white fraction per 10-degree latitude band for both files. Explicit,
+because it reads about 300 MB per file from UNPHASED_NASA_FIXTURES.

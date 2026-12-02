@@ -21,12 +21,16 @@ by the plugin.
 |---|---|---:|---|
 | `NASA-SVS/4720/colour` | [lroc_color_poles.tif](https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles.tif) | 518,090,428 | `15a6b44b26dc963123ea6e14c4e1e193daa00162d8b40ac36bf3cc0e0740d287` |
 | `NASA-SVS/4720/colour` | [lroc_color_16bit_srgb.tif](https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_16bit_srgb.tif) | 2,618,490,100 | `4be1ed002f72c2a96ab245af64cf8a84c560d5498a2a7e7e3b568d38e2833752` |
+| `NASA-SVS/4720/colour` | [lroc_color_poles_8k.tif](https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_8k.tif) | 50,641,970 | `4af8b0cd4d50c30851359d98e7e72040240dd8d03256b58b345b5b76e9edb4ef` |
+| `NASA-SVS/4720/colour` | [lroc_color_poles_16k.tif](https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_16k.tif) | 187,004,094 | `dbff4356479764d89f9fd7722140043eeddbc2cafbad4dec5950858e2df77ac54` |
 | `NASA-SVS/4720/elevation` | [ldem_16_uint.tif](https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_16_uint.tif) | 33,201,026 | `45a2b32d56e81ed30db07fead8abc842b249b6511219d9ca2c53f81bc2dc5d62` |
 | `NASA-SVS/4720/elevation` | [ldem_64_uint.tif](https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_64_uint.tif) | 530,934,146 expected | `0f40bce8b42864deddb6943a38474879e691d5b20647aa5e54c2612b23106499` expected from plugin pin |
 
 The 16 ppd TIFF was copied from the repository. The two full-resolution colour TIFFs were
 provided by the owner and moved from the local `LROC` folder into the SVS folder, their
-publishing source.
+publishing source. The 8K and 16K polar colour maps joined them on 2 December 2026, moved out
+of the Strata workspace `nasa-full` folder; both hash-match the values the plugin pins in
+`THIRD-PARTY-NOTICES.txt`, and the workspace copies were then removed.
 
 The 64 ppd TIFF is still pending. The NASA transfer timed out before it finished. Save the
 complete original in `NASA-SVS/4720/elevation` and verify it against the byte count and hash above.
@@ -60,6 +64,9 @@ These original files have arrived. Their measured byte counts and SHA-256 hashes
 | `LROC/WAC_EMP/north-304` | [WAC_EMP_643NM_P900N0000_304P.IMG](https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/DATA/MDR/WAC_EMP/WAC_EMP_643NM_P900N0000_304P.IMG) |
 
 ## Equatorial and mid-latitude options
+
+The [full-coverage checklist](LUNAR-WAC-EMP-FULL-COVERAGE.md#download-checklist) links each
+remaining original and gives its archive folder and verified byte count.
 
 [WAC_EMP](https://data.lroc.im-ldi.com/lroc/view_rdr/WAC_EMP) covers 60°S to 60°N with eight
 equirectangular tiles per band. Use the four longitude sectors below in both latitude halves.

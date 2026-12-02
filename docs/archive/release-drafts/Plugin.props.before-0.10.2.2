@@ -1,0 +1,142 @@
+<Project>
+  <!-- This is the single editable source of plugin identity and manifest metadata. -->
+  <PropertyGroup>
+    <PluginId>09572065-E196-4DBA-B954-48F84B351DD1</PluginId>
+    <!-- Early beta: the panel works and the chart is through several review
+         rounds, but the plugin is not feature complete, so the version stays 0.x.
+         0.10.2.1 is the published GitHub Beta and introduces the renamed title.
+         Bump policy (the owner's, so it happens without being asked): once a
+         decent batch of features is confirmed and approved in the app, bump the
+         third digit and zero the last one - 0.9.2.0 becomes 0.9.3.0. When a whole
+         major feature lands, bump the 0.x part and zero the rest - 0.9.x.y
+         becomes 0.10.0.0. -->
+    <Version Condition="'$(Version)' == ''">0.10.2.2</Version>
+    <AssemblyVersion>$(Version)</AssemblyVersion>
+    <FileVersion>$(Version)</FileVersion>
+    <!-- The plugin's display name, and the only place it is written. N.I.N.A. reads it as the
+         manifest Name from AssemblyTitle, shows it in its plugin list and above its own Options
+         caption, and uses it as the install folder name; our DeployPlugin target takes the same
+         string from the built assembly's FileDescription when no destination is given. So renaming
+         it moves the plugin folder, and a folder left behind under the old name loads a second copy
+         of the plugin - delete the old folder on every machine after a rename. Renamed from
+         "Unphased Night Planner" at 0.10.2.1; the Identifier GUID below is unchanged, which is what
+         the catalogue and any saved settings key on. -->
+    <Title>Unphased Nights</Title>
+    <AssemblyTitle>$(Title)</AssemblyTitle>
+    <Product>$(Title)</Product>
+    <Copyright>Copyright © 2026 zakky2k</Copyright>
+    <Company>zakky2k</Company>
+    <Authors>zakky2k</Authors>
+    <!-- Becomes the manifest's Descriptions.ShortDescription - the schema caps it at 256 characters.
+          This is the one line of prose N.I.N.A. draws above its own "Options" caption, in italic
+          under the plugin name, and it is also what the store row quotes - so it carries what the
+          plugin does rather than a slogan. The slogan that used to sit here ("Visualise the night.
+          Plan your imaging.") was retired in round 13: the round-12 layout put a lede with the same
+          words at the top of the options page, which read as a duplicate of this line, so the page
+          now starts with its settings and this line is the plugin's opening sentence everywhere. -->
+    <Description>Plan observing nights with interactive altitude charts in Night Planner, and explore the Moon with maps and NASA imagery in Lunar Atlas.</Description>
+    <!-- The long description: the plugin's write-up, in markdown, and the only description prose that
+         is not on our Options page. N.I.N.A. draws this one string twice - on the plugin's settings tab
+         under a Description heading of its own, always below everything our own template draws, and in
+         full as the body of the store page, which is where a person who has not installed the plugin
+         reads it (READMEs are never shown, so this is the store page body). A plugin can neither
+         collapse that block, move it above its template, nor take it away, so it is the natural home
+         for the text one reads once: what the two views are for and what each one does, in the same
+         words as the README. The page keeps what only the page can do - the settings, the three
+         perspectives with their drawings, and the ABOUT group.
+         The value is markdown, rendered by the viewer that ships with N.I.N.A. 3.2, so headings,
+         emphasis, lists and links work and images work only as hosted raster pictures. Nothing written
+         here can open and close, bind to a setting, read a local file or follow the display palette,
+         which is why the pillar drawings stay on the page rather than coming here. The schema caps this
+         at 10,000 characters, as recorded in docs/UNPHASED-PUBLISH-RESEARCH.md, and it is now the one
+         place the feature lists are written - PillarIdentityTests checks that they are here and not
+         duplicated on the page. -->
+    <PluginLongDescription># Unphased Nights
+A dockable Imaging panel for N.I.N.A.
+- Night Planner helps astrophotographers visualise observing conditions across consecutive nights while,
+- Lunar Atlas shows the Moon’s appearance from the selected observatory at a chosen time with accurately rendered shadows.
+
+By combining solar altitude, lunar altitude, Moon phase and twilight periods in a single interactive chart, the planner provides a clear and intuitive overview of the astronomical conditions that influence nighttime imaging.
+
+Switch between Night Planner to compare observing nights and Lunar Atlas to explore the Moon at the selected time.
+
+## Night Planner
+
+- Dynamic altitude chart for combined solar, lunar, planetary and deep-sky paths through the sky.
+- Colour-coded daylight, twilight and astronomical darkness periods.
+- Nighttime duration and astronomical darkness summaries.
+- Lunar culmination and illumination indicators.
+- Adjustable single-night and multi-night views.
+- Integrated calendar with date navigation and instant return to tonight.
+- Interactive time scrubber for inspecting conditions at specific times.
+- Up to ten displayed deep-sky targets, with All and Reset controls for target and planet overlays.
+- Custom horizon clearance along one selected object's path.
+- Experimental lunar occultation alerts for displayed planets and single stars, and optional deep-sky proximity alerts. Find next searches up to 90 days ahead.
+
+## Lunar Atlas
+
+- Switch between a vector map and a NASA photograph with lighting and terrain shadows, and between Horizon Up and Moon North Up.
+- Zoom and pan to explore named lunar features, landing sites, and optional detailed crater outlines.
+- Inspect lunar coordinates, illumination, and phase for the selected observing time.
+- Use the bundled maps offline or install higher-resolution photos and elevation maps.
+
+## Display and customisation
+
+Night Planner and Lunar Atlas share the Display Palette control.
+
+- N.I.N.A. theme - a consistent appearance with the host application.
+- Night vision - a red-toned display designed for use at the telescope.
+- High contrast - enhanced visual distinction between chart elements.
+- Customise the Sun, Moon, and horizon traces in Night Planner, or the surface, mare, overlay, and grid colours in Lunar Atlas.
+- Night Planner’s glyph style adds 4 types of artwork for the Sun, Moon, planets and deep-sky object types.
+
+## Observatory location
+
+- Night Planner and Lunar Atlas use the observatory location from the active N.I.N.A. profile by default.
+- Set a manual location to plan from another site or view the Moon as it appears from there.
+
+## Astronomical calculations
+
+Solar and lunar ephemerides are calculated locally using the Astronomy Engine (CosineKitty/AstronomyEngine), based on the selected observing location.
+- Night Planner uses those positions to plot observing conditions.
+- Lunar Atlas uses the observing geometry to show the Moon’s orientation and lighting.
+
+## Dock size
+
+Unphased is designed for a larger viewport. Allow at least 640 × 400 logical pixels (DIP) for the dock itself with most groups closed. Use 1,100 × 700 or more to keep several groups open.
+
+Groups you have never toggled collapse automatically below either minimum dock dimension or below 1,080 DIP of effective primary-display height. You can reopen them at any size. Your saved choices take precedence.</PluginLongDescription>
+    <RepositoryUrl>https://github.com/zakky2k/unphased-nina-plugin</RepositoryUrl>
+    <PluginHomepage>https://github.com/zakky2k/unphased-nina-plugin</PluginHomepage>
+    <PluginTags>night planning,planner,sun,moon,twilight,altitude,ephemeris,chart,dockable</PluginTags>
+    <MinimumNinaVersion>3.2.0.9001</MinimumNinaVersion>
+    <PluginLicense>MPL-2.0</PluginLicense>
+    <PluginLicenseUrl>https://www.mozilla.org/en-US/MPL/2.0/</PluginLicenseUrl>
+    <PluginChangelogUrl>https://raw.githubusercontent.com/zakky2k/unphased-nina-plugin/main/CHANGELOG.md</PluginChangelogUrl>
+    <!-- The plugin icon. N.I.N.A. reads this from the DLL (FeaturedImageURL assembly metadata) and shows it
+         at 25 px in the plugin list and 150 px on the plugin's settings page. The featured PNG, drawn from the Clear Horizon artwork,
+         includes the terrain profile. The desktop ICO uses the simplified artwork. The URL must stay live because
+         a non-empty but unreachable URL renders a blank rather than falling back to the default image. -->
+    <PluginFeaturedImageUrl>https://raw.githubusercontent.com/zakky2k/unphased-nina-plugin/main/assets/unphased-256.png</PluginFeaturedImageUrl>
+    <!-- Left empty on purpose: there is no hosted screenshot yet. Fill these with real
+          panel screenshots (a GitHub release asset works) once one exists - the store
+          page shows them, and a made-up URL would only 404 there. -->
+    <PluginScreenshotUrl></PluginScreenshotUrl>
+    <PluginAltScreenshotUrl></PluginAltScreenshotUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.InteropServices.GuidAttribute"><_Parameter1>$(PluginId)</_Parameter1></AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.InteropServices.ComVisibleAttribute"><_Parameter1>false</_Parameter1></AssemblyAttribute>
+    <AssemblyMetadata Include="MinimumApplicationVersion" Value="$(MinimumNinaVersion)" />
+    <AssemblyMetadata Include="License" Value="$(PluginLicense)" />
+    <AssemblyMetadata Include="LicenseURL" Value="$(PluginLicenseUrl)" />
+    <AssemblyMetadata Include="Repository" Value="$(RepositoryUrl)" />
+    <AssemblyMetadata Include="Homepage" Value="$(PluginHomepage)" />
+    <AssemblyMetadata Include="Tags" Value="$(PluginTags)" />
+    <AssemblyMetadata Include="LongDescription" Value="$(PluginLongDescription)" />
+    <AssemblyMetadata Include="ChangelogURL" Value="$(PluginChangelogUrl)" />
+    <AssemblyMetadata Include="FeaturedImageURL" Value="$(PluginFeaturedImageUrl)" />
+    <AssemblyMetadata Include="ScreenshotURL" Value="$(PluginScreenshotUrl)" />
+    <AssemblyMetadata Include="AltScreenshotURL" Value="$(PluginAltScreenshotUrl)" />
+  </ItemGroup>
+</Project>

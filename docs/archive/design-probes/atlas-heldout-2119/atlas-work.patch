@@ -1,0 +1,236 @@
+diff --git a/src/UnphasedNina/Features/atlas/LunarAtlasView.xaml b/src/UnphasedNina/Features/atlas/LunarAtlasView.xaml
+index b6b13f4..bd61388 100644
+--- a/src/UnphasedNina/Features/atlas/LunarAtlasView.xaml
++++ b/src/UnphasedNina/Features/atlas/LunarAtlasView.xaml
+@@ -78,7 +78,7 @@
+                             <TextBlock Text="Full-resolution shadows" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                             <CheckBox IsChecked="{Binding AtlasFullShadowResolution, Mode=TwoWay}"
+                                       AutomationProperties.Name="Full-resolution shadows"
+-                                      ToolTip="Use every viewport pixel for shadow refinement. This can take several seconds and increase CPU and memory use."/>
++                                      ToolTip="Refine shadows at viewport resolution and show sunlit terrain just beyond the terminator. This can take several seconds and increase CPU and memory use."/>
+                         </StackPanel>
+                         <Button x:Name="ResetAtlasOptions" Click="OnResetOptions" Padding="0,2"
+                                 ToolTip="Restore Atlas colours, display behaviour, toggles and sliders. Keep the selected photo and elevation maps.">
+diff --git a/src/UnphasedNina/Features/atlas/LunarAtlasView.xaml.cs b/src/UnphasedNina/Features/atlas/LunarAtlasView.xaml.cs
+index 9a97515..fb0b196 100644
+--- a/src/UnphasedNina/Features/atlas/LunarAtlasView.xaml.cs
++++ b/src/UnphasedNina/Features/atlas/LunarAtlasView.xaml.cs
+@@ -709,7 +709,7 @@ namespace Zakfo.Unphased.Features.atlas {
+                 var renderCrop = request.Detail is { } visible ? AtlasRenderCoordinator.ShadowCrop(visible.Bounds, visible.Width, visible.Height, fullResolution) : default;
+                 var mask = await renders.RunAsync(() => request.Detail.HasValue
+                     ? LunarShadowRelief.Render(frame, renderCrop.Bounds, renderCrop.Width, renderCrop.Height, job.Token,
+-                        refineEdges: true, includeSlope: includeSlope)
++                        refineEdges: true, includeSlope: includeSlope, grazingSunlight: fullResolution)
+                     : LunarShadowRelief.Render(frame, request.PreviewSize, job.Token, includeSlope: includeSlope),
+                     job.Token).ConfigureAwait(false);
+                 await PublishOnUi(() => {
+diff --git a/src/UnphasedNina/Features/atlas/LunarShadowRelief.cs b/src/UnphasedNina/Features/atlas/LunarShadowRelief.cs
+index 6a2dcd0..6511038 100644
+--- a/src/UnphasedNina/Features/atlas/LunarShadowRelief.cs
++++ b/src/UnphasedNina/Features/atlas/LunarShadowRelief.cs
+@@ -13,6 +13,7 @@ namespace Zakfo.Unphased.Features.atlas {
+         private const float MaxRayStep = MathF.PI / 720;
+         private const float MaxRayArc = .12f; // Approximately 210 km.
+         private const float SolarRadiusTangent = .00465f; // Mean solar angular radius, about 0.27°.
++        private const float GrazingIncidenceLimit = .035f; // About 2° into the nominal night side.
+         private const float ElevationDatumKm = (float)LunarAtlasGeometry.RadiusKm - 10f;
+         // Half the cell of the disk-wide elevation preview, about 950 m. Ray marches use this
+         // as their finest step: dense detail tiles raise the height accuracy of each sample,
+@@ -24,7 +25,8 @@ namespace Zakfo.Unphased.Features.atlas {
+             Render(frame, new Rect(-1, -1, 2, 2), size, size, token, grid: grid, includeSlope: includeSlope);
+ 
+         internal static BitmapSource Render(LunarProjection frame, Rect bounds, int width, int height,
+-            CancellationToken token, bool refineEdges = false, LunarElevation.HeightGrid grid = null, bool includeSlope = true) {
++            CancellationToken token, bool refineEdges = false, LunarElevation.HeightGrid grid = null,
++            bool includeSlope = true, bool grazingSunlight = false) {
+             token.ThrowIfCancellationRequested();
+             using var terrain = grid == null && refineEdges
+                 ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
+@@ -82,8 +84,11 @@ namespace Zakfo.Unphased.Features.atlas {
+                 float blocked = incidence > 0 && night < 1
+                     ? TerrainShade(grid, normal, sun, incidence, rayStep, includeSlope, emission)
+                     : 0;
++                float illuminated = grazingSunlight && incidence <= 0 && incidence > -GrazingIncidenceLimit
++                    ? GrazingSunlight(grid, normal, sun, incidence, rayStep)
++                    : 0;
+                 float limb = Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) / (pixel * footprint) + .5f, 0, 1);
+-                return (night + (1 - night) * blocked) * limb;
++                return (night * (1 - illuminated) + (1 - night) * blocked) * limb;
+             }
+         }
+ 
+@@ -106,26 +111,58 @@ namespace Zakfo.Unphased.Features.atlas {
+             float occlusion = CastOcclusion(grid, normal, sun, incidence, grid.SampleKm(u, v), step);
+             // Photo lights its slopes directly, so its shared mask only adds cast shadows.
+             if (!includeSlope || occlusion >= 1) return occlusion;
++            float localIncidence = TerrainIncidence(grid, normal, sun, longitude, latitude, u, v);
++            float slopeShade = Math.Clamp((incidence - localIncidence) * .6f / Math.Max(incidence, .1f), 0, .75f);
++            return Math.Max(slopeShade * Math.Clamp((emission - .06f) * 5, 0, 1), occlusion);
++        }
++
++        private static float GrazingSunlight(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
++            float incidence, float step) {
++            float longitude = MathF.Atan2(normal.Y, normal.X);
++            float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
++            float u = .5f + longitude / MathF.Tau, v = .5f - latitude / MathF.PI;
++            float localIncidence = TerrainIncidence(grid, normal, sun, longitude, latitude, u, v);
++            if (localIncidence <= 0) return 0;
++
++            float localKm = grid.SampleKm(u, v);
++            float upperTan = incidence / MathF.Sqrt(1 - incidence * incidence) + SolarRadiusTangent;
++            // Elevations are stored above the datum. If the upper edge of the Sun's ray
++            // intersects that solid sphere, all of the solar disc is hidden.
++            if (upperTan < 0 && ElevationDatumKm + localKm < ElevationDatumKm * MathF.Sqrt(1 + upperTan * upperTan))
++                return 0;
++
++            float visibleSun = 1 - CastOcclusion(grid, normal, sun, incidence, localKm, step);
++            float fade = Math.Clamp((incidence + GrazingIncidenceLimit) / .008f, 0, 1);
++            return visibleSun * Math.Clamp(localIncidence * 5, 0, 1) * fade;
++        }
++
++        private static float TerrainIncidence(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
++            float longitude, float latitude, float u, float v) {
+             var east = new Vector3(-MathF.Sin(longitude), MathF.Cos(longitude), 0);
+             var north = Vector3.Cross(normal, east);
+             var gradient = grid.Slopes(u, v, latitude);
+             var terrain = Vector3.Normalize(normal - east * gradient.X - north * gradient.Y);
+-            float localIncidence = Vector3.Dot(terrain, sun);
+-            float slopeShade = Math.Clamp((incidence - localIncidence) * .6f / Math.Max(incidence, .1f), 0, .75f);
+-            return Math.Max(slopeShade * Math.Clamp((emission - .06f) * 5, 0, 1), occlusion);
++            return Vector3.Dot(terrain, sun);
+         }
+ 
+         private static float CastOcclusion(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
+             float incidence, float localKm, float step) {
+             float heightRoom = (grid.HighestKm - localKm) / ElevationDatumKm;
+             float cosine = MathF.Sqrt(Math.Max(0, 1 - incidence * incidence));
+-            if (heightRoom <= 0 || cosine < 1e-6f) return 0;
++            if ((heightRoom <= 0 && incidence >= 0) || cosine < 1e-6f) return 0;
+             var sunward = (sun - normal * incidence) / cosine;
+             float tanElevation = incidence / cosine;
+             // Estimate where the curved surface loses sight of even the highest terrain.
+             // Use the lower edge of the solar disk so the bound also covers partial shadows.
+-            float lowerTan = Math.Max(0, tanElevation - SolarRadiusTangent);
+-            float reach = Math.Min(MaxRayArc, 2 * heightRoom / (MathF.Sqrt(lowerTan * lowerTan + 2 * heightRoom) + lowerTan));
++            float lowerTan = tanElevation - SolarRadiusTangent;
++            float reach;
++            if (incidence < 0) {
++                // A below-horizon ray approaches the surface before rising away again.
++                reach = MathF.Sqrt(lowerTan * lowerTan + 2 * Math.Max(0, heightRoom)) - lowerTan;
++            } else {
++                lowerTan = Math.Max(0, lowerTan);
++                reach = Math.Min(MaxRayArc, 2 * heightRoom / (MathF.Sqrt(lowerTan * lowerTan + 2 * heightRoom) + lowerTan));
++            }
+             float deepest = -1;
+             for (float arc = step; arc <= reach; arc += step) {
+                 var (sin, cos) = MathF.SinCos(arc);
+diff --git a/tests/UnphasedNina.Tests/Features/planner/LunarAtlasRenderSmoke.cs b/tests/UnphasedNina.Tests/Features/planner/LunarAtlasRenderSmoke.cs
+index 4801ece..0ca1b46 100644
+--- a/tests/UnphasedNina.Tests/Features/planner/LunarAtlasRenderSmoke.cs
++++ b/tests/UnphasedNina.Tests/Features/planner/LunarAtlasRenderSmoke.cs
+@@ -634,6 +634,66 @@ namespace Zakfo.Unphased.Tests.Features.planner {
+             TestContext.WriteLine("Left to right: 0%, 50%, 100% Shadow.");
+         }
+ 
++        [Test, Explicit("Compares detailed shadow render cost and appearance around Pentland.")]
++        public void ProfileGrazingSunlightAtPentland() {
++            const int width = 900, height = 700;
++            var pentland = LunarProjection.Direction(-64.5699, 11.3425);
++            var site = new Site(50.0755, 14.4378, 250);
++            var (instant, geometry) = Enumerable.Range(0, 241)
++                .Select(step => Utc(26, 4).AddHours(step / 2d - 60))
++                .Select(time => (time, LunarAtlasGeometry.Calculate(time, site)))
++                .MinBy(candidate => Math.Abs(Vector3.Dot(pentland, candidate.Item2.Sun)));
++            var projection = new LunarProjection(geometry, false);
++            Assert.That(projection.TryProject(pentland, out var center), Is.True);
++            var bounds = new Rect(center.X - .09, center.Y - .07, .18, .14);
++
++            BitmapSource RenderMask(bool sunlight) => LunarShadowRelief.Render(projection, bounds, width, height,
++                CancellationToken.None, refineEdges: true, includeSlope: false, grazingSunlight: sunlight);
++            _ = RenderMask(false);
++            _ = RenderMask(true);
++            var before = new double[3];
++            var after = new double[3];
++            BitmapSource original = null, updated = null;
++            for (int i = 0; i < before.Length; i++) {
++                var timer = Stopwatch.StartNew();
++                original = RenderMask(false);
++                before[i] = timer.Elapsed.TotalMilliseconds;
++                timer.Restart();
++                updated = RenderMask(true);
++                after[i] = timer.Elapsed.TotalMilliseconds;
++            }
++            Array.Sort(before);
++            Array.Sort(after);
++            var originalPixels = new byte[width * height * 4];
++            var updatedPixels = new byte[originalPixels.Length];
++            original.CopyPixels(originalPixels, width * 4, 0);
++            updated.CopyPixels(updatedPixels, width * 4, 0);
++            int brighter = 0;
++            for (int i = 3; i < originalPixels.Length; i += 4)
++                if (originalPixels[i] - updatedPixels[i] >= 16) brighter++;
++            TestContext.WriteLine($"Pentland {instant:u}, {width} × {height}, median of three: "
++                + $"{before[1]:F1} ms before, {after[1]:F1} ms after, {brighter:N0} pixels with less shadow.");
++            Assert.That(brighter, Is.GreaterThan(0));
++
++            var photo = LunarAtlasRenderer.RenderWithSlopeLighting(projection, bounds, width, height,
++                CancellationToken.None, false, detail: true);
++            var preview = new DrawingVisual();
++            using (var drawing = preview.RenderOpen()) {
++                foreach (var (mask, x) in new[] { (original, 0), (updated, width + 16) }) {
++                    var panel = new Rect(x, 0, width, height);
++                    drawing.DrawImage(photo.Lit, panel);
++                    drawing.PushOpacity(.7);
++                    drawing.DrawImage(mask, panel);
++                    drawing.Pop();
++                }
++            }
++            var montage = new RenderTargetBitmap(2 * width + 16, height, 96, 96, PixelFormats.Pbgra32);
++            montage.Render(preview);
++            var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "pentland-grazing-sunlight.png");
++            Save(montage, path);
++            TestContext.WriteLine(path);
++        }
++
+         [Test, Explicit("Re-measures each atlas render stage on the installed caches, with a 16 ppd elevation comparison.")]
+         public void ProfileRenderStages() {
+             var geometry = LunarAtlasGeometry.Calculate(Utc(26, 6), new Site(50.0755, 14.4378, 250));
+diff --git a/tests/UnphasedNina.Tests/Features/planner/LunarElevationGrid.cs b/tests/UnphasedNina.Tests/Features/planner/LunarElevationGrid.cs
+index b35b31d..a6c30e3 100644
+--- a/tests/UnphasedNina.Tests/Features/planner/LunarElevationGrid.cs
++++ b/tests/UnphasedNina.Tests/Features/planner/LunarElevationGrid.cs
+@@ -122,6 +122,34 @@ namespace Zakfo.Unphased.Tests.Features.planner {
+             });
+         }
+ 
++        [Test]
++        public void DetailedShadowsRevealASunFacingRimOnlyWhenItsSunwardHorizonIsClear() {
++            const int width = 1024, size = 41;
++            var clearRim = Ridge(width, 510);
++            var blockedRim = Ridge(width, 510);
++            for (int row = 0; row < width / 2; row++)
++                for (int col = 515; col <= 517; col++)
++                    blockedRim[row * width + col] = 6;
++
++            int CenterAlpha(float[] elevations, float sunX, bool grazingSunlight = true) {
++                var geometry = new LunarAtlasGeometry(Vector3.UnitX, Vector3.Normalize(new Vector3(sunX, 1, 0)),
++                    Vector3.UnitZ, Vector3.UnitZ, Vector3.UnitZ, 380_000);
++                var mask = LunarShadowRelief.Render(new LunarProjection(geometry, false),
++                    new Rect(-.025, -.025, .05, .05), size, size, CancellationToken.None, refineEdges: true,
++                    grid: new LunarElevation.HeightGrid(elevations, width, width / 2), includeSlope: false,
++                    grazingSunlight: grazingSunlight);
++                return Alpha(mask, size / 2, size / 2);
++            }
++
++            Assert.Multiple(() => {
++                Assert.That(CenterAlpha(clearRim, -.018f, false), Is.EqualTo(255));
++                Assert.That(CenterAlpha(clearRim, -.018f), Is.LessThan(100), "an exposed night-side rim catches sunlight");
++                Assert.That(CenterAlpha(blockedRim, -.018f), Is.EqualTo(255), "a sunward ridge blocks the light");
++                Assert.That(CenterAlpha(new float[clearRim.Length], -.018f), Is.EqualTo(255), "flat night-side terrain stays dark");
++                Assert.That(CenterAlpha(clearRim, -.06f), Is.EqualTo(255), "terrain farther into the night stays dark");
++            });
++        }
++
+         [Test]
+         public void PhotoSlopeLightingChangesTerrainContrastWithoutDarkeningAFlatDisc() {
+             Assert.Multiple(() => {

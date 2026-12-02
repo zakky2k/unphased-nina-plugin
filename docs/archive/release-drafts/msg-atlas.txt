@@ -1,0 +1,20 @@
+fix(atlas): feather the standard terminator over three pixels
+
+scope: src/UnphasedNina/Features/atlas/LunarShadowRelief.cs
+
+The standard pass measured how far the geometric terminator crossed a
+pixel and softened exactly that much, which left one half-lit pixel on
+an otherwise sharp edge. StandardDaylight - renamed from
+NightPixelCoverage, because it now answers the opposite question -
+measures the same crossing through a smoothstep over a fixed
+three-pixel width, so the edge reads as a gradation rather than an
+artefact, and night-side pixels are returned as shadow without being
+sampled at all.
+
+The width is deliberately independent of the sampling footprint: under
+subpixel sampling the footprint shrinks, and tying the width to it
+made the feather narrower exactly where the sampling was finer. The
+extra probes are only paid for on pixels close enough to the edge for
+them to change anything. Zoomed Photo mode drops its sun-facing test
+and fades slope lighting in across the same blend, so the two passes
+agree about where the terminator is.

@@ -1,0 +1,59 @@
+  Determining projects to restore...
+C:\Users\zakfo\Documents\unphased-nina-plugin\tests\UnphasedNina.Tests\UnphasedNina.Tests.csproj : warning NU1701: Package 'ToastNotifications 2.5.1' was restored using '.NETFramework,Version=v4.6.1, .NETFramework,Version=v4.6.2, .NETFramework,Version=v4.7, .NETFramework,Version=v4.7.1, .NETFramework,Version=v4.7.2, .NETFramework,Version=v4.8, .NETFramework,Version=v4.8.1' instead of the project target framework 'net8.0-windows7.0'. This package may not be fully compatible with your project.
+C:\Users\zakfo\Documents\unphased-nina-plugin\src\UnphasedNina\UnphasedNina.csproj : warning NU1701: Package 'ToastNotifications 2.5.1' was restored using '.NETFramework,Version=v4.6.1, .NETFramework,Version=v4.6.2, .NETFramework,Version=v4.7, .NETFramework,Version=v4.7.1, .NETFramework,Version=v4.7.2, .NETFramework,Version=v4.8, .NETFramework,Version=v4.8.1' instead of the project target framework 'net8.0-windows7.0'. This package may not be fully compatible with your project. [C:\Users\zakfo\Documents\unphased-nina-plugin\tests\UnphasedNina.Tests\UnphasedNina.Tests.csproj]
+C:\Users\zakfo\Documents\unphased-nina-plugin\src\UnphasedNina\UnphasedNina.csproj : warning NU1701: Package 'VVVV.FreeImage 3.15.1.1' was restored using '.NETFramework,Version=v4.6.1, .NETFramework,Version=v4.6.2, .NETFramework,Version=v4.7, .NETFramework,Version=v4.7.1, .NETFramework,Version=v4.7.2, .NETFramework,Version=v4.8, .NETFramework,Version=v4.8.1' instead of the project target framework 'net8.0-windows7.0'. This package may not be fully compatible with your project. [C:\Users\zakfo\Documents\unphased-nina-plugin\tests\UnphasedNina.Tests\UnphasedNina.Tests.csproj]
+C:\Users\zakfo\Documents\unphased-nina-plugin\tests\UnphasedNina.Tests\UnphasedNina.Tests.csproj : warning NU1701: Package 'VVVV.FreeImage 3.15.1.1' was restored using '.NETFramework,Version=v4.6.1, .NETFramework,Version=v4.6.2, .NETFramework,Version=v4.7, .NETFramework,Version=v4.7.1, .NETFramework,Version=v4.7.2, .NETFramework,Version=v4.8, .NETFramework,Version=v4.8.1' instead of the project target framework 'net8.0-windows7.0'. This package may not be fully compatible with your project.
+  All projects are up-to-date for restore.
+C:\Users\zakfo\Documents\unphased-nina-plugin\tests\UnphasedNina.Tests\UnphasedNina.Tests.csproj : warning NU1701: Package 'ToastNotifications 2.5.1' was restored using '.NETFramework,Version=v4.6.1, .NETFramework,Version=v4.6.2, .NETFramework,Version=v4.7, .NETFramework,Version=v4.7.1, .NETFramework,Version=v4.7.2, .NETFramework,Version=v4.8, .NETFramework,Version=v4.8.1' instead of the project target framework 'net8.0-windows7.0'. This package may not be fully compatible with your project.
+C:\Users\zakfo\Documents\unphased-nina-plugin\tests\UnphasedNina.Tests\UnphasedNina.Tests.csproj : warning NU1701: Package 'VVVV.FreeImage 3.15.1.1' was restored using '.NETFramework,Version=v4.6.1, .NETFramework,Version=v4.6.2, .NETFramework,Version=v4.7, .NETFramework,Version=v4.7.1, .NETFramework,Version=v4.7.2, .NETFramework,Version=v4.8, .NETFramework,Version=v4.8.1' instead of the project target framework 'net8.0-windows7.0'. This package may not be fully compatible with your project.
+C:\Users\zakfo\Documents\unphased-nina-plugin\src\UnphasedNina\UnphasedNina.csproj : warning NU1701: Package 'ToastNotifications 2.5.1' was restored using '.NETFramework,Version=v4.6.1, .NETFramework,Version=v4.6.2, .NETFramework,Version=v4.7, .NETFramework,Version=v4.7.1, .NETFramework,Version=v4.7.2, .NETFramework,Version=v4.8, .NETFramework,Version=v4.8.1' instead of the project target framework 'net8.0-windows7.0'. This package may not be fully compatible with your project.
+C:\Users\zakfo\Documents\unphased-nina-plugin\src\UnphasedNina\UnphasedNina.csproj : warning NU1701: Package 'VVVV.FreeImage 3.15.1.1' was restored using '.NETFramework,Version=v4.6.1, .NETFramework,Version=v4.6.2, .NETFramework,Version=v4.7, .NETFramework,Version=v4.7.1, .NETFramework,Version=v4.7.2, .NETFramework,Version=v4.8, .NETFramework,Version=v4.8.1' instead of the project target framework 'net8.0-windows7.0'. This package may not be fully compatible with your project.
+  UnphasedCore -> C:\Users\zakfo\Documents\unphased-nina-plugin\src\UnphasedCore\bin\Release\net8.0\UnphasedCore.dll
+  UnphasedNina -> C:\Users\zakfo\Documents\unphased-nina-plugin\src\UnphasedNina\bin\Release\net8.0-windows\UnphasedNina.dll
+  UnphasedNina.Tests -> C:\Users\zakfo\Documents\unphased-nina-plugin\tests\UnphasedNina.Tests\bin\Release\net8.0-windows\UnphasedNina.Tests.dll
+Test run for C:\Users\zakfo\Documents\unphased-nina-plugin\tests\UnphasedNina.Tests\bin\Release\net8.0-windows\UnphasedNina.Tests.dll (.NETCoreApp,Version=v8.0)
+A total of 1 test files matched the specified pattern.
+C:\Users\zakfo\Documents\unphased-nina-plugin\tests\UnphasedNina.Tests\bin\Release\net8.0-windows\UnphasedNina.Tests.dll
+NUnit Adapter 1.0.0.0: Test execution started
+Running selected tests in C:\Users\zakfo\Documents\unphased-nina-plugin\tests\UnphasedNina.Tests\bin\Release\net8.0-windows\UnphasedNina.Tests.dll
+   NUnit3TestExecutor discovered 2 of 2 NUnit test cases using Current Discovery mode, Explicit run
+ldem_75n_120m.img at 76 deg: cap minus grid -9 m, scatter 101 m, profile match 0.988, mirrored -0.183
+ldem_75n_120m.img at 80 deg: cap minus grid -0 m, scatter 100 m, profile match 0.983, mirrored -0.331
+ldem_75n_120m.img at 84 deg: cap minus grid -11 m, scatter 102 m, profile match 0.989, mirrored -0.113
+ldem_75n_120m.img at 88 deg: cap minus grid -6 m, scatter 144 m, profile match 0.918, mirrored -0.177
+
+  Passed APolarCapMatchesTheBundledElevationGrid(True) [2 s]
+  Standard Output Messages:
+ ldem_75n_120m.img at 76 deg: cap minus grid -9 m, scatter 101 m, profile match 0.988, mirrored -0.183
+ ldem_75n_120m.img at 80 deg: cap minus grid -0 m, scatter 100 m, profile match 0.983, mirrored -0.331
+ ldem_75n_120m.img at 84 deg: cap minus grid -11 m, scatter 102 m, profile match 0.989, mirrored -0.113
+ ldem_75n_120m.img at 88 deg: cap minus grid -6 m, scatter 144 m, profile match 0.918, mirrored -0.177
+
+
+ldem_75s_120m.img at -76 deg: cap minus grid -23 m, scatter 118 m, profile match 0.999, mirrored 0.737
+
+  Failed APolarCapMatchesTheBundledElevationGrid(False) [2 s]
+  Error Message:
+     the cap has to line up with the global grid the way Pixel projects it, not mirrored
+Assert.That(Correlation(capRow, gridRow), Is.GreaterThan(Correlation(mirrored, gridRow) + .3f))
+  Expected: greater than 1.03705359f
+  But was:  0.998697758f
+
+  Stack Trace:
+     at Zakfo.Unphased.Tests.Features.atlas.LolaPolarGridTests.APolarCapMatchesTheBundledElevationGrid(Boolean north) in C:\Users\zakfo\Documents\unphased-nina-plugin\tests\UnphasedNina.Tests\Features\atlas\LolaPolarGridTests.cs:line 352
+   at InvokeStub_LolaPolarGridTests.APolarCapMatchesTheBundledElevationGrid(Object, Span`1)
+
+1)    at Zakfo.Unphased.Tests.Features.atlas.LolaPolarGridTests.APolarCapMatchesTheBundledElevationGrid(Boolean north) in C:\Users\zakfo\Documents\unphased-nina-plugin\tests\UnphasedNina.Tests\Features\atlas\LolaPolarGridTests.cs:line 352
+   at InvokeStub_LolaPolarGridTests.APolarCapMatchesTheBundledElevationGrid(Object, Span`1)
+
+
+  Standard Output Messages:
+ ldem_75s_120m.img at -76 deg: cap minus grid -23 m, scatter 118 m, profile match 0.999, mirrored 0.737
+
+
+
+Total tests: 2
+     Passed: 1
+     Failed: 1
+Test Run Failed.
+ Total time: 5.1224 Seconds

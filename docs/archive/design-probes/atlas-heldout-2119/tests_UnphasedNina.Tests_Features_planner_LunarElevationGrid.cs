@@ -1,0 +1,184 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Numerics;
+using System.Threading;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using NUnit.Framework;
+using Zakfo.Unphased.Core;
+using Zakfo.Unphased.Features.atlas;
+
+namespace Zakfo.Unphased.Tests.Features.planner {
+    public class LunarElevationGrid {
+        [Test]
+        public void ReadsStoredGridAndSamplesItWithWrapping() {
+            // A 8x4 equirectangular grid in half-metre little-endian values, matching the
+            // cache layout: heights rise by one cell per row and hold a ramp across columns.
+            int width = 8, height = 4;
+            var raw = new byte[width * height * 2];
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++) {
+                    ushort halfMetres = (ushort)(20_000 + 1_000 * y + 100 * x);
+                    raw[2 * (y * width + x)] = (byte)halfMetres;
+                    raw[2 * (y * width + x) + 1] = (byte)(halfMetres >> 8);
+                }
+            var path = Path.Combine(Path.GetTempPath(), $"unphased-grid-{Guid.NewGuid():N}.zlib");
+            try {
+                using (var file = File.Create(path))
+                using (var zlib = new ZLibStream(file, CompressionMode.Compress, true))
+                    zlib.Write(raw);
+                var grid = LunarElevation.ReadZlibGrid(path);
+                Assert.That(grid.Width, Is.EqualTo(width));
+                Assert.That(grid.Height, Is.EqualTo(height));
+                Assert.That(grid.CellKm, Is.EqualTo(LunarAtlasGeometry.RadiusKm * MathF.Tau / width).Within(1e-3f));
+                // Bilinear at (u=0, v=.5) blends the wrap seam (column 7 with column 0) and rows 1-2:
+                // ((21700+21000)/2 + (22700+22000)/2)/2 half-metres = 21850 -> 10.925 km.
+                float atZero = grid.SampleKm(0, .5f);
+                Assert.That(atZero, Is.EqualTo(10.925f).Within(.01f));
+                float atEnd = grid.SampleKm(.999f, .5f);
+                Assert.That(atEnd, Is.GreaterThan(atZero), "the ramp runs up to the wrap seam");
+                // Slopes point along the stored ramp and clamp to the shading model's limits.
+                var slopes = grid.Slopes(.5f, .5f, 0);
+                Assert.That(slopes.X, Is.GreaterThan(0f));
+                Assert.That(Math.Abs(slopes.X), Is.AtMost(.75f));
+                Assert.That(Math.Abs(slopes.Y), Is.AtMost(.75f));
+            } finally {
+                File.Delete(path);
+            }
+        }
+
+        [Test]
+        public void CurrentGridAlwaysResolves() {
+            var grid = LunarElevation.Current;
+            Assert.That(grid.Width, Is.AtLeast(1024));
+            Assert.That(grid.Height, Is.EqualTo(grid.Width / 2));
+            var height = grid.SampleKm(.31f, .47f);
+            Assert.That(height, Is.InRange(-9f, 11f), "sampled heights sit inside lunar relief bounds");
+        }
+
+        [Test]
+        public void ShadowReliefRendersFromCurrentGrid() {
+            var geometry = LunarAtlasGeometry.Calculate(
+                new DateTimeOffset(2026, 1, 26, 3, 0, 0, TimeSpan.Zero),
+                new Site(50.09, 14.42, 300));
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var bitmap = LunarShadowRelief.Render(new LunarProjection(geometry, true), 256, cts.Token);
+            Assert.That(bitmap.PixelWidth, Is.EqualTo(256));
+            var pixels = new byte[256 * 256 * 4];
+            bitmap.CopyPixels(pixels, 256 * 4, 0);
+            int lit = 0;
+            for (int i = 3; i < pixels.Length; i += 4)
+                if (pixels[i] > 0) lit++;
+            Assert.That(lit, Is.GreaterThan(1_000), "low winter sun produces shadow pixels");
+        }
+
+        [TestCase(257)]
+        [TestCase(769)]
+        public void PhaseEdgeOnlySoftensOnePixelOnAFlatQuarterMoon(int size) {
+            var black = Mask(size, Vector3.UnitY, new float[8], 4);
+            int center = size / 2;
+            Assert.Multiple(() => {
+                Assert.That(Alpha(black, center - 8, center), Is.EqualTo(255));
+                Assert.That(Alpha(black, center - 1, center), Is.EqualTo(255));
+                Assert.That(Alpha(black, center, center), Is.InRange(126, 129));
+                Assert.That(Alpha(black, center + 1, center), Is.Zero);
+                Assert.That(Alpha(black, center + 8, center), Is.Zero);
+            });
+        }
+
+        [Test]
+        public void OnlySunwardTerrainCastsAShadowOntoAnOtherwiseLitPixel() {
+            const int size = 129, width = 1024;
+            var sun = Vector3.Normalize(new Vector3(.035f, 1, 0));
+            var elevations = new float[width * (width / 2)];
+            var flat = Mask(size, sun, elevations, width);
+            var east = Mask(size, sun, Ridge(width, 517), width);
+            var west = Mask(size, sun, Ridge(width, 506), width);
+            int center = size / 2;
+            Assert.Multiple(() => {
+                Assert.That(Alpha(flat, center, center), Is.Zero);
+                Assert.That(Alpha(east, center, center), Is.GreaterThan(230));
+                Assert.That(Alpha(west, center, center), Is.Zero);
+            });
+        }
+
+        [Test]
+        public void RefinedCropKeepsTheGeometricTerminatorAtTheSameSurfaceLocation() {
+            var geometry = new LunarAtlasGeometry(Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ,
+                Vector3.UnitZ, Vector3.UnitZ, 380_000);
+            var crop = LunarShadowRelief.Render(new LunarProjection(geometry, false),
+                new Rect(-.251, -.15, .502, .3), 251, 150, CancellationToken.None,
+                refineEdges: true, grid: new LunarElevation.HeightGrid(new float[8], 4, 2));
+            Assert.Multiple(() => {
+                Assert.That(crop.PixelWidth, Is.EqualTo(251));
+                Assert.That(crop.PixelHeight, Is.EqualTo(150));
+                Assert.That(Alpha(crop, 124, 75), Is.EqualTo(255));
+                Assert.That(Alpha(crop, 125, 75), Is.InRange(126, 129));
+                Assert.That(Alpha(crop, 126, 75), Is.Zero);
+            });
+        }
+
+        [Test]
+        public void DetailedShadowsRevealASunFacingRimOnlyWhenItsSunwardHorizonIsClear() {
+            const int width = 1024, size = 41;
+            var clearRim = Ridge(width, 510);
+            var blockedRim = Ridge(width, 510);
+            for (int row = 0; row < width / 2; row++)
+                for (int col = 515; col <= 517; col++)
+                    blockedRim[row * width + col] = 6;
+
+            int CenterAlpha(float[] elevations, float sunX, bool grazingSunlight = true) {
+                var geometry = new LunarAtlasGeometry(Vector3.UnitX, Vector3.Normalize(new Vector3(sunX, 1, 0)),
+                    Vector3.UnitZ, Vector3.UnitZ, Vector3.UnitZ, 380_000);
+                var mask = LunarShadowRelief.Render(new LunarProjection(geometry, false),
+                    new Rect(-.025, -.025, .05, .05), size, size, CancellationToken.None, refineEdges: true,
+                    grid: new LunarElevation.HeightGrid(elevations, width, width / 2), includeSlope: false,
+                    grazingSunlight: grazingSunlight);
+                return Alpha(mask, size / 2, size / 2);
+            }
+
+            Assert.Multiple(() => {
+                Assert.That(CenterAlpha(clearRim, -.018f, false), Is.EqualTo(255));
+                Assert.That(CenterAlpha(clearRim, -.018f), Is.LessThan(100), "an exposed night-side rim catches sunlight");
+                Assert.That(CenterAlpha(blockedRim, -.018f), Is.EqualTo(255), "a sunward ridge blocks the light");
+                Assert.That(CenterAlpha(new float[clearRim.Length], -.018f), Is.EqualTo(255), "flat night-side terrain stays dark");
+                Assert.That(CenterAlpha(clearRim, -.06f), Is.EqualTo(255), "terrain farther into the night stays dark");
+            });
+        }
+
+        [Test]
+        public void PhotoSlopeLightingChangesTerrainContrastWithoutDarkeningAFlatDisc() {
+            Assert.Multiple(() => {
+                Assert.That(LunarAtlasRenderer.SlopeLightingGain(.01f, .01f, .5f), Is.EqualTo(1));
+                Assert.That(LunarAtlasRenderer.SlopeLightingGain(.8f, .8f, .5f), Is.EqualTo(1));
+                Assert.That(LunarAtlasRenderer.SlopeLightingGain(.3f, .45f, .5f), Is.GreaterThan(1));
+                Assert.That(LunarAtlasRenderer.SlopeLightingGain(.3f, .15f, .5f), Is.LessThan(1));
+            });
+        }
+
+        private static float[] Ridge(int width, int column) {
+            var elevations = new float[width * (width / 2)];
+            for (int row = 0; row < width / 2; row++)
+                for (int x = column - 1; x <= column + 1; x++)
+                    elevations[row * width + x] = 6;
+            return elevations;
+        }
+
+        private static BitmapSource Mask(int size, Vector3 sun, float[] heights, int width) {
+            var geometry = new LunarAtlasGeometry(Vector3.UnitX, sun, Vector3.UnitZ,
+                Vector3.UnitZ, Vector3.UnitZ, 380_000);
+            return LunarShadowRelief.Render(new LunarProjection(geometry, false), size, CancellationToken.None,
+                new LunarElevation.HeightGrid(heights, width, width / 2));
+        }
+
+        private static int Alpha(BitmapSource bitmap, int x, int y) {
+            var pixel = new byte[4];
+            bitmap.CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0);
+            return pixel[3];
+        }
+    }
+}

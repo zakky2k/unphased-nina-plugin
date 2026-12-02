@@ -1,0 +1,28 @@
+perf(atlas): floor the near-field march at half a mask pixel
+
+The near field added in 0.11.10.0 walked the terrain's own spacing - 60 m with the finest polar tier -
+which is finer than the mask can draw. Timing it over the same Hermite ground on the published 60 m caps,
+five marches over one DEM against a dense 50 m reference, says what each floor is worth. With the sun 12
+degrees up, where the field is lit and almost no ray exits early, the terrain's spacing costs 2.9 to 4.0
+times the coarse stride and recovers 186 of the 187 shadow crossings the reference finds; flooring at half
+a mask pixel costs 2.0 to 2.5 times and recovers 183; flooring at the whole pixel costs 1.5 to 1.7 times
+and recovers 159. Half a pixel therefore keeps the shadow and buys back a third of the time, so it is the
+default: it is also the finest sampling the mask commits to, since the edge pass already evaluates a sharp
+pixel at quarter-pixel offsets. At a two degree sun, where most of the field is in shadow, the fine stride
+is often cheaper than the coarse one - 0.7 to 1.1x - because it reaches full occlusion and returns several
+kilometres sooner.
+
+The parameter into CastOcclusion is now the floor itself, nearFloorPixel, rather than the mask pixel, so
+the benchmark can ask for either; Render passes half the pixel.
+
+The same runs settle a question about attribution: the near field only engages when a mask pixel is finer
+than half the march step, about 474 m with the installed 64 samples-per-degree map, because the step comes
+from the bundled grid's 5,760 columns and not the installed map's 23,040. A wide crop near the terminator
+draws nearer 900 m per pixel, where the near field is off, so a redraw that costs 5 s with Full-resolution
+shadows off and 13 s with it on at that zoom is the option's own cost - viewport-resolution mask plus
+subpixel edge pass - and not this change's.
+
+Tests: TimesTheNearFieldAgainstTheMaskPitch rewritten to measure three pitches inside the gate at two sun
+angles, best-of-three after a JIT warm-up, printing cost as a multiple of the coarse pass and the number of
+0.5-line crossings each variant recovers and gives up. Suite: 249 passed, plus both explicit polar
+benchmarks green.

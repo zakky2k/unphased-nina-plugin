@@ -1,0 +1,14 @@
+# 512 x 512 mask, 0.39 km per pixel, 200 km across
+#   grazing off  3110 ms
+#   grazing on  2803 ms
+#   grazing on + slopes  3000 ms
+# 1024 x 1024 mask, 0.195 km per pixel, 200 km across
+#   grazing off 10380 ms
+#   grazing on 10261 ms
+#   grazing on + slopes 11096 ms
+
+# smoothing across the ribs, axis (0.90, 0.43)
+#   radius 0  mask  2892 ms  texture  13.2
+#   radius 1  mask  2895 ms  texture   9.4
+#   radius 2  mask  2636 ms  texture   8.0
+#   radius 3  mask  2796 ms  texture   7.2

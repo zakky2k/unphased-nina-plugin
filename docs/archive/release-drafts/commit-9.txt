@@ -1,0 +1,19 @@
+style(atlas): map tooltips name the row, the popup carries the detail
+
+Every map and cache tooltip had grown into a paragraph - name, resolution, download
+size, free space, conversion, usage - so hovering a row re-read the confirm dialog and
+buried the one line that mattered. The row headers already print the name, resolution
+and download size.
+
+- OpenNasaMenu tooltips drop to one line each: where it comes from, whether a copy is
+  already on disk, or how much an installed cache uses.
+- DescribeNasaAsset moves out of the tooltip into the confirm popup, which now opens
+  with the map's one-line description, so the 8K-versus-bundled claim survives the trim.
+  It became internal so its wording stays pinned now that no tooltip carries it.
+- The Robbins rows were trimmed on the same rule; its download and removal popups
+  already carried every number.
+- ConfirmNasaDownload's own usage sentence went, duplicated by the description.
+
+Tests: AssertBriefTooltips caps the map-menu tooltips at one line, and
+TheMapDescriptionsKeepTheSizesApart pins that the 8K entry still says 8K and deep zoom
+without repeating the 16K row.

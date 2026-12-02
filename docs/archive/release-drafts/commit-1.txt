@@ -1,0 +1,13 @@
+perf(assets): ship a 4K photo texture and a split glyph sheet
+
+The 10.9 MB plugin is 10.4 MB of embedded data, so this takes the two largest pieces down. The
+bundled NASA color texture is now the 4,096 x 2,048 derivative, 1.4 MB against 7.4 MB, and the
+photorealistic sprites ship as a JPEG plus a zlib alpha plane, 0.73 MB against 1.8 MB, instead of
+one PNG that stores the alpha inside every pixel. The panel samples at most 1,536 px across the
+disc and a whole-disc print about 2,200, so the smaller map already covers every offline path; the
+8K mosaic moves into the Base photo menu as a download next to 16K, and decoding costs a 25 MB
+buffer rather than 101 MB. tools/prepare-lunar-photo.py gained --width and --quality, and
+tools/prepare-glyph-sheet.py writes the glyph pair from the PNG that stays the master artwork.
+Measured against the previous assets: the Copernicus crop differs by 2.3 levels on average with
+most pixels within one level, and the rendered glyph sheet by 0.04 levels with two pixels over
+eight out of 304,570.

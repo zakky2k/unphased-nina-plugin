@@ -1,0 +1,6 @@
+fix(atlas): the hand-back row says what the click does
+
+"already in the Unphased folder: verified and installed, no download" described a
+finished state to someone who had not pressed anything yet. The row now reads "A copy
+of this file is already in the Unphased folder. Click to verify and install, no
+download.", which is what selecting it does. The wiring test pins the new phrasing.

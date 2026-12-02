@@ -1,0 +1,7 @@
+release: prepare 0.10.2.1 beta
+
+The first build under the Unphased Nights name and the first to carry
+the panel's own mark onto the Imaging tab button. The number only
+renumbers the unreleased 0.10.2.0 work, so the changelog, handoff,
+releasing guide and publishing research all name the version this
+release actually ships as.

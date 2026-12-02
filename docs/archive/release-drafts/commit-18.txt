@@ -1,0 +1,19 @@
+test(atlas): measure what each polar tier is worth at a given ground pitch
+
+An observer compared a full-disc screenshot with the 120 m caps against one with the 60 m caps and saw no
+difference, which is the expected result rather than a fault, and the reason is arithmetic about the view
+rather than about the terrain. In a north-up orthographic view latitude phi sits at sin phi of the disc
+radius, so the whole region the caps touch - 75 degrees and above - occupies the outer 3.4 percent of the
+radius: about sixteen pixel rows on a thousand-pixel disc, fewer than nine of them fully blended, each row
+near the rim standing for tens of kilometres of latitude once the cos phi foreshortening is accounted for.
+
+RenderPolarCropAtCapResolutionForEveryTier renders the comparison that can show something: a 300 km square
+centred on the pole, sampled at 300 m per step on the ground rather than on a degree grid, which converges at
+the pole and reads the coarse equirectangular grid as radial smearing at that pitch. Shaded with the plugin's
+own slope sampler and one fixed light, mean slope is 0.064 without caps, 0.150 with the 120 m tier and 0.156
+with the 60 m tier - so the gain of switching caps on is 2.3 times, while the gain of the finer tier at that
+pitch is four percent and below what the eye separates. Telling the tiers apart needs well under 100 m per
+pixel.
+
+The off pass also documents an existing artefact honestly: sampling the bundled 12 km grid at a few hundred
+metres per pixel produces radial streaking, because a degree of longitude there is kilometres of ground.

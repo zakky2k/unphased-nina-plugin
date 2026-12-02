@@ -1,0 +1,8 @@
+release: archive 0.10.2.1 beta manifest
+
+release: archive 0.10.2.1 beta manifest
+
+The manifest published with the v0.10.2.1 release, kept in the
+repository so the installer URL and checksum behind a release can be
+read back later. It is a separate commit because the tag identifies the
+packaged source, not this copy of the manifest that was built from it.

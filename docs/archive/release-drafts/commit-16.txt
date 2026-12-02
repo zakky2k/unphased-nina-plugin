@@ -1,0 +1,30 @@
+feat(atlas): read the LOLA polar caps and settle how they sit on the map
+
+The elevation grid spends most of its samples on the equator, so both poles
+are drawn from rows that are already far apart along a meridian. This adds the
+LOLA polar-stereographic grids for 75 to 90 degrees at both poles, in two
+tiers that are chosen separately from the elevation grid: 120 m (221.7 MiB of
+published files) and 60 m (886.9 MiB), both caps always together.
+
+Nothing is guessed from the PDS labels where a label can be checked:
+
+- Both caps were downloaded, hashed and converted here. Cache sizes are the
+  measured ones: 96,929,538 and 100,900,471 bytes at 120 m, 352,171,797 and
+  368,692,023 at 60 m, which is what the free-space figures in the popups use.
+- The grids are signed half-metres against a 1737.4 km sphere while every
+  elevation cache here is unsigned half-metres against 1727.4 km, so ingest
+  shifts samples by 20,000 half-metres and refuses any sample that would wrap.
+  Measured against the plugin's own elevation grid the caps land 9 to 23 m
+  off it, which is the check that proves the shift rather than the arithmetic.
+- CENTER_LAT and CENTER_LONGITUDE do not say which way round a polar product
+  is. Converting both caps and comparing them with the elevation grid over
+  2 by 2 degree cells at 76 to 84 degrees settles it: longitude 180 sits on
+  the near edge, giving 0.98 to 1.00 correlation with about 100 m of scatter,
+  where a mirror, a quarter turn or a half turn reaches 0.11 to 0.74. The
+  orientation lives in one sign in one place, and the sweep test prints all
+  eight hypotheses for the record.
+
+Caps are stored in their own projection rather than resampled to the
+equirectangular grid, so nothing is interpolated away before the shading pass
+has asked for it. The sampling pass that blends them into the terrain comes
+next, along with the render that shows what it buys.

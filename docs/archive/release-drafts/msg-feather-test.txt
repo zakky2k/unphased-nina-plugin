@@ -1,0 +1,20 @@
+test(atlas): check the standard terminator feather keeps its shape
+
+The release pinned where the three-pixel feather lands but not what
+shape
+it has on the way down. A feather that oversamples can still step back
+up
+between pixels, which reads as a bright hairline along the terminator,
+and
+a ramp that drifts over a dozen pixels is as good as no edge at all.
+
+The new case walks seventeen samples across the edge of a flat quarter
+moon at two disc sizes and asserts the shadow only ever falls, that
+only a
+couple of samples sit between fully lit and fully dark, and that
+daylight
+arrives within a few pixels of the solid edge. The blend is measured
+in
+pixels, so both sizes have to agree.
+
+Test only: no shipped code changed, so 0.10.2.2 stays as published.

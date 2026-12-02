@@ -1,0 +1,22 @@
+feat(atlas): install a map the observer fetched by hand
+
+The download popup handed over a source link, but nothing ever read a file
+placed in that folder: installed state was judged only on the converted cache,
+so a 2.4 GiB mosaic still re-fetched from the start on a slow link.
+
+- LunarAtlasAssets.SourcePath and SourcePresent look for the published NASA
+  file name sitting beside the caches.
+- InstallLocalAsync checks the published length, then the pinned SHA-256 across
+  the whole file, converts through the existing pipeline, and discards the
+  source once the cache exists, exactly as a download would. A lookalike
+  installs nothing, leaves no partial cache and is not deleted.
+- OpenNasaMenu offers that copy instead of a download for the asset it matches,
+  and the confirm popup names the file, the folder it was found in, and the fact
+  that the file is discarded afterwards.
+- StartDownload takes its own failure wording, so a bad fingerprint reports
+  "That file did not match" rather than "Download failed".
+
+Tests: a hand-placed lookalike is rejected before anything converts and leaves
+no cache; the Base photo menu offers the local copy when one is present; and an
+explicit test installs the real 48 MB 8K source from UNPHASED_NASA_FIXTURES and
+confirms the installed cache decodes at the advertised 8,192 wide.

@@ -1,0 +1,16 @@
+fix(atlas): the Base photo menu stops advertising the bundled map as 8K
+
+The first row of the Base photo menu still read "Bundled photo - 8,192 x 4,096" after 0.11.8.0 had made
+the bundled texture the 4,096 x 2,048 derivative. The owner read that row, compared it with the NASA 8K
+download, concluded the download offered nothing, and asked for it to be removed - the copy was wrong
+enough to invert a real decision. The photo row now builds its dimensions from the constant that loads
+the texture, and a new test decodes the embedded JPEG header and requires that constant to match, so the
+label cannot drift from the payload again.
+
+The NASA 8K row had also inherited the 16K row's description, so no row in that menu said what the 8K
+was for. It now states what it buys: twice the detail of the bundled map, visible in deep zoom on paper
+rather than on screen - the measured result from the 0.11.8.0 comparison (same tones to within 2.3
+levels, twice the edge detail in the busiest patch). README's map table gains the bundled rows and the
+8K row, and the bundled map is described at its real size in the prose.
+
+Test baseline moves 209 to 210.

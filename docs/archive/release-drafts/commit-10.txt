@@ -1,0 +1,23 @@
+fix(atlas): the manual route states where the file goes and who deletes it
+
+The cache folder the download popup hands over for manual fetching is created by the
+first installed map, so on a profile that has never installed one the path it asks
+people to paste into File Explorer does not exist. And once the file is in place the
+popup still read like a download pitch - source link, folder box, description
+paragraph - next to a button that installs the local copy.
+
+- The note above the path box now says the folder may need creating, that the
+  downloaded file goes into it, and that the way back is to cancel this window and
+  choose the same map again.
+- LunarAtlasDetailDialog grows a showSource switch. The hand-back popup keeps neither
+  the source link nor the folder box, because the body already names the exact file
+  that will be read; a link to fetch it again beside a "Verify and install" button
+  only invites doubt.
+- The hand-back text answers the cleanup question rather than implying it: Unphased
+  deletes that file itself once the conversion succeeds, and if the fingerprint does
+  not match nothing is installed and the file stays put. The per-map description came
+  back out of this popup - whoever sees it has already chosen this map twice.
+
+Tests: the download popup is asserted to carry the create-the-folder note, the
+hand-back variant is asserted to carry no link and no folder row, and the explicit
+render now writes both popups for review.

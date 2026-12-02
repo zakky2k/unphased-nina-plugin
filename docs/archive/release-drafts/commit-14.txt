@@ -1,0 +1,12 @@
+fix(atlas): measure the 16K cache instead of budgeting it
+
+0.11.8.7 budgeted this row at 30 MiB on the grounds that the source was no longer kept to
+re-measure it. It is kept, in assets/nasa, and ConvertsPublishedNasaSource simply did not
+cover it: the converted cache is 27,083,230 bytes, so installing the 16K map from a placed
+file now asks 90 MiB free and downloading it 268 MiB.
+
+The same pass records what the two full-size colour maps carry. Sampling their scanlines,
+the 2025 map's adjacent-pixel level step above +/-70 degrees is 0.03-0.05 against 0.6-1.1
+in the 2019 map, and SVS says both are filled past +/-70 degrees with a 3 km LOLA albedo
+map: neither has WAC data at the poles, so the softness there is in the source rather than
+in the plugin. Chroma separates them far less than it appears - both sit at 6-12 levels.

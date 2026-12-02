@@ -1,0 +1,20 @@
+fix(atlas): ask a hand-fetched map only for the space it still needs
+
+The hand-back popup demanded the same 4.0 GiB as a download of the 2025
+mosaic, even though that 2.4 GiB file was already sitting on the drive. The
+figure was tuned for the download route and never measured, so it read as if
+the source had to appear twice.
+
+NasaAsset now stores ConvertedBytes, the size the installed cache actually
+reached, and both thresholds are computed from it. A download holds source and
+cache at once, so it asks for both plus a quarter again (3.1 GiB for the 2025
+map, down from 4.0). A hand-fetched file only needs room for the cache and its
+scratch: 124 MiB. The popup states the cache size next to the figure so the
+number has a reason attached.
+
+Sizes come from caches installed on a real machine, budgeted at 30 MiB for the
+16K map whose source is no longer kept here. ConvertsPublishedNasaSource could
+not report the 8K and 16K caches at all: it checked a plain JPEG cache with the
+tile reader and threw before printing the size, so it now decodes the JPEG. The
+hand-back install test prints the pairing it produces, which is where the 8K
+figure comes from.

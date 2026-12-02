@@ -1,0 +1,22 @@
+docs(atlas): describe the colour maps by what actually differs
+
+The two full-size maps are one LROC mosaic rendered twice at 399 m per pixel,
+so a menu that separated them by bit depth alone hid the only real difference.
+Measured row by row, the 2019 rendering is crisper wherever the mosaic has data
+and the 2025 rendering is softer but carries colour depth and a wider tonal
+range. Each row now says that, and every colour popup adds what the four maps
+share: the mosaic stops at 70 degrees latitude, so near either pole they all
+show a low-resolution albedo fill rather than surface detail.
+
+The measurements behind the wording, and the latitude table, are recorded in
+the validation notes; the README repeats the short version. Since the photo
+maps cannot be improved at the poles by fetching more colour, a new plan
+records the route that can: LOLA's polar stereographic grids, 120 m per pixel
+over the caps against the 474 m the current elevation grid offers there, with
+the format, reprojection, blend and test plan written out. The WAC_EMP colour
+upgrade is written into the same document as a deferred option so it is not
+lost.
+
+Pin the wording in TheMapDescriptionsKeepTheSizesApart: the 2019 row mentions
+crisper, the 2025 row mentions 16-bit and softer, and the shared note carries
+the 399 m figure, the 70 degree limit and the albedo fill.

@@ -1,0 +1,18 @@
+feat(atlas): the download popup hands over its link and folder as data
+
+The popup that offers a large NASA download invites the observer to fetch the file themselves and names
+the folder it wants. It gave the folder as a TextBlock, which cannot be selected, so following that
+instruction meant retyping a path; the source link was selectable but meant dragging out a
+two-hundred-character URL. Both values are read-only text boxes now, each with a copy button beside it.
+
+The glyph is drawn rather than an icon font, so a MeLE without Segoe MDL2 renders the same thing. The
+button answers with a tick for a moment: a copy that changes nothing on screen is indistinguishable from
+a dead button. If another process holds the clipboard - a COMException out of OpenClipboard, which this
+test session reproduces - the button selects the text instead, so Ctrl+C still works. The test accepts
+either outcome, because the clipboard belongs to the desktop and is not always obtainable.
+
+The first render showed no glyph at all. The theme brushes resolved to #00FFFFFF, a brush with no alpha,
+so the stroke was painted invisibly; the button now refuses a transparent brush and takes a neutral one,
+which is what the rendered dialog shows.
+
+0.11.8.2: user-visible, same batch. Test count unchanged at 210.

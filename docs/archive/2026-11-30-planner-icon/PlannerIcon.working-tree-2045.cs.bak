@@ -1,0 +1,41 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.Windows;
+using System.Windows.Media;
+
+namespace Zakfo.Unphased.Features.planner {
+    /// <summary>
+    /// Circular Imaging toolbar mark, drawn in a 100 × 100 view box and filled by N.I.N.A.'s theme.
+    /// </summary>
+    internal static class PlannerIcon {
+        internal static GeometryGroup Create() {
+            var border = Ring(new Point(50, 50), 50, 4.5);
+            var moonOutline = Ring(new Point(50, 34), 18, 3.2);
+            var crescent = Geometry.Parse("M50,16 A18,18 0 0 1 50,52 A30,30 0 0 0 50,16 Z");
+            var moon = Geometry.Combine(moonOutline, crescent, GeometryCombineMode.Union, null);
+
+            var altitude = Geometry.Parse("M13,78 C24,57 34,34 50,34 C66,34 76,57 87,78")
+                .GetWidenedPathGeometry(new Pen(Brushes.White, 4) {
+                    StartLineCap = PenLineCap.Round,
+                    EndLineCap = PenLineCap.Round,
+                });
+            var moonAndAltitude = Geometry.Combine(moon, altitude, GeometryCombineMode.Union, null);
+            var horizon = Geometry.Parse("M28,86 L39,81 45,84 51,79 58,84 65,81 72,86 V90 H28 Z");
+            var star = Geometry.Parse("M77,17 79,23 85,25 79,27 77,33 75,27 69,25 75,23 Z");
+
+            var icon = new GeometryGroup {
+                FillRule = FillRule.Nonzero,
+                Children = new GeometryCollection { border, moonAndAltitude, horizon, star }
+            };
+            // N.I.N.A. composes dockables on a background thread and draws them on the UI thread.
+            icon.Freeze();
+            return icon;
+        }
+
+        private static Geometry Ring(Point center, double radius, double thickness) =>
+            new CombinedGeometry(GeometryCombineMode.Exclude,
+                new EllipseGeometry(center, radius, radius),
+                new EllipseGeometry(center, radius - thickness, radius - thickness));
+    }
+}

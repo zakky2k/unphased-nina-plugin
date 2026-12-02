@@ -1,0 +1,27 @@
+release: prepare 0.10.2.2 beta
+
+scope: build/Plugin.props, CHANGELOG.md, README.md
+
+The version already reads 0.10.2.2 for the Lunar Atlas terminator
+work; this commit adds the description repairs on top and opens the
+release.
+
+The opening Night Planner bullet broke off mid-sentence at a comma,
+two lists sat hard against the paragraph above them, a numeral sat in
+the middle of prose, and the dock-size paragraph called the plugin
+Unphased after the rename. The H1 stays: N.I.N.A. draws it well below
+the plugin's own name, where it works as the first heading of the
+write-up.
+
+The write-up is now 7-bit ASCII, and this is the one string worth that
+rule to. Every other string in the plugin is compiled in and read back
+by the same code that wrote it. This one goes from an MSBuild property
+into assembly metadata, into the manifest JSON, onto GitHub as a
+release asset, through a pull request in somebody else's repository,
+and back over the network into N.I.N.A. - and a curly apostrophe
+survives that only while every hop independently guesses UTF-8.
+PillarIdentityTests now fails the build if a non-ASCII character
+returns, so the rule holds without anyone remembering it.
+
+The README link names the asset this release is about to publish, and
+the changelog heading drops its unreleased marker.

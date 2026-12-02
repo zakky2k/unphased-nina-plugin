@@ -1,0 +1,43 @@
+feat(atlas): march the first 5 km of a shadow ray at the terrain's own spacing
+
+The cast-shadow march stepped at max(0.5 * cell, 947 m) wherever the pixel was,
+which since 0.11.9.0 is five to twenty times coarser than the terrain installed
+near a pole. A narrow rim could fall between two samples, and the edge-refine
+pass only searches half a stride around an obstruction the march already found,
+so a rim that was never sampled never became a horizon at all.
+
+Full-resolution shadow masks now walk the first 5 km of each ray at the spacing
+of the grid that ray is actually reading, measured along the ray's own heading:
+an equirectangular grid closes up by cos(latitude), so at 85 degrees the 64
+samples-per-degree map is 474 m along a meridian and 41 m along a parallel, and
+one floor scaled by latitude would oversample one direction and stay blind in
+the other. Above the blend band the selected cap's pixel spacing is the spacing
+in every direction, because polar stereographic does not converge; the blend
+band takes the finer of the two, and the step never goes below 30 m. The coarse
+stride resumes where the fine one left off, so coverage is continuous and
+nothing past 5 km costs more. The dephase ratio applies to the fine stride too,
+otherwise the comb of ribs returns at a smaller pitch, and the refine half-step
+now uses the stride that applied at the strongest sample rather than the
+planet-wide one.
+
+Measured against a 50 m reference march on the published 120 m caps, sun 2
+degrees up, 7,000 points per area at 150 m: mean absolute error 0.030 -> 0.010
+at Hermite and 0.020 -> 0.002 at Shackleton, and of the points the reference
+shadows that the old stride left lit, 124 of 154 and 130 of 135 are recovered.
+Timed in the same runs the fine stride is not the slower one - 39 ms -> 45 ms
+and 11 ms -> 5 ms per 7,000 points - because a march returns as soon as the
+solar disk is fully covered and the finer one gets there sooner; both fields
+were mostly in shadow at that sun angle, so this is not a claim about every
+geometry.
+
+The reach bound also took its maximum from the coarse grid alone, and over the
+poles that maximum is kilometres below what the caps hold - 6 km against 17.0
+km over the test field - so rays were cut short before the terrain that shadows
+them. HeightGrid.HighestKm now folds in the caps' own recorded maximum, which
+the cache metadata already carries, so no extra survey is needed.
+
+Tests: four automatic (direction and cap spacing, the reach bound, and a 30 m
+ridge 960 m across 2.85 km along a ray that reads 0.000 occlusion with the old
+stride and 1.000 with the near field) plus one explicit harness that writes the
+baseline / near field / dense-reference shadow masks for Hermite and Shackleton
+and prints the table above. Plugin suite 249 passed, core suite 44 passed.

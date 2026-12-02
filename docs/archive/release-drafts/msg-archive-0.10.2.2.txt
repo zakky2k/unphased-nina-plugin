@@ -1,0 +1,11 @@
+chore(release): archive the 0.10.2.2 beta manifest and refresh the handoff
+
+The manifest published with v0.10.2.2 is copied into catalogue/ so the exact
+JSON N.I.N.A. would download is kept beside its version, as for every earlier
+beta. Nothing has been submitted to the catalogue yet, so this is an archive
+rather than a rename, and the identifier GUID is unchanged.
+
+The handoff baseline now says 0.10.2.2 throughout: the README installer link
+points at the published beta, and both machines were refreshed from the
+release ZIP instead of a locally built copy, so each deployed file can be
+compared byte for byte against the asset the manifest checksums.

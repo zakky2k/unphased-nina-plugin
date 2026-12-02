@@ -1,0 +1,12 @@
+# pitch 0.11 km per pixel, window 48 km across
+#   current            1434 ms  rib energy 3.4
+#   cubic              3023 ms  rib energy 3.7
+#   de-phased          1046 ms  rib energy 3.0
+#   prefiltered        4231 ms  rib energy 2.3
+#   cubic + de-phased  2271 ms  rib energy 3.2
+# pitch 0.39 km per pixel, window 172 km across
+#   current            1188 ms  rib energy 17.3
+#   cubic              2592 ms  rib energy 19.2
+#   de-phased           924 ms  rib energy 16.0
+#   prefiltered        3759 ms  rib energy 12.8
+#   cubic + de-phased  2021 ms  rib energy 17.5

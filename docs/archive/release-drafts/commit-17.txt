@@ -1,0 +1,37 @@
+feat(atlas): blend the LOLA polar caps into the terrain the Atlas shades
+
+Polar terrain is now a choice under the elevation menu: 75 to 90 degrees at both
+poles, 120 m or 60 m per pixel, always both caps together, independent of the
+selected elevation grid and switchable off again.
+
+The caps keep their own polar-stereographic tiling and are projected at the
+points the shading pass asks for, because an equirectangular grid cannot hold
+what they carry: at 85 degrees its samples are about 474 m apart along a
+meridian and tens of kilometres apart along a parallel, which is the whole
+reason the poles were soft at any zoom. Resampling the caps onto equirect
+tiles, as the first plan said, would have thrown that away before the shading
+ever saw it.
+
+Measured over a crop from 72 to 90 degrees north, both passes over the same
+base grid: mean slope 0.057 to 0.116, 95th percentile 0.17 to 0.36, pixels
+steep enough to catch grazing sunlight 41 to 63 percent. Per band of latitude
+the change climbs 0.043, 0.098, 0.130 and then flattens, rather than stepping
+at the 75 degree boundary, which is why heights and slope vectors are both
+cross-faded over 75 to 79 degrees instead of pasted - the shading reads slopes
+directly, so blending only heights would still leave a line in the lighting.
+
+A deep zoom opens its own pair of caps beside its own tile cache, so the gain
+reaches the views where it matters and the handles close with the render
+instead of waiting for collection.
+
+Two properties these products do not state in their labels were settled by
+measurement rather than assumption. The 10 km datum shift between the
+products' 1737.4 km reference radius and the caches' 1727.4 km one puts the
+converted caps 9 to 23 m from the elevation grid already in use. And the
+orientation - longitude 180 on the near edge of the square, not 0 - correlates
+at 0.98 to 1.00 at 76 to 84 degrees where a mirror, a quarter turn or a half
+turn reaches 0.11 to 0.74.
+
+Known limit, recorded rather than hidden: LunarShadowRelief.MarchCellKm is
+about 947 m, so a 120 m grid buys slope detail and deeper zoom before it buys
+finer long-range cast shadows.

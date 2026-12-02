@@ -1,0 +1,1572 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using Moq;
+using NINA.Core.Utility;
+using NINA.Profile.Interfaces;
+using NUnit.Framework;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Zakfo.Unphased.Features.atlas;
+using Zakfo.Unphased.Features.planner;
+using Zakfo.Unphased.Features.settings;
+
+namespace Zakfo.Unphased.Tests.Features.planner {
+    /// <summary>
+    /// The panel as N.I.N.A. will actually instantiate it: the real data template, loaded,
+    /// given the real view model, and laid out in a window. The night list used to be the
+    /// thing that handed the chart its row and the thing that kicked off the first
+    /// computation; with a calendar in its place, those wires are now attached properties on
+    /// a different element, and a broken ElementName binding fails silently in the live app -
+    /// the chart simply paints an empty rectangle. So this loads the markup and looks.
+    /// </summary>
+    [NonParallelizable, Apartment(ApartmentState.STA)]
+    public class PlannerPanelWiringTests {
+        private Window host;
+
+        [SetUp]
+        public void SetUp() {
+            WpfHost.Ensure();
+            // An off-screen window, because template bindings, the visual tree and layout all
+            // need the content to be hosted; 8x8 would squeeze the panel's star-sized rows.
+            host = new Window {
+                Left = -32000, Top = -32000, Width = 900, Height = 700,
+                ShowInTaskbar = false, Opacity = 0, ShowActivated = false,
+            };
+            host.Show();
+            // The stand-in theme, the same keys the render smoke seeds: inside N.I.N.A. these
+            // brushes come from the user's theme, and a bare test window has none of them. Left
+            // unset, every DynamicResource in the panel comes back unresolved - which is how a
+            // trigger that recolours the live panel looks here like a trigger that never fired.
+            host.Resources["BackgroundBrush"] = new SolidColorBrush(Color.FromRgb(0x16, 0x1B, 0x24));
+            host.Resources["SecondaryBackgroundBrush"] = new SolidColorBrush(Color.FromRgb(0x22, 0x2A, 0x38));
+            host.Resources["PrimaryBrush"] = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF6));
+            host.Resources["SecondaryBrush"] = new SolidColorBrush(Color.FromRgb(0x9C, 0xAC, 0xC2));
+            host.Resources["BorderBrush"] = new SolidColorBrush(Color.FromArgb(0x80, 0x5A, 0x6E, 0x8C));
+            host.Resources["ButtonForegroundBrush"] = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF6));
+            // The cluster frames are painted with N.I.N.A.'s "Button background" element,
+            // so the stand-in theme has to define that key too - the same blue the frames
+            // used to hardcode, which keeps the point of the frame test measurable.
+            host.Resources["ButtonBackgroundBrush"] = new SolidColorBrush(Color.FromRgb(0x4F, 0xA3, 0xE0));
+        }
+
+        [TearDown]
+        public void TearDown() {
+            host.Close();
+            host = null;
+        }
+
+        [Test]
+        public void ThePanelIsTitledByTheManifestTitle() {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+
+            // This caption is what the panel tab and N.I.N.A.'s panel menu show, and the plugin list, the
+            // caption above its Options and the store page show the same string read from the assembly.
+            // Taking it from Plugin instead of repeating a literal is what keeps a rename down to one edit
+            // in Plugin.props; the layout N.I.N.A. saves per profile keys this panel on its class name, so
+            // the caption can change without moving anybody's docked panel.
+            Assert.That(panel.Title, Is.EqualTo(new Plugin().Name), "the panel is titled with the manifest title");
+            Assert.That(panel.Title, Is.EqualTo("Unphased Nights"), "which is no longer the old name");
+        }
+
+        [Test]
+        public void ThePanelBringsItsOwnMarkToTheImagingTabStrip() {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+
+            // N.I.N.A.'s Imaging tab builds one show/hide button per exported panel and binds the
+            // artwork on it straight to ImageGeometry, which its base class has already filled with a
+            // stock puzzle piece. Here that default is null rather than a jigsaw, so this fails the
+            // moment the assignment goes away - and in the app it would mean the generic piece again.
+            var icon = panel.ImageGeometry;
+            Assert.That(icon, Is.Not.Null, "the panel has to bring its own geometry, or N.I.N.A. draws its default");
+            Assert.Multiple(() => {
+                Assert.That(icon.FillContains(new Point(50, 2)), Is.True, "the circular border is visible");
+                Assert.That(icon.FillContains(new Point(5, 5)), Is.False, "the corner stays clear");
+                Assert.That(icon.FillContains(new Point(33, 34)), Is.True, "the dark side has a limb outline");
+                Assert.That(icon.FillContains(new Point(44, 28)), Is.False, "the left side of the Moon stays dark");
+                Assert.That(icon.FillContains(new Point(63, 30)), Is.True, "the crescent is lit on the right");
+                Assert.That(icon.FillContains(new Point(50, 34)), Is.True, "the altitude arc crosses the Moon's centre");
+                Assert.That(icon.FillContains(new Point(13, 78)), Is.True, "the arc starts near the lower left");
+                Assert.That(icon.FillContains(new Point(87, 78)), Is.True, "the arc ends near the lower right");
+            });
+
+            // N.I.N.A. composes a plugin's parts on a background thread and paints the button on the
+            // UI thread, so an unfrozen geometry faults in the live app while passing here.
+            Assert.That(icon.IsFrozen, Is.True, "the geometry crosses from the composing thread to the UI thread");
+
+            // The button stretches it uniformly into a 20 DIP square, so a silhouette that is much
+            // taller than it is wide comes out as a stripe instead of a mark.
+            Assert.That(icon.Bounds.Width, Is.GreaterThan(0), "a geometry with no drawing in it draws nothing");
+            Assert.That(icon.Bounds.Width / icon.Bounds.Height, Is.EqualTo(1).Within(.25),
+                "roughly square, so the mark fills the button");
+        }
+
+        [Test]
+        public void TheCalendarHandsTheChartTheSelectedNight() {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            panel.Planner.ShowWindow(new[] {
+                PlannerFixture.Night(2026, 11, 24, 691, 0.99),
+                PlannerFixture.Night(2026, 11, 25, 692, 0.97),
+                PlannerFixture.Night(2026, 11, 26, 694, 0.92),
+            });
+            panel.Planner.SelectedDate = PlannerFixture.Local(2026, 11, 26, 0, 0);
+
+            var root = Panel(panel);
+            var chart = Only<NightChartControl>(root);
+
+            Assert.That(chart.Row, Is.SameAs(panel.Planner.SelectedNight),
+                "the chart must be drawing the night the calendar has selected");
+
+            // And it has to keep following, not just start in the right place.
+            panel.Planner.NextNight();
+            host.UpdateLayout();
+            Assert.That(chart.Row, Is.SameAs(panel.Planner.SelectedNight),
+                "changing the night from any direction has to redraw the chart");
+        }
+
+        [Test]
+        public void AtlasTakesTheExactScrubInstantAndKeepsPlannerStateAtNarrowWidth() {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            var planner = panel.Planner;
+            planner.SetZoom(2);
+            planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            planner.SelectedDate = PlannerFixture.Local(2026, 11, 25, 0, 0);
+            planner.SetMouseScrub(383.456789);
+            planner.ShowCustomHorizon = true;
+            var selected = planner.SelectedNight;
+            var scrub = planner.ScrubMinutes;
+            var instant = selected.Chart.TimeAtMinutes(scrub.Value);
+            var root = Panel(panel);
+            var chart = Only<NightChartControl>(root);
+            var atlas = Only<LunarAtlasView>(root);
+            var picker = Only<DatePicker>(root);
+            var now = Visual<Button>(Group(root, "DATE")).Single(b => ContentOf(b) == "Tonight");
+            var modeButton = (Button)root.FindName("ViewMode");
+            Assert.That(modeButton.Content, Is.EqualTo("NIGHT PLANNER"));
+            Assert.That(((WrapPanel)root.FindName("HeaderGroups")).Children[0], Is.SameAs(modeButton));
+            var modeCaption = Visual<TextBlock>(modeButton).Single(label => label.Text == "NIGHT PLANNER");
+            var dateCaption = Visual<TextBlock>(Group(root, "DATE")).Single(label => label.Text == "DATE");
+            Assert.That(modeCaption.Foreground, Is.EqualTo(dateCaption.Foreground));
+            ChooseViewMode(root, "LUNAR ATLAS");
+            host.UpdateLayout();
+            WaitForAtlas(() => atlas.Status.Text.Contains("observer location"), atlas);
+            var timeInput = Only<AtlasTimeBox>(root);
+            host.Width = 260;
+            host.UpdateLayout();
+            Assert.Multiple(() => {
+                Assert.That(modeButton.Content, Is.EqualTo("LUNAR ATLAS"));
+                Assert.That(panel.AtlasInstant, Is.EqualTo(instant));
+                Assert.That(picker.SelectedDate, Is.EqualTo(instant.UtcDateTime.Date));
+                Assert.That(ContentOf(now), Is.EqualTo("Now"));
+                Assert.That(atlas.IsVisible, Is.True);
+                Assert.That(chart.IsVisible, Is.False);
+                Assert.That(PlannerViewGlue.GetKeyboardScope((DependencyObject)root.FindName("PlannerView")), Is.False);
+                Assert.That(Visual<ControlGroup>(root).All(group => group.ActualWidth <= atlas.Viewport.ActualWidth + 12), Is.True);
+                Assert.That(atlas.Status.Text, Does.Contain("observer location"));
+                Assert.That(PlannerViewGlue.GetIsCompactDock(root), Is.True);
+                Assert.That(Visual<ControlGroup>(root).Where(group => group.IsVisible).Select(group => group.IsExpanded),
+                    Is.All.False, "unconfigured groups collapse in a small dock");
+                Assert.That(atlas.Viewport.ActualHeight, Is.GreaterThan(85),
+                    "collapsed groups leave room for the lunar disk");
+                Assert.That(atlas.Viewport.ActualWidth, Is.LessThan(260));
+            });
+
+            picker.SetCurrentValue(DatePicker.SelectedDateProperty, new DateTime(2026, 1, 26));
+            Assert.That(panel.AtlasInstant.TimeOfDay, Is.EqualTo(instant.ToUniversalTime().TimeOfDay));
+            timeInput.SetCurrentValue(TextBox.TextProperty, "06:00:00");
+            timeInput.GetBindingExpression(TextBox.TextProperty).UpdateSource();
+            Assert.That(panel.AtlasInstant, Is.EqualTo(new DateTimeOffset(2026, 1, 26, 6, 0, 0, TimeSpan.Zero)));
+            panel.ScrubForwardCommand.Execute(null);
+            Assert.That(Group(root, "TIME SCRUB").Status, Is.EqualTo("07:00 UTC"));
+            var beforeNow = DateTimeOffset.UtcNow;
+            now.Command.Execute(null);
+            Assert.That(panel.AtlasInstant, Is.InRange(beforeNow, DateTimeOffset.UtcNow));
+            ChooseViewMode(root, "NIGHT PLANNER");
+            host.UpdateLayout();
+            Assert.Multiple(() => {
+                Assert.That(atlas.IsVisible, Is.False);
+                Assert.That(chart.IsVisible, Is.True);
+                Assert.That(Only<DatePicker>(root), Is.SameAs(picker));
+                Assert.That(picker.SelectedDate, Is.EqualTo(planner.SelectedDateForPicker));
+                Assert.That(ContentOf(now), Is.EqualTo("Tonight"));
+                Assert.That(Only<NightChartControl>(root), Is.SameAs(chart));
+                Assert.That(planner.SelectedNight, Is.SameAs(selected));
+                Assert.That(planner.ScrubMinutes, Is.EqualTo(scrub));
+                Assert.That(planner.ZoomNights, Is.EqualTo(2));
+                Assert.That(planner.ShowCustomHorizon, Is.True);
+            });
+            planner.ClearScrub();
+            var before = DateTimeOffset.UtcNow;
+            panel.ShowAtlasCommand.Execute(null);
+            Assert.That(panel.AtlasInstant, Is.InRange(before, DateTimeOffset.UtcNow));
+        }
+
+        [Test]
+        public void ObservatoryClockKeepsLocalNoonAcrossDst() {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+            var before = NightPlannerVM.FrameNoonFor(new DateTime(2026, 3, 8), zone);
+            var after = NightPlannerVM.FrameNoonFor(new DateTime(2026, 3, 9), zone);
+            Assert.That(after - before, Is.EqualTo(TimeSpan.FromHours(23)));
+            Assert.That(TimeZoneInfo.ConvertTime(after, zone).Hour, Is.EqualTo(12));
+            var payload = new Core.NightCalculator(new Core.Site(40.7, -74), zone).Compute(after);
+            Assert.That(payload.ClockTime(payload.FrameNoon).Hour, Is.EqualTo(12));
+        }
+
+        [Test]
+        public void AtlasUsesLatestTimeAndFollowsProfileAndOverrideChanges() {
+            PluginSettings.Shared?.Dispose();
+            var profiles = Mock.Get(ProfilesWithNoSite());
+            var profile = Mock.Get(profiles.Object.ActiveProfile);
+            var astro = new Mock<IAstrometrySettings>();
+            astro.SetupProperty(a => a.Latitude, 50.0755);
+            astro.SetupProperty(a => a.Longitude, 14.4378);
+            astro.SetupProperty(a => a.Elevation, 250);
+            profile.SetupGet(p => p.AstrometrySettings).Returns(astro.Object);
+            var panel = new PlannerDockableVM(profiles.Object, new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            var instant = new DateTimeOffset(2026, 1, 19, 18, 0, 0, TimeSpan.Zero);
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            var root = Panel(panel);
+            var atlas = Only<LunarAtlasView>(root);
+            panel.ShowAtlasCommand.Execute(null);
+            SelectDisplayMode(atlas, "Photo");
+            panel.AtlasInstant = instant.AddDays(12);
+            panel.AtlasInstant = instant;
+            WaitForAtlas(() => atlas.Surface.Source != null, atlas);
+            var first = (BitmapSource)atlas.Surface.Source;
+            var lit = atlas.SlopeSurface.Source;
+            Assert.That(lit, Is.Not.Null);
+            var center = new byte[4];
+            WaitForAtlas(() => atlas.Map.ShadowMask != null, atlas);
+            var mask = atlas.Map.ShadowMask;
+            Assert.That(mask, Is.Not.Null);
+            mask.CopyPixels(new Int32Rect(mask.PixelWidth / 2, mask.PixelHeight / 2, 1, 1), center, 4, 0);
+            Assert.That(center, Is.EqualTo(new byte[] { 0, 0, 0, 255 }), "latest request is the thin crescent");
+            double detailBefore = atlas.FeatureDetail.Value;
+            atlas.FeatureDetail.Value = 0;
+            Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(.7));
+            // Every toolbar slider shares one framed box, and the shadow slider reads out its
+            // strength: the percent, with Off at one end and Full at the other.
+            Assert.That(Visual<Slider>(atlas.SliderBox).Select(s => s.Name),
+                Is.EquivalentTo(new[] { "FeatureDetail", "ShadowLevel", "ImageContrast" }),
+                "the detail, shadow and contrast sliders all live inside the slider box, not loose in the toolbar");
+            Assert.That(atlas.SliderBox.BorderThickness, Is.EqualTo(new System.Windows.Thickness(2)),
+                "the box wears the same 2 DIP frame as the header control groups");
+            Assert.That(atlas.ShadowLevelValue.Text, Is.EqualTo("70%"));
+            Assert.That(atlas.SlopeSurface.Opacity, Is.EqualTo(.7));
+            int strength60 = CompositeCenter();
+            atlas.ShadowLevel.Value = 1;
+            Assert.That(atlas.ShadowLevelValue.Text, Is.EqualTo("Full"));
+            int strength100 = CompositeCenter();
+            Assert.That(atlas.SlopeSurface.Opacity, Is.EqualTo(1));
+            Assert.That(strength100, Is.Zero, "the fully shadowed side is black at 100%");
+            atlas.ShadowLevel.Value = .5;
+            Assert.That(atlas.ShadowLevelValue.Text, Is.EqualTo("50%"));
+            Assert.That(atlas.Surface.Source, Is.SameAs(first));
+            Assert.That(atlas.Map.ShadowMask, Is.SameAs(mask));
+            int strength50 = CompositeCenter();
+            Assert.That(atlas.SlopeSurface.Source, Is.SameAs(lit));
+            Assert.That(atlas.SlopeSurface.Opacity, Is.EqualTo(.5));
+            atlas.ShadowLevel.Value = 0;
+            Assert.That(atlas.ShadowLevelValue.Text, Is.EqualTo("Off"));
+            Assert.That(atlas.Surface.Source, Is.SameAs(first), "disabling shading keeps Photo available");
+            int strength0 = CompositeCenter();
+            Assert.That(atlas.SlopeSurface.Opacity, Is.Zero, "the fully visible disk has no directional lighting at 0%");
+            Assert.That(strength100, Is.LessThan(strength50));
+            Assert.That(strength60, Is.GreaterThan(strength100).And.LessThan(strength50));
+            Assert.That(strength50, Is.LessThan(strength0));
+            atlas.ShadowLevel.Value = 1;
+            atlas.FeatureDetail.Value = detailBefore;
+
+            int CompositeCenter() {
+                host.UpdateLayout();
+                atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+                var viewport = atlas.Viewport;
+                var target = new RenderTargetBitmap((int)viewport.ActualWidth, (int)viewport.ActualHeight,
+                    96, 96, PixelFormats.Pbgra32);
+                target.Render(viewport);
+                target.CopyPixels(new Int32Rect(target.PixelWidth / 2, target.PixelHeight / 2, 1, 1), center, 4, 0);
+                return center[2];
+            }
+
+            host.Width = 1024;
+            host.Height = 1100;
+            host.UpdateLayout();
+            Assert.That(atlas.Viewport.ActualWidth, Is.InRange(960, 1024));
+            atlas.Viewport.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice, 0, 120) { RoutedEvent = UIElement.MouseWheelEvent });
+            Assert.That(atlas.DiskScale.ScaleX, Is.GreaterThan(1));
+            Assert.That(atlas.Surface.Source, Is.SameAs(first), "zoom is a transform of the rendered bitmap");
+            WaitForAtlas(() => atlas.Detail.Source != null, atlas);
+            Assert.That(atlas.SlopeDetail.Source, Is.Not.Null);
+            Assert.That(((BitmapSource)atlas.Detail.Source).PixelWidth, Is.LessThan((int)atlas.Viewport.ActualWidth + 2));
+            WaitForAtlas(() => atlas.Map.ShadowDetail.HasValue, atlas);
+            var shadowDetail = atlas.Map.ShadowDetail.Value;
+            Assert.That(shadowDetail.Mask.PixelWidth * shadowDetail.Mask.PixelHeight,
+                Is.LessThanOrEqualTo(AtlasRenderCoordinator.BalancedShadowPixels));
+            Visual<CheckBox>(atlas.OptionsGroup)
+                .Single(toggle => AutomationProperties.GetName(toggle) == "Full-resolution shadows").IsChecked = true;
+            Assert.That(panel.AtlasFullShadowResolution, Is.True);
+            WaitForAtlas(() => atlas.Map.ShadowDetail is { } full && full.Mask != shadowDetail.Mask, atlas);
+            Assert.That(atlas.Map.ShadowDetail.Value.Mask.PixelWidth, Is.EqualTo(((BitmapSource)atlas.Detail.Source).PixelWidth));
+            Assert.That(atlas.Map.ShadowDetail.Value.Mask.PixelHeight, Is.EqualTo(((BitmapSource)atlas.Detail.Source).PixelHeight));
+            Assert.That(atlas.Surface.Source, Is.SameAs(first), "refining shadows does not rebuild the Photo preview");
+            var zoom = Group(root, "ZOOM");
+            Assert.That(zoom.Status, Is.EqualTo(panel.AtlasZoomLabel));
+            Visual<Button>(zoom).Single(b => ContentOf(b) == "Fit").Command.Execute(null);
+            Assert.That(atlas.DiskScale.ScaleX, Is.EqualTo(1));
+            Assert.That(atlas.Map.ShadowDetail, Is.Null, "returning to fit disc drops the zoomed crop");
+
+            astro.Object.Elevation = 425;
+            astro.Raise(a => a.PropertyChanged += null, new System.ComponentModel.PropertyChangedEventArgs(nameof(IAstrometrySettings.Elevation)));
+            WaitForAtlas(() => atlas.Surface.Source != null && atlas.Surface.Source != first, atlas);
+            Assert.That(panel.AtlasSettings.EffectiveAtlasSite()?.Elev, Is.EqualTo(425));
+            var second = atlas.Surface.Source;
+            panel.AtlasSettings.SiteLatOverride = "-33.8688";
+            panel.AtlasSettings.SiteLonOverride = "151.2093";
+            WaitForAtlas(() => atlas.Surface.Source != null && atlas.Surface.Source != second, atlas);
+            Assert.That(panel.AtlasSettings.EffectiveAtlasSite()?.Lat, Is.EqualTo(-33.8688));
+
+            panel.AtlasInstant = instant.AddDays(12);
+            var previous = atlas.Surface.Source;
+            WaitForAtlas(() => atlas.Surface.Source != null && atlas.Surface.Source != previous, atlas);
+            var color = atlas.Surface.Source;
+            panel.NightSchemeCommand.Execute(null);
+            WaitForAtlas(() => atlas.Surface.Source != null && atlas.Surface.Source != color, atlas);
+            ((BitmapSource)atlas.Surface.Source).CopyPixels(new Int32Rect(first.PixelWidth / 2, first.PixelHeight / 2, 1, 1), center, 4, 0);
+            Assert.That(center[0], Is.Zero);
+            Assert.That(center[1], Is.Zero);
+            Assert.That(center[2], Is.GreaterThan(0));
+            panel.DefaultSchemeCommand.Execute(null);
+
+            var replacement = ProfilesWithNoSite().ActiveProfile;
+            profiles.SetupGet(s => s.ActiveProfile).Returns(replacement);
+            profiles.Raise(s => s.ProfileChanged += null, EventArgs.Empty);
+            WaitForAtlas(() => atlas.Surface.Source == null && atlas.Status.Text.Contains("observer location"), atlas);
+        }
+
+        [Test]
+        public void DetailDialogCarriesCopyableLinkAndConfirmButtons() {
+            var window = LunarAtlasDetailDialog.Build("Optional NASA elevation detail",
+                "Downloads NASA's elevation map once.", LunarAtlasAssets.ElevationOptions[0].Url, "Download ~33 MB");
+            var body = (System.Windows.Controls.StackPanel)window.Content;
+            var link = (System.Windows.Controls.TextBox)body.Children[2];
+            Assert.That(link.IsReadOnly, Is.True, "the source link is selectable text, not a bare label");
+            Assert.That(link.Text, Is.EqualTo(LunarAtlasAssets.ElevationOptions[0].Url));
+            var buttons = (System.Windows.Controls.StackPanel)body.Children[4];
+            var primary = (System.Windows.Controls.Button)buttons.Children[0];
+            var cancel = (System.Windows.Controls.Button)buttons.Children[1];
+            Assert.That(ContentOf(primary), Is.EqualTo("Download ~33 MB"));
+            Assert.That(primary.IsDefault, Is.True);
+            Assert.That(cancel.IsCancel, Is.True);
+        }
+
+        private static void WaitForAtlas(Func<bool> condition, LunarAtlasView atlas) {
+            var timer = Stopwatch.StartNew();
+            while (!condition() && timer.Elapsed < TimeSpan.FromSeconds(8)) {
+                atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Thread.Sleep(10);
+            }
+            Assert.That(condition(), Is.True, atlas.Status.Text);
+        }
+
+        [Test]
+        public void VectorAtlasProjectsTheNamedFeaturesWithoutLoadingPhoto() {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            settings.SiteLatOverride = "50.0755";
+            settings.SiteLonOverride = "14.4378";
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            // With the header buttons on their 5 DIP label margins, the six clusters need about
+            // 950 DIP of header width. The default 900 DIP dock stacks the header into a third
+            // row, which shortens the viewport and crowds the disc's labels into each other -
+            // fine to test in the wrap test, but this test is about the disc, so it asks for a
+            // dock the header fits without stacking.
+            host.Width = 1024;
+            var root = Panel(panel);
+            var atlas = Only<LunarAtlasView>(root);
+            panel.ShowAtlasCommand.Execute(null);
+            OpenGroups(root, "DATE", "ZOOM", "TIME SCRUB", "DISPLAY PALETTE", "ATLAS COLOURS", "LUNAR CONSOLE", "OPTIONS");
+            panel.AtlasInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
+            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
+            Assert.That(atlas.Surface.Source, Is.Null);
+            Assert.Multiple(() => {
+                Assert.That(panel.AtlasConsoleRa, Does.Contain("h"), "right ascension as its own cell");
+                Assert.That(panel.AtlasConsoleDec, Does.Contain("°"), "declination as its own cell");
+                Assert.That(panel.AtlasConsoleAlt, Does.Contain("°"));
+                Assert.That(panel.AtlasConsoleAz, Does.Contain("°"));
+            });
+            Assert.That(panel.AtlasConsolePhase, Does.Contain("% lit · Full Moon"),
+                "the scrub instant sits inside the full-moon name bin, the day before the fixtures' full moon");
+            Assert.That(panel.AtlasConsoleTarget, Is.EqualTo("Click atlas to select"),
+                "the console prompts before the disc is clicked instead of sitting empty");
+            var console = Group(root, "LUNAR CONSOLE");
+            Assert.That(console.IsVisible, Is.True, "the console opens with the atlas tab");
+            // Every console string is a read-only text box so it can be selected and copied,
+            // including the captions and the four RA/Dec/Alt/Az labels.
+            Assert.That(Visual<TextBox>(console).Select(t => t.Text),
+                Is.SupersetOf(new[] { "COORDS", "TARGET", "PHASE", "RA", "Dec", "Alt", "Az" }),
+                "three captioned sub-boxes: the Moon's place, the click-selected target, and the cycle");
+            var toggles = Visual<CheckBox>(atlas.OptionsGroup).ToList();
+            Assert.That(toggles.Select(AutomationProperties.GetName), Is.SupersetOf(new[] {
+                "Lunar grid", "Names and outlines on the shaded side", "Invert colour on the night side",
+                "Landing and impact sites", "Full-resolution shadows" }),
+                "the Atlas modifiers live in Options");
+            Assert.That(toggles.Single(c => AutomationProperties.GetName(c) == "Invert colour on the night side").IsChecked,
+                Is.True, "invert night starts on, straight from the settings");
+            Assert.That(toggles.Single(c => AutomationProperties.GetName(c) == "Landing and impact sites").IsChecked,
+                Is.True, "the human footprint layer starts on too");
+            Assert.That(Visual<Button>(console).Single(b => AutomationProperties.GetName(b) == "Copy console text"),
+                Is.Not.Null, "one button copies the whole console, since each box only selects its own words");
+            Assert.That(Visual<CheckBox>(console), Is.Empty);
+            Assert.That(toggles[^1].IsChecked, Is.False);
+            Assert.That(toggles.TakeLast(2).Select(AutomationProperties.GetName),
+                Is.EqualTo(new[] { "Landing and impact sites", "Full-resolution shadows" }));
+
+            var headerGroups = Visual<ControlGroup>(root).Where(g => g.IsVisible && g.Status != null).ToList();
+            Assert.That(headerGroups, Has.Count.EqualTo(6), "four planner clusters, the colour seat and the console");
+            var consoleStatus = StatusBox(console);
+            Assert.Multiple(() => {
+                Assert.That(headerGroups.Where(g => g.FooterContent == null).Select(g => {
+                    var box = StatusBox(g);
+                    return Math.Round(g.TranslatePoint(new Point(0, g.ActualHeight), root).Y
+                                    - box.TranslatePoint(new Point(0, box.ActualHeight), root).Y, 1);
+                }).Distinct().ToList(),
+                    Is.EquivalentTo(new[] { 4.0 }),
+                    "groups without a footer keep their readouts along the bottom of the frame");
+                // The cursor box is static: measured once, the widest string the coordinate
+                // format can ever print - "90.00°N 180.00°W", 96 DIP at the box's 12-point font -
+                // plus the box's own padding and outline and a 5 DIP buffer. The box neither
+                // stretches across the group nor jitters as the pointer crosses the disc.
+                Assert.That(consoleStatus.ActualWidth, Is.EqualTo(115.0),
+                    "static cursor box: 96 DIP widest string + 14 of padding and outline + 5 buffer");
+                var copy = Visual<Button>(console).Single(b => AutomationProperties.GetName(b) == "Copy console text");
+                // The box itself, not the group's frame Border: only the sub-box has its caption
+                // as a direct child stack.
+                var phaseBox = Visual<Border>(console).Single(b => b.Child is StackPanel stack
+                    && Visual<TextBox>(stack).Any(t => t.Text == "PHASE"));
+                Assert.That(Math.Abs(copy.TranslatePoint(new Point(0, copy.ActualHeight), root).Y
+                                  - phaseBox.TranslatePoint(new Point(0, phaseBox.ActualHeight), root).Y),
+                    Is.LessThanOrEqualTo(0.5),
+                    "Copy stands on the readouts' row, bottom-aligned with the box row it follows");
+                Assert.That(copy.TranslatePoint(new Point(0, 0), root).X,
+                    Is.GreaterThan(phaseBox.TranslatePoint(new Point(phaseBox.ActualWidth, 0), root).X),
+                    "and it is parked right after the PHASE box, not down by the toggles");
+                Assert.That(Visual<TextBox>(consoleStatus).Single().Foreground,
+                    Is.EqualTo(Visual<TextBox>(StatusBox(Group(root, "DATE"))).Single().Foreground),
+                    "and the cursor text wears the same status red as every other group");
+                Assert.That(Visual<TextBox>(consoleStatus).Single().Focusable, Is.True,
+                    "the cursor readout can be clicked into and copied like the console figures");
+            });
+            Assert.That(atlas.DownloadElevation.IsVisible, Is.True);
+            Assert.That(atlas.DownloadColor.IsVisible, Is.True);
+            Assert.That(atlas.ImageContrast.IsVisible, Is.False);
+            Assert.That(ContentOf(atlas.Orientation), Is.EqualTo("Orientation ▾"));
+            atlas.Orientation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var orientation = atlas.Orientation.ContextMenu;
+            AssertMenuTooltips(orientation);
+            Assert.That(orientation.Items.OfType<MenuItem>().Single(item => item.IsChecked).Header, Is.EqualTo("Horizon Up"));
+            orientation.IsOpen = false;
+            atlas.OverlayOptions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            AssertMenuTooltips(atlas.OverlayOptions.ContextMenu);
+            var overlayChoices = atlas.OverlayOptions.ContextMenu.Items.OfType<MenuItem>()
+                .Select(item => item.Header.ToString()).ToList();
+            Assert.That(overlayChoices.Take(2), Is.EqualTo(new[] { "IAU named features (active)", "Landing and impact sites (active)" }));
+            Assert.That(overlayChoices[2], File.Exists(LunarAtlasAssets.RobbinsCachePath)
+                ? Does.Match(@"^Robbins crater overlay \((active|installed)\)$")
+                : Is.EqualTo("Robbins crater overlay (available)"));
+            atlas.OverlayOptions.ContextMenu.IsOpen = false;
+            Assert.That(atlas.OverlayDetailValue.Text, Is.EqualTo("20%"),
+                "the detail slider opens two steps up from Off");
+
+            var geometry = Core.LunarAtlasGeometry.Calculate(panel.AtlasInstant, settings.EffectiveAtlasSite().Value);
+            // true: the view now opens in its Horizon Up default, so the expected click point is
+            // computed in the same frame the disc is drawn in.
+            var projection = new LunarProjection(geometry, true);
+            Assert.That(projection.TryProject(LunarProjection.Direction(9.62, -20.08), out var point), Is.True);
+            double radius = atlas.Disk.Width / 2;
+            var location = new Point(atlas.DiskPosition.X + radius * (1 + point.X),
+                atlas.DiskPosition.Y + radius * (1 + point.Y));
+            var target = new RenderTargetBitmap((int)atlas.Viewport.ActualWidth, (int)atlas.Viewport.ActualHeight,
+                96, 96, PixelFormats.Pbgra32);
+            target.Render(atlas.Viewport);
+            var copernicus = atlas.Map.Select(location);
+            Assert.That(copernicus?.Name, Is.EqualTo("Copernicus"));
+            Assert.That(atlas.Map.CoordinatesAt(location)?.Latitude, Is.EqualTo(9.62).Within(.02));
+            Assert.That(atlas.Map.CoordinatesAt(location)?.Longitude, Is.EqualTo(-20.08).Within(.02));
+
+            // The detail slider's far-left stop hides names and outlines completely,
+            // replacing the old checkboxes: nothing is left to hit, even for a major
+            // crater. A feature the user has selected stays drawn, so clear that first.
+            atlas.Map.Select(new Point(-1000, -1000));
+            settings.AtlasLandings = false;
+            atlas.FeatureDetail.Value = 0;
+            atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            Assert.That(atlas.OverlayDetailValue.Text, Is.EqualTo("Off"));
+            target.Render(atlas.Viewport);
+            Assert.That(atlas.Map.Select(location), Is.Null, "the left stop hides even Copernicus");
+            settings.AtlasLandings = true;
+            atlas.FeatureDetail.Value = 1;
+            atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            Assert.That(atlas.OverlayDetailValue.Text, Is.EqualTo("All"));
+            target.Render(atlas.Viewport);
+            Assert.That(atlas.Map.Select(location)?.Name, Is.EqualTo("Copernicus"), "the right stop keeps major features");
+
+            SelectDisplayMode(atlas, "Photo");
+            WaitForAtlas(() => atlas.Surface.Source != null, atlas);
+            Assert.That(atlas.ImageContrast.IsVisible, Is.True);
+            Assert.That(atlas.DownloadElevation.Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(atlas.DownloadColor.Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(ContentOf(atlas.DownloadElevation), Is.EqualTo("Elevation map ▾"));
+            Assert.That(ContentOf(atlas.DownloadColor), Is.EqualTo("Base photo ▾"));
+            Assert.That(Visual<Button>(atlas.Toolbar).Select(button => ((TextBlock)button.Content).Margin),
+                Is.All.EqualTo(new Thickness(5, 0, 5, 0)));
+            atlas.DownloadElevation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            AssertMenuTooltips(atlas.DownloadElevation.ContextMenu);
+            Assert.That(atlas.DownloadElevation.ContextMenu.Items.OfType<MenuItem>()
+                .Select(item => item.Header.ToString()), Has.Some.Contains("506.3 MiB"));
+            atlas.DownloadElevation.ContextMenu.IsOpen = false;
+            atlas.DownloadColor.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            AssertMenuTooltips(atlas.DownloadColor.ContextMenu);
+            var photoChoices = atlas.DownloadColor.ContextMenu.Items.OfType<MenuItem>().Select(item => item.Header.ToString());
+            Assert.That(photoChoices, Has.Some.Contains("178.3 MiB"));
+            Assert.That(photoChoices, Has.Some.Contains("494.1 MiB"));
+            Assert.That(photoChoices, Has.Some.Contains("2.4 GiB"));
+            atlas.DownloadColor.ContextMenu.IsOpen = false;
+            // The photo presentation brings the Contrast slider into the toolbar, which re-fits
+            // the disc a few pixels differently - so the click point is recomputed against the
+            // geometry the photo frame is actually showing, not the vector frame's cached pixels.
+            var photoPoint = new Point(atlas.DiskPosition.X + atlas.Disk.Width / 2 * (1 + point.X),
+                atlas.DiskPosition.Y + atlas.Disk.Width / 2 * (1 + point.Y));
+            target.Render(atlas.Viewport);
+            Assert.That(atlas.Map.Select(photoPoint)?.Name, Is.EqualTo("Copernicus"),
+                "photo mode keeps the same named feature under the same selenographic point");
+
+            atlas.Orientation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            orientation = atlas.Orientation.ContextMenu;
+            orientation.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Moon North Up"))
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            orientation.IsOpen = false;
+            atlas.ShadowLevel.Value = .1;
+            atlas.ImageContrast.Value = 1.2;
+            settings.AtlasGrid = true;
+            settings.AtlasNightInvert = false;
+            settings.AtlasMareColor = "#123456";
+            atlas.ResetAtlasOptions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            Assert.That(atlas.DownloadElevation.IsVisible, Is.True);
+            Assert.That(atlas.DownloadColor.IsVisible, Is.True);
+            Assert.That(atlas.ImageContrast.IsVisible, Is.False);
+            Assert.Multiple(() => {
+                Assert.That(atlas.ImageContrast.Value, Is.EqualTo(1));
+                Assert.That(atlas.FeatureDetail.Value, Is.EqualTo(.2));
+                Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(.7));
+                Assert.That(settings.AtlasGrid, Is.False);
+                Assert.That(settings.AtlasNightInvert, Is.True);
+                Assert.That(settings.AtlasMareColor, Is.Empty);
+            });
+            atlas.Orientation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.That(atlas.Orientation.ContextMenu.Items.OfType<MenuItem>().Single(item => item.IsChecked).Header, Is.EqualTo("Horizon Up"));
+            atlas.Orientation.ContextMenu.IsOpen = false;
+        }
+
+        [Test, Explicit("Compares full redraws with resize previews in the WPF panel.")]
+        public void ProfileInteractiveDockResize() {
+            PluginSettings.Shared?.Dispose();
+            var profiles = Mock.Get(ProfilesWithNoSite());
+            var profile = Mock.Get(profiles.Object.ActiveProfile);
+            var astro = new Mock<IAstrometrySettings>();
+            astro.SetupGet(a => a.Latitude).Returns(50.0755);
+            astro.SetupGet(a => a.Longitude).Returns(14.4378);
+            profile.SetupGet(p => p.AstrometrySettings).Returns(astro.Object);
+            var panel = new PlannerDockableVM(profiles.Object, new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            panel.Planner.SetMouseScrub(384);
+            host.Width = 1160;
+            host.Height = 850;
+            var root = Panel(panel);
+            var chart = Only<NightChartControl>(root);
+            var atlas = Only<LunarAtlasView>(root);
+
+            Measure("Night Planner", chart, chart.RequestRerender);
+            panel.ShowAtlasCommand.Execute(null);
+            panel.AtlasInstant = new DateTimeOffset(2026, 1, 19, 18, 0, 0, TimeSpan.Zero);
+            WaitForAtlas(() => atlas.Map.ShadowMask != null, atlas);
+            atlas.FeatureDetail.Value = 1;
+            Measure("Lunar Atlas, all detail", atlas.Viewport, () => {
+                double radius = atlas.Disk.Width * atlas.DiskScale.ScaleX / 2;
+                atlas.Map.SetViewport(new Point(atlas.DiskPosition.X + radius, atlas.DiskPosition.Y + radius), radius);
+            });
+            SelectDisplayMode(atlas, "Photo");
+            WaitForAtlas(() => atlas.Surface.Source != null, atlas);
+            Measure("Lunar Atlas, Photo", atlas.Viewport, () => {
+                double radius = atlas.Disk.Width * atlas.DiskScale.ScaleX / 2;
+                atlas.Map.SetViewport(new Point(atlas.DiskPosition.X + radius, atlas.DiskPosition.Y + radius), radius);
+            });
+
+            double horizontalChrome = host.ActualWidth - root.ActualWidth;
+            double verticalChrome = host.ActualHeight - root.ActualHeight;
+            host.Width = horizontalChrome + 639;
+            host.Height = verticalChrome + 399;
+            host.UpdateLayout();
+            TestContext.WriteLine($"Compact reference: {root.ActualWidth:F0} × {root.ActualHeight:F0} DIP dock, lunar viewport "
+                + $"{atlas.Viewport.ActualWidth:F0} × {atlas.Viewport.ActualHeight:F0} DIP.");
+
+            void Measure(string mode, FrameworkElement viewport, Action forceFullRedraw) {
+                Run(forceFullRedraw);
+                Run(null);
+                var baseline = Enumerable.Range(0, 3).Select(_ => Run(forceFullRedraw)).Order().ElementAt(1);
+                var preview = Enumerable.Range(0, 3).Select(_ => Run(null)).Order().ElementAt(1);
+                TestContext.WriteLine($"{mode}: {baseline:F0} ms full redraws, {preview:F0} ms resize previews (median of 3).");
+
+                double Run(Action fullRedraw) {
+                    host.Width = 1160;
+                    host.Height = 850;
+                    host.UpdateLayout();
+                    forceFullRedraw();
+                    var bitmap = new RenderTargetBitmap(1200, 900, 96, 96, PixelFormats.Pbgra32);
+                    bitmap.Render(viewport);
+                    var timer = Stopwatch.StartNew();
+                    for (int i = 1; i <= 32; i++) {
+                        host.Width = 1160 - i * 9;
+                        host.Height = 850 - i * 5;
+                        host.UpdateLayout();
+                        fullRedraw?.Invoke();
+                        bitmap.Clear();
+                        bitmap.Render(viewport);
+                    }
+                    return timer.Elapsed.TotalMilliseconds;
+                }
+            }
+        }
+
+        [Test, Explicit("Profiles WPF viewport redraws at around 1,000 pixels.")]
+        public void ProfileAtlasPanAndZoom() {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            settings.SiteLatOverride = "50.0755";
+            settings.SiteLonOverride = "14.4378";
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            host.Width = 1024;
+            host.Height = 1060;
+            var root = Panel(panel);
+            var atlas = Only<LunarAtlasView>(root);
+            panel.ShowAtlasCommand.Execute(null);
+            SelectDisplayMode(atlas, "Photo");
+            panel.AtlasInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
+            WaitForAtlas(() => atlas.Surface.Source != null, atlas);
+            var source = atlas.Surface.Source;
+            var viewport = atlas.Viewport;
+            var target = new RenderTargetBitmap((int)viewport.ActualWidth, (int)viewport.ActualHeight,
+                96, 96, PixelFormats.Pbgra32);
+            var times = new List<double>();
+            for (int frame = 0; frame < 130; frame++) {
+                var timer = Stopwatch.StartNew();
+                double scale = 1.6 + .5 * Math.Sin(frame * .09);
+                atlas.DiskScale.ScaleX = atlas.DiskScale.ScaleY = scale;
+                atlas.DiskPosition.X = (viewport.ActualWidth - atlas.Disk.Width * scale) / 2 + 110 * Math.Sin(frame * .1);
+                atlas.DiskPosition.Y = (viewport.ActualHeight - atlas.Disk.Height * scale) / 2 + 75 * Math.Cos(frame * .1);
+                target.Clear();
+                target.Render(viewport);
+                if (frame >= 10) times.Add(timer.Elapsed.TotalMilliseconds);
+            }
+            times.Sort();
+            Assert.That(atlas.Surface.Source, Is.SameAs(source));
+            TestContext.WriteLine($"{target.PixelWidth} × {target.PixelHeight}, WPF tier {RenderCapability.Tier >> 16}, " +
+                $"software raster captures, {times.Count} frames, median {times[times.Count / 2]:F2} ms, p95 {times[113]:F2} ms.");
+
+            SelectDisplayMode(atlas, "Atlas");
+            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
+            host.UpdateLayout();
+            var preview = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            preview.Render(root);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(preview));
+            var folder = System.IO.Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
+            System.IO.Directory.CreateDirectory(folder);
+            using var stream = System.IO.File.Create(System.IO.Path.Combine(folder, "vector-atlas-dock.png"));
+            encoder.Save(stream);
+        }
+
+        [Test]
+        public void ThePanelCarriesACalendarAndNoScrollingNightList() {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, 0.99) });
+            panel.Planner.SelectedDate = PlannerFixture.Local(2026, 11, 26, 0, 0);
+
+            var root = Panel(panel);
+            var picker = Only<DatePicker>(root);
+
+            Assert.Multiple(() => {
+                Assert.That(picker.SelectedDate, Is.EqualTo(panel.Planner.SelectedDateForPicker),
+                    "the calendar has to show the night that is highlighted, not the day it opened on");
+                Assert.That(Visual<ListBox>(root), Is.Empty,
+                    "the night list is gone: the calendar and the chips replaced it");
+                Assert.That(PlannerViewGlue.GetChart(picker), Is.SameAs(Only<NightChartControl>(root)),
+                    "the picker is what carries the chart wire now the list is gone");
+            });
+        }
+
+        [Test]
+        public void TheHeaderShowsTheSelectedNightsThreeFigures() {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            panel.Planner.ShowWindow(new[] {
+                PlannerFixture.Night(2026, 11, 24, 691, 0.99),
+                PlannerFixture.Night(2026, 11, 25, 692, 0.97),
+            });
+            panel.Planner.SelectedDate = PlannerFixture.Local(2026, 11, 26, 0, 0);
+
+            var root = Panel(panel);
+            var row = panel.Planner.SelectedNight;
+            var texts = Visual<TextBlock>(root).Select(t => t.Text).ToList();
+
+            Assert.Multiple(() => {
+                Assert.That(texts, Does.Contain(row.SunsetChip));
+                Assert.That(texts, Does.Contain(row.SunriseChip));
+                Assert.That(texts, Does.Contain(row.DarkChip), "the dark-hours chip is not on the panel");
+                Assert.That(texts, Does.Contain(row.MoonlessChip));
+            });
+        }
+
+        /// <summary>
+        /// Round 8, T5: the palette is three buttons sitting on one setting. Both halves of
+        /// that matter and neither is visible in a unit test of the drawing code - three
+        /// buttons that do not reach the shared commands are decoration, and a NightPalette
+        /// property that recoloured the panel under Enhanced would leave this panel wearing a
+        /// look no other tab shares, which is the reason Enhanced is chart-only.
+        /// </summary>
+        [Test]
+        public void ThePanelOffersThreePalettesAndOnlyNightRecoloursTheChrome() {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, 0.99) });
+
+            var root = Panel(panel);
+            var plannerView = (FrameworkElement)root.FindName("PlannerView");
+            var paletteButtons = Visual<Button>(root)
+                .Where(b => (b.GetBindingExpression(System.Windows.Controls.Primitives.ButtonBase.CommandProperty)
+                        ?.ParentBinding?.Path?.Path ?? string.Empty)
+                    .EndsWith("SchemeCommand", StringComparison.Ordinal))
+                .ToList();
+
+            Assert.Multiple(() => {
+                Assert.That(paletteButtons, Has.Count.EqualTo(3), "one button per palette");
+                Assert.That(Visual<CheckBox>(Group(root, "DISPLAY PALETTE")), Is.Empty, "a palette has no off");
+                Assert.That(plannerView.GetValue(PlannerViewGlue.NightPaletteProperty), Is.EqualTo(ChartScheme.Default),
+                    "the panel opens on the theme palette");
+                Assert.That(plannerView.Resources.Contains("BackgroundBrush"), Is.False,
+                    "and it installs no chrome of its own while it is there");
+                Assert.That(Group(root, "DISPLAY PALETTE").Status, Is.EqualTo("palette: N.I.N.A. theme"),
+                    "the cluster's own status box spells out the scheme in effect in the words the "
+                    + "options page and the description use, so the outline below is a shortcut rather "
+                    + "than the only answer");
+                Assert.That(paletteButtons.Select(ContentOf), Is.EquivalentTo(new[] { "Default", "Night", "Enhanced" }),
+                    "the buttons themselves keep the short forms, capitalised as labels - they size "
+                    + "to `Enhanced`, which does not hold \"N.I.N.A. theme\" - and their tooltips give "
+                    + "the full names, so there is one name per palette with the abbreviation pointing back at it");
+                Assert.That(paletteButtons.Select(OutlineOf).Count(Outlined), Is.EqualTo(1),
+                    "exactly one palette button is outlined, and it is the one in effect");
+                Assert.That(Outlined(OutlineOf(paletteButtons.Single(b => ContentOf(b) == "Default"))), Is.True,
+                    "which at the start is the theme palette");
+            });
+
+            Press(paletteButtons, "Night");
+            Assert.Multiple(() => {
+                Assert.That(panel.Planner.Scheme, Is.EqualTo(ChartScheme.Night), "the button drives the shared setting");
+                Assert.That(plannerView.GetValue(PlannerViewGlue.NightPaletteProperty), Is.EqualTo(ChartScheme.Night));
+                Assert.That(plannerView.Resources.Contains("BackgroundBrush"), Is.True,
+                    "night puts the red palette in the planner view's resources");
+                Assert.That(plannerView.Resources.Contains("ButtonBackgroundBrush"), Is.True,
+                    "including the button background element, so night mode has its own alternate value "
+                    + "for the buttons and the cluster frames to follow");
+                Assert.That(((SolidColorBrush)Group(root, "DATE").GetValue(ControlGroup.BorderBrushProperty)).Color,
+                    Is.EqualTo(Color.FromRgb(0x55, 0x0C, 0x18)),
+                    "the frame is painted from the theme's button-background element, so it turns to the "
+                    + "night scheme's red along with the buttons - the blue was never the point, the "
+                    + "matching the buttons was");
+                Assert.That(PanelTexts(root), Does.Contain("palette: Night vision"),
+                    "and the readout beside the buttons says so");
+                Assert.That(Outlined(OutlineOf(paletteButtons.Single(b => ContentOf(b) == "Night"))), Is.True,
+                    "the outline follows the scheme: it moved off `Default` and onto `Night`");
+                Assert.That(paletteButtons.Select(OutlineOf).Count(Outlined), Is.EqualTo(1),
+                    "and only ever one button wears it");
+            });
+
+            Press(paletteButtons, "Enhanced");
+            Assert.Multiple(() => {
+                Assert.That(panel.Planner.Scheme, Is.EqualTo(ChartScheme.Enhanced));
+                Assert.That(plannerView.Resources.Contains("BackgroundBrush"), Is.False,
+                    "Enhanced is a chart-only palette: the panel keeps the user's N.I.N.A. colours");
+            });
+
+            Press(paletteButtons, "Default");
+            Assert.Multiple(() => {
+                Assert.That(panel.Planner.Scheme, Is.EqualTo(ChartScheme.Default), "and the theme palette comes back");
+                Assert.That(((SolidColorBrush)Group(root, "DATE").GetValue(ControlGroup.BorderBrushProperty)).Color,
+                    Is.EqualTo(Color.FromRgb(0x4F, 0xA3, 0xE0)),
+                    "and the frames revert to the theme's own button background, proving the swap is live");
+            });
+        }
+
+        [Test]
+        public void ThePanelSaysWhenItIsWorkingOutNights() {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(),
+                new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            var root = Panel(panel);
+
+            var computing = Visual<TextBlock>(root).Where(t => t.Text == "computing...").ToList();
+            Assert.That(computing, Has.Count.EqualTo(1),
+                "one small readout, on the status row where the rest of the panel's news goes");
+
+            var trigger = computing[0].Style.Triggers.OfType<DataTrigger>().Single();
+            var binding = (System.Windows.Data.Binding)trigger.Binding;
+            Assert.Multiple(() => {
+                Assert.That(binding.Path.Path, Is.EqualTo("Planner.Busy"),
+                    "it follows the flag the compute path puts up while nights are being worked out");
+                Assert.That(trigger.Value, Is.EqualTo("True"),
+                    "compared against the string True, which is how a DataTrigger matches a bool binding");
+                Assert.That(computing[0].Visibility, Is.EqualTo(Visibility.Collapsed),
+                    "and while nothing is running it takes up no room, because a trigger hides it rather than an empty string");
+            });
+        }
+
+        [Test]
+        public void ThePanelHasNoRefreshButtonBecauseItAsksForItsOwnNights() {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(),
+                new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            var root = Panel(panel);
+
+            var labels = Visual<Button>(root).Select(ContentOf).ToList();
+            Assert.Multiple(() => {
+                Assert.That(labels, Does.Not.Contain("Refresh"),
+                    "the button is gone: the panel widens its own window when the calendar nears an edge");
+                Assert.That(typeof(PlannerDockableVM).GetProperty("RefreshCommand"), Is.Null,
+                    "and the command went with it, so nothing can quietly bind to it again");
+                Assert.That(typeof(NightPlannerVM).GetMethod("RequestRecompute",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public), Is.Null,
+                    "recompute is the view model's decision now, not something a view can press");
+            });
+        }
+
+        /// <summary>
+        /// The panel's sizing grammar, measured on the panel N.I.N.A. actually builds. Round 9 made
+        /// every pressable thing the same height; round 10 raised that to 32 DIP and found that a
+        /// shared *minimum* width does not survive contact with the chrome - MinWidth is a floor, so
+        /// word buttons grew past it with their labels while symbol buttons stayed put, and the
+        /// review came back with "symbols &lt; &gt; + - used as the size of the button instead of
+        /// design we agreed". Round 11 fixes it the other way round: explicit widths in two classes,
+        /// 48 DIP modifier and 126 DIP central control, plus one exception for the three-way palette
+        /// where no button is a modifier of another. Every number here is asserted on ActualWidth and
+        /// ActualHeight after a real layout pass, because an attribute the chrome then ignores is
+        /// exactly the failure that was visible on screen - and the text inside each button is
+        /// measured too, since a fixed width that clips its own label is not a design, it is a bug
+        /// of a different colour.
+        /// </summary>
+        [Test]
+        public void ThePrimaryHeaderButtonsAreTheAgreedSizeAndSayWhatTheyDo() {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, 0.99) });
+            panel.Planner.SelectedDate = PlannerFixture.Local(2026, 11, 26, 0, 0);
+
+            var root = Panel(panel);
+            OpenGroups(root, "DATE", "ZOOM", "TIME SCRUB", "DISPLAY PALETTE");
+            // The stock DatePicker brings its own popup button in its template, and that one is
+            // N.I.N.A.'s business, not this panel's - so it is excluded before anything is
+            // counted or measured.
+            var buttons = Visual<ControlGroup>((WrapPanel)root.FindName("HeaderGroups"))
+                .Where(group => group.Status != null).SelectMany(Visual<Button>)
+                .Except(Visual<Button>(Only<DatePicker>(root)))
+                .ToList();
+
+            // Two night arrows, Tonight, three scrub buttons, three zoom buttons (`-`, `Fix`,
+            // `+`), three palettes.
+            Assert.That(buttons, Has.Count.EqualTo(12));
+            Assert.Multiple(() => {
+                Assert.That(buttons.Select(b => b.ActualHeight), Is.All.EqualTo(32.0),
+                    "every button renders exactly 32 DIP tall, whatever is written in it");
+                Assert.That(buttons.Select(b => b.FontSize), Is.All.EqualTo(13.0),
+                    "one text size across the panel, the size the design settled on");
+                Assert.That(buttons.Select(b => b.FontWeight),
+                    Is.All.EqualTo(System.Windows.FontWeights.SemiBold));
+                Assert.That(buttons.All(b => !string.IsNullOrWhiteSpace(b.ToolTip as string)), Is.True,
+                    "tooltip on every control, including the symbols");
+                Assert.That(buttons.Select(b => b.Style), Is.All.Null,
+                    "the size is carried by attributes: a Style on a Button replaces N.I.N.A.'s "
+                    + "implicit template and the button loses its chrome");
+            });
+
+            // The two classes, and the one cluster that has no modifier relationship: the palette.
+            var modifiers = new[] { "\u2039", "\u203A", "-", "+", "< hr", "hr >" };
+            var central = new[] { "Tonight", "Fit", "off" };
+            var trio = new[] { "Default", "Night", "Enhanced" };
+            Assert.Multiple(() => {
+                Assert.That(buttons.Count(b => modifiers.Contains(ContentOf(b))), Is.EqualTo(6),
+                    "both night arrows, both zoom symbols, and both hour buttons are the modifier class");
+                Assert.That(buttons.Count(b => central.Contains(ContentOf(b))), Is.EqualTo(3),
+                    "and Tonight, Fit and the scrub on/off button are the central control of their cluster");
+                Assert.That(buttons.Count(b => trio.Contains(ContentOf(b))), Is.EqualTo(3));
+                var modifierButtons = buttons.Where(b => modifiers.Contains(ContentOf(b))).ToList();
+                var modifierWidth = modifierButtons.First().ActualWidth;
+                Assert.That(modifierButtons.Select(b => Math.Round(b.ActualWidth, 2)).Distinct().ToList(),
+                    Has.Count.EqualTo(1), "the modifier class renders one shared width in every cluster it appears in");
+                var hourLabel = Visual<TextBlock>(modifierButtons.Single(b => ContentOf(b) == "< hr"))
+                    .Single(t => t.Text == "< hr");
+                Assert.That(LabelWidth(hourLabel) + 10.0, Is.LessThanOrEqualTo(modifierWidth + 0.5),
+                    "the width reference, `< hr`, carries the 5 DIP minimum of side room");
+                Assert.That(LabelWidth(hourLabel) + 14.0, Is.GreaterThanOrEqualTo(modifierWidth + 0.5),
+                    "and the reference is nothing wider than that 5 DIP a side plus chrome: the dead "
+                    + "space of the old fixed 48 DIP boxes is gone, the one-character buttons wear this width too");
+
+                // The two action buttons are one shared shape, not a 126 DIP grid cell: Fit is
+                // exactly as wide as Tonight/Now, whatever that text needs.
+                var tonight = buttons.Single(b => ContentOf(b) == "Tonight");
+                var fit = buttons.Single(b => ContentOf(b) == "Fit");
+                Assert.That(fit.ActualWidth, Is.EqualTo(tonight.ActualWidth).Within(0.5),
+                    "Fit is the same width as Tonight - the shared action size across the date and zoom clusters");
+                var tonightLabel = Visual<TextBlock>(tonight).Single(t => t.Text == "Tonight");
+                Assert.That(LabelWidth(tonightLabel) + 10.0, Is.LessThanOrEqualTo(tonight.ActualWidth + 0.5),
+                    "and the action button gives its word 5 DIP either side plus chrome - the single "
+                    + "figure the whole header runs on");
+
+                // The palette trio sizes itself off `Enhanced` with 5 DIP of label margin each,
+                // and the other two stretch to match; capitalised so the words read as labels.
+                var trioButtons = buttons.Where(b => trio.Contains(ContentOf(b))).ToList();
+                Assert.That(trioButtons.Select(b => b.ActualWidth).Distinct().ToList(), Has.Count.EqualTo(1),
+                    "the palette trio is equal to itself, however narrow the words are");
+                var enhancedLabel = Visual<TextBlock>(trioButtons.Single(b => ContentOf(b) == "Enhanced"))
+                    .Single(t => t.Text == "Enhanced");
+                Assert.That(trioButtons.Max(b => b.ActualWidth),
+                    Is.EqualTo(LabelWidth(enhancedLabel) + 12.0).Within(1.0),
+                    "the reference button is `Enhanced` with 5 DIP each side - plus the 1 DIP chrome "
+                    + "border a side N.I.N.A.'s button template adds - and nothing wider");
+
+                Assert.That(Only<DatePicker>(root).ActualWidth, Is.InRange(88.0, 129.0),
+                    "the calendar keeps a usable width but no longer carries the dead space the "
+                    + "old fixed columns added");
+                Assert.That(Only<DatePicker>(root).ActualHeight, Is.EqualTo(32.0),
+                    "and it sits on the same line as the buttons beside it");
+            });
+
+            // A fixed width that the label overflows is invisible in XAML and obvious on screen, so
+            // the text is measured inside the button that carries it. 10 DIP (5 DIP a side) is the
+            // room the design runs on: text must never sit near the button's boundary. The room
+            // lives on the label as a margin rather than on the button as Padding - pixel
+            // measurements of the live dock proved the theme's button template ignores Padding,
+            // while a margin is part of the content every template must host.
+            // Nothing wider than its own words plus that room appears here either: the modifier
+            // class is pinned to the `< hr` reference above, the trio to `Enhanced`, and Tonight/
+            // Fit and off grow only from their labels - no dead space anywhere.
+            foreach (var button in buttons) {
+                var label = Visual<TextBlock>(button).SingleOrDefault(t => t.Text == ContentOf(button));
+                Assert.That(label, Is.Not.Null, $"the {ContentOf(button)} button has no label of its own to measure");
+                Assert.That(LabelWidth(label) + 10.0, Is.LessThanOrEqualTo(button.ActualWidth + 0.5),
+                    $"`{ContentOf(button)}` does not fit the box the design gives it");
+            }
+
+            // The two non-button controls the panel asks you to use are labelled too.
+            Assert.Multiple(() => {
+                Assert.That(Only<DatePicker>(root).ToolTip, Is.Not.Null.And.Not.Empty);
+                Assert.That(Only<NightChartControl>(root).ToolTip, Is.Not.Null.And.Not.Empty,
+                    "the chart is a control you press too, and it is where Shift + wheel applies");
+            });
+        }
+
+        /// <summary>
+        /// Pull the palette button the markup wired to a command, and run that command.
+        /// Running the binding rather than synthesising a mouse click is deliberate: what the
+        /// panel template can get wrong is which lever the button pulls, and a synthetic
+        /// click would be testing WPF's input routing instead.
+        /// </summary>
+        private void Press(IEnumerable<Button> buttons, string label) {
+            var button = buttons.Single(b => string.Equals(ContentOf(b), label, StringComparison.Ordinal));
+            var command = (System.Windows.Input.ICommand)button.GetValue(
+                System.Windows.Controls.Primitives.ButtonBase.CommandProperty);
+            Assert.That(command, Is.Not.Null, $"the {label} palette button is not bound to a command");
+            command.Execute(null);
+            host.UpdateLayout();
+        }
+
+        /// <summary>
+        /// The word a header button carries. Since the padding fix the header buttons hold their
+        /// word in a TextBlock with a 5 DIP margin - room the theme's button template cannot
+        /// ignore, unlike the Padding property it measured as ignored - rather than as a bare
+        /// string, so the tests read the label from whichever form the button uses.
+        /// </summary>
+        private static string ContentOf(Button button) =>
+            (button.Content as TextBlock)?.Text ?? button.Content as string;
+
+        /// <summary>
+        /// The width of a label's word on its own: TextBlock.DesiredSize includes the margin the
+        /// header labels hang beside themselves, and the width assertions want just the word.
+        /// </summary>
+        private static double LabelWidth(TextBlock label) =>
+            label.DesiredSize.Width - label.Margin.Left - label.Margin.Right;
+
+        /// <summary>
+        /// Round 10: `Fit`, sitting between `-` and `+`. Seven presses of `-` to get home
+        /// from a week is a chore rather than a reset, so one button does it. It runs through the
+        /// button's own binding, because what the markup can get wrong is which lever a button
+        /// pulls, and the enabled state is checked too: the button shares Planner.CanZoomIn with
+        /// `-`, and in a dockable pane that is a binding rather than a command's CanExecute.
+        /// </summary>
+        [Test]
+        public void ResetZoomGoesStraightBackToOneNight() {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            panel.Planner.ShowWindow(new[] {
+                PlannerFixture.Night(2026, 11, 22, 686, 0.99),
+                PlannerFixture.Night(2026, 11, 23, 688, 0.98),
+                PlannerFixture.Night(2026, 11, 24, 691, 0.99),
+                PlannerFixture.Night(2026, 11, 25, 692, 0.97),
+                PlannerFixture.Night(2026, 11, 26, 694, 0.92),
+                PlannerFixture.Night(2026, 11, 27, 697, 0.88),
+                PlannerFixture.Night(2026, 11, 28, 701, 0.80),
+            });
+            panel.Planner.SelectedDate = PlannerFixture.Local(2026, 11, 26, 0, 0);
+            panel.Planner.SetZoom(5);
+
+            var root = Panel(panel);
+            var buttons = Visual<Button>(root).Except(Visual<Button>(Only<DatePicker>(root))).ToList();
+            var reset = buttons.Single(b => ContentOf(b) == "Fit");
+            var minus = buttons.Single(b => ContentOf(b) == "-");
+            Assert.Multiple(() => {
+                Assert.That(reset.IsEnabled, Is.True, "at five nights there is something left to shrink");
+                Assert.That(reset.IsEnabled, Is.EqualTo(minus.IsEnabled), "and it is live exactly when `-` is");
+            });
+
+            Press(buttons, "Fit");
+            Assert.Multiple(() => {
+                Assert.That(panel.Planner.ZoomNights, Is.EqualTo(1), "one press, one night, from five");
+                Assert.That(PanelTexts(root), Does.Contain("1 night"),
+                    "the readout beside the group follows, as it does for `-` and `+`");
+                Assert.That(reset.IsEnabled, Is.False, "at one night it greys itself instead of doing nothing");
+            });
+        }
+
+        /// <summary>
+        /// Round 11's grammar: four labelled clusters side by side, each with its readout directly
+        /// below its own buttons rather than scattered across the header. The review asked for
+        /// "a reusable, symmetrical control-group template" because of "the inconsistent sizing,
+        /// alignment, spacing and relationship between controls and their associated status text",
+        /// so this test is mostly about the relationship: which readout belongs to which cluster,
+        /// and that the readout is the same shape in every cluster. The geometry of the old round-10
+        /// header still matters - the night figures still share a line with the status readout, and
+        /// the chart still gets the rest of the panel - so those travel here.
+        /// </summary>
+        [Test]
+        public void EachClusterCarriesItsOwnReadoutBelowItsOwnButtons() {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, 0.99) });
+            panel.Planner.SelectedDate = PlannerFixture.Local(2026, 11, 26, 0, 0);
+            panel.Planner.SetZoom(3);
+            panel.Planner.SetScrub(20 * 60);
+            // The trim of the modifier buttons (48 DIP boxes down to one width fitted to `< hr`)
+            // made the four planner clusters narrower, so the default 900 DIP host now fits them on
+            // one line. This test is about wrapping, so it asks for the dock width that overflows.
+            host.Width = 840;
+
+            var root = Panel(panel);
+            OpenGroups(root, "DATE", "ZOOM", "TIME SCRUB", "DISPLAY PALETTE");
+            // The atlas colour seat lives in the same strip but is collapsed while this tab is
+            // showing, so the planner grammar below counts the clusters this tab actually draws.
+            var clusters = Visual<ControlGroup>((WrapPanel)root.FindName("HeaderGroups"))
+                .Where(g => g.IsVisible && g.Status != null).ToList();
+            Assert.That(clusters, Has.Count.EqualTo(4), "one visible cluster per thing the planner header can change");
+            var existingRed = Visual<TextBlock>(root)
+                .Single(t => TextSource(t) == "Planner.StatusText").Foreground;
+
+            Assert.Multiple(() => {
+                Assert.That(clusters.Select(g => (string)g.Header),
+                    Is.EquivalentTo(new[] { "DATE", "ZOOM", "TIME SCRUB", "DISPLAY PALETTE" }),
+                    "and each is captioned, so the arrows say what they step through");
+                Assert.That(clusters.Select(StatusBox).Select(b => b.ActualHeight).Distinct(),
+                    Is.EquivalentTo(new[] { 26.0 }), "every readout box is the same 26 DIP tall");
+                Assert.That(clusters.Select(StatusBox).Select(b => b.BorderThickness.Left).Distinct(),
+                    Is.EquivalentTo(new[] { 1.0 }), "with the same thin outline, on all four");
+                Assert.That(clusters.Select(StatusBox).SelectMany(b => Visual<TextBox>(b))
+                        .Select(t => t.Foreground).Distinct(),
+                    Is.EquivalentTo(new[] { existingRed }),
+                    "and their text is the colour of the panel's existing status line, which is the red "
+                    + "the brief asks for - not a colour this plugin invented");
+                Assert.That(clusters.Select(StatusBox).SelectMany(b => Visual<TextBox>(b))
+                        .Select(t => t.Focusable).Distinct(),
+                    Is.EquivalentTo(new[] { false }),
+                    "but the planner readouts stay plain: only the console's cursor box asks for the tab stop");
+            });
+
+            // Each group of related controls is surrounded by a thick line, so the header
+            // reads as five groups rather than a strip of loose widgets - and the line is
+            // the theme's "Button background" brush, the same colour the buttons themselves
+            // wear, not a colour this plugin invented.
+            Assert.Multiple(() => {
+                Assert.That(clusters.Select(g => g.BorderThickness.Left).Distinct(),
+                    Is.EquivalentTo(new[] { 2.0 }), "every cluster wears a 2 DIP frame");
+                Assert.That(clusters.Select(g => ((System.Windows.Media.SolidColorBrush)
+                        g.GetValue(ControlGroup.BorderBrushProperty)).Color).Distinct(),
+                    Is.EquivalentTo(new[] { System.Windows.Media.Color.FromRgb(0x4F, 0xA3, 0xE0) }),
+                    "and it resolves to the theme's ButtonBackgroundBrush, exactly as seeded");
+                Assert.That(clusters.Select(group => {
+                    var box = StatusBox(group);
+                    return group.ActualHeight - box.TranslatePoint(new Point(0, box.ActualHeight), group).Y;
+                }), Is.All.EqualTo(4.0).Within(0.5), "each readout rests on its own frame's bottom inset");
+            });
+            // The pairing itself, on the resolved text rather than a binding path: a readout that
+            // belongs to the wrong cluster would look perfectly laid out.
+            Assert.Multiple(() => {
+                Assert.That(Group(root, "ZOOM").Status, Is.EqualTo("3 nights"),
+                    "the zoom box answers the zoom buttons");
+                Assert.That(Group(root, "DATE").Status, Is.EqualTo(panel.Planner.SelectedDateLabel),
+                    "the date box answers the calendar and the arrows");
+                Assert.That(Group(root, "TIME SCRUB").Status, Is.EqualTo(panel.Planner.ScrubLabel),
+                    "the scrub box answers the hour buttons");
+                Assert.That(Group(root, "DISPLAY PALETTE").Status, Is.EqualTo(panel.Planner.SchemeLabel),
+                    "and the palette box answers the palette buttons");
+            });
+
+            // Where the readout sits relative to the buttons it belongs to. Asserted on rendered
+            // geometry: "directly below" is the part of the request a template attribute cannot show.
+            var zoom = Group(root, "ZOOM");
+            var zoomBox = StatusBox(zoom);
+            Assert.Multiple(() => {
+                Assert.That(zoomBox.ActualWidth, Is.EqualTo(zoom.ActualWidth - 12).Within(0.5),
+                    "the readout is trimmed to its cluster's content column - it ends where the "
+                    + "frame's 2 DIP line and 4 DIP of padding begin, and stops trailing the "
+                    + "buttons' right edge with empty space");
+                Assert.That(zoomBox.TranslatePoint(new System.Windows.Point(0, 0), zoom).Y,
+                    Is.GreaterThan(32.0), "and it sits below the buttons, not beside them");
+            });
+
+            // The clusters are the wrap unit, so a narrow dock gets 2x2 rather than a clipped
+            // `Fix`. Since the clusters now size themselves to their content, "does it fit in a
+            // row" is measured at render time rather than summed from agreed fixed widths.
+            var strip = (WrapPanel)zoom.Parent;
+            var rows = clusters
+                .Select(g => Math.Round(g.TranslatePoint(new System.Windows.Point(0, 0), root).Y))
+                .Distinct()
+                .ToList();
+            Assert.Multiple(() => {
+                Assert.That(strip.Children, Has.Count.EqualTo(9),
+                    "the shared, Atlas-only, and Planner-only groups use one wrapping strip");
+                Assert.That(clusters.Sum(g => g.ActualWidth + g.Margin.Left + g.Margin.Right),
+                    Is.GreaterThan(strip.ActualWidth),
+                    "the four clusters still ask for more than one row at this width, which is "
+                    + "what pushes at least one of them onto a second line");
+                Assert.That(rows, Has.Count.GreaterThanOrEqualTo(2),
+                    "and in a panel this width they wrap onto a second line instead of shrinking");
+                Assert.That(clusters.Select(g => g.ActualWidth).Max(), Is.AtMost(root.ActualWidth),
+                    "no cluster is wider than the panel holding it, which is what a clipped button starts as");
+            });
+
+            var figures = new[] { "Planner.SelectedNight.SunsetChip", "Planner.SelectedNight.SunriseChip",
+                "Planner.SelectedNight.DarkChip", "Planner.SelectedNight.MoonlessChip" };
+            var chipBoxes = Visual<Border>(root)
+                .Where(b => Visual<TextBlock>(b).Any(t => figures.Contains(TextSource(t))))
+                .ToList();
+            var status = Visual<TextBlock>(root).Single(t => TextSource(t) == "Planner.StatusText");
+            var chipStrip = (FrameworkElement)chipBoxes.Select(b => b.Parent).Distinct().Single();
+            Assert.Multiple(() => {
+                Assert.That(((Grid)root.FindName("PlannerView")).RowDefinitions, Has.Count.EqualTo(3),
+                    "clusters, figures, chart - the header is one band now, not three rows of loose controls");
+                Assert.That(Grid.GetRow(Only<NightChartControl>(root)), Is.EqualTo(2),
+                    "and the chart still gets the rest of the panel");
+                Assert.That(chipBoxes, Has.Count.EqualTo(3), "Sun times, total dark and moonless dark each have a chip");
+                Assert.That(chipStrip, Is.TypeOf<WrapPanel>(), "the chips can wrap without clipping");
+                Assert.That(chipStrip.Parent, Is.SameAs(status.Parent),
+                    "the summary and status messages share the band above the chart");
+                Assert.That(status.TextWrapping, Is.EqualTo(System.Windows.TextWrapping.Wrap),
+                    "a status message stays readable in a narrow dock");
+            });
+        }
+
+        /// <summary>
+        /// The atlas colour pickers keep their seat beside the display palette in the shared
+        /// header: visible in Atlas mode, with compact docks using the collapsed caption.
+        /// </summary>
+        [Test]
+        public void AtlasColourPickersAreAnAlignedSubgroupOfDisplayPalette() {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            host.Width = 700;
+            var root = Panel(panel);
+            var seat = Group(root, "ATLAS COLOURS");
+            var palette = Group(root, "DISPLAY PALETTE");
+            Assert.That(Visual<ControlGroup>(palette), Does.Contain(seat));
+            Assert.That(seat.IsVisible, Is.False, "the seat belongs to the atlas tab, not the planner tab");
+
+            ChooseViewMode(root, "LUNAR ATLAS");
+            var paletteBinding = BindingOperations.GetBinding(palette, ControlGroup.IsExpandedProperty);
+            var seatBinding = BindingOperations.GetBinding(seat, ControlGroup.IsExpandedProperty);
+            OpenGroups(root, "DISPLAY PALETTE", "ATLAS COLOURS");
+            var reset = (Button)seat.StatusAction;
+            var pickers = Visual<Button>(seat).Where(button => button != reset).ToList();
+            Assert.Multiple(() => {
+                Assert.That(seat.IsVisible, Is.True);
+                var paletteStatus = StatusBox(palette);
+                Assert.That(seat.TranslatePoint(new Point(), palette).Y,
+                    Is.GreaterThan(paletteStatus.TranslatePoint(new Point(0, paletteStatus.ActualHeight), palette).Y));
+                Assert.That(Visual<TextBlock>(seat).Select(label => label.Text), Is.SupersetOf(new[] { "Overlay", "Grid", "Surface", "Mare" }));
+                Assert.That(pickers, Has.Count.EqualTo(4), "one solid rectangle per colour");
+                Assert.That(pickers.Select(b => b.Command),
+                    Is.EqualTo(new[] { settings.PickAtlasSurfaceColorCommand, settings.PickAtlasMareColorCommand,
+                        settings.PickAtlasOverlayColorCommand, settings.PickAtlasGridColorCommand }),
+                    "each rectangle opens its own colour dialog");
+                var positions = pickers.Select(button => button.TranslatePoint(new Point(), seat)).ToArray();
+                Assert.That(positions[0].X, Is.EqualTo(positions[1].X));
+                Assert.That(positions[2].X, Is.EqualTo(positions[3].X));
+                Assert.That(positions[2].X, Is.GreaterThan(positions[0].X));
+                Assert.That(positions[2].Y, Is.EqualTo(positions[0].Y));
+                Assert.That(positions[3].Y, Is.EqualTo(positions[1].Y));
+                Assert.That(pickers.Select(b => ((FrameworkElement)b.Content).ActualHeight).Distinct(),
+                    Is.EquivalentTo(new[] { 12.0 }), "the same 44x12 rectangle the options page pickers use");
+                Assert.That(seat.Status, Is.EqualTo(settings.AtlasColoursReadout),
+                    "the status box shows the last picked colour");
+                Assert.That(reset.Command, Is.SameAs(settings.ResetAtlasColoursCommand));
+                Assert.That(reset.TranslatePoint(new Point(reset.ActualWidth, 0), seat).X,
+                    Is.LessThan(StatusBox(seat).TranslatePoint(new Point(), seat).X));
+            });
+
+            BindingOperations.SetBinding(palette, ControlGroup.IsExpandedProperty, paletteBinding);
+            BindingOperations.SetBinding(seat, ControlGroup.IsExpandedProperty, seatBinding);
+            host.Width = 260;
+            host.UpdateLayout();
+            Assert.That(palette.IsExpanded, Is.False);
+            Assert.That(seat.IsVisible, Is.False);
+            Assert.That(seat.IsExpanded, Is.False);
+            Assert.That(pickers.Any(button => button.IsVisible), Is.False);
+        }
+
+        /// <summary>
+        /// Each header group closes to its caption independently and writes its choice to
+        /// settings. Changing that choice from settings also updates the panel.
+        /// </summary>
+        [Test]
+        public void EveryGroupClosesToItsCaptionAndTheChoiceReachesTheSettings() {
+            PluginSettings.Shared?.Dispose();
+            // This test is a serialiser: every toggle it flips lands in the shared settings file
+            // under the temporary test root. Later tests read that same file and expect the
+            // untouched screen-size default, so hand it back exactly as found, the way
+            // FeatureTests' WithSettingsFile does.
+            var settingsPath = Path.Combine(CoreUtil.APPLICATIONTEMPPATH, "PluginSettings", new Plugin().Identifier, "settings.json");
+            var previous = File.Exists(settingsPath) ? File.ReadAllBytes(settingsPath) : null;
+            try {
+                RunGroupCollapseChecks();
+            } finally {
+                if (previous == null) File.Delete(settingsPath);
+                else File.WriteAllBytes(settingsPath, previous);
+            }
+        }
+
+        private void RunGroupCollapseChecks() {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            // Pin every group open first: which way an untouched group falls is this machine's
+            // monitor's business, and this test is about the mechanism, not the fallback.
+            foreach (string key in new[] { "DATE", "ZOOM", "TIME", "PALETTE", "COLOURS", "CONSOLE", "OVERLAYS", "CHART", "ATLAS_OPTIONS" })
+                settings.Groups[key] = true;
+            var root = Panel(panel);
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+
+            var overlays = Group(root, "OVERLAYS");
+            var chart = Group(root, "CHART ELEMENTS");
+            foreach (var (cluster, neighbour, key) in new[] { (overlays, chart, "OVERLAYS"), (chart, overlays, "CHART") }) {
+                var chevron = Chevron(cluster);
+                var caption = (FrameworkElement)cluster.Template.FindName("Caption", cluster);
+                var body = (ContentPresenter)cluster.Template.FindName("Body", cluster);
+                var status = (FrameworkElement)cluster.Template.FindName("StatusRow", cluster);
+                var title = Visual<TextBlock>(caption).Single(t => Equals(t.Text, cluster.Header));
+                var frame = (Border)VisualTreeHelper.GetChild(cluster, 0);
+                Assert.That(body.IsVisible, Is.True, key);
+                Assert.That(status.Visibility, Is.EqualTo(Visibility.Collapsed), key);
+
+                chevron.IsChecked = false;
+                host.UpdateLayout();
+                Assert.Multiple(() => {
+                    Assert.That(settings.Groups[key], Is.False, key);
+                    Assert.That(body.Visibility, Is.EqualTo(Visibility.Collapsed), key);
+                    Assert.That(neighbour.IsExpanded, Is.True, key);
+                    Assert.That(title.Foreground, Is.SameAs(Group(root, "DATE").FindResource("SecondaryBrush")), key);
+                    Assert.That(chevron.FontSize, Is.EqualTo(Chevron(Group(root, "DATE")).FontSize), key);
+                    Assert.That(frame.Background, Is.EqualTo(Brushes.Transparent), key);
+                    Assert.That(frame.BorderThickness, Is.EqualTo(new Thickness(2)), key);
+                    Assert.That(cluster.ActualHeight, Is.EqualTo(caption.ActualHeight + 8).Within(0.5), key);
+                    Assert.That(cluster.ActualWidth, Is.EqualTo(caption.DesiredSize.Width + 12).Within(0.5), key);
+                });
+                if (key == "PALETTE") Assert.That(Group(root, "ATLAS COLOURS").IsVisible, Is.False);
+
+                settings.Groups[key] = true;
+                host.UpdateLayout();
+                Assert.That(body.IsVisible, Is.True, key);
+            }
+
+            settings.Groups.OVERLAYS = false;
+            settings.Groups.CHART = false;
+            CheckPlannerGroupWrapping(root, settings);
+
+            host.Width = 260;
+            host.UpdateLayout();
+            var glyphStyle = (ComboBox)root.FindName("GlyphStylePicker");
+            var shortcuts = Visual<Button>(chart).Where(b => b.IsVisible).ToList();
+            Assert.Multiple(() => {
+                Assert.That(glyphStyle.IsVisible, Is.True);
+                Assert.That(glyphStyle.Items.Count, Is.GreaterThan(1));
+                Assert.That(shortcuts.Select(ContentOf), Is.EqualTo(new[] { "All", "None", "Default" }));
+                Assert.That(shortcuts.Select(b => ((TextBlock)b.Content).Margin), Is.All.EqualTo(new Thickness(5, 0, 5, 0)));
+                Assert.That(shortcuts.Select(b => b.Command), Is.EqualTo(new[] {
+                    panel.Planner.ShowAllChartElementsCommand, panel.Planner.HideAllChartElementsCommand,
+                    panel.Planner.ShowDefaultChartElementsCommand,
+                }));
+                Assert.That(overlays.ActualWidth, Is.LessThanOrEqualTo(root.ActualWidth));
+                Assert.That(chart.ActualWidth, Is.LessThanOrEqualTo(root.ActualWidth));
+            });
+
+            host.Width = 900;
+            panel.ShowAtlasCommand.Execute(null);
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            var groups = new[] {
+                ("DATE", "DATE"), ("ZOOM", "ZOOM"), ("TIME SCRUB", "TIME"),
+                ("DISPLAY PALETTE", "PALETTE"), ("ATLAS COLOURS", "COLOURS"), ("LUNAR CONSOLE", "CONSOLE"),
+                ("OPTIONS", "ATLAS_OPTIONS"),
+            }.Select(pair => (Cluster: Group(root, pair.Item1), Key: pair.Item2)).ToList();
+
+            foreach (var (cluster, key) in groups) {
+                var chevron = Chevron(cluster);
+                var caption = (FrameworkElement)cluster.Template.FindName("Caption", cluster);
+                var body = (ContentPresenter)cluster.Template.FindName("Body", cluster);
+                var status = (FrameworkElement)cluster.Template.FindName("StatusRow", cluster);
+                Assert.That(chevron.IsChecked, Is.True);
+                Assert.That(status.IsVisible, Is.EqualTo(cluster.Status != null));
+
+                chevron.IsChecked = false;
+                host.UpdateLayout();
+                Assert.Multiple(() => {
+                    Assert.That(cluster.IsExpanded, Is.False, key);
+                    Assert.That(settings.Groups[key], Is.False, key);
+                    Assert.That(body.Visibility, Is.EqualTo(Visibility.Collapsed), key);
+                    Assert.That(status.Visibility, Is.EqualTo(Visibility.Collapsed), key);
+                    Assert.That(caption.IsVisible, Is.True, key);
+                    Assert.That(cluster.BorderThickness, Is.EqualTo(new Thickness(2)), key);
+                    Assert.That(cluster.ActualHeight, Is.EqualTo(caption.ActualHeight + 8).Within(0.5), key);
+                    Assert.That(cluster.ActualWidth, Is.EqualTo(caption.DesiredSize.Width + 12).Within(0.5), key);
+                    Assert.That(groups.Where(group => group.Cluster != cluster).Select(group => group.Cluster.IsExpanded),
+                        Is.All.True, key);
+                });
+
+                settings.Groups[key] = true;
+                host.UpdateLayout();
+                Assert.That(body.IsVisible, Is.True, key);
+                Assert.That(status.IsVisible, Is.EqualTo(cluster.Status != null), key);
+            }
+
+            // Zoom must still size its buttons when neither of its former width references is visible.
+            foreach (var (_, key) in groups.Where(group => group.Key != "ZOOM"))
+                settings.Groups[key] = false;
+            host.UpdateLayout();
+            var zoomButtons = Visual<Button>(Group(root, "ZOOM")).ToList();
+            Assert.That(zoomButtons, Has.Count.EqualTo(3));
+            foreach (var button in zoomButtons) {
+                var label = (TextBlock)button.Content;
+                Assert.That(button.ActualWidth, Is.GreaterThanOrEqualTo(LabelWidth(label) + 9.5), label.Text);
+            }
+
+            settings.Groups.ZOOM = false;
+            host.UpdateLayout();
+            var strip = (WrapPanel)root.FindName("HeaderGroups");
+            double firstRowWidth = strip.Children.OfType<FrameworkElement>().Where(child => child.IsVisible)
+                .Take(5).Sum(child => child.DesiredSize.Width);
+            host.Width = host.ActualWidth - strip.ActualWidth + firstRowWidth + 4;
+            host.UpdateLayout();
+            var console = Group(root, "LUNAR CONSOLE");
+            var options = Group(root, "OPTIONS");
+            var consolePosition = console.TranslatePoint(new Point(), strip);
+            var optionsPosition = options.TranslatePoint(new Point(), strip);
+            Assert.That(optionsPosition.Y, Is.EqualTo(consolePosition.Y).Within(0.5),
+                "collapsed Options joins the Console on the same row at a compact dock width");
+            Assert.That(optionsPosition.X, Is.GreaterThan(consolePosition.X));
+
+            Chevron(options).IsChecked = true;
+            host.UpdateLayout();
+            Assert.That(settings.Groups.ATLAS_OPTIONS, Is.True, "an explicit expansion works in the compact dock");
+            Assert.That(((ScrollViewer)options.Content).ScrollableHeight, Is.GreaterThan(0));
+        }
+
+        private void CheckPlannerGroupWrapping(FrameworkElement root, PluginSettings settings) {
+            var strip = (WrapPanel)root.FindName("HeaderGroups");
+            var groups = strip.Children.OfType<ControlGroup>().Where(g => g.IsVisible).ToList();
+            Assert.That(groups.Select(g => g.Header), Is.EqualTo(new[] {
+                "DATE", "ZOOM", "TIME SCRUB", "DISPLAY PALETTE", "OVERLAYS", "CHART ELEMENTS",
+            }));
+            string[] sharedKeys = { "DATE", "ZOOM", "TIME", "PALETTE" };
+            foreach (string key in sharedKeys)
+                settings.Groups[key] = false;
+            host.UpdateLayout();
+
+            double[] widths = groups.Select(g => g.DesiredSize.Width).ToArray();
+            double modeWidth = ((Button)strip.Children[0]).DesiredSize.Width;
+            Point Position(ControlGroup group) => group.TranslatePoint(new Point(), strip);
+
+            for (int firstRowCount = groups.Count; firstRowCount >= groups.Count - 2; firstRowCount--) {
+                strip.Width = modeWidth + widths.Take(firstRowCount).Sum() + 4;
+                host.UpdateLayout();
+                var firstRow = groups.Where(g => Math.Abs(Position(g).Y - Position(groups[0]).Y) < 0.5).ToList();
+                Assert.That(firstRow, Is.EqualTo(groups.Take(firstRowCount)), "only the groups at the right wrap");
+                Assert.That(firstRow.Select(g => Position(g).X), Is.Ordered.Ascending);
+            }
+
+            strip.Width = modeWidth + widths.Sum() + 4;
+            Chevron(groups[0]).IsChecked = true;
+            host.UpdateLayout();
+            Assert.That(Position(groups[^1]).Y, Is.GreaterThan(Position(groups[0]).Y),
+                "opening a group pushes the rightmost group to the next line");
+            foreach (string key in sharedKeys)
+                settings.Groups[key] = true;
+            strip.ClearValue(FrameworkElement.WidthProperty);
+        }
+
+        private static void ChooseViewMode(FrameworkElement root, string mode) {
+            var button = (Button)root.FindName("ViewMode");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var menu = button.ContextMenu;
+            Assert.That(menu.IsOpen, Is.True);
+            AssertMenuTooltips(menu);
+            var selected = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, mode));
+            Assert.That(menu.Items.OfType<MenuItem>().Single(item => item.IsChecked).Header, Is.EqualTo(button.Content));
+            Assert.That(selected.Command.CanExecute(null), Is.True);
+            selected.Command.Execute(null);
+            menu.IsOpen = false;
+            Assert.That(button.Content, Is.EqualTo(mode));
+        }
+
+        private static void SelectDisplayMode(LunarAtlasView atlas, string mode) {
+            var button = atlas.DisplayMode;
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var menu = button.ContextMenu;
+            AssertMenuTooltips(menu);
+            var options = menu.Items.OfType<MenuItem>().ToList();
+            Assert.That(options.Select(item => item.Header), Is.EqualTo(new[] { "Atlas", "Photo" }));
+            options.Single(item => Equals(item.Header, mode)).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.IsOpen = false;
+
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            menu = button.ContextMenu;
+            Assert.That(menu.Items.OfType<MenuItem>().Single(item => item.IsChecked).Header, Is.EqualTo(mode));
+            menu.IsOpen = false;
+        }
+
+        private static void AssertMenuTooltips(ItemsControl menu) {
+            foreach (var item in menu.Items.OfType<MenuItem>()) {
+                Assert.That((item.ToolTip as TextBlock)?.Text ?? item.ToolTip as string,
+                    Is.Not.Null.And.Not.Empty, item.Header.ToString());
+                Assert.That(ToolTipService.GetShowOnDisabled(item), Is.True, item.Header.ToString());
+                AssertMenuTooltips(item);
+            }
+        }
+
+        /// <summary>The cluster with this caption, as the template built it.</summary>
+        private static ControlGroup Group(DependencyObject root, string caption) =>
+            Visual<ControlGroup>(root).Single(g => (string)g.Header == caption);
+
+        private void OpenGroups(FrameworkElement root, params string[] captions) {
+            // Pin the presentation for geometry checks without writing the profile or depending on the display.
+            host.UpdateLayout();
+            foreach (string caption in captions) {
+                var group = Group(root, caption);
+                BindingOperations.ClearBinding(group, ControlGroup.IsExpandedProperty);
+                group.IsExpanded = true;
+                host.UpdateLayout();
+            }
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            host.UpdateLayout();
+        }
+
+        /// <summary>The readout box from this cluster's own template.</summary>
+        private static Border StatusBox(ControlGroup cluster) =>
+            (Border)cluster.Template.FindName("PART_StatusBox", cluster);
+
+        /// <summary>
+        /// The chevron a cluster's own template draws next to the caption. Found by its glyph
+        /// rather than by name: template parts of a Control are reached with GetTemplateChild,
+        /// which is private, and FindName on the control does not see them. The date picker in
+        /// the DATE group has its own toggle button, but that one carries a path icon, not ▾.
+        /// </summary>
+        private static System.Windows.Controls.Primitives.ToggleButton Chevron(ControlGroup cluster) =>
+            Visual<System.Windows.Controls.Primitives.ToggleButton>(cluster)
+                .FirstOrDefault(t => Visual<TextBlock>(t).Any(x => x.Text == "\u25be"));
+
+        /// <summary>
+        /// Every piece of text the panel shows, labels and text boxes alike: the cluster
+        /// readouts are read-only boxes now so they can be selected, and an assertion about a
+        /// readout should not care which of the two carries it.
+        /// </summary>
+        private static List<string> PanelTexts(DependencyObject root) =>
+            Visual<TextBlock>(root).Select(t => t.Text).Concat(Visual<TextBox>(root).Select(t => t.Text)).ToList();
+
+        /// <summary>The Border a palette button is wrapped in: the active-scheme outline.</summary>
+        private static Border OutlineOf(Button button) => button.Parent as Border;
+
+        /// <summary>
+        /// Whether that outline is drawn. The untouched case is the style's own transparent brush;
+        /// a theme brush is the active case, and a null brush - a theme key this host never defined
+        /// - counts as drawn too, because what is being checked is that the trigger replaced
+        /// "transparent", not that a colour happens to exist to be seen.
+        /// </summary>
+        private static bool Outlined(Border outline) =>
+            outline != null
+            && !(outline.BorderBrush is SolidColorBrush paint && paint.Color == Colors.Transparent);
+
+        /// <summary>The path a TextBlock's Text is bound to, or empty when it is a literal.</summary>
+        private static string TextSource(TextBlock text) =>
+            text.GetBindingExpression(TextBlock.TextProperty)?.ParentBinding?.Path?.Path ?? string.Empty;
+
+        /// <summary>Load the real dockable template, bind it, host it, and lay it out.</summary>
+        private FrameworkElement Panel(PlannerDockableVM panel) {
+            var dictionary = new Zakfo.Unphased.Features.planner.Resources();
+            var key = typeof(PlannerDockableVM).FullName + "_Dockable";
+            var root = (FrameworkElement)((DataTemplate)dictionary[key]).LoadContent();
+            root.DataContext = panel;
+            host.Content = root;
+            host.UpdateLayout();
+            return root;
+        }
+
+        private static T Only<T>(DependencyObject root) where T : DependencyObject {
+            var found = Visual<T>(root).ToList();
+            Assert.That(found, Has.Count.EqualTo(1), $"the panel must contain exactly one {typeof(T).Name}");
+            return found[0];
+        }
+
+        private static IEnumerable<T> Visual<T>(DependencyObject root) where T : DependencyObject {
+            var count = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++) {
+                var child = VisualTreeHelper.GetChild(root, i);
+                if (child is T match) yield return match;
+                foreach (var deeper in Visual<T>(child)) yield return deeper;
+            }
+        }
+
+        /// <summary>A profile with no astrometry settings, so the panel has no site to compute for.</summary>
+        private static IProfileService ProfilesWithNoSite() {
+            var profiles = new Mock<IProfileService>();
+            var profile = new Mock<IProfile>();
+            profile.SetupGet(p => p.PluginSettings).Returns(new NINA.Profile.PluginSettings());
+            profile.SetupGet(p => p.AstrometrySettings).Returns((IAstrometrySettings)null);
+            profiles.SetupGet(p => p.ActiveProfile).Returns(profile.Object);
+            return profiles.Object;
+        }
+    }
+}

@@ -1,0 +1,22 @@
+docs(atlas): table the ceilings for a deeper surface basemap
+
+An observer asked what the sharpest lunar surface map anywhere is that could plausibly become a deep-zoom
+basemap, so the numbers were read off the publishers rather than recalled.
+
+WAC_EMP publishes 64 and 152 pixels/degree for all seven bands and 304 pixels/degree for the 643 nm band
+only, in eight 60 by 90 degree equirectangular tiles, plus polar-stereographic caps for 60 to 90 degrees at
+152 ppd for every band and 304 ppd for 643 nm - which means the albedo fill past 70 degrees can be replaced
+with real data without resampling anything, because those caps arrive in the projection the plugin already
+stores polar terrain in. LROC's own curated page gives the sizes: 6.4 GB for the seven-band set, 18.6 GB for
+the 304 ppd band.
+
+The same table now holds the terrain side: a 10 m per pixel LOLA cap over 87.5 to 90 degrees is 460 MB per
+pole through the ingest path already shipping, 30 m over 75 to 90 degrees is 1.86 GB, and the NAC polar
+mosaics - the genuine ceiling - are 189.5 GB each. GLD100 is called a trap: 100 m spacing, but its own
+documentation says the stereo correlation box is larger than that and the formal resolution is near
+300 meters, so finer spacing is not finer relief. Kaguya TC stereo DTMs are regional, and LROC publishes a
+comparison of them against LOLA that finds systematic errors, so any use needs the cross-check the polar caps
+got before they shipped.
+
+The limit that applies to all of these is ours: the ray-march step in LunarShadowRelief, so a latitude-aware
+march floor comes before any finer tier.

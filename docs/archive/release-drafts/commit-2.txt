@@ -1,0 +1,6 @@
+docs(packaging): record the 0.11.8.0 size measurements
+
+Measured from the verified release: the ZIP went from 11,234,150 to 3,825,451 bytes, the assembly
+from 11,386,880 to 3,938,816, and the embedded payload to 3,436,417 bytes - so the code inside was
+never the problem. The decoded photo buffer the renderer holds for the life of the process is
+25,165,824 bytes against 100,663,296 at 8K.
