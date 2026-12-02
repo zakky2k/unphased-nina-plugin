@@ -15,6 +15,10 @@ packages. All sampled valid-data masks agreed, and 482 channel values differed b
 The direct PDS range check passed for all four Copernicus originals. A multi-gigabyte download
 was unnecessary with the originals already archived.
 
+Commit `a1b6557` passed all 314 standard tests through the regular Beta release path. The
+0.11.16.0 Beta was installed locally on 2 December 2026 and all six files matched the verified
+ZIP. The rollback is `artifacts/deployment-backups/local-0.11.15.0-before-0.11.16.0-20261202-234650437`.
+
 ## Optional lunar globe
 
 The 0.11.15.0 Beta adds **Display mode → Globe view**. Drag rotates a Moon-fixed camera and keeps
