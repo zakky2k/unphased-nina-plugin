@@ -28,6 +28,7 @@ namespace Zakfo.Unphased.Features.atlas {
         /// the preview on an older crop instead of blanking the popup.
         /// </summary>
         internal AtlasPrintJob FitForPrint(AtlasPrintJob previous) {
+            if (projection is { IsGlobe: true }) return CapturePrintJob(fullDisk: true) ?? previous;
             dock?.ResetZoomCommand.Execute(null);
             return CapturePrintJob() ?? previous;
         }
@@ -36,12 +37,12 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal ChartPrintPage CreatePrintPage(PrintOptions options) => CapturePrintJob()?.Page(options);
 
-        internal AtlasPrintJob CapturePrintJob() {
+        internal AtlasPrintJob CapturePrintJob(bool fullDisk = false) {
             if (dock == null || displayed is not { } frame || projection is not { } view ||
                 VisibleRaster() is not { } visible) return null;
 
-            var reference = visible.Bounds;
-            if (dock.AtlasZoom > 1.05) {
+            var reference = fullDisk ? new Rect(-1, -1, 2, 2) : visible.Bounds;
+            if (!fullDisk && dock.AtlasZoom > 1.05) {
                 // Use the center of the whole viewport, including any sky at the limb.
                 double radius = FitDiameter * dock.AtlasZoom / 2;
                 reference = new Rect(-DiskPosition.X / radius - 1, -DiskPosition.Y / radius - 1,
@@ -49,11 +50,13 @@ namespace Zakfo.Unphased.Features.atlas {
             }
             var printMap = Map.CopyForPrint();
             printMap.SetLabelStyle(dock.AtlasSettings.AtlasLabelSize, dock.AtlasSettings.AtlasHighContrastLabels);
-            double shadowStrength = ShadowLevel.Value, contrast = ImageContrast.Value;
+            double shadowStrength = view.IsGlobe ? 0 : ShadowLevel.Value, contrast = ImageContrast.Value;
             bool fullShadows = dock.AtlasFullShadowResolution;
+            string mode = view.IsGlobe ? "Globe" : frame.Photo ? "Photo" : "Atlas";
+            string orientation = frame.Horizon && !view.IsGlobe ? "Horizon up" : "Moon north up";
             var details = new List<string> {
                 $"{frame.Instant.UtcDateTime:ddd d MMM yyyy HH:mm:ss 'UTC'}  ·  " +
-                    $"{(frame.Photo ? "Photo" : "Atlas")}  ·  {(frame.Horizon ? "Horizon up" : "Moon north up")}  ·  {dock.AtlasZoom:P0}",
+                    $"{mode}  ·  {orientation}  ·  {(fullDisk ? 1 : dock.AtlasZoom):P0}",
                 ChartPrint.SiteText(frame.Site),
                 $"RA {dock.AtlasConsoleRa}  ·  Dec {dock.AtlasConsoleDec}  ·  Alt {dock.AtlasConsoleAlt}  ·  Az {dock.AtlasConsoleAz}",
                 dock.AtlasConsolePhase.Replace("\n", "  ·  ")

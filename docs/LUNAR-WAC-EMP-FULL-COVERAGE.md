@@ -226,3 +226,14 @@ $env:UNPHASED_LUNAR_BENCH_OVERLAYS = (Resolve-Path artifacts/wac-emp-full/overla
 $env:UNPHASED_LUNAR_BENCH_OUTPUT = Join-Path $PWD ('artifacts/wac-emp-full/benchmark-' + [Guid]::NewGuid().ToString('N'))
 dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarRenderBenchmark.RenderLunarBenchmark'
 ```
+
+## Explore the far side
+
+In 0.11.15.0 Beta, choose **Display mode → Globe view**. Drag to rotate, Shift-drag to pan and
+scroll to zoom. **Fit** returns to the Earth-facing view for the selected site and instant and
+restores the previous Atlas or Photo mode. Globe photos are shown without simulated lunar shadows.
+
+For a far-side test, open **Base photo → WAC_EMP sector photos → 0–60°N, 90–180°E** and import
+`wac-emp-e300n1350-304.tiles` from `artifacts/wac-emp-full/overlays`. Rotate to about 20°N, 140°E
+and zoom in so the Atlas uses the WAC layer. The base photo fills uninstalled areas and supplies
+the overview. The globe uses the same optional cache settings as Photo mode.

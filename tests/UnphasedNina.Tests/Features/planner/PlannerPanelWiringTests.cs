@@ -1318,6 +1318,42 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
+        public void GlobeViewIsOptInAndFitRestoresTheEarthFacingView() {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            settings.SiteLatOverride = "50.0755";
+            settings.SiteLonOverride = "14.4378";
+            var atlas = Only<LunarAtlasView>(Panel(panel));
+            panel.ShowAtlasCommand.Execute(null);
+            panel.AtlasInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
+            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
+            Assert.That(atlas.Surface.Source, Is.Null);
+            string phase = panel.AtlasConsolePhase;
+
+            SelectDisplayMode(atlas, "Globe view");
+            WaitForAtlas(() => atlas.Surface.Source != null && atlas.CapturePrintJob() != null, atlas);
+            Assert.Multiple(() => {
+                Assert.That(ContentOf(atlas.DisplayMode), Is.EqualTo("Globe ▾"));
+                Assert.That(atlas.Orientation.IsEnabled, Is.False);
+                Assert.That(atlas.SlopeSurface.Source, Is.Null);
+                Assert.That(atlas.Map.ShadowMask, Is.Null);
+                Assert.That(panel.AtlasConsolePhase, Is.EqualTo(phase));
+            });
+
+            panel.SetAtlasZoom(3);
+            panel.ResetZoomCommand.Execute(null);
+            WaitForAtlas(() => atlas.Surface.Source == null && atlas.CapturePrintJob() != null, atlas);
+            Assert.Multiple(() => {
+                Assert.That(panel.AtlasZoom, Is.EqualTo(1));
+                Assert.That(ContentOf(atlas.DisplayMode), Is.EqualTo("Display mode ▾"));
+                Assert.That(atlas.Orientation.IsEnabled, Is.True);
+                Assert.That(atlas.ShadowLevel.IsEnabled, Is.True);
+                Assert.That(panel.AtlasConsolePhase, Is.EqualTo(phase));
+            });
+        }
+
+        [Test]
         public void VectorAtlasProjectsTheNamedFeaturesWithoutLoadingPhoto() {
             PluginSettings.Shared?.Dispose();
             var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
@@ -2422,7 +2458,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var menu = button.ContextMenu;
             AssertMenuTooltips(menu);
             var options = menu.Items.OfType<MenuItem>().ToList();
-            Assert.That(options.Select(item => item.Header), Is.EqualTo(new[] { "Atlas", "Photo" }));
+            Assert.That(options.Select(item => item.Header), Is.EqualTo(new[] { "Atlas", "Photo", "Globe view" }));
             options.Single(item => Equals(item.Header, mode)).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.IsOpen = false;
 

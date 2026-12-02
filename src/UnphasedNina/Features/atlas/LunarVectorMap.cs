@@ -546,7 +546,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     }
                     var point = Map(projected);
                     if (from is { } start) {
-                        var path = Vector3.Dot(Vector3.Normalize(previous + direction), frame.Geometry.Sun) < 0
+                        var path = OnNightSide(Vector3.Normalize(previous + direction), frame)
                             ? nightPath : dayPath;
                         path.BeginFigure(start, false, false);
                         path.LineTo(point, true, false);
@@ -665,7 +665,7 @@ namespace Zakfo.Unphased.Features.atlas {
         // Pure geometry: is this point on the half of the disc the Sun is not reaching? Used for the
         // night overlay gate and for splitting the label allowance between the two sides.
         private static bool OnNightSide(Vector3 direction, LunarProjection frame) =>
-            Vector3.Dot(direction, frame.Geometry.Sun) < 0;
+            !frame.IsGlobe && Vector3.Dot(direction, frame.Geometry.Sun) < 0;
 
         private bool IsNightSide(Vector3 direction, LunarProjection frame) =>
             invertNight && OnNightSide(direction, frame);

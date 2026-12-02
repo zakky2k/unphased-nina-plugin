@@ -1,5 +1,20 @@
 # Handoff
 
+## Optional lunar globe
+
+The 0.11.15.0 Beta adds **Display mode → Globe view**. Drag rotates a Moon-fixed camera and keeps
+lunar north up. Shift-drag pans, and the wheel zooms. The globe uses the base photograph for the
+overview and imported, enabled WAC sectors for deep zoom. It displays the surface without simulated
+shadows so far-side terrain stays visible throughout the lunar cycle. The observing console still
+uses the chosen Earth site and time. The Atlas **Fit** command clears the globe camera and pan,
+resets zoom to 100%, and restores the previous Earth-facing display mode. **Fit full disk** in
+the globe print popup fits the printed face.
+
+Coverage and the exact local WAC package to try first are in the [globe instructions](LUNAR-WAC-EMP-FULL-COVERAGE.md#explore-the-far-side).
+The focused tests check the far-side projection, both poles and the Atlas Fit reset. The explicit test
+`GlobeRendersTheInstalledWacFarSideSector` imports the real northern 90–180°E 304 ppd package in a
+temporary cache and confirms that it contributes pixels at 20°N, 140°E.
+
 ## Lunar render benchmark
 
 The benchmark uses the production Photo and shadow renderers with fixed Earth-facing scenes and copies of
@@ -83,6 +98,7 @@ install path. It was deployed locally on 2 December 2026 against N.I.N.A. 3.2.1.
 installed files matched the verified ZIP. The previous installation is in
 `artifacts/deployment-backups/local-0.11.13.0-before-0.11.14.0-20261202-232741040`.
 The live UI check is pending.
+
 The artifact cleanup sent 2.02 GiB of generated staging and build output, extracted benchmark
 runtime files and verified duplicate source files to the Windows Recycle Bin. The release archives,
 rollback copies, prepared WAC packages and benchmark results are available under `artifacts`.
@@ -355,7 +371,7 @@ The plugin targets **.NET 8 for Windows** and requires
   **default follows what is on screen**: a photograph opens on +12 % because paper prints photos
   darker than a monitor, the flat Atlas opens on 0 % because its grey fills are already the printed
   tones (`DefaultPrintOptions` reads `PrintIsPhoto`).
-- **The print popup's "Fit full disk" is the zoom group's Fit, not a print-only crop.** The print
+- **The Earth-facing print popup's "Fit full disk" uses the zoom group's Fit.** The print
   crop has always been the live view (`CapturePrintJob` reads the current zoom, centring and
   `VisibleRaster`), so the popup calls `LunarAtlasView.FitForPrint`, which runs
   `ResetZoomCommand` on the view model and captures the job again. `Resources.OnPrintAtlas` keeps the
