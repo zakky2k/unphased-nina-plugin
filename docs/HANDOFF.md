@@ -15,6 +15,11 @@ The focused tests check the far-side projection, both poles and the Atlas Fit re
 `GlobeRendersTheInstalledWacFarSideSector` imports the real northern 90–180°E 304 ppd package in a
 temporary cache and confirms that it contributes pixels at 20°N, 140°E.
 
+Commit `100fd5c` built through the standard Beta release path with 44 core tests, 269 plugin
+tests, and the explicit far-side WAC render passing. The 0.11.15.0 Beta was installed locally
+on 2 December 2026. All six installed files match the verified ZIP. The previous installation
+is in `artifacts/deployment-backups/local-0.11.14.0-before-0.11.15.0-20261202-233932264`.
+
 ## Lunar render benchmark
 
 The benchmark uses the production Photo and shadow renderers with fixed Earth-facing scenes and copies of
