@@ -59,6 +59,12 @@ The first full-sector registration pass has run on `E300N3150`, `E300N0450`, and
 The [measurements](LUNAR-WAC-EMP-FULL-COVERAGE.md#initial-registration-on-the-full-sector-originals)
 favour the stated-bounds pixel centres for relative alignment. A smaller location-dependent
 residual remains. Absolute alignment and tile seams are open.
+The shared manual `.tiles` importer is hardened in the working tree before full-coverage
+implementation. It caps the archive and directory before opening, bounds ZIP entry reads, and
+checks PNG format and expected dimensions before decoding. Imports replace the installed cache only
+after validation. Standard and prepared-cache tests verify that rejected imports preserve the last
+good file and its selection. The [security report](SECURITY-VALIDATION.md#manual-import-limits)
+records the current pilot limits. Set equivalent limits from each full-coverage product's geometry.
 The [0.11.13.0 Beta](https://github.com/zakky2k/unphased-nina-plugin/releases/tag/v0.11.13.0)
 is published and installed locally from the same ZIP. The real-cache test verified both imports,
 switching, a mismatched-package rejection, and the renderer output. The live comparison is

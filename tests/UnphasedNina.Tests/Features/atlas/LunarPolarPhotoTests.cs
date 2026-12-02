@@ -5,6 +5,7 @@
 
 using System.IO;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
@@ -152,6 +153,38 @@ public sealed class LunarPolarPhotoTests {
         Assert.That(photo.TrySample(11, -21, out _, out _, out _, out _), Is.False);
     }
 
+    [TestCase("file size", "unexpected file size")]
+    [TestCase("directory", "unsupported ZIP directory")]
+    [TestCase("tile count", "unexpected number of entries")]
+    [TestCase("manifest size", "manifest.json is missing or oversized")]
+    [TestCase("tile size", "1-0 is missing or oversized")]
+    [TestCase("tile format", "not a PNG")]
+    [TestCase("dimensions", "unexpected PNG dimensions")]
+    public void RejectedRegionalImportKeepsTheInstalledCache(string invalid, string expectedMessage) {
+        var option = LunarRegionalPhoto.Wac;
+        string source = Path.Combine(folder, "good.tiles");
+        string rejected = Path.Combine(folder, "rejected.tiles");
+        WriteRegionalImport(source);
+        option.ImportAsync(source, null!, CancellationToken.None).GetAwaiter().GetResult();
+        LunarRegionalPhoto.Select(option);
+        byte[] original = File.ReadAllBytes(source);
+
+        if (invalid == "file size") {
+            using var oversized = File.Create(rejected);
+            oversized.SetLength(LunarPhotoArchive.RegionalFileLimit + 1);
+        } else {
+            WriteRegionalImport(rejected, invalid);
+        }
+
+        Assert.That(() => option.ImportAsync(rejected, null!, CancellationToken.None).GetAwaiter().GetResult(),
+            Throws.TypeOf<InvalidDataException>().With.Message.Contains(expectedMessage));
+        Assert.Multiple(() => {
+            Assert.That(File.ReadAllBytes(LunarPolarPhoto.CachePath(option.Key + "-installed")), Is.EqualTo(original));
+            Assert.That(LunarRegionalPhoto.Selected(), Is.EqualTo(option));
+            Assert.That(Directory.EnumerateFiles(folder, "*.part"), Is.Empty);
+        });
+    }
+
     [Test, Explicit("Set UNPHASED_LUNAR_BENCH_OVERLAYS to the prepared Copernicus packages.")]
     public void InstallsAndSwitchesTheCopernicusPhotos() {
         string fixtures = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_BENCH_OVERLAYS")
@@ -204,6 +237,14 @@ public sealed class LunarPolarPhotoTests {
         Assert.That(LunarPolarPhoto.Enabled, Is.False);
         LunarPolarPhoto.SelectInstalled(true);
         Assert.That(LunarPolarPhoto.Enabled, Is.True);
+        string installedPath = LunarPolarPhoto.CachePath(LunarPolarPhoto.NorthPilotKey + "-installed");
+        byte[] originalHash = Hash(installedPath);
+
+        string oversized = Path.Combine(folder, "oversized.tiles");
+        using (var file = File.Create(oversized))
+            file.SetLength(LunarPhotoArchive.NorthFileLimit + 1);
+        Assert.That(() => LunarPolarPhoto.ImportNorthAsync(oversized, null!, CancellationToken.None).GetAwaiter().GetResult(),
+            Throws.TypeOf<InvalidDataException>().With.Message.Contains("unexpected file size"));
 
         string partial = Path.Combine(folder, "partial.tiles");
         using (var original = ZipFile.OpenRead(source))
@@ -216,8 +257,11 @@ public sealed class LunarPolarPhotoTests {
         }
         Assert.That(() => LunarPolarPhoto.ImportNorthAsync(partial, null!, CancellationToken.None).GetAwaiter().GetResult(),
             Throws.TypeOf<InvalidDataException>());
-        Assert.That(LunarPolarPhoto.InstalledBytes, Is.EqualTo(new FileInfo(source).Length));
-        Assert.That(Directory.EnumerateFiles(folder, "*.part"), Is.Empty);
+        Assert.Multiple(() => {
+            Assert.That(Hash(installedPath), Is.EqualTo(originalHash));
+            Assert.That(LunarPolarPhoto.Enabled, Is.True);
+            Assert.That(Directory.EnumerateFiles(folder, "*.part"), Is.Empty);
+        });
 
         using var installed = LunarPolarPhoto.TryOpenInstalled();
         Assert.That(installed, Is.Not.Null);
@@ -227,6 +271,11 @@ public sealed class LunarPolarPhotoTests {
         LunarPolarPhoto.RemoveInstalled();
         Assert.That(LunarPolarPhoto.InstalledBytes, Is.Zero);
         Assert.That(LunarPolarPhoto.TryOpenInstalled(), Is.Null);
+
+        static byte[] Hash(string path) {
+            using var file = File.OpenRead(path);
+            return SHA256.HashData(file);
+        }
     }
 
     [Test, Explicit("Set UNPHASED_WAC_EMP_TEST_ARCHIVE and UNPHASED_WAC_EMP_TEST_SOURCES.")]
@@ -237,6 +286,7 @@ public sealed class LunarPolarPhotoTests {
             ?? throw new InvalidOperationException("Set UNPHASED_WAC_EMP_TEST_ARCHIVE.");
         string output = Path.Combine(folder, "native.tiles");
         LunarPolarPhoto.BuildNorthArchiveAsync(output, source, CancellationToken.None).GetAwaiter().GetResult();
+        LunarPolarPhoto.ImportNorthAsync(output, null!, CancellationToken.None).GetAwaiter().GetResult();
         using var native = ZipFile.OpenRead(output);
         using var pilot = ZipFile.OpenRead(reference);
         Assert.That(native.Entries.Count, Is.EqualTo(pilot.Entries.Count));
@@ -300,6 +350,39 @@ public sealed class LunarPolarPhotoTests {
         return pixels;
     }
 
+    private static void WriteRegionalImport(string path, string? invalid = null) {
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+        const int edgeWidth = 44, height = 256;
+        var manifest = JsonSerializer.SerializeToUtf8Bytes(new {
+            format = "unphased-regional-photo-v1", key = LunarRegionalPhoto.Wac.Key, width = 300,
+            height, tileSize = 256, colourMatch = new { gains = new[] { 1, 1, 1 } },
+            geometry = new { westSampleCentre = -21, northSampleCentre = 10.2, pixelsPerDegree = 304 }
+        });
+        using (var entry = archive.CreateEntry("manifest.json").Open())
+            entry.Write(invalid == "manifest size" ? new byte[LunarPhotoArchive.ManifestLimit + 1] : manifest);
+        WritePng(archive, "0-0", 256, height, new byte[256 * height * 4]);
+        if (invalid is "tile size" or "tile format") {
+            using var entry = archive.CreateEntry("1-0").Open();
+            if (invalid == "tile size") entry.Write(new byte[edgeWidth * height * 5 + 65537]);
+            else entry.Write("not a PNG"u8);
+        } else {
+            int width = invalid == "dimensions" ? edgeWidth - 1 : edgeWidth;
+            WritePng(archive, "1-0", width, height, new byte[width * height * 4]);
+        }
+        if (invalid == "tile count") archive.CreateEntry("2-0");
+        if (invalid == "directory") archive.Comment = "Unexpected archive comment";
+    }
+
+    private static void WritePng(ZipArchive archive, string name, int width, int height, byte[] pixels) {
+        var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        using var entry = archive.CreateEntry(name).Open();
+        stream.WriteTo(entry);
+    }
+
     /// <summary>Write the pair a pilot install would carry: the tile archive and its sidecar.</summary>
     private void Write(string key, Func<int, int, (int Red, int Green, int Blue, int Alpha)> pattern,
         double[]? gains = null, double coverage = 60, double blendFrom = 68, double blendTo = 72) {
@@ -318,13 +401,7 @@ public sealed class LunarPolarPhotoTests {
                             data[at + 3] = (byte)alpha;
                         }
                     }
-                    var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, data, width * 4);
-                    var encoder = new PngBitmapEncoder();
-                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                    using var stream = new MemoryStream();
-                    encoder.Save(stream);
-                    using var entry = archive.CreateEntry($"{column}-{row}").Open();
-                    entry.Write(stream.ToArray());
+                    WritePng(archive, $"{column}-{row}", width, height, data);
                 }
             }
         }

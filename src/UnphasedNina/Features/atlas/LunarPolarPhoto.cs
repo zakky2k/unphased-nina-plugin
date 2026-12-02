@@ -93,10 +93,11 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
-        private LunarPolarPhoto(string path, string sidecar, bool installedNorth = false, bool allowRegional = false,
-            LunarRegionalPhoto regional = null) {
+        private LunarPolarPhoto(ZipArchive archive, string sidecar, bool installedNorth, bool allowRegional,
+            LunarRegionalPhoto regional) {
             tolerateUnreadableTiles = installedNorth || regional != null;
-            using var document = ReadManifest(path, sidecar);
+            using var document = sidecar != null ? JsonDocument.Parse(File.ReadAllText(sidecar))
+                : JsonDocument.Parse(LunarPhotoArchive.ReadEntry(archive, "manifest.json", LunarPhotoArchive.ManifestLimit));
             var root = document.RootElement;
             string format = root.GetProperty("format").GetString();
             if (format != Format && !(allowRegional && format == RegionalFormat))
@@ -145,17 +146,28 @@ namespace Zakfo.Unphased.Features.atlas {
                     || northSampleCentre - (Height - 1) / regionPpd > 9.62
                     || GainRed != 1 || GainGreen != 1 || GainBlue != 1))
                 throw new InvalidDataException("The archive does not match the selected Copernicus photo option.");
-            tileColumns = (Width + TileSize - 1) / TileSize;
             if (installedNorth) VerifyNorthManifest(root);
-            archive = OpenArchive(path);
-            if (archive.GetEntry(TileName(0, 0)) == null) {
+            tileColumns = (Width + TileSize - 1) / TileSize;
+            if (archive.GetEntry(TileName(0, 0)) == null)
+                throw new InvalidDataException("The photo cache archive is missing its first tile.");
+            this.archive = archive;
+        }
+
+        private static LunarPolarPhoto Open(string path, string sidecar, bool installedNorth = false,
+            bool allowRegional = false, LunarRegionalPhoto regional = null) {
+            long? fileLimit = installedNorth ? LunarPhotoArchive.NorthFileLimit
+                : regional != null ? LunarPhotoArchive.RegionalFileLimit : null;
+            var archive = LunarPhotoArchive.Open(path, fileLimit);
+            try {
+                return new LunarPolarPhoto(archive, sidecar, installedNorth, allowRegional, regional);
+            } catch {
                 archive.Dispose();
-                throw new InvalidDataException($"Polar photo {path} is missing its first tile.");
+                throw;
             }
         }
 
-        internal static LunarPolarPhoto OpenRegional(string path, LunarRegionalPhoto option) =>
-            new(path, null, allowRegional: true, regional: option);
+        private static LunarPolarPhoto OpenRegional(string path, LunarRegionalPhoto option) =>
+            Open(path, null, allowRegional: true, regional: option);
 
         internal static LunarPolarPhoto TryOpenRegional(string path, LunarRegionalPhoto option) {
             try {
@@ -166,8 +178,12 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
-        internal void ValidateTiles(IProgress<double> progress, CancellationToken token) {
-            int rows = (Height + TileSize - 1) / TileSize;
+        private int TileRows => (Height + TileSize - 1) / TileSize;
+
+        private void ValidateTiles(IProgress<double> progress, CancellationToken token) {
+            int rows = TileRows;
+            if (archive.Entries.Count != 1 + tileColumns * rows)
+                throw new InvalidDataException("The photo cache archive has an unexpected number of entries.");
             for (int row = 0; row < rows; row++) {
                 for (int col = 0; col < tileColumns; col++) {
                     token.ThrowIfCancellationRequested();
@@ -176,26 +192,6 @@ namespace Zakfo.Unphased.Features.atlas {
                 }
                 progress?.Report((row + 1d) / rows);
             }
-        }
-
-        private static ZipArchive OpenArchive(string path) {
-            var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            try {
-                return new ZipArchive(file, ZipArchiveMode.Read);
-            } catch {
-                file.Dispose();
-                throw;
-            }
-        }
-
-        private static JsonDocument ReadManifest(string path, string sidecar) {
-            if (sidecar != null) return JsonDocument.Parse(File.ReadAllText(sidecar));
-            using var zip = OpenArchive(path);
-            var manifest = zip.GetEntry("manifest.json");
-            if (manifest == null || manifest.Length > 65536)
-                throw new InvalidDataException("This archive needs the WAC_EMP cache manifest.");
-            using var data = manifest.Open();
-            return JsonDocument.Parse(data);
         }
 
         private void VerifyNorthManifest(JsonElement root) {
@@ -325,17 +321,29 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
-        internal static async Task ImportNorthAsync(string source, IProgress<double> progress, CancellationToken token) {
+        internal static Task ImportNorthAsync(string source, IProgress<double> progress, CancellationToken token) =>
+            ImportArchiveAsync(source, InstalledPath, null, progress, token);
+
+        internal static async Task ImportArchiveAsync(string source, string destination, LunarRegionalPhoto regional,
+            IProgress<double> progress, CancellationToken token) {
             Directory.CreateDirectory(LunarAtlasAssets.FolderPath);
-            string staging = InstalledPath + "." + Guid.NewGuid().ToString("N") + ".part";
+            string staging = destination + "." + Guid.NewGuid().ToString("N") + ".part";
             try {
-                await using (var input = File.OpenRead(source))
-                await using (var output = File.Create(staging))
+                using (var input = File.OpenRead(source)) {
+                    long limit = regional == null ? LunarPhotoArchive.NorthFileLimit : LunarPhotoArchive.RegionalFileLimit;
+                    long length = input.Length;
+                    LunarPhotoArchive.CheckFileLength(length, limit);
+                    // This read-only handle denies writers while the original is copied.
+                    using var output = File.Create(staging);
                     await input.CopyToAsync(output, token).ConfigureAwait(false);
-                using (var photo = new LunarPolarPhoto(staging, null, installedNorth: true))
+                    if (output.Length != length)
+                        throw new InvalidDataException("The photo cache archive changed while it was being copied.");
+                }
+                using (var photo = regional == null ? Open(staging, null, installedNorth: true)
+                                                   : OpenRegional(staging, regional))
                     photo.ValidateTiles(progress, token);
                 token.ThrowIfCancellationRequested();
-                File.Move(staging, InstalledPath, overwrite: true);
+                File.Move(staging, destination, overwrite: true);
             } finally {
                 File.Delete(staging);
             }
@@ -357,7 +365,7 @@ namespace Zakfo.Unphased.Features.atlas {
         internal static LunarPolarPhoto TryOpenInstalled() {
             if (!File.Exists(InstalledPath)) return null;
             try {
-                return new LunarPolarPhoto(InstalledPath, null, installedNorth: true);
+                return Open(InstalledPath, null, installedNorth: true);
             } catch (Exception ex) when (IsCacheError(ex)) {
                 Logger.Error("Unphased could not open the installed WAC_EMP cache.", ex);
                 return null;
@@ -375,7 +383,7 @@ namespace Zakfo.Unphased.Features.atlas {
             string path = CachePath(key), sidecar = SidecarPath(key);
             if (!CachePresent(key)) return null;
             try {
-                return new LunarPolarPhoto(path, sidecar);
+                return Open(path, sidecar);
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
                                           or JsonException or KeyNotFoundException or InvalidOperationException
                                           or FormatException or OverflowException) {
@@ -396,7 +404,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     + "UNPHASED_LUNAR_BENCH_OVERLAYS at it.", path);
             if (!File.Exists(sidecar))
                 throw new FileNotFoundException($"Polar photo sidecar {sidecar} is missing.", sidecar);
-            return new LunarPolarPhoto(path, sidecar, allowRegional: allowRegional);
+            return Open(path, sidecar, allowRegional: allowRegional);
         }
 
         internal static string CachePath(string key) => Path.Combine(LunarAtlasAssets.FolderPath, key + ".tiles");
@@ -501,14 +509,13 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private DecodedTile Decode(string name, int width, int height) {
-            var tile = archive.GetEntry(name);
-            if (tile == null || tile.Length > width * height * 5L + 65536)
-                throw new InvalidDataException($"Polar photo tile {name} is missing or oversized.");
-            using var entry = tile.Open();
-            using var png = new MemoryStream((int)tile.Length);
-            entry.CopyTo(png);
-            png.Position = 0;
-            var frame = BitmapFrame.Create(png, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            byte[] encoded = LunarPhotoArchive.ReadEntry(archive, name, width * 5L * height + 65536);
+            LunarPhotoArchive.ValidatePng(encoded, name, width, height);
+            using var png = new MemoryStream(encoded, writable: false);
+            var frames = new PngBitmapDecoder(png, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames;
+            if (frames.Count != 1)
+                throw new InvalidDataException($"Polar photo tile {name} must have one frame.");
+            var frame = frames[0];
             if (frame.PixelWidth != width || frame.PixelHeight != height)
                 throw new InvalidDataException($"Polar photo tile {name} has an unexpected size.");
             // Straight alpha, not premultiplied: the mask has to survive exactly, since a zeroed pixel
