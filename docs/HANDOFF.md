@@ -13,6 +13,19 @@ on the same camera. Rotation uses a light preview and defers the labels and high
 The Earth-facing view retains its previous zoom limits and the globe has a 12× vector
 or 24× photo limit. [Acceleration benchmark and playback](LUNAR-ATLAS-ACCELERATION.md)
 
+All ten 304 ppd WAC zones are active in the local cache. Nine prepared zones passed the
+bundle importer and the existing zone was preserved. The ten use 4,846,670,385 bytes.
+The best-cache policy selected NASA 2025, global LOLA 64 ppd and the complete LOLA 60 m caps.
+The selection backup is `artifacts/deployment-backups/cache-selections-before-0.11.19.0-20261203-002918646`.
+
+The standard Beta build from `361e3e2` passed 321 tests. All six installed files matched
+the verified ZIP. The plugin rollback is
+`artifacts/deployment-backups/local-0.11.18.0-before-0.11.19.0-20261203-003216669`.
+The explicit motion benchmark measured about 120 fps in vector and 57–68 fps in photo
+preview. The CPU Hermite A cast-shadow median was 6.80 s with 120 m caps. The compositor
+test is independent of ray marching. A GPU shadow candidate is needed for the prepared
+mask and speed comparison.
+
 ## Portable Lunar Atlas caches
 
 The 0.11.18.0 Beta adds **Cache transfer** under **Elevation map** and **Base photo**.
