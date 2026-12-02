@@ -18,7 +18,7 @@ namespace Zakfo.Unphased.Features.atlas {
         internal double NorthEdge => North ? 60 : 0;
         internal double ScaleKm => Pitch == 152 ? .2 : .099747863237334;
         internal double Centre => Pitch == 152 ? 4655 : 9335;
-        private string InstalledPath => LunarPolarPhoto.CachePath(Key + "-installed");
+        internal string InstalledPath => LunarPolarPhoto.CachePath(Key + "-installed");
         internal long InstalledBytes => LunarAtlasAssets.CacheBytes(InstalledPath);
 
         internal Task ImportAsync(string source, IProgress<double> progress, CancellationToken token) =>

@@ -361,20 +361,28 @@ namespace Zakfo.Unphased.Features.atlas {
             IProgress<double> progress, CancellationToken token) =>
             ImportArchiveAsync(source, destination, product.FileLimit, path => Open(path, null, wac: product), progress, token);
 
-        private static async Task ImportArchiveAsync(string source, string destination, long limit,
+        internal static Task BuildAndInstallWacAsync(LunarWacProduct product, Func<string, Task> build, CancellationToken token) =>
+            StageAndInstallAsync(product.InstalledPath, build, path => Open(path, null, wac: product), null, token);
+
+        private static Task ImportArchiveAsync(string source, string destination, long limit,
+            Func<string, LunarPolarPhoto> open, IProgress<double> progress, CancellationToken token) =>
+            StageAndInstallAsync(destination, async staging => {
+                using var input = File.OpenRead(source);
+                long length = input.Length;
+                LunarPhotoArchive.CheckFileLength(length, limit);
+                // This read-only handle denies writers while the original is copied.
+                using var output = File.Create(staging);
+                await input.CopyToAsync(output, token).ConfigureAwait(false);
+                if (output.Length != length)
+                    throw new InvalidDataException("The photo cache archive changed while it was being copied.");
+            }, open, progress, token);
+
+        private static async Task StageAndInstallAsync(string destination, Func<string, Task> build,
             Func<string, LunarPolarPhoto> open, IProgress<double> progress, CancellationToken token) {
             Directory.CreateDirectory(LunarAtlasAssets.FolderPath);
             string staging = destination + "." + Guid.NewGuid().ToString("N") + ".part";
             try {
-                using (var input = File.OpenRead(source)) {
-                    long length = input.Length;
-                    LunarPhotoArchive.CheckFileLength(length, limit);
-                    // This read-only handle denies writers while the original is copied.
-                    using var output = File.Create(staging);
-                    await input.CopyToAsync(output, token).ConfigureAwait(false);
-                    if (output.Length != length)
-                        throw new InvalidDataException("The photo cache archive changed while it was being copied.");
-                }
+                await build(staging).ConfigureAwait(false);
                 using (var photo = open(staging))
                     photo.ValidateTiles(progress, token);
                 token.ThrowIfCancellationRequested();

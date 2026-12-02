@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.16.0 Beta
+
+- WAC_EMP sector photos use the Atlas download and local-file workflow. Choose a sector and tier
+  to verify and convert existing IMG originals, or download the missing originals and build the
+  cache inside N.I.N.A. The native converter replays the verified colour and registration settings.
+
 ## 0.11.15.0 Beta
 
 - Added **Display mode → Globe view** in Lunar Atlas. Drag to rotate past the limb and explore

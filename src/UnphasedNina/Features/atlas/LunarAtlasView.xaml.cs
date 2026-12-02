@@ -620,13 +620,18 @@ namespace Zakfo.Unphased.Features.atlas {
             toggle.IsEnabled = enabled || LunarWacPhoto.HasInstalled;
             group.Items.Add(toggle);
             foreach (var sector in LunarWacPhoto.Products.GroupBy(product => product.Code)) {
-                var area = MenuEntry(sector.First().Name, "Choose a prepared WAC_EMP package for this area.");
+                var area = MenuEntry(sector.First().Name, "Choose a WAC_EMP photo tier for this area.");
                 foreach (var product in sector) {
                     long bytes = product.InstalledBytes;
+                    var plan = new LunarWacInstallation(product);
                     var row = MenuEntry((product.Pitch == 304 ? "304 ppd · colour + brightness detail" : "152 ppd · colour")
-                        + (bytes > 0 ? " (installed)" : ""), $"Product {product.Code}. Maximum archive size {FormatBytes(product.FileLimit)}.");
-                    row.Items.Add(MenuAction(bytes > 0 ? "Replace local cache…" : "Import local cache…",
-                        "Review source information and disk usage before installing.", () => ImportWacPhoto(button, product)));
+                        + (bytes > 0 ? " (installed)" : ""), bytes > 0 ? $"Offline cache · {FormatBytes(bytes)}."
+                            : plan.DownloadBytes == 0 ? "All original IMG files are available locally."
+                            : $"LROC originals still needed · {FormatBytes(plan.DownloadBytes)}.");
+                    string buildText = plan.DownloadBytes > 0 ? "Download and build cache…"
+                        : bytes > 0 ? "Verify and rebuild cache…" : "Verify and build cache…";
+                    row.Items.Add(MenuAction(buildText, "Review the LROC files and available storage before installing.",
+                        () => InstallWacPhoto(button, product)));
                     if (bytes > 0)
                         row.Items.Add(MenuAction($"Remove cache ({FormatBytes(bytes)})", "Delete the installed copy.", () => {
                             if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), product.Name,
@@ -642,26 +647,25 @@ namespace Zakfo.Unphased.Features.atlas {
             menu.Items.Add(group);
         }
 
-        private void ImportWacPhoto(Button button, LunarWacProduct product) {
-            var owner = Window.GetWindow(this);
-            var picker = new Microsoft.Win32.OpenFileDialog {
-                Title = $"Choose the {product.Pitch} ppd WAC_EMP package for {product.Code}",
-                Filter = "Lunar WAC_EMP cache (*.tiles)|*.tiles",
-                CheckFileExists = true,
-                FileName = product.Key + ".tiles"
-            };
-            if (picker.ShowDialog(owner) != true) return;
-            string size = FormatBytes(new FileInfo(picker.FileName).Length);
+        private void InstallWacPhoto(Button button, LunarWacProduct product) {
+            var plan = new LunarWacInstallation(product);
+            bool download = plan.DownloadBytes > 0;
+            var local = plan.LocalPaths.ToArray();
+            var missing = plan.Missing.ToArray();
+            string transfer = download ? $"Download {FormatBytes(plan.DownloadBytes)} from LROC PDS.\n"
+                + string.Join("\n", missing.Select(source => source.FileName)) + "\n\n" : "";
+            string existing = local.Length == 0 ? "" : "Use these local originals\n" + string.Join("\n", local) + "\n\n";
             string detail = product is { Polar: true, Pitch: 304 }
                 ? " Polar brightness detail is used where registration passed, with 152 ppd colour elsewhere."
                 : "";
-            if (!LunarAtlasDetailDialog.Confirm(owner, $"WAC_EMP · {product.Name}",
-                    $"Validate and install this user-supplied {size} package for deep zoom? Allow at least {size} of free space "
-                    + "for the staged copy. The original stays in its current location. Large caches can take longer to import and render."
-                    + detail + "\n\n"
-                    + LunarPolarPhoto.NorthCredit, LunarPolarPhoto.NorthSource, "Validate and install")) return;
-            StartDownload(button, (progress, token) => product.ImportAsync(picker.FileName, progress, token),
-                () => ApplyWacPhoto(true), "Could not import the WAC_EMP sector cache.");
+            string storage = $"Allow at least {FormatBytes(plan.FreeBytes)} free for installation. The Atlas verifies each IMG's SHA-256 "
+                + "and builds an offline cache. Existing originals stay in place. Atlas downloads are temporary."
+                + detail + "\n\n" + LunarPolarPhoto.NorthCredit;
+            if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), $"WAC_EMP {product.Pitch} ppd · {product.Name}",
+                    transfer + existing + storage, missing.Length == 1 ? missing[0].Url : LunarPolarPhoto.NorthSource,
+                    download ? "Download and build" : "Verify and build cache", showSource: download,
+                    folderLabel: "Manual download folder. Place the listed IMG files here, then reopen the sector menu.")) return;
+            StartDownload(button, plan.InstallAsync, () => ApplyWacPhoto(true), "Could not verify or install the WAC_EMP sector.");
         }
 
         private void ApplyWacPhoto(bool enabled) {
