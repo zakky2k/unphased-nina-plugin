@@ -315,7 +315,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(atlas.DiskScale.ScaleX, Is.GreaterThan(1));
             Assert.That(atlas.Surface.Source, Is.SameAs(first), "zoom is a transform of the rendered bitmap");
             WaitForAtlas(() => atlas.Detail.Source != null, atlas);
-            Assert.That(atlas.SlopeDetail.Source, Is.Not.Null);
+            var detailProjection = new LunarProjection(Core.LunarAtlasGeometry.Calculate(instant,
+                settings.EffectiveAtlasSite().Value), true);
+            double radius = atlas.Disk.Width * atlas.DiskScale.ScaleX / 2;
+            var detailCrop = new Rect((Canvas.GetLeft(atlas.Detail) - atlas.DiskPosition.X) / radius - 1,
+                (Canvas.GetTop(atlas.Detail) - atlas.DiskPosition.Y) / radius - 1,
+                atlas.Detail.Width / radius, atlas.Detail.Height / radius);
+            Assert.That(atlas.SlopeDetail.Source != null, Is.EqualTo(detailProjection.MayContainDaylight(detailCrop)),
+                "a fully dark viewport has only the overview photo");
             Assert.That(((BitmapSource)atlas.Detail.Source).PixelWidth, Is.LessThan((int)atlas.Viewport.ActualWidth + 2));
             WaitForAtlas(() => atlas.Map.ShadowDetail.HasValue, atlas);
             var shadowDetail = atlas.Map.ShadowDetail.Value;
