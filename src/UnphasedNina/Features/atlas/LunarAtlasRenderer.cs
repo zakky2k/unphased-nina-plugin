@@ -65,14 +65,15 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal static BitmapSource Render(LunarProjection projection, Rect bounds, int width, int height,
             CancellationToken token, bool nightVision = false, PhotoTexture source = null, double contrast = 1,
-            bool detail = false, LunarPolarPhoto polarPhoto = null, LunarPolarPhoto regionalPhoto = null) =>
+            bool detail = false, LunarPolarPhoto polarPhoto = null, LunarPolarPhoto regionalPhoto = null,
+            LunarWacPhoto wacPhoto = null) =>
             RenderPhoto(projection, bounds, width, height, token, nightVision, source, null, detail, contrast,
-                polarPhoto: polarPhoto, regionalPhoto: regionalPhoto).Unlit;
+                polarPhoto: polarPhoto, regionalPhoto: regionalPhoto, wacPhoto: wacPhoto).Unlit;
 
         internal static PhotoFrame RenderWithSlopeLighting(LunarProjection projection, Rect bounds, int width,
             int height, CancellationToken token, bool nightVision, bool detail = false, double contrast = 1,
             ReliefKernel relief = ReliefKernel.Legacy, LunarPolarPhoto polarPhoto = null,
-            byte[] polarContribution = null, LunarPolarPhoto regionalPhoto = null) {
+            byte[] polarContribution = null, LunarPolarPhoto regionalPhoto = null, LunarWacPhoto wacPhoto = null) {
             using var terrain = detail
                 ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
                 : null;
@@ -81,13 +82,14 @@ namespace Zakfo.Unphased.Features.atlas {
                 terrain == null
                     ? LunarElevation.Current
                     : LunarElevation.DetailGrid(terrain, caps), detail, contrast, relief, polarPhoto,
-                polarContribution, regionalPhoto);
+                polarContribution, regionalPhoto, wacPhoto);
         }
 
         private static PhotoFrame RenderPhoto(LunarProjection projection, Rect bounds, int width, int height,
             CancellationToken token, bool nightVision, PhotoTexture source, LunarElevation.HeightGrid grid,
             bool detail = false, double contrast = 1, ReliefKernel relief = ReliefKernel.Legacy,
-            LunarPolarPhoto polarPhoto = null, byte[] polarContribution = null, LunarPolarPhoto regionalPhoto = null) {
+            LunarPolarPhoto polarPhoto = null, byte[] polarContribution = null, LunarPolarPhoto regionalPhoto = null,
+            LunarWacPhoto wacPhoto = null) {
             token.ThrowIfCancellationRequested();
             var texture = source ?? Color();
             var tone = Combine(ContrastLut(contrast), texture.Tone);
@@ -100,6 +102,8 @@ namespace Zakfo.Unphased.Features.atlas {
             var lit = grid == null ? null : new byte[pixels.Length];
             var sun = projection.Geometry.Sun;
             float dx = (float)(bounds.Width / width), dy = (float)(bounds.Height / height);
+            // Use the base mosaic for overview renders, where reading fine tiles would dominate the frame.
+            if (!detail || Math.Max(dx, dy) * RadiansToDegrees > 2.0 / 152) wacPhoto = null;
             float left = (float)bounds.Left, top = (float)bounds.Top;
             float pixelRadius = 1 / Math.Max(dx, dy);
             for (int y = 0; y < height; y++) {
@@ -120,7 +124,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     float u = .5f + longitude / Tau;
                     float v = .5f - latitude / MathF.PI;
                     float alphaFactor = pixels[index + 3] / 255f;
-                    if (polarPhoto == null && regionalPhoto == null) {
+                    if (polarPhoto == null && regionalPhoto == null && wacPhoto == null) {
                         if (tiles == null) SampleColor(texture, u, v, alphaFactor, pixels, index, tone);
                         else SampleColor(tiles, u, v, alphaFactor, pixels, index, tone);
                     } else {
@@ -128,6 +132,8 @@ namespace Zakfo.Unphased.Features.atlas {
                         float red = 0, green = 0, blue = 0, weight = 0;
                         bool useRegion = regionalPhoto != null && regionalPhoto.TrySample(latitudeDegrees,
                             longitudeDegrees, out red, out green, out blue, out weight);
+                        if (!useRegion && wacPhoto != null)
+                            useRegion = wacPhoto.TrySample(latitudeDegrees, longitudeDegrees, out red, out green, out blue, out weight);
                         if (!useRegion && polarPhoto != null)
                             polarPhoto.TrySample(latitudeDegrees, longitudeDegrees, out red, out green, out blue, out weight);
                         var sample = (Red: red, Green: green, Blue: blue, Weight: weight);

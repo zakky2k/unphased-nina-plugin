@@ -59,6 +59,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private readonly int tileColumns;
         private readonly double regionPpd, westSampleCentre, northSampleCentre;
         private readonly bool tolerateUnreadableTiles;
+        private readonly LunarWacProduct wac;
         private readonly double matrixA, matrixB, matrixC, matrixD;
         private int lastKey = -1;
         private DecodedTile lastTile;
@@ -94,20 +95,22 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private LunarPolarPhoto(ZipArchive archive, string sidecar, bool installedNorth, bool allowRegional,
-            LunarRegionalPhoto regional) {
-            tolerateUnreadableTiles = installedNorth || regional != null;
+            LunarRegionalPhoto regional, LunarWacProduct wac) {
+            this.wac = wac;
+            tolerateUnreadableTiles = installedNorth || regional != null || wac != null;
             using var document = sidecar != null ? JsonDocument.Parse(File.ReadAllText(sidecar))
                 : JsonDocument.Parse(LunarPhotoArchive.ReadEntry(archive, "manifest.json", LunarPhotoArchive.ManifestLimit));
             var root = document.RootElement;
             string format = root.GetProperty("format").GetString();
-            if (format != Format && !(allowRegional && format == RegionalFormat))
+            if (wac != null ? format != LunarWacProduct.Format
+                            : format != Format && !(allowRegional && format == RegionalFormat))
                 throw new InvalidDataException($"Polar photo {sidecar} has an unexpected format.");
             Key = root.GetProperty("key").GetString();
             Width = root.GetProperty("width").GetInt32();
             Height = root.GetProperty("height").GetInt32();
             TileSize = root.GetProperty("tileSize").GetInt32();
             var geometry = root.GetProperty("geometry");
-            if (format == RegionalFormat) {
+            if (format == RegionalFormat || wac is { Polar: false }) {
                 westSampleCentre = geometry.GetProperty("westSampleCentre").GetDouble();
                 northSampleCentre = geometry.GetProperty("northSampleCentre").GetDouble();
                 regionPpd = geometry.GetProperty("pixelsPerDegree").GetDouble();
@@ -147,6 +150,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     || GainRed != 1 || GainGreen != 1 || GainBlue != 1))
                 throw new InvalidDataException("The archive does not match the selected Copernicus photo option.");
             if (installedNorth) VerifyNorthManifest(root);
+            if (wac != null) VerifyWacManifest(wac);
             tileColumns = (Width + TileSize - 1) / TileSize;
             if (archive.GetEntry(TileName(0, 0)) == null)
                 throw new InvalidDataException("The photo cache archive is missing its first tile.");
@@ -154,12 +158,12 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private static LunarPolarPhoto Open(string path, string sidecar, bool installedNorth = false,
-            bool allowRegional = false, LunarRegionalPhoto regional = null) {
-            long? fileLimit = installedNorth ? LunarPhotoArchive.NorthFileLimit
+            bool allowRegional = false, LunarRegionalPhoto regional = null, LunarWacProduct wac = null) {
+            long? fileLimit = wac != null ? wac.FileLimit : installedNorth ? LunarPhotoArchive.NorthFileLimit
                 : regional != null ? LunarPhotoArchive.RegionalFileLimit : null;
-            var archive = LunarPhotoArchive.Open(path, fileLimit);
+            var archive = LunarPhotoArchive.Open(path, fileLimit, wac?.EntryLimit);
             try {
-                return new LunarPolarPhoto(archive, sidecar, installedNorth, allowRegional, regional);
+                return new LunarPolarPhoto(archive, sidecar, installedNorth, allowRegional, regional, wac);
             } catch {
                 archive.Dispose();
                 throw;
@@ -168,6 +172,15 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private static LunarPolarPhoto OpenRegional(string path, LunarRegionalPhoto option) =>
             Open(path, null, allowRegional: true, regional: option);
+
+        internal static LunarPolarPhoto TryOpenWac(string path, LunarWacProduct product) {
+            try {
+                return Open(path, null, wac: product);
+            } catch (Exception ex) when (IsCacheError(ex)) {
+                Logger.Error($"Unphased could not open the {product.Key} cache.", ex);
+                return null;
+            }
+        }
 
         internal static LunarPolarPhoto TryOpenRegional(string path, LunarRegionalPhoto option) {
             try {
@@ -210,6 +223,20 @@ namespace Zakfo.Unphased.Features.atlas {
                     || !string.Equals(band.GetProperty("sha256").GetString(), source.Hash, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException($"The cache manifest has an unexpected {source.Channel} source.");
             }
+        }
+
+        private void VerifyWacManifest(LunarWacProduct product) {
+            if (Key != product.Key || Width != product.Width || Height != product.Height
+                || TileSize != LunarWacProduct.TileSize || GainRed != 1 || GainGreen != 1 || GainBlue != 1)
+                throw new InvalidDataException("The archive does not match the selected WAC_EMP product.");
+            bool valid = product.Polar
+                ? North == product.North && Math.Abs(MapScaleKm - product.ScaleKm) < 1e-12
+                    && CentreColumn == product.Centre && CentreRow == product.Centre
+                    && matrixA == 1 && matrixB == 0 && matrixC == 0 && matrixD == 1
+                    && CoverageLatitudeDegrees == 60 && BlendFromDegrees == 60 && BlendToDegrees == 61
+                : regionPpd == product.Pitch && Math.Abs(westSampleCentre - (product.West.Value + .5 / product.Pitch)) < 1e-10
+                    && Math.Abs(northSampleCentre - (product.NorthEdge - .5 / product.Pitch)) < 1e-10;
+            if (!valid) throw new InvalidDataException("The WAC_EMP archive has unexpected geographic coordinates.");
         }
 
         private sealed record BandProgress(IProgress<double> Progress, int Band) : IProgress<double> {
@@ -322,15 +349,24 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         internal static Task ImportNorthAsync(string source, IProgress<double> progress, CancellationToken token) =>
-            ImportArchiveAsync(source, InstalledPath, null, progress, token);
+            ImportArchiveAsync(source, InstalledPath, LunarPhotoArchive.NorthFileLimit,
+                path => Open(path, null, installedNorth: true), progress, token);
 
-        internal static async Task ImportArchiveAsync(string source, string destination, LunarRegionalPhoto regional,
-            IProgress<double> progress, CancellationToken token) {
+        internal static Task ImportRegionalAsync(string source, string destination, LunarRegionalPhoto regional,
+            IProgress<double> progress, CancellationToken token) =>
+            ImportArchiveAsync(source, destination, LunarPhotoArchive.RegionalFileLimit,
+                path => OpenRegional(path, regional), progress, token);
+
+        internal static Task ImportWacAsync(string source, string destination, LunarWacProduct product,
+            IProgress<double> progress, CancellationToken token) =>
+            ImportArchiveAsync(source, destination, product.FileLimit, path => Open(path, null, wac: product), progress, token);
+
+        private static async Task ImportArchiveAsync(string source, string destination, long limit,
+            Func<string, LunarPolarPhoto> open, IProgress<double> progress, CancellationToken token) {
             Directory.CreateDirectory(LunarAtlasAssets.FolderPath);
             string staging = destination + "." + Guid.NewGuid().ToString("N") + ".part";
             try {
                 using (var input = File.OpenRead(source)) {
-                    long limit = regional == null ? LunarPhotoArchive.NorthFileLimit : LunarPhotoArchive.RegionalFileLimit;
                     long length = input.Length;
                     LunarPhotoArchive.CheckFileLength(length, limit);
                     // This read-only handle denies writers while the original is copied.
@@ -339,8 +375,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     if (output.Length != length)
                         throw new InvalidDataException("The photo cache archive changed while it was being copied.");
                 }
-                using (var photo = regional == null ? Open(staging, null, installedNorth: true)
-                                                   : OpenRegional(staging, regional))
+                using (var photo = open(staging))
                     photo.ValidateTiles(progress, token);
                 token.ThrowIfCancellationRequested();
                 File.Move(staging, destination, overwrite: true);
@@ -426,7 +461,10 @@ namespace Zakfo.Unphased.Features.atlas {
                 double row = (northSampleCentre - latitudeDegrees) * regionPpd + .5;
                 if (column < -.5 || column > Width + .5 || row < -.5 || row > Height + .5) return false;
                 double edgeRamp = 1;
-                if (tolerateUnreadableTiles) {
+                if (wac != null) {
+                    column = Math.Clamp(column, .5, Width - .5);
+                    row = Math.Clamp(row, .5, Height - .5);
+                } else if (tolerateUnreadableTiles) {
                     double edge = Math.Min(Math.Min(column, Width - column), Math.Min(row, Height - row));
                     edgeRamp = LunarShadowRelief.SmoothStep((float)(edge / (.02 * regionPpd)));
                 }
@@ -439,7 +477,7 @@ namespace Zakfo.Unphased.Features.atlas {
             double angle = longitudeDegrees * DegreesToRadians;
             double x = rho * Math.Sin(angle) / MapScaleKm;
             double y = (North ? 1 : -1) * rho * Math.Cos(angle) / MapScaleKm;
-            double ramp = LunarShadowRelief.SmoothStep((float)((absolute - BlendFromDegrees)
+            double ramp = wac != null ? 1 : LunarShadowRelief.SmoothStep((float)((absolute - BlendFromDegrees)
                 / (BlendToDegrees - BlendFromDegrees)));
             return TrySampleAt(CentreColumn + matrixA * x + matrixB * y,
                 CentreRow + matrixC * x + matrixD * y, ramp, out red, out green, out blue, out weight);

@@ -12,14 +12,14 @@ namespace Zakfo.Unphased.Features.atlas {
         internal const long NorthFileLimit = 448L << 20;
         internal const long RegionalFileLimit = 32L << 20;
         internal const int ManifestLimit = 64 << 10;
-        private const int MaxEntries = 19 * 19 + 1;
+        private const int PilotMaxEntries = 19 * 19 + 1;
 
-        internal static ZipArchive Open(string path, long? fileLimit) {
+        internal static ZipArchive Open(string path, long? fileLimit, int? entryLimit = null) {
             var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             try {
                 if (fileLimit.HasValue) {
                     CheckFileLength(file.Length, fileLimit.Value);
-                    CheckDirectory(file);
+                    CheckDirectory(file, entryLimit ?? PilotMaxEntries);
                 }
                 return new ZipArchive(file, ZipArchiveMode.Read);
             } catch {
@@ -33,7 +33,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 throw new InvalidDataException("The photo cache archive has an unexpected file size.");
         }
 
-        private static void CheckDirectory(FileStream file) {
+        private static void CheckDirectory(FileStream file, int maxEntries) {
             // Both cache writers emit a single-disk ZIP with an uncommented, classic directory.
             // Bound the directory on disk before ZipArchive allocates and indexes its entries.
             Span<byte> end = stackalloc byte[22];
@@ -47,9 +47,9 @@ namespace Zakfo.Unphased.Features.atlas {
             if (BinaryPrimitives.ReadUInt32LittleEndian(end) != 0x06054b50
                 || BinaryPrimitives.ReadUInt32LittleEndian(end[4..]) != 0
                 || BinaryPrimitives.ReadUInt16LittleEndian(end[8..]) != entries
-                || entries is < 2 or > MaxEntries
+                || entries < 2 || entries > maxEntries
                 || BinaryPrimitives.ReadUInt16LittleEndian(end[20..]) != 0
-                || directoryLength < entries * 46 || directoryLength > (128 << 10)
+                || directoryLength < entries * 46 || directoryLength > Math.Max(128 << 10, maxEntries * 128)
                 || directoryOffset + directoryLength != file.Length - end.Length)
                 throw new InvalidDataException("The photo cache archive has an unsupported ZIP directory.");
             file.Position = 0;

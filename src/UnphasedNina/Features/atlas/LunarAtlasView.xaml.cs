@@ -46,7 +46,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private DispatcherOperation overlayUpdate;
         private CancellationTokenSource imagePending;
         private (DateTimeOffset Instant, Site Site, bool Horizon, bool NightVision, bool Photo, bool PolarPhoto,
-            LunarRegionalPhoto RegionalPhoto)? displayed;
+            LunarRegionalPhoto RegionalPhoto, bool WacPhoto)? displayed;
         private LunarProjection? projection;
         private Vector pan;
         private Point dragPosition;
@@ -216,7 +216,8 @@ namespace Zakfo.Unphased.Features.atlas {
             var site = dock.AtlasSettings.EffectiveAtlasSite();
             var request = (Instant: dock.AtlasInstant, Site: site.GetValueOrDefault(), Horizon: horizonUp,
                 NightVision: dock.AtlasSettings.Scheme == ChartScheme.Night, Photo: IsPhoto,
-                PolarPhoto: IsPhoto && LunarPolarPhoto.Enabled, RegionalPhoto: IsPhoto ? LunarRegionalPhoto.Selected() : null);
+                PolarPhoto: IsPhoto && LunarPolarPhoto.Enabled, RegionalPhoto: IsPhoto ? LunarRegionalPhoto.Selected() : null,
+                WacPhoto: IsPhoto && LunarWacPhoto.Enabled);
             if (site.HasValue && displayed == request) return;
             pending?.Cancel();
             pending = null;
@@ -483,6 +484,7 @@ namespace Zakfo.Unphased.Features.atlas {
             if (elevation) AddPolarRows(menu, button);
             else {
                 AddPolarPhotoRow(menu, button);
+                AddWacPhotoRows(menu, button);
                 AddRegionalPhotoRows(menu, button);
             }
             OpenMenu(button, menu);
@@ -586,6 +588,64 @@ namespace Zakfo.Unphased.Features.atlas {
                     () => ApplyRegionalPhoto(null)));
             }
             menu.Items.Add(section);
+        }
+
+        private void AddWacPhotoRows(ContextMenu menu, Button button) {
+            bool enabled = LunarWacPhoto.Enabled;
+            var group = MenuEntry("WAC_EMP sector photos" + (enabled ? " (active)" : ""),
+                "Optional deep-zoom colour by area. The selected base photo fills gaps.");
+            var toggle = MenuAction(enabled ? "Turn off WAC sectors" : "Use installed WAC sectors",
+                "Keep installed caches available for later use.", () => ApplyWacPhoto(!enabled));
+            toggle.IsEnabled = enabled || LunarWacPhoto.HasInstalled;
+            group.Items.Add(toggle);
+            foreach (var sector in LunarWacPhoto.Products.GroupBy(product => product.Code)) {
+                var area = MenuEntry(sector.First().Name, "Choose a prepared WAC_EMP package for this area.");
+                foreach (var product in sector) {
+                    long bytes = product.InstalledBytes;
+                    var row = MenuEntry((product.Pitch == 304 ? "304 ppd · colour + brightness detail" : "152 ppd · colour")
+                        + (bytes > 0 ? " (installed)" : ""), $"Product {product.Code}. Maximum archive size {FormatBytes(product.FileLimit)}.");
+                    row.Items.Add(MenuAction(bytes > 0 ? "Replace local cache…" : "Import local cache…",
+                        "Review source information and disk usage before installing.", () => ImportWacPhoto(button, product)));
+                    if (bytes > 0)
+                        row.Items.Add(MenuAction($"Remove cache ({FormatBytes(bytes)})", "Delete the installed copy.", () => {
+                            if (!LunarAtlasDetailDialog.Confirm(Window.GetWindow(this), product.Name,
+                                    $"Remove the installed {product.Pitch} ppd cache ({FormatBytes(bytes)})?",
+                                    LunarPolarPhoto.NorthSource, "Remove")) return;
+                            product.Remove();
+                            ApplyWacPhoto(LunarWacPhoto.Enabled);
+                        }));
+                    area.Items.Add(row);
+                }
+                group.Items.Add(area);
+            }
+            menu.Items.Add(group);
+        }
+
+        private void ImportWacPhoto(Button button, LunarWacProduct product) {
+            var owner = Window.GetWindow(this);
+            var picker = new Microsoft.Win32.OpenFileDialog {
+                Title = $"Choose the {product.Pitch} ppd WAC_EMP package for {product.Code}",
+                Filter = "Lunar WAC_EMP cache (*.tiles)|*.tiles",
+                CheckFileExists = true,
+                FileName = product.Key + ".tiles"
+            };
+            if (picker.ShowDialog(owner) != true) return;
+            string size = FormatBytes(new FileInfo(picker.FileName).Length);
+            string detail = product is { Polar: true, Pitch: 304 }
+                ? " Polar brightness detail is used where registration passed, with 152 ppd colour elsewhere."
+                : "";
+            if (!LunarAtlasDetailDialog.Confirm(owner, $"WAC_EMP · {product.Name}",
+                    $"Validate and install this user-supplied {size} package for deep zoom? Allow at least {size} of free space "
+                    + "for the staged copy. The original stays in its current location. Large caches can take longer to import and render."
+                    + detail + "\n\n"
+                    + LunarPolarPhoto.NorthCredit, LunarPolarPhoto.NorthSource, "Validate and install")) return;
+            StartDownload(button, (progress, token) => product.ImportAsync(picker.FileName, progress, token),
+                () => ApplyWacPhoto(true), "Could not import the WAC_EMP sector cache.");
+        }
+
+        private void ApplyWacPhoto(bool enabled) {
+            LunarWacPhoto.Select(enabled);
+            RefreshRegionalPhoto();
         }
 
         private void ImportRegionalPhoto(Button button, LunarRegionalPhoto option) {
@@ -865,7 +925,7 @@ namespace Zakfo.Unphased.Features.atlas {
         // Deep zoom is only useful while a NASA map finer than the bundled ones is active.
         private void UpdateZoomCap() {
             if (dock == null) return;
-            if (IsPhoto && LunarRegionalPhoto.Selected() != null) {
+            if (IsPhoto && (LunarRegionalPhoto.Selected() != null || LunarWacPhoto.Enabled)) {
                 dock.SetAtlasZoomCap(192, regionalPhoto: true);
                 return;
             }
@@ -1155,7 +1215,8 @@ namespace Zakfo.Unphased.Features.atlas {
             try {
                 double contrast = ImageContrast.Value;
                 var photo = await renders.RunAsync(() => RenderViewPhoto(frame, crop.Bounds, crop.Width,
-                    crop.Height, job.Token, key.NightVision, key.PolarPhoto, key.RegionalPhoto, contrast, detail: true),
+                    crop.Height, job.Token, key.NightVision, key.PolarPhoto, key.RegionalPhoto, contrast, detail: true,
+                    useWacPhoto: key.WacPhoto),
                     job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (detailPending != job || job.IsCancellationRequested || displayed != key) return;
@@ -1174,11 +1235,12 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private static LunarAtlasRenderer.PhotoFrame RenderViewPhoto(LunarProjection frame, Rect bounds,
             int width, int height, CancellationToken token, bool nightVision, bool usePolarPhoto,
-            LunarRegionalPhoto regionalPhoto, double contrast, bool detail = false) {
+            LunarRegionalPhoto regionalPhoto, double contrast, bool detail = false, bool useWacPhoto = false) {
             using var polar = usePolarPhoto ? LunarPolarPhoto.TryOpenInstalled() : null;
             using var regional = regionalPhoto?.TryOpen();
+            using var wac = useWacPhoto ? LunarWacPhoto.OpenInstalled() : null;
             return LunarAtlasRenderer.RenderWithSlopeLighting(frame, bounds, width, height, token, nightVision,
-                detail: detail, contrast: contrast, polarPhoto: polar, regionalPhoto: regional);
+                detail: detail, contrast: contrast, polarPhoto: polar, regionalPhoto: regional, wacPhoto: wac);
         }
 
         private static void PlaceDetail(Image image, System.Windows.Media.Imaging.BitmapSource source, Rect bounds) {

@@ -47,7 +47,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         internal Task ImportAsync(string source, IProgress<double> progress, CancellationToken token) =>
-            LunarPolarPhoto.ImportArchiveAsync(source, InstalledPath, this, progress, token);
+            LunarPolarPhoto.ImportRegionalAsync(source, InstalledPath, this, progress, token);
 
         internal void Remove() {
             bool selected = Equals(this, Selected());
