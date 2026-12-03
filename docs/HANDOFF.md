@@ -17,6 +17,8 @@ converter and plugin cache support are the next rollout steps.
 The preflight verified all 16 Copernicus labels and IMG sizes, plus four files
 crossing the equator and longitude zero. The first download was started on the
 desktop with progress in `artifacts/kaguya-download/copernicus-20261203-010748.log`.
+The first 288 MiB image completed, and a one-tile replay verified its digest without
+downloading it again. The batch continued with the next image.
 
 ## Twilight relief and GPU preparation
 
