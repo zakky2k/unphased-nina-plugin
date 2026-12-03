@@ -90,6 +90,14 @@ These are individual render-stage timings for the fixed crop.
 
 ## GPU work by rendering stage
 
+The first GPU deliverable is the **settled, high-resolution Atlas viewport**. Use
+the highest installed WAC or Kaguya imagery and the selected global DEM and
+polar caps in the same frame. Prioritise the photo, elevation slopes and
+cast-shadow path together. Time from a pan, zoom or illumination change to the
+first sharp frame, including tile decode and upload, GPU execution and display.
+Motion preview remains a separate benchmark. Cache building is follow-on work
+where profiling shows an end-to-end benefit.
+
 The shipped renderer remains the CPU reference. Start with a Direct3D 11 compute
 prototype outside the plugin UI and require a working device on the intended adapter.
 The WPF composition tier alone cannot identify the adapter or show that the terrain
@@ -99,10 +107,10 @@ switching, screenshots and printing need separate checks. [Direct3D 11 feature-l
 
 | Area | Candidate GPU work | End-to-end acceptance check |
 |---|---|---|
-| WAC and elevation cache building | Batch projection, registration replay, resampling, colour and high-pass arithmetic, and elevation overview reduction in bounded strips. | Measure read, upload, compute, readback, encode, ZIP write and validation together. Keep the CPU verifier and atomic install. Compare geometry, valid-data masks and channel values using the approved products. |
 | Elevation rendering | Keep a bounded, reusable texture cache for DEM tiles and polar caps. Sample heights and normals with the same datum, wrap and blend. | Compare heights and slopes on polar seams, across longitude zero and at deep zoom. Report first-use tile upload and warm sampling separately. |
 | Shadow rendering | Dispatch ray marching over the visible crop, reuse the elevation textures and preserve twilight culling, signed horizons and finite solar-disk coverage. | Replay the saved shadow cases and compare the mask. Report total dispatch, transfers and presentation time, including cancellation latency. |
-| Map presentation | Project and sample photo tiles into a resident surface. Reuse it for motion while retaining interactive WPF labels and selection. | Repeat the same vector and photo camera paths. Measure p50/p95 frame intervals, settle time and resource use. Exercise device loss, integrated graphics and CPU fallback. |
+| Map presentation | Project and sample the highest-resolution visible photo tiles into a resident surface. Reuse it for motion while retaining interactive WPF labels and selection. | Measure time to first fully detailed viewport frame, then repeat the same vector and photo camera paths for p50/p95 motion intervals. Exercise device loss, integrated graphics and CPU fallback. |
+| WAC and elevation cache building | Batch projection, registration replay, resampling, colour and high-pass arithmetic, and elevation overview reduction in bounded strips. | Measure read, upload, compute, readback, encode, ZIP write and validation together. Keep the CPU verifier and atomic install. Compare geometry, valid-data masks and channel values using the approved products. |
 
 Preserve one release path. The eventual per-area backend choice should remain optional
 until the GPU path beats CPU end to end on the intended hardware. Hashing, file I/O,

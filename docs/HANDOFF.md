@@ -1,5 +1,23 @@
 # Handoff
 
+## High-resolution viewport priority and Kaguya intake
+
+The first GPU target is the final viewport frame at the highest installed imagery and
+elevation resolution, including slopes and cast shadows. Measure time to a sharp
+settled frame, cold and warm. Globe motion and cache generation follow that path
+where their own end-to-end measurements justify it. [GPU roadmap](LUNAR-ATLAS-ACCELERATION.md#gpu-work-by-rendering-stage)
+
+The native Kaguya intake uses JAXA TC Ortho Map v2.0. The Copernicus batch covers
+3–15°N and 27–15°W, with 16 PDS IMG/LBL pairs and 4.50 GiB of image data.
+`tools/Get-KaguyaSources.ps1` creates the regional archive and verifies the product
+labels and sizes. It retains completed files and records SHA-256. The 4096 ppd
+converter and plugin cache support are the next rollout steps.
+[Kaguya download and rollout](LUNAR-KAGUYA-ROLLOUT.md)
+
+The preflight verified all 16 Copernicus labels and IMG sizes, plus four files
+crossing the equator and longitude zero. The first download was started on the
+desktop with progress in `artifacts/kaguya-download/copernicus-20261203-010748.log`.
+
 ## Twilight relief and GPU preparation
 
 The 0.11.21.0 Beta restores sunlight on exposed rims and peaks beyond the geometric

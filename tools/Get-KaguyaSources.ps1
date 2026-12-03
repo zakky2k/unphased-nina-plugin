@@ -1,0 +1,144 @@
+# Download archived JAXA TC Ortho Map v2.0 data in small, restartable regional batches.
+[CmdletBinding(DefaultParameterSetName = 'Copernicus')]
+param(
+    [Parameter(Mandatory, ParameterSetName = 'Bounds')][double]$West,
+    [Parameter(Mandatory, ParameterSetName = 'Bounds')][double]$East,
+    [Parameter(Mandatory, ParameterSetName = 'Bounds')][double]$South,
+    [Parameter(Mandatory, ParameterSetName = 'Bounds')][double]$North,
+    [string]$Archive = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Lunar Atlas Source Archive/JAXA/Kaguya/TC-Ortho-v2.0'),
+    [switch]$ListOnly,
+    [switch]$CheckOnly
+)
+
+$ErrorActionPreference = 'Stop'
+$base = 'https://data.darts.isas.jaxa.jp/pub/pds3/sln-l-tc-5-ortho-map-v2.0/'
+$bytesPerImage = 2L * 12288 * 12288
+$archive = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Archive)
+if ($ListOnly -and $CheckOnly) { throw 'Choose either -ListOnly or -CheckOnly.' }
+if ($PSCmdlet.ParameterSetName -eq 'Copernicus') { $West = -27; $East = -15; $South = 3; $North = 15 }
+if (!([double]::IsFinite($West) -and [double]::IsFinite($East) -and [double]::IsFinite($South) -and [double]::IsFinite($North)) -or
+    $West -lt -180 -or $East -gt 360 -or $East -le $West -or $East - $West -gt 360 -or
+    $South -lt -90 -or $North -gt 90 -or $North -le $South) {
+    throw 'Supply increasing east-positive longitude bounds within -180 to 360, spanning no more than 360 degrees, and latitude bounds within -90 to 90.'
+}
+
+function Format-Latitude([int]$Latitude) {
+    if ($Latitude -lt 0) { return ('S{0:00}' -f -$Latitude) }
+    return ('N{0:00}' -f $Latitude)
+}
+
+$firstColumn = [int](3 * [Math]::Floor($West / 3))
+$lastLongitude = [Math]::Min($East, $firstColumn + 360)
+$tiles = @(
+    for ($x = $firstColumn; $x -lt $lastLongitude; $x += 3) {
+        $lon = ($x + 360) % 360
+        $volume = 'lon{0:000}/data' -f $lon
+        for ($y = [int](3 * [Math]::Floor($South / 3)); $y -lt $North; $y += 3) {
+            $id = 'TCO_MAP_02_{0}E{1:000}{2}E{3:000}SC' -f (Format-Latitude ($y + 3)), $lon, (Format-Latitude $y), ($lon + 3)
+            [pscustomobject]@{ Id = $id; Url = "$base$volume/$id"; Folder = Join-Path $archive $volume; North = $y + 3; West = $lon }
+        }
+    }
+)
+
+function Test-Label([string]$Text, $Tile) {
+    $north = $Tile.North.ToString([Globalization.CultureInfo]::InvariantCulture)
+    $west = $Tile.West.ToString([Globalization.CultureInfo]::InvariantCulture)
+    $name = [regex]::Escape($Tile.Id + '.img')
+    if ($Text -notmatch "(?m)^\^IMAGE\s*=\s*\(`"$name`",\s*1\s*<BYTES>\)" -or
+        $Text -notmatch '(?m)^\s*MAP_PROJECTION_TYPE\s*=\s*"SIMPLE CYLINDRICAL"' -or
+        $Text -notmatch '(?m)^\s*MAP_RESOLUTION\s*=\s*4096\.0+\s+<pixel/deg>' -or
+        $Text -notmatch '(?m)^\s*LINES\s*=\s*12288\s*$' -or
+        $Text -notmatch '(?m)^\s*LINE_SAMPLES\s*=\s*12288\s*$' -or
+        $Text -notmatch '(?m)^\s*SAMPLE_BITS\s*=\s*16\s*$' -or
+        $Text -notmatch '(?m)^\s*SAMPLE_TYPE\s*=\s*MSB_UNSIGNED_INTEGER\s*$' -or
+        $Text -notmatch "(?m)^UPPER_LEFT_LATITUDE\s*=\s*$north\.0+\s+<deg>" -or
+        $Text -notmatch "(?m)^UPPER_LEFT_LONGITUDE\s*=\s*$west\.0+\s+<deg>") {
+        throw "Unexpected PDS label for $($Tile.Id)."
+    }
+}
+
+$curlOptions = @('--silent', '--show-error', '--location', '--proto', '=https', '--proto-redir', '=https',
+    '--connect-timeout', '20', '--speed-limit', '1024', '--speed-time', '90', '--retry', '3', '--retry-delay', '5')
+$pending = @($tiles.Where({ (Get-Item -LiteralPath (Join-Path $_.Folder ($_.Id + '.img')) -ErrorAction SilentlyContinue).Length -ne $bytesPerImage }))
+$required = $pending.Count * $bytesPerImage
+Write-Output ("{0} tiles planned, {1} images to fetch at full size ({2:N2} GiB). Archive {3}" -f
+    $tiles.Count, $pending.Count, ($required / 1GB), $archive)
+if ($ListOnly) {
+    $tiles | ForEach-Object { Write-Output ($_.Url + '.img') }
+    return
+}
+if (!$CheckOnly -and $pending.Count -gt 0) {
+    $root = [IO.Path]::GetPathRoot($archive)
+    if ($root -notlike '\\*' -and [IO.DriveInfo]::new($root).AvailableFreeSpace -lt $required + (16L * 1MB)) {
+        throw 'There is insufficient free space for this batch. Use a smaller region or another archive drive.'
+    }
+}
+
+$completed = 0
+$missing = 0
+$failed = 0
+foreach ($tile in $tiles) {
+    $image = Join-Path $tile.Folder ($tile.Id + '.img')
+    $label = Join-Path $tile.Folder ($tile.Id + '.lbl')
+    $digestFile = Join-Path $tile.Folder ($tile.Id + '.sha256')
+    try {
+        if ($CheckOnly -or !(Test-Path -LiteralPath $label -PathType Leaf)) {
+            $response = @(& curl.exe @curlOptions --max-time 40 --max-filesize 65536 --write-out "`n%{http_code}" ($tile.Url + '.lbl'))
+            if ($LASTEXITCODE -ne 0) { throw 'Could not retrieve the label.' }
+            if ($response[-1] -eq '404') {
+                Write-Warning "$($tile.Id) is absent from the source archive."
+                $missing++
+                continue
+            }
+            if ($response[-1] -ne '200') { throw "Label request returned HTTP $($response[-1])." }
+            $text = $response[0..($response.Count - 2)] -join "`r`n"
+            Test-Label $text $tile
+            if (!$CheckOnly) {
+                [IO.Directory]::CreateDirectory($tile.Folder) | Out-Null
+                # Preserve the exact published label byte for byte.
+                $labelPartial = $label + '.part'
+                & curl.exe @curlOptions --fail --max-time 40 --max-filesize 65536 --output $labelPartial ($tile.Url + '.lbl')
+                if ($LASTEXITCODE -ne 0) { throw 'Could not save the label.' }
+                Test-Label ([IO.File]::ReadAllText($labelPartial)) $tile
+                Move-Item -LiteralPath $labelPartial -Destination $label
+            }
+        } else {
+            Test-Label ([IO.File]::ReadAllText($label)) $tile
+        }
+
+        if ($CheckOnly) {
+            $stat = & curl.exe @curlOptions --fail --head --max-time 40 --output NUL --write-out '%header{content-length}' ($tile.Url + '.img')
+            if ($LASTEXITCODE -ne 0 -or $stat -ne "$bytesPerImage") { throw 'Unexpected published IMG size.' }
+            Write-Output "Verified $($tile.Id) ($bytesPerImage bytes)"
+        } else {
+            if (!(Test-Path -LiteralPath $image -PathType Leaf)) {
+                $partial = $image + '.part'
+                if ((Get-Item -LiteralPath $partial -ErrorAction SilentlyContinue).Length -ne $bytesPerImage) {
+                    Write-Output "Downloading $($tile.Id) ($bytesPerImage bytes)"
+                    # The archive advertises Accept-Ranges: none. Resume at the next complete IMG.
+                    & curl.exe @curlOptions --fail --max-filesize $bytesPerImage --output $partial ($tile.Url + '.img')
+                    if ($LASTEXITCODE -ne 0) { throw 'Image transfer failed. Rerun the same batch to retry this IMG.' }
+                }
+                if ((Get-Item -LiteralPath $partial).Length -ne $bytesPerImage) { throw 'Unexpected downloaded IMG size.' }
+                Move-Item -LiteralPath $partial -Destination $image
+            } else {
+                if ((Get-Item -LiteralPath $image).Length -ne $bytesPerImage) { throw "Unexpected size for '$image'. Move it aside before retrying." }
+                Write-Output "Already downloaded, checking $($tile.Id)"
+            }
+            $hash = (Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash
+            if (Test-Path -LiteralPath $digestFile) {
+                if (([IO.File]::ReadAllText($digestFile)).Trim() -ne $hash) { throw "SHA-256 mismatch for '$image'." }
+            } else {
+                [IO.File]::WriteAllText($digestFile + '.part', "$hash`r`n")
+                Move-Item -LiteralPath ($digestFile + '.part') -Destination $digestFile
+            }
+            Write-Output "$($tile.Id) $hash"
+        }
+        $completed++
+    } catch {
+        $failed++
+        Write-Warning "$($tile.Id) - $($_.Exception.Message)"
+    }
+}
+Write-Output "$completed verified, $missing absent from source, $failed failed."
+if ($failed) { throw 'Rerun the same command to retry failed files.' }

@@ -97,6 +97,8 @@ provide near-global monochrome imagery sampled at 7.4 m/pixel. The original sour
 3° tiles with gaps, and a complete 16-bit mosaic grid is about 2 TB. The
 [Moon Trek tile service](https://trek.nasa.gov/tiles/Moon/EQ/Kaguya_TCortho_Mosaic_Global_4096ppd/1.0.0/WMTSCapabilities.xml)
 serves up to about 21 m/pixel at the equator and provides an inexpensive regional preview.
+The [native Kaguya intake](LUNAR-KAGUYA-ROLLOUT.md) keeps the JAXA originals and labels
+under `JAXA/Kaguya/TC-Ortho-v2.0` with the published longitude folders.
 [Controlled LROC NAC mosaics](https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_CONTROLLED_MOSAICS)
 provide finer photographic detail at specific targets. Keep photographic sources separate from
 the [SLDEM2015 512 ppd terrain](https://pgda.gsfc.nasa.gov/products/54) test so changes in
