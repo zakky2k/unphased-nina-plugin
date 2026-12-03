@@ -18,6 +18,14 @@ release passed on the RTX 4090 and the integrated AMD Radeon. Automatic mode
 used the RTX 4090. See `artifacts/lunar-gpu-auto/replay-final.log`.
 [Adapter probes, benchmark and replay command](LUNAR-ATLAS-ACCELERATION.md#automatic-gpu-acceleration-and-photo-cache-budget)
 
+The 0.11.26.0 Beta was built from `b1f235d`. All 44 core and 289 plugin tests
+passed, including the default migration and simulated driver-failure checks.
+The four RTX 4090 shadow comparisons passed. The release smoke repeated the
+cross-disk cache hit and passed the photo shader probe on both local vendors.
+All six local plugin files match `artifacts/release/UnphasedNina.0.11.26.0.zip`.
+The previous installation is in `artifacts/backup-before-01126-20261203-231900047`.
+See `artifacts/lunar-gpu-auto/release-smoke.log` and `artifacts/lunar-gpu-auto/deployment.log`.
+
 ## GPU photo projection and tile reuse
 
 The 0.11.25.0 Beta adds **GPU acceleration for zoomed Photo imagery** in
