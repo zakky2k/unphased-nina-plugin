@@ -28,6 +28,125 @@ public sealed class LunarAccelerationBenchmark {
         double FramesPerSecond, double MedianFrameMs, double P95FrameMs);
     private sealed record Candidate(string CaseSha256, string Device, double[] Milliseconds);
 
+    [TestCase(24576, 20480, 9216, 5120, 12288)]
+    [TestCase(8192, 12288, 1024, 0, 5376)]
+    [TestCase(24576, 4096, 9216, 5120, 0)]
+    [TestCase(8192, 4096, 128, 512, 3072)]
+    public void PhotoCacheUsesThreeQuartersOfLocalRoom(int dedicated, int budget, int usage, int allocated, int expected) {
+        const ulong mib = 1UL << 20;
+        Assert.That(LunarGpuPhotoTileCache.BudgetSlots((ulong)dedicated * mib, (ulong)budget * mib, (ulong)usage * mib,
+            allocated), Is.EqualTo(expected));
+    }
+
+    [Test, Explicit("Probes the Windows adapter selection policy with the graphics drivers installed on this PC.")]
+    public void CheckAutomaticPhotoAdapterSelection() {
+        foreach (var (vendor, label) in new (uint? Vendor, string Label)[] {
+            (null, "Automatic"), (0x10de, "NVIDIA"), (0x1002, "AMD"), (0x8086, "Intel")
+        }) {
+            try {
+                string adapter = LunarD3D11.CreateDevice(out nint device, out nint context, out nint budget,
+                    out ulong dedicated, vendor);
+                try {
+                    Assert.That(LunarD3D11.TryQueryMemory(budget, out var memory), Is.True);
+                    TestContext.Progress.WriteLine($"{label}: {adapter}, {dedicated / (1UL << 20)} MiB dedicated, "
+                        + $"{memory.Budget / (1UL << 20)} MiB DXGI budget.");
+                } finally {
+                    LunarD3D11.Release(context);
+                    LunarD3D11.Release(device);
+                    LunarD3D11.Release(budget);
+                }
+            } catch (NotSupportedException) when (vendor.HasValue) {
+                TestContext.Progress.WriteLine($"{label}: no eligible dedicated device, CPU fallback.");
+            }
+        }
+        Assert.That(() => LunarD3D11.CreateDevice(out _, out _, out _, out _, vendor: uint.MaxValue),
+            Throws.TypeOf<NotSupportedException>());
+    }
+
+    [TestCase(0x10deU, Explicit = true)]
+    [TestCase(0x1002U, Explicit = true)]
+    [TestCase(0x8086U, Explicit = true)]
+    public void PhotoShaderRendersOnSelectedHardware(uint vendor) {
+        // This diagnostic can exercise the same shader on a shared-memory GPU.
+        // Automatic rendering always uses the dedicated-adapter policy.
+        using var shader = new StreamReader(typeof(LunarGpuPhoto).Assembly.GetManifestResourceStream("LunarAtlas.GpuPhoto.hlsl"));
+        LunarGpuPhotoDevice device;
+        try {
+            device = new(shader.ReadToEnd(), vendor, requireDedicated: false);
+        } catch (NotSupportedException ex) {
+            Assert.Ignore(ex.Message);
+            return;
+        }
+        using (device) {
+            const int width = 64, height = 32;
+            var tone = Enumerable.Range(0, 256).Select(value => (byte)value).ToArray();
+            using var sources = new LunarGpuPhotoSources(new([37, 99, 167], 1, 1), null, tone, null, null, null, 1);
+            const float distance = 220;
+            ReadOnlySpan<float> constants = [
+                1, 0, 0, 0,     // observer
+                0, 1, 0, 0,     // right
+                0, 0, 1, 0,     // up
+                1, 0, 0, 0,     // sunlight
+                -.25f, -.125f, .5f / width, .25f / height,
+                distance, 1 / MathF.Sqrt(distance * distance - 1), 0, 0,
+                width, height, 0, 0,
+                0, 0, 0, (float)LunarAtlasGeometry.RadiusKm
+            ];
+            var pixels = device.Render(sources, constants, width, height, CancellationToken.None);
+            Assert.That(pixels, Has.Length.EqualTo(width * height));
+            Assert.That(pixels[height / 2 * width + width / 2], Is.EqualTo(0xffa76325u));
+            Assert.That(pixels.All(pixel => (pixel >> 24) == 255), Is.True);
+            Assert.That(device.LastFrame.AllocatedMiB, Is.Positive);
+            device.ReleaseTiles();
+            var rebuilt = device.Render(sources, constants, width, height, CancellationToken.None);
+            Assert.That(device.LastFrame.UploadedTiles, Is.EqualTo(1));
+            Assert.That(rebuilt, Is.EqualTo(pixels));
+            TestContext.Progress.WriteLine($"{device.Adapter}: photo shader and cache release validated.");
+        }
+    }
+
+    [Test, Explicit("Uses the installed photo caches and enough available VRAM to hold more than the original 384 tiles.")]
+    public void PhotoCacheReusesTilesAfterCrossDiskPan() {
+        const int width = 2528, height = 869;
+        var geometry = LunarAtlasGeometry.Calculate(Instant, Prague);
+        Assert.That(LunarWacPhoto.HasInstalled, Is.True);
+        LunarGpuPhoto.Clear();
+        try {
+            LunarGpuPhoto.Warm().WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+            var start = Draw(47.50, -31.42);
+            var excursion = Draw(-30, 43);
+            var visit = Draw(47.50, -31.42);
+            if (visit.Stats.MemoryLimitMiB < 1024) Assert.Inconclusive("The replay needs at least 1 GiB of photo cache budget.");
+            Assert.That(start.Stats.UploadedTiles + excursion.Stats.UploadedTiles, Is.GreaterThan(384));
+            Assert.That(excursion.Stats.AllocatedMiB, Is.GreaterThan(384));
+            Assert.That(visit.Stats.HistoryHits, Is.Positive);
+            Assert.That(visit.Stats.UploadedTiles, Is.Zero);
+            AssertPhotoAgreement(start.Image, visit.Image, width, height, out double mean, out _);
+            Assert.That(mean, Is.Zero);
+        } finally {
+            LunarGpuPhoto.Clear();
+        }
+
+        (BitmapSource Image, LunarGpuPhotoStatistics Stats) Draw(double latitude, double longitude) {
+            var point = LunarProjection.Direction(latitude, longitude);
+            var frame = new LunarProjection(geometry with { Sun = point }, false);
+            Assert.That(frame.TryProject(point, out var centre), Is.True);
+            const double spanY = 2d / 14, spanX = spanY * width / height;
+            var crop = new Rect(centre.X - spanX / 2, centre.Y - spanY / 2, spanX, spanY);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var wac = LunarWacPhoto.OpenInstalled();
+            var timer = Stopwatch.StartNew();
+            var image = LunarAtlasRenderer.Render(frame, crop, width, height, timeout.Token,
+                detail: true, wacPhoto: wac, daySideDetail: true, gpuPhoto: true);
+            var stats = LunarGpuPhoto.LastFrame;
+            Assert.That(stats.RequestedTiles, Is.Positive);
+            TestContext.Progress.WriteLine($"{latitude:F2} {longitude:F2}: {timer.Elapsed.TotalMilliseconds:F1} ms, "
+                + $"{stats.RequestedTiles} requested, {stats.UploadedTiles} uploaded, {stats.HistoryHits} from retained banks, "
+                + $"{stats.AllocatedMiB} of {stats.MemoryLimitMiB} MiB allocated.");
+            return (image, stats);
+        }
+    }
+
     [TestCase(false, Explicit = true)]
     [TestCase(true, Explicit = true)]
     public void MeasureSinusIridumGpuPhotoProjection(bool slopeLighting) {
@@ -44,7 +163,7 @@ public sealed class LunarAccelerationBenchmark {
         try {
             var setup = Stopwatch.StartNew();
             LunarGpuPhoto.Warm().WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
-            TestContext.Progress.WriteLine($"Background device, shader and tile-bank preparation: {setup.Elapsed.TotalMilliseconds:F0} ms.");
+            TestContext.Progress.WriteLine($"Background device and shader preparation: {setup.Elapsed.TotalMilliseconds:F0} ms.");
             foreach (int zoom in new[] { 14, 22 }) {
                 double spanY = 2d / zoom, spanX = spanY * width / height;
                 var crop = new Rect(centre.X - spanX / 2, centre.Y - spanY / 2, spanX, spanY);
@@ -68,7 +187,8 @@ public sealed class LunarAccelerationBenchmark {
                         gpuTimes.Add(gpuMs);
                     }
                     TestContext.Progress.WriteLine($"{zoom * 100}% frame {repeat + 1}: CPU {cpuMs:F1} ms, GPU {gpuMs:F1} ms; "
-                        + $"{stats.RequestedTiles} tiles, {stats.UploadedTiles} uploaded. Visibility {stats.VisibilityMs:F1}, "
+                        + $"{stats.RequestedTiles} tiles, {stats.UploadedTiles} uploaded, {stats.HistoryHits} from retained banks. "
+                        + $"{stats.AllocatedMiB} of {stats.MemoryLimitMiB} MiB allocated. Visibility {stats.VisibilityMs:F1}, "
                         + $"tiles {stats.PageLoadMs:F1}, draw/readback {stats.DrawMs:F1} ms. "
                         + $"Mean channel error {mean:F3}; ≥16 in {pct16:F3}%.");
                 }

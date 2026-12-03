@@ -94,8 +94,8 @@ namespace Zakfo.Unphased.Features.settings {
         private double atlasOverlayDetail = DefaultOverlayDetail, atlasShadowIntensity = DefaultShadowIntensity,
             atlasPhotoContrast = DefaultPhotoContrast;
         private bool atlasFullShadowResolution;
-        private bool atlasGpuRelief;
-        private bool atlasGpuPhoto;
+        private bool atlasGpuRelief = true;
+        private bool atlasGpuPhoto = true;
         // What Reset All restores, until the person sets their own on the Options page.
         private bool atlasDefaultNightInvert = true, atlasDefaultNightLabels, atlasDefaultGrid,
             atlasDefaultLandings = true, atlasDefaultFullShadowResolution;
@@ -144,6 +144,8 @@ namespace Zakfo.Unphased.Features.settings {
                     profiles.ProfileChanged += OnProfileChanged;
                     profiles.HorizonChanged += OnHorizonChanged;
                     ChartDefaults.PropertyChanged += OnChartDefaultsChanged;
+                    LunarGpuPhoto.DriverFailed += OnPhotoDriverFailed;
+                    LunarGpuRelief.DriverFailed += OnReliefDriverFailed;
                     SeedSiteDrafts();
                     initialized = true;
                     if (carriedNightFlag) SaveGlobal();
@@ -209,8 +211,11 @@ namespace Zakfo.Unphased.Features.settings {
                 atlasHighContrastLabels = root.TryGetProperty("atlasHighContrastLabels", out var highContrast)
                     && highContrast.ValueKind == JsonValueKind.True;
                 atlasFullShadowResolution = Flag("atlasFullShadowResolution", atlasFullShadowResolution);
-                atlasGpuRelief = Flag("atlasGpuRelief", atlasGpuRelief);
-                atlasGpuPhoto = Flag("atlasGpuPhoto", atlasGpuPhoto);
+                // Earlier versions wrote false even when the user had never touched the options.
+                if (Flag("atlasGpuAutomaticDefaults", false)) {
+                    atlasGpuRelief = Flag("atlasGpuRelief", atlasGpuRelief);
+                    atlasGpuPhoto = Flag("atlasGpuPhoto", atlasGpuPhoto);
+                }
                 atlasDefaultOverlayDetail = Number("atlasDefaultOverlayDetail", atlasDefaultOverlayDetail, 0, 1);
                 atlasDefaultShadowIntensity = Number("atlasDefaultShadowIntensity", atlasDefaultShadowIntensity, 0, 1);
                 atlasDefaultPhotoContrast = Number("atlasDefaultPhotoContrast", atlasDefaultPhotoContrast,
@@ -540,6 +545,9 @@ namespace Zakfo.Unphased.Features.settings {
             set {
                 if (atlasGpuRelief == value) return;
                 atlasGpuRelief = value;
+                if (!value) _ = Task.Run(() => {
+                    if (!AtlasGpuRelief) LunarGpuRelief.Clear();
+                });
                 SaveGlobal();
                 RaisePropertyChanged(nameof(AtlasGpuRelief));
             }
@@ -556,6 +564,21 @@ namespace Zakfo.Unphased.Features.settings {
                 SaveGlobal();
                 RaisePropertyChanged(nameof(AtlasGpuPhoto));
             }
+        }
+
+        private void OnPhotoDriverFailed() => DisableGpuAfterDriverFailure(photo: true);
+
+        private void OnReliefDriverFailed() => DisableGpuAfterDriverFailure(photo: false);
+
+        private void DisableGpuAfterDriverFailure(bool photo) {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess()) {
+                dispatcher.InvokeAsync(() => DisableGpuAfterDriverFailure(photo));
+                return;
+            }
+            if (!initialized) return;
+            if (photo) AtlasGpuPhoto = false;
+            else AtlasGpuRelief = false;
         }
 
         /// <summary>
@@ -1048,6 +1071,7 @@ namespace Zakfo.Unphased.Features.settings {
                     // rather than the old six, so the shift is not applied twice.
                     atlasLabelSizesShifted = true,
                     atlasFullShadowResolution,
+                    atlasGpuAutomaticDefaults = true,
                     atlasGpuRelief,
                     atlasGpuPhoto,
                     atlasDefaultOverlayDetail, atlasDefaultShadowIntensity, atlasDefaultPhotoContrast,
@@ -1096,6 +1120,8 @@ namespace Zakfo.Unphased.Features.settings {
             profiles.ProfileChanged -= OnProfileChanged;
             profiles.HorizonChanged -= OnHorizonChanged;
             ChartDefaults.PropertyChanged -= OnChartDefaultsChanged;
+            LunarGpuPhoto.DriverFailed -= OnPhotoDriverFailed;
+            LunarGpuRelief.DriverFailed -= OnReliefDriverFailed;
             initialized = false;
         }
 

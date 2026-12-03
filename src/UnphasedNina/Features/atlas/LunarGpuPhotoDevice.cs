@@ -2,36 +2,27 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.Numerics;
-using System.IO;
 using System.Diagnostics;
 using static Zakfo.Unphased.Features.atlas.LunarD3D11;
 
 namespace Zakfo.Unphased.Features.atlas;
 
 internal readonly record struct LunarGpuPhotoStatistics(int RequestedTiles, int UploadedTiles,
-    double VisibilityMs = 0, double PageLoadMs = 0, double DrawMs = 0);
+    double VisibilityMs = 0, double PageLoadMs = 0, double DrawMs = 0,
+    int HistoryHits = 0, int MemoryLimitMiB = 0, int AllocatedMiB = 0);
 
 internal sealed unsafe class LunarGpuPhotoDevice : IDisposable {
-    // At most 384 MiB of photo tiles on the adapter. A crop that needs more uses the CPU reader.
-    internal const int TileCapacity = 384;
     private const int TableSide = 1024;
-    private nint device, context, discoverShader, renderShader, bank, bankView;
-    private readonly Dictionary<PhotoTileId, int> resident = new();
-    private readonly PhotoTileId?[] slotKeys = new PhotoTileId?[TileCapacity];
-    private readonly long[] usedOn = new long[TileCapacity];
-    private long frameNumber;
+    private nint device, context, memoryAdapter, discoverShader, renderShader;
+    private readonly ulong dedicatedBytes;
+    private LunarGpuPhotoTileCache cache;
 
-    private readonly record struct PhotoTileId(LunarPhotoSourceVersion Version, int X, int Y);
-    private readonly record struct TileRequest(int Page, LunarGpuPhotoGrid Grid, PhotoTileId Id);
-
-    internal LunarGpuPhotoDevice(string shader) {
+    internal LunarGpuPhotoDevice(string shader, uint? vendor = null, bool requireDedicated = true) {
         try {
-            Adapter = CreateDevice(out device, out context);
+            Adapter = CreateDevice(out device, out context, out memoryAdapter, out dedicatedBytes, vendor, requireDedicated);
             discoverShader = Compile(device, shader, "discover");
             renderShader = Compile(device, shader, "render");
-            const int tileSize = LunarGpuPhotoGrid.TextureTileSize;
-            bank = Texture(device, tileSize, tileSize, R32Uint, ShaderResource, slices: TileCapacity);
-            bankView = View(device, bank);
+            cache = new(device, context, dedicatedBytes);
         } catch {
             Dispose();
             throw;
@@ -41,9 +32,26 @@ internal sealed unsafe class LunarGpuPhotoDevice : IDisposable {
     internal string Adapter { get; }
     internal LunarGpuPhotoStatistics LastFrame { get; private set; }
 
+    internal int TrimCache() {
+        int limit = TryQueryMemory(memoryAdapter, out var memory)
+            ? LunarGpuPhotoTileCache.BudgetSlots(dedicatedBytes, memory.Budget, memory.CurrentUsage, cache.AllocatedSlots)
+            : 0;
+        TrimTiles(limit);
+        return limit;
+    }
+
+    internal void ReleaseTiles() => TrimTiles(0);
+
+    private void TrimTiles(int limit) {
+        if (cache.AllocatedSlots <= limit) return;
+        cache.Trim(limit);
+        Flush(context);
+    }
+
     internal uint[] Render(LunarGpuPhotoSources sources, ReadOnlySpan<float> constants, int width, int height,
         CancellationToken token) {
         LastFrame = default;
+        if (TrimCache() == 0) return null;
         Vector4[] maps = sources.Description();
         int mapRows = maps.Length / LunarGpuPhotoSources.MapColumns;
         int slotRows = (sources.PageCount + TableSide - 1) / TableSide;
@@ -51,7 +59,7 @@ internal sealed unsafe class LunarGpuPhotoDevice : IDisposable {
         if (mapRows > 16384 || slotRows > 16384) return null;
 
         nint mapTexture = 0, lookupTexture = 0, slotTexture = 0, uav = 0, staging = 0, buffer = 0, target = 0;
-        Span<nint> inputs = stackalloc nint[4] { bankView, 0, 0, 0 };
+        Span<nint> inputs = stackalloc nint[4] { 0, 0, 0, 0 };
         try {
             fixed (Vector4* data = maps)
                 mapTexture = Texture(device, LunarGpuPhotoSources.MapColumns, mapRows, Rgba32Float, ShaderResource,
@@ -69,10 +77,13 @@ internal sealed unsafe class LunarGpuPhotoDevice : IDisposable {
             double visibilityMs = watch.Elapsed.TotalMilliseconds;
             token.ThrowIfCancellationRequested();
             watch.Restart();
-            var pageSlots = PopulateBank(sources, pages, slotRows, token);
+            int limit = TrimCache();
+            var pageSlots = cache.Populate(sources, pages, checked(slotRows * TableSide), limit, token, out var stats);
             double pageLoadMs = watch.Elapsed.TotalMilliseconds;
+            LastFrame = stats;
             if (pageSlots == null) return null;
             watch.Restart();
+            inputs[0] = cache.DrawView;
             fixed (uint* data = pageSlots)
                 slotTexture = Texture(device, TableSide, slotRows, R32Uint, ShaderResource, usage: 1,
                     data: data, pitch: TableSide * sizeof(uint));
@@ -117,61 +128,6 @@ internal sealed unsafe class LunarGpuPhotoDevice : IDisposable {
         }
     }
 
-    private uint[] PopulateBank(LunarGpuPhotoSources sources, uint[] requestedPages, int rows, CancellationToken token) {
-        int needed = 0;
-        foreach (uint word in requestedPages) needed += BitOperations.PopCount(word);
-        if (needed > TileCapacity) return null;
-
-        var pageSlots = new uint[checked(rows * TableSide)];
-        var versions = new Dictionary<int, LunarPhotoSourceVersion>();
-        var missing = new List<TileRequest>();
-        long current = ++frameNumber;
-        for (int i = 0; i < requestedPages.Length; i++) {
-            uint remaining = requestedPages[i];
-            while (remaining != 0) {
-                int page = i * 32 + BitOperations.TrailingZeroCount(remaining);
-                remaining &= remaining - 1;
-                var (grid, source, x, y) = sources.Page(page);
-                if (!versions.TryGetValue(source, out var version)) {
-                    version = grid.Version();
-                    if (version.Path != null) version = version with { CacheRevision = sources.CacheRevision };
-                    versions.Add(source, version);
-                }
-                var id = new PhotoTileId(version, x, y);
-                if (!resident.TryGetValue(id, out int slot)) {
-                    missing.Add(new(page, grid, id));
-                    continue;
-                }
-                usedOn[slot] = current;
-                pageSlots[page] = (uint)slot + 1;
-            }
-        }
-
-        if (missing.Count > 0) {
-            var free = Enumerable.Range(0, TileCapacity).Where(slot => usedOn[slot] != current)
-                .OrderBy(slot => usedOn[slot]).Take(missing.Count).ToArray();
-            for (int i = 0; i < missing.Count; i++) {
-                token.ThrowIfCancellationRequested();
-                var request = missing[i];
-                int slot = free[i];
-                var tile = request.Grid.ReadTile(request.Id.X, request.Id.Y);
-                if (tile.Width is <= 0 or > LunarGpuPhotoGrid.TextureTileSize
-                    || tile.Height is <= 0 or > LunarGpuPhotoGrid.TextureTileSize
-                    || tile.Pixels.Length != tile.Width * tile.Height)
-                    throw new InvalidDataException("A GPU photo tile has unexpected dimensions.");
-                if (slotKeys[slot] is { } old) resident.Remove(old);
-                slotKeys[slot] = null;
-                UploadTile(context, bank, slot, tile.Pixels, tile.Width, tile.Height);
-                resident.Add(request.Id, slot);
-                slotKeys[slot] = request.Id;
-                pageSlots[request.Page] = (uint)slot + 1;
-                usedOn[slot] = current;
-            }
-        }
-        LastFrame = new(needed, missing.Count);
-        return pageSlots;
-    }
-
     private void Run(nint shader, ReadOnlySpan<nint> inputs, nint output, nint feedback, int width, int height) {
         Span<nint> outputs = stackalloc nint[2] { output, feedback };
         fixed (nint* views = inputs, uavs = outputs) {
@@ -188,11 +144,11 @@ internal sealed unsafe class LunarGpuPhotoDevice : IDisposable {
     }
 
     public void Dispose() {
-        Release(bankView); bankView = 0;
-        Release(bank); bank = 0;
+        cache?.Dispose(); cache = null;
         Release(discoverShader); discoverShader = 0;
         Release(renderShader); renderShader = 0;
         Release(context); context = 0;
         Release(device); device = 0;
+        Release(memoryAdapter); memoryAdapter = 0;
     }
 }

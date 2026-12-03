@@ -7,13 +7,16 @@ namespace Zakfo.Unphased.Features.atlas;
 
 // Its owner serializes dispatches on the immediate context.
 internal unsafe sealed class LunarGpuShadowDevice : IDisposable {
-    private nint device, context, shader, refineShader, slopeShader;
+    private nint device, context, memoryAdapter, shader, refineShader, slopeShader;
     private readonly nint[] terrains = new nint[3], views = new nint[4];
     internal string Adapter { get; }
 
-    internal LunarGpuShadowDevice(string code) {
+    internal LunarGpuShadowDevice(string code, ulong terrainBytes) {
         try {
-            Adapter = CreateDevice(out device, out context);
+            Adapter = CreateDevice(out device, out context, out memoryAdapter, out ulong dedicatedBytes);
+            if (!TryQueryMemory(memoryAdapter, out var memory) || memory.CurrentUsage > Math.Min(dedicatedBytes, memory.Budget)
+                || Math.Min(dedicatedBytes, memory.Budget) - memory.CurrentUsage < terrainBytes + (128UL << 20))
+                throw new OutOfMemoryException("Insufficient local GPU memory for the selected lunar elevation maps.");
             shader = Compile(device, code, "main");
             refineShader = Compile(device, code, "refine");
             slopeShader = Compile(device, code, "slopes");
@@ -83,5 +86,6 @@ internal unsafe sealed class LunarGpuShadowDevice : IDisposable {
         Release(slopeShader); slopeShader = 0;
         Release(context); context = 0;
         Release(device); device = 0;
+        Release(memoryAdapter); memoryAdapter = 0;
     }
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.26.0 Beta
+
+- Atlas photo rendering, terrain lighting and viewport shadows use a compatible
+  dedicated GPU by default. Each GPU option can be switched off and a reported
+  driver failure switches off the affected option.
+- The GPU photo cache grows as you pan and zoom and trims to 75% of the local
+  video memory available to N.I.N.A.
+
 ## 0.11.25.0 Beta
 
 - Added opt-in GPU projection and blending for zoomed Earth-facing Photo views.

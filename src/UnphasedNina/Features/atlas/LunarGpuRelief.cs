@@ -15,8 +15,9 @@ internal static class LunarGpuRelief {
     private static readonly object Gate = new();
     private static readonly SemaphoreSlim PrepareGate = new(1);
     private static InputSet active;
-    private static Task<LunarGpuReliefSession> loading;
+    private static Task<LoadResult> loading;
     private static CancellationTokenSource preparation;
+    internal static event Action DriverFailed;
 
     private sealed record Source(LunarAtlasAssets.NasaAsset Asset, string Path, long Bytes, DateTime Written) {
         internal static Source From(LunarAtlasAssets.NasaAsset asset) {
@@ -27,6 +28,11 @@ internal static class LunarGpuRelief {
     }
 
     private sealed record InputSet(Source Base, Source North, Source South, int PolarMetres);
+    private readonly record struct LoadResult(LunarGpuReliefSession Session, long RetryAfter = 0) {
+        internal bool CanRetry => RetryAfter != 0 && Environment.TickCount64 >= RetryAfter;
+        internal static LoadResult FromFailure(Exception error) => error is OutOfMemoryException
+            ? new(null, Environment.TickCount64 + 5000) : default;
+    }
 
     internal static BitmapSource TryRender(LunarProjection frame, Rect bounds, int width, int height, CancellationToken token) =>
         TryCompute(frame, bounds, width, height, token, session => session.Render(frame, bounds, width, height));
@@ -48,16 +54,17 @@ internal static class LunarGpuRelief {
             return null;
 
         lock (Gate) {
-            if (!PrepareIfNeeded() || !loading.IsCompletedSuccessfully || loading.Result == null) return null;
+            if (!PrepareIfNeeded() || loading is not { IsCompletedSuccessfully: true } prepared
+                || prepared.Result.Session is not { } session) return null;
             try {
-                var mask = compute(loading.Result);
+                var mask = compute(session);
                 token.ThrowIfCancellationRequested();
                 return mask;
             } catch (Exception ex) when (CanFallback(ex)) {
                 Logger.Error("Unphased reverted to CPU lunar shadows.", ex);
                 Retire();
-                // Keep using CPU for this selection. Changing the elevation inputs can retry.
-                loading = Task.FromResult<LunarGpuReliefSession>(null);
+                loading = Task.FromResult(LoadResult.FromFailure(ex));
+                ReportDriverFailure(ex);
                 return null;
             }
         }
@@ -74,7 +81,7 @@ internal static class LunarGpuRelief {
             var caps = LunarAtlasAssets.SelectedPolar();
             var input = new InputSet(Source.From(elevation), caps == null ? null : Source.From(caps.North),
                 caps == null ? null : Source.From(caps.South), caps?.PixelMetres ?? 0);
-            if (input != active) {
+            if (input != active || (loading is { IsCompletedSuccessfully: true } && loading.Result.CanRetry)) {
                 Retire();
                 active = input;
                 preparation = new CancellationTokenSource();
@@ -102,11 +109,15 @@ internal static class LunarGpuRelief {
         preparation = null;
         if (loading != null)
             _ = loading.ContinueWith(task => {
-                if (task.IsCompletedSuccessfully) task.Result?.Dispose();
+                if (task.IsCompletedSuccessfully) task.Result.Session?.Dispose();
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
-    private static LunarGpuReliefSession Prepare(InputSet set, CancellationToken token) {
+    internal static void ReportDriverFailure(Exception error) {
+        if (LunarD3D11.IsDriverFailure(error.HResult)) DriverFailed?.Invoke();
+    }
+
+    private static LoadResult Prepare(InputSet set, CancellationToken token) {
         bool entered = false;
         try {
             PrepareGate.Wait(token);
@@ -114,12 +125,16 @@ internal static class LunarGpuRelief {
             var session = new LunarGpuReliefSession(set.Base.Asset, set.Base.Path,
                 set.North?.Asset, set.North?.Path, set.South?.Asset, set.South?.Path, set.PolarMetres, token);
             Logger.Info("Unphased lunar GPU shadows ready on " + session.Adapter);
-            return session;
+            return new(session);
         } catch (OperationCanceledException) when (token.IsCancellationRequested) {
-            return null;
+            return default;
+        } catch (NotSupportedException ex) {
+            Logger.Info("Unphased using CPU lunar relief. " + ex.Message);
+            return default;
         } catch (Exception ex) when (CanFallback(ex)) {
             Logger.Error("Unphased could not prepare GPU lunar shadows. Using CPU.", ex);
-            return null;
+            if (!token.IsCancellationRequested) ReportDriverFailure(ex);
+            return LoadResult.FromFailure(ex);
         } finally {
             if (entered) PrepareGate.Release();
         }
@@ -145,7 +160,8 @@ internal sealed class LunarGpuReliefSession : IDisposable {
         capSize = north?.Width ?? 0;
         capPitch = polarMetres / 1000f;
         using var shader = new StreamReader(typeof(LunarGpuReliefSession).Assembly.GetManifestResourceStream("LunarAtlas.GpuShadow.hlsl"));
-        device = new LunarGpuShadowDevice(shader.ReadToEnd());
+        var terrainBytes = 2UL * ((ulong)demWidth * (ulong)demHeight + 2UL * (ulong)capSize * (ulong)capSize);
+        device = new LunarGpuShadowDevice(shader.ReadToEnd(), terrainBytes);
         try {
             peak = Upload(0, path, elevation, token);
             if (capSize > 0) {
