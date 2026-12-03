@@ -8,6 +8,14 @@ archive drives as the visible queue completes more downloads. The local batch
 reuses the 16-product Copernicus cache and builds separate packages for all
 other complete sources. [Batch command and photo selection](LUNAR-KAGUYA-ROLLOUT.md#cache-all-downloaded-products)
 
+The local 0.11.24.0 installation matched all six release files. Its prior
+version is in `artifacts/backup-before-01124-20261203-223626`. The 3 December
+catch-up prepared 491 of the 3,311 queued originals, including Copernicus,
+with CRC and PNG size checks for the 475 separate packages. The downloader
+continued with 2,820 originals remaining at that snapshot. Sinus Iridum was
+outside the downloaded coverage. The logs and the initial coverage figure
+are in `artifacts/kaguya-downloaded`.
+
 The Sinus Iridum photo replay reproduced the 1,400% and 2,200% delay with WAC
 enabled. Keeping the decoded WAC scanline resident reduced the replay from
 over 16 seconds to 1.10 s and 0.44 s. The wider GPU relief setting was already
