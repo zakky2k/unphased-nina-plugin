@@ -5,6 +5,7 @@
     <RootNamespace>Zakfo.Unphased</RootNamespace>
     <AssemblyName>UnphasedNina</AssemblyName>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CosineKitty.AstronomyEngine" Version="2.1.19" />
@@ -25,6 +26,7 @@
     <EmbeddedResource Include="../../assets/lunar-elevation-1024.zlib" LogicalName="LunarAtlas.Elevation.zlib" />
     <EmbeddedResource Include="../../assets/lunar-map.tsv.gz" LogicalName="LunarAtlas.Map.gz" />
     <EmbeddedResource Include="Features/atlas/LunarWacRecipes.json" LogicalName="LunarAtlas.WacRecipes.json" />
+    <EmbeddedResource Include="Features/atlas/LunarGpuShadow.hlsl" LogicalName="LunarAtlas.GpuShadow.hlsl" />
   </ItemGroup>
   <Import Project="../../build/Nina.targets" />
   <Import Project="../../build/Plugin.targets" />

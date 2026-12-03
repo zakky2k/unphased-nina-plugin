@@ -58,8 +58,10 @@ namespace Zakfo.Unphased.Features.atlas {
         // number of samples and decorrelates that comb instead.
         internal const float DephaseRatio = 1.2973f;
 
-        internal static float RayStep(LunarElevation.HeightGrid grid, bool dephase) =>
-            Math.Min(MaxRayStep, Math.Max(.5f * grid.CellKm, MarchCellKm) *
+        internal static float RayStep(LunarElevation.HeightGrid grid, bool dephase) => RayStep(grid.CellKm, dephase);
+
+        internal static float RayStep(float cellKm, bool dephase) =>
+            Math.Min(MaxRayStep, Math.Max(.5f * cellKm, MarchCellKm) *
                 (dephase ? DephaseRatio : 1) / ElevationDatumKm);
 
         internal static BitmapSource Render(LunarProjection frame, int size, CancellationToken token,
@@ -167,7 +169,7 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
-        private static float TwilightIncidence(float maximumKm) {
+        internal static float TwilightIncidence(float maximumKm) {
             float ratio = ElevationDatumKm / (ElevationDatumKm + Math.Max(0, maximumKm));
             float depression = MathF.Acos(ratio) + MathF.Atan(SolarRadiusTangent);
             return -Math.Min(TwilightLimit, MathF.Sin(depression));

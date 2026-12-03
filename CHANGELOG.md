@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.22.0 Beta
+
+- Added optional GPU terrain lighting and full-resolution cast shadows for
+  deep-zoom Earth-facing Photo views with the tiled elevation map. The CPU
+  renderer remains available during GPU preparation and on unsupported hardware.
+
 ## 0.11.21.0 Beta
 
 - Restored physically visible sunlight on crater rims and peaks beyond the geometric

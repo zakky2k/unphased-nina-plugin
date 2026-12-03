@@ -92,6 +92,7 @@ namespace Zakfo.Unphased.Features.settings {
         private double atlasOverlayDetail = DefaultOverlayDetail, atlasShadowIntensity = DefaultShadowIntensity,
             atlasPhotoContrast = DefaultPhotoContrast;
         private bool atlasFullShadowResolution;
+        private bool atlasGpuRelief;
         // What Reset All restores, until the person sets their own on the Options page.
         private bool atlasDefaultNightInvert = true, atlasDefaultNightLabels, atlasDefaultGrid,
             atlasDefaultLandings = true, atlasDefaultFullShadowResolution;
@@ -205,6 +206,7 @@ namespace Zakfo.Unphased.Features.settings {
                 atlasHighContrastLabels = root.TryGetProperty("atlasHighContrastLabels", out var highContrast)
                     && highContrast.ValueKind == JsonValueKind.True;
                 atlasFullShadowResolution = Flag("atlasFullShadowResolution", atlasFullShadowResolution);
+                atlasGpuRelief = Flag("atlasGpuRelief", atlasGpuRelief);
                 atlasDefaultOverlayDetail = Number("atlasDefaultOverlayDetail", atlasDefaultOverlayDetail, 0, 1);
                 atlasDefaultShadowIntensity = Number("atlasDefaultShadowIntensity", atlasDefaultShadowIntensity, 0, 1);
                 atlasDefaultPhotoContrast = Number("atlasDefaultPhotoContrast", atlasDefaultPhotoContrast,
@@ -526,6 +528,16 @@ namespace Zakfo.Unphased.Features.settings {
                 atlasFullShadowResolution = value;
                 SaveGlobal();
                 RaisePropertyChanged(nameof(AtlasFullShadowResolution));
+            }
+        }
+
+        public bool AtlasGpuRelief {
+            get => atlasGpuRelief;
+            set {
+                if (atlasGpuRelief == value) return;
+                atlasGpuRelief = value;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasGpuRelief));
             }
         }
 
@@ -1019,6 +1031,7 @@ namespace Zakfo.Unphased.Features.settings {
                     // rather than the old six, so the shift is not applied twice.
                     atlasLabelSizesShifted = true,
                     atlasFullShadowResolution,
+                    atlasGpuRelief,
                     atlasDefaultOverlayDetail, atlasDefaultShadowIntensity, atlasDefaultPhotoContrast,
                     atlasDefaultFullShadowResolution,
                     atlasDefaultNightInvert, atlasDefaultNightLabels, atlasDefaultGrid, atlasDefaultLandings,
