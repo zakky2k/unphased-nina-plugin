@@ -1,0 +1,221 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using NINA.Core.Utility;
+using Zakfo.Unphased.Core;
+
+namespace Zakfo.Unphased.Features.atlas;
+
+internal static class LunarGpuRelief {
+    private static readonly object Gate = new();
+    private static readonly SemaphoreSlim PrepareGate = new(1);
+    private static InputSet active;
+    private static Task<LunarGpuReliefSession> loading;
+    private static CancellationTokenSource preparation;
+
+    private sealed record Source(LunarAtlasAssets.NasaAsset Asset, string Path, long Bytes, DateTime Written) {
+        internal static Source From(LunarAtlasAssets.NasaAsset asset) {
+            string path = asset.Path;
+            var file = new FileInfo(path);
+            return new(asset, path, file.Length, file.LastWriteTimeUtc);
+        }
+    }
+
+    private sealed record InputSet(Source Base, Source North, Source South, int PolarMetres);
+
+    internal static BitmapSource TryRender(LunarProjection frame, Rect bounds, int width, int height, CancellationToken token) =>
+        TryCompute(frame, bounds, width, height, token, session => session.Render(frame, bounds, width, height));
+
+    internal static uint[] TryRenderSlopes(LunarProjection frame, Rect bounds, int width, int height, CancellationToken token) =>
+        TryCompute(frame, bounds, width, height, token, session => session.RenderSlopes(frame, bounds, width, height));
+
+    internal static void Warm() {
+        lock (Gate) {
+            PrepareIfNeeded();
+        }
+    }
+
+    private static T TryCompute<T>(LunarProjection frame, Rect bounds, int width, int height, CancellationToken token,
+        Func<LunarGpuReliefSession, T> compute) where T : class {
+        token.ThrowIfCancellationRequested();
+        if (width > 4096 || height > 4096 || !frame.MayContainSunAbove(bounds, -.26f)
+            || Math.Min(bounds.Width / width, bounds.Height / height) >= Math.Tau / LunarAtlasAssets.ElevationWidth)
+            return null;
+
+        lock (Gate) {
+            if (!PrepareIfNeeded() || !loading.IsCompletedSuccessfully || loading.Result == null) return null;
+            try {
+                var mask = compute(loading.Result);
+                token.ThrowIfCancellationRequested();
+                return mask;
+            } catch (Exception ex) when (CanFallback(ex)) {
+                Logger.Error("Unphased reverted to CPU lunar shadows.", ex);
+                Retire();
+                // Keep using CPU for this selection. Changing the elevation inputs can retry.
+                loading = Task.FromResult<LunarGpuReliefSession>(null);
+                return null;
+            }
+        }
+    }
+
+    private static bool PrepareIfNeeded() {
+        try {
+            if (LunarAtlasAssets.Selected(true) is not { Tiled: true } elevation) {
+                Retire();
+                active = null;
+                loading = null;
+                return false;
+            }
+            var caps = LunarAtlasAssets.SelectedPolar();
+            var input = new InputSet(Source.From(elevation), caps == null ? null : Source.From(caps.North),
+                caps == null ? null : Source.From(caps.South), caps?.PixelMetres ?? 0);
+            if (input != active) {
+                Retire();
+                active = input;
+                preparation = new CancellationTokenSource();
+                var prepareToken = preparation.Token;
+                loading = Task.Run(() => Prepare(input, prepareToken));
+            }
+            return true;
+        } catch (Exception ex) when (CanFallback(ex)) {
+            Logger.Error("Unphased could not select GPU lunar elevation. Using CPU.", ex);
+            return false;
+        }
+    }
+
+    internal static void Clear() {
+        lock (Gate) {
+            Retire();
+            active = null;
+            loading = null;
+        }
+    }
+
+    private static void Retire() {
+        preparation?.Cancel();
+        preparation?.Dispose();
+        preparation = null;
+        if (loading != null)
+            _ = loading.ContinueWith(task => {
+                if (task.IsCompletedSuccessfully) task.Result?.Dispose();
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    private static LunarGpuReliefSession Prepare(InputSet set, CancellationToken token) {
+        bool entered = false;
+        try {
+            PrepareGate.Wait(token);
+            entered = true;
+            var session = new LunarGpuReliefSession(set.Base.Asset, set.Base.Path,
+                set.North?.Asset, set.North?.Path, set.South?.Asset, set.South?.Path, set.PolarMetres, token);
+            Logger.Info("Unphased lunar GPU shadows ready on " + session.Adapter);
+            return session;
+        } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+            return null;
+        } catch (Exception ex) when (CanFallback(ex)) {
+            Logger.Error("Unphased could not prepare GPU lunar shadows. Using CPU.", ex);
+            return null;
+        } finally {
+            if (entered) PrepareGate.Release();
+        }
+    }
+
+    private static bool CanFallback(Exception exception) => exception is IOException or InvalidDataException or UnauthorizedAccessException
+        or COMException or InvalidOperationException or NotSupportedException or DllNotFoundException
+        or EntryPointNotFoundException or OutOfMemoryException or ArgumentException;
+}
+
+internal sealed class LunarGpuReliefSession : IDisposable {
+    private readonly LunarGpuShadowDevice device;
+    private readonly int demWidth, demHeight, capSize;
+    private readonly float cellKm, peak, capPitch, twilight;
+    internal string Adapter => device.Adapter;
+
+    internal LunarGpuReliefSession(LunarAtlasAssets.NasaAsset elevation, string path,
+        LunarAtlasAssets.NasaAsset north, string northPath, LunarAtlasAssets.NasaAsset south, string southPath, int polarMetres,
+        CancellationToken token = default) {
+        demWidth = elevation.Width;
+        demHeight = elevation.Height;
+        cellKm = (float)LunarAtlasGeometry.RadiusKm * MathF.Tau / demWidth;
+        capSize = north?.Width ?? 0;
+        capPitch = polarMetres / 1000f;
+        using var shader = new StreamReader(typeof(LunarGpuReliefSession).Assembly.GetManifestResourceStream("LunarAtlas.GpuShadow.hlsl"));
+        device = new LunarGpuShadowDevice(shader.ReadToEnd());
+        try {
+            peak = Upload(0, path, elevation, token);
+            if (capSize > 0) {
+                peak = Math.Max(peak, Upload(1, northPath, north, token));
+                peak = Math.Max(peak, Upload(2, southPath, south, token));
+            }
+            twilight = LunarShadowRelief.TwilightIncidence(peak);
+        } catch {
+            device.Dispose();
+            throw;
+        }
+    }
+
+    internal BitmapSource Render(LunarProjection frame, Rect bounds, int width, int height) {
+        var pixels = RenderRaster(frame, bounds, width, height, slopes: false);
+        var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    internal uint[] RenderSlopes(LunarProjection frame, Rect bounds, int width, int height) =>
+        RenderRaster(frame, bounds, width, height, slopes: true);
+
+    private uint[] RenderRaster(LunarProjection frame, Rect bounds, int width, int height, bool slopes) {
+        float distance = (float)(frame.Geometry.ObserverDistanceKm / LunarAtlasGeometry.RadiusKm);
+        float dx = (float)(bounds.Width / width), dy = (float)(bounds.Height / height);
+        float step = LunarShadowRelief.RayStep(cellKm, false);
+        var sun = frame.Geometry.Sun;
+        Span<float> constants = stackalloc float[] {
+            frame.ViewDirection.X, frame.ViewDirection.Y, frame.ViewDirection.Z, 0,
+            frame.Right.X, frame.Right.Y, frame.Right.Z, 0,
+            frame.Up.X, frame.Up.Y, frame.Up.Z, 0,
+            sun.X, sun.Y, sun.Z, 0,
+            (float)bounds.X, (float)bounds.Y, dx, dy,
+            distance, 1 / MathF.Sqrt(distance * distance - 1), step, peak,
+            width, height, demWidth, demHeight,
+            (float)LunarAtlasGeometry.RadiusKm - 10, (float)LunarAtlasGeometry.RadiusKm, 5, Math.Max(dx, dy) <= step * .5f ? 1 : 0,
+            capSize, capPitch, twilight, 0
+        };
+        return device.Render(constants, width, height, slopes);
+    }
+
+    private float Upload(int index, string path, LunarAtlasAssets.NasaAsset asset, CancellationToken token) {
+        token.ThrowIfCancellationRequested();
+        const int side = 512;
+        var result = new byte[checked(asset.Width * asset.Height * 2)];
+        var tile = new byte[side * side * 2];
+        using var zip = LunarPhotoArchive.Open(path, asset.ConvertedBytes * 2,
+            ((asset.Width + side - 1) / side) * ((asset.Height + side - 1) / side) + 2);
+        byte[] maximum = LunarPhotoArchive.ReadEntry(zip, "maximum", sizeof(int));
+        if (maximum.Length != sizeof(int) || BitConverter.ToUInt32(maximum) > ushort.MaxValue)
+            throw new InvalidDataException("Unexpected elevation maximum.");
+        for (int y = 0; y < asset.Height; y += side) {
+            token.ThrowIfCancellationRequested();
+            int rows = Math.Min(side, asset.Height - y);
+            for (int x = 0; x < asset.Width; x += side) {
+                int bytes = Math.Min(side, asset.Width - x) * 2;
+                var match = zip.GetEntry(FormattableString.Invariant($"{x / side}-{y / side}"))
+                    ?? throw new InvalidDataException("A native elevation tile is missing.");
+                if (match.Length != rows * bytes) throw new InvalidDataException("Unexpected elevation tile size.");
+                using var input = match.Open();
+                input.ReadExactly(tile.AsSpan(0, rows * bytes));
+                if (input.ReadByte() != -1) throw new InvalidDataException("Unexpected elevation payload.");
+                for (int row = 0; row < rows; row++)
+                    tile.AsSpan(row * bytes, bytes).CopyTo(result.AsSpan(((y + row) * asset.Width + x) * 2, bytes));
+            }
+        }
+        device.Upload(index, result, asset.Width, asset.Height);
+        return BitConverter.ToUInt32(maximum) * .0005f;
+    }
+
+    public void Dispose() => device.Dispose();
+}

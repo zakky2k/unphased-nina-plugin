@@ -74,25 +74,28 @@ namespace Zakfo.Unphased.Features.atlas {
             int height, CancellationToken token, bool nightVision, bool detail = false, double contrast = 1,
             ReliefKernel relief = ReliefKernel.Legacy, LunarPolarPhoto polarPhoto = null,
             byte[] polarContribution = null, LunarPolarPhoto regionalPhoto = null, LunarWacPhoto wacPhoto = null,
-            bool daySideDetail = false) {
+            bool daySideDetail = false, bool gpuRelief = false) {
             if (daySideDetail && !projection.MayContainDaylight(bounds))
                 return RenderPhoto(projection, bounds, width, height, token, nightVision, null, null, contrast: contrast);
+            var lightingGains = gpuRelief && detail && daySideDetail && !projection.IsGlobe && relief == ReliefKernel.Legacy
+                ? LunarGpuRelief.TryRenderSlopes(projection, bounds, width, height, token) : null;
+            if (lightingGains != null)
+                return RenderPhoto(projection, bounds, width, height, token, nightVision, null, null,
+                    detail, contrast, relief, polarPhoto, polarContribution, regionalPhoto, wacPhoto, daySideDetail, lightingGains);
             using var terrain = detail
                 ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
                 : null;
             using var caps = terrain == null ? null : LunarPolarTerrain.TryOpen(LunarAtlasAssets.SelectedPolar());
             return RenderPhoto(projection, bounds, width, height, token, nightVision, null,
-                terrain == null
-                    ? LunarElevation.Current
-                    : LunarElevation.DetailGrid(terrain, caps), detail, contrast, relief, polarPhoto,
-                polarContribution, regionalPhoto, wacPhoto, daySideDetail);
+                terrain == null ? LunarElevation.Current : LunarElevation.DetailGrid(terrain, caps),
+                detail, contrast, relief, polarPhoto, polarContribution, regionalPhoto, wacPhoto, daySideDetail);
         }
 
-        private static PhotoFrame RenderPhoto(LunarProjection projection, Rect bounds, int width, int height,
+        internal static PhotoFrame RenderPhoto(LunarProjection projection, Rect bounds, int width, int height,
             CancellationToken token, bool nightVision, PhotoTexture source, LunarElevation.HeightGrid grid,
             bool detail = false, double contrast = 1, ReliefKernel relief = ReliefKernel.Legacy,
             LunarPolarPhoto polarPhoto = null, byte[] polarContribution = null, LunarPolarPhoto regionalPhoto = null,
-            LunarWacPhoto wacPhoto = null, bool daySideDetail = false) {
+            LunarWacPhoto wacPhoto = null, bool daySideDetail = false, uint[] lightingGains = null) {
             token.ThrowIfCancellationRequested();
             daySideDetail &= !projection.IsGlobe;
             if (daySideDetail && !projection.MayContainDaylight(bounds)) {
@@ -109,7 +112,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 ? texture.DetailAsset : null;
             using var tiles = asset == null ? null : new LunarRasterCache.Reader(asset.Path, asset.Width, asset.Height, false);
             var pixels = new byte[width * height * 4];
-            var lit = grid == null ? null : new byte[pixels.Length];
+            var lit = grid == null && lightingGains == null ? null : new byte[pixels.Length];
             var sun = projection.Geometry.Sun;
             float dx = (float)(bounds.Width / width), dy = (float)(bounds.Height / height);
             // Use the base mosaic for overview renders, where reading fine tiles would dominate the frame.
@@ -178,7 +181,9 @@ namespace Zakfo.Unphased.Features.atlas {
                             continue;
                         }
                         float gain = 1;
-                        if (incidence > -LunarShadowRelief.TerminatorBlendLimit && emission > .06f) {
+                        if (lightingGains != null) {
+                            gain = BitConverter.UInt32BitsToSingle(lightingGains[y * width + x]);
+                        } else if (incidence > -LunarShadowRelief.TerminatorBlendLimit && emission > .06f) {
                             var east = new Vector3(-MathF.Sin(longitude), MathF.Cos(longitude), 0);
                             var north = Vector3.Cross(normal, east);
                             var slope = grid.Slopes(u, v, latitude, relief);

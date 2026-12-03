@@ -1,5 +1,17 @@
 # Handoff
 
+## Direct3D 11 deep-zoom Photo relief
+
+The opt-in GPU setting in 0.11.22.0 Beta uses the 64 ppd LOLA elevation tiles
+and the selected caps for Photo slopes and full-resolution cast shadows.
+A warm RTX 4090 drew the 1536 × 1024 Hermite twilight shadow mask in about
+30 ms versus 20 s on CPU. 0.135% of shadow pixels differed by at least 16 levels
+out of 255. In the 768 × 512 day-lit Hermite crop the slope-lit photo
+took 177 ms on CPU and 88 ms with GPU slopes. Cold upload and shader preparation
+take 11–14 s in the background. Photo sampling, WPF presentation, globe motion
+and cache building retain their existing paths.
+[GPU benchmark and replay command](LUNAR-ATLAS-ACCELERATION.md#deep-zoom-photo-gpu-benchmark)
+
 ## High-resolution viewport priority and Kaguya intake
 
 The first GPU target is the final viewport frame at the highest installed imagery and

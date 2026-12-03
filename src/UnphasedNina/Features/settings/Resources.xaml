@@ -265,6 +265,10 @@
                               HorizontalAlignment="Left" ToolTip="Refine the shadow mask at viewport resolution instead of a smaller budget stretched across the view. This can take several seconds and increase CPU and memory use."
                               IsChecked="{Binding Settings.AtlasDefaultFullShadowResolution, Mode=TwoWay}"
                               AutomationProperties.Name="Default full-resolution shadows" />
+                    <CheckBox Content="GPU acceleration for deep-zoom Photo relief" Style="{StaticResource OverlaySwitchStyle}"
+                              Margin="0,4,0,0" HorizontalAlignment="Left"
+                              ToolTip="Accelerates terrain lighting and full-resolution shadows with a supported Direct3D adapter and 4 GiB of dedicated memory. Uses CPU during startup or when GPU relief is unavailable."
+                              IsChecked="{Binding Settings.AtlasGpuRelief, Mode=TwoWay}" />
                 </StackPanel>
             </planner:ControlGroup>
 

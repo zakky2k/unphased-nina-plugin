@@ -12,7 +12,41 @@ Named features and the optional Robbins catalogue project on either side. The gl
 currently draws both sides without dynamic lighting. Cast shadows remain in the
 Earth-facing views.
 
-## Run the benchmark
+## Deep-zoom Photo GPU benchmark
+
+Enable **GPU acceleration for deep-zoom Photo relief** in the plugin Options and
+select the LOLA 64 ppd elevation map. Enable **Full-resolution shadows** in the
+Atlas to use the GPU shadow pass. Both passes use the chosen polar DEM when
+installed. The preference is off by default. A compatible Direct3D 11 hardware
+adapter requires at least 4 GiB dedicated memory. The renderer selects the adapter
+with the most dedicated memory. CPU rendering is available while terrain uploads,
+when hardware is unsupported, and if a GPU operation fails.
+
+On the RTX 4090, the 64 ppd DEM and two 60 m caps occupy about 1.36 GiB of GPU
+texture storage. The measured cold setup took 11–14 seconds, including opening,
+decompressing and uploading terrain plus shader creation. Preparation starts in
+the background on Earth-facing Photo entry. Warm timings include GPU readback.
+
+| Replay | Size | CPU shadows | GPU shadows | Shadow `≥16/255` error |
+|---|---:|---:|---:|---:|
+| Copernicus daylight | 768 × 512 | 1.63 s | 6.4 ms | 0.004% of pixels |
+| Hermite daylight | 768 × 512 | 3.34 s | 7.1 ms | 0.098% |
+| Hermite twilight | 768 × 512 | 6.04 s | 14.0 ms | 0.119% |
+| Hermite twilight | 1536 × 1024 | about 20 s | about 30 ms | 0.135% |
+
+These are render-stage measurements with the installed WAC tiles and the same
+terrain on both sides. The day-lit Hermite detail photo took a median 177 ms with
+CPU slopes and 88 ms with GPU slopes, including sampling and readback. The
+mean rendered channel error was 0.003/255 for that crop. Photo tile decoding,
+projection and color sampling still use CPU. WPF presents the returned bitmap.
+Globe motion, cache building and the live N.I.N.A. click-to-settled interval
+have separate benchmarks.
+
+```powershell
+dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarGpuViewportPrototype.CompareNativeElevationShadowRayMarch' --logger 'console;verbosity=normal'
+```
+
+## Run the presentation benchmark
 
 Run in the Windows desktop session with the monitor refresh rate fixed. Select and record
 the same Atlas photo, elevation and polar tier for repeated runs. Close N.I.N.A. while
@@ -62,8 +96,8 @@ a suitable graphics adapter and use the vector globe as the low-cost option.
 
 This desktop reported WPF tier 2. The CPU Hermite A cast-shadow median was 6.80 s
 with the 64 ppd global DEM and 120 m caps. The benchmark artifacts are under
-`artifacts/lunar-acceleration-0.11.19.0`. The current renderer has no GPU shadow
-backend, so the GPU mask comparison is ready for a candidate implementation.
+`artifacts/lunar-acceleration-0.11.19.0`. That run predates the Direct3D
+shadow backend.
 
 ## Daylight detail benchmark
 
