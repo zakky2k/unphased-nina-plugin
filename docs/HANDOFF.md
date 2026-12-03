@@ -16,6 +16,12 @@ slope lighting with GPU photo brought the same views to 30.4 and 27.0 ms.
 The fixed-view photo, layer boundary, and existing GPU relief tests passed.
 [Benchmarks and replay command](LUNAR-ATLAS-ACCELERATION.md#gpu-photo-projection-and-blending)
 
+The standard Beta package was built from `42b527e` with 44 core and 283 plugin
+tests passing. All six local N.I.N.A. plugin files match the validated archive
+`artifacts/release/UnphasedNina.0.11.25.0.zip`. The previous installation is in
+`artifacts/backup-before-01125-20261203-230005373`. See the file hashes in
+`artifacts/lunar-gpu-photo/deployment.log`.
+
 ## Downloaded Kaguya coverage and intermediate zoom
 
 The 0.11.24.0 Beta reads the per-product Kaguya caches under the Atlas root's
