@@ -440,6 +440,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                         Assert.That(settings.AtlasDefaultLandings, Is.True);
                         Assert.That(settings.AtlasLabelSize, Is.Zero);
                         Assert.That(settings.AtlasHighContrastLabels, Is.False);
+                        Assert.That(settings.AtlasGpuPhoto, Is.False);
                     });
                     // Working in the Atlas moves the working values and leaves the defaults alone.
                     settings.AtlasOverlayDetail = .8;
@@ -452,6 +453,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                     // Choosing your own landing point is a separate act on the Options page.
                     settings.AtlasDefaultOverlayDetail = .4;
                     settings.AtlasDefaultFullShadowResolution = true;
+                    settings.AtlasGpuPhoto = true;
                 }
                 using (var reopened = new PluginSettings(profiles)) {
                     reopened.Initialize();
@@ -463,6 +465,8 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                         Assert.That(reopened.AtlasDefaultFullShadowResolution, Is.True);
                         Assert.That(reopened.AtlasLabelSize, Is.EqualTo(4));
                         Assert.That(reopened.AtlasHighContrastLabels, Is.True);
+                        Assert.That(reopened.AtlasGpuPhoto, Is.True);
+                        Assert.That(reopened.AtlasGpuRelief, Is.False);
                     });
                     reopened.ResetAtlasDefaults(resetBehaviour: true);
                     Assert.Multiple(() => {

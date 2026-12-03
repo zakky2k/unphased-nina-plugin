@@ -27,6 +27,7 @@
     <EmbeddedResource Include="../../assets/lunar-map.tsv.gz" LogicalName="LunarAtlas.Map.gz" />
     <EmbeddedResource Include="Features/atlas/LunarWacRecipes.json" LogicalName="LunarAtlas.WacRecipes.json" />
     <EmbeddedResource Include="Features/atlas/LunarGpuShadow.hlsl" LogicalName="LunarAtlas.GpuShadow.hlsl" />
+    <EmbeddedResource Include="Features/atlas/LunarGpuPhoto.hlsl" LogicalName="LunarAtlas.GpuPhoto.hlsl" />
   </ItemGroup>
   <Import Project="../../build/Nina.targets" />
   <Import Project="../../build/Plugin.targets" />

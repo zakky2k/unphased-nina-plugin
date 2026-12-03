@@ -186,6 +186,18 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void OnSiteChanged(object sender, PropertyChangedEventArgs e) {
+            if (e.PropertyName == nameof(PluginSettings.AtlasGpuPhoto)) {
+                Dispatcher.InvokeAsync(async () => {
+                    if (dock?.AtlasSettings.AtlasGpuPhoto == true && displayed is { Photo: true, Globe: null }) {
+                        await LunarGpuPhoto.Warm();
+                        if (dock?.AtlasSettings.AtlasGpuPhoto == true) RequestDetail();
+                    } else {
+                        _ = Task.Run(LunarGpuPhoto.Clear);
+                        RequestDetail();
+                    }
+                });
+                return;
+            }
             if (e.PropertyName == nameof(PluginSettings.AtlasGpuRelief)) {
                 if (dock?.AtlasSettings.AtlasGpuRelief != true) _ = Task.Run(LunarGpuRelief.Clear);
                 Dispatcher.InvokeAsync(() => {
@@ -285,6 +297,8 @@ namespace Zakfo.Unphased.Features.atlas {
             double contrast = ImageContrast.Value;
             bool warmGpu = request.Photo && !request.Globe.HasValue && !request.Preview
                 && dock?.AtlasSettings.AtlasGpuRelief == true;
+            if (request.Photo && !request.Globe.HasValue && !request.Preview && dock?.AtlasSettings.AtlasGpuPhoto == true)
+                _ = LunarGpuPhoto.Warm();
             using var job = new CancellationTokenSource();
             pending = job;
             try {
@@ -833,6 +847,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void RefreshRegionalPhoto() {
+            LunarGpuPhoto.InvalidateSourceFiles();
             UpdateZoomCap();
             if (IsPhoto) InvalidateScene();
         }
@@ -1387,9 +1402,10 @@ namespace Zakfo.Unphased.Features.atlas {
             try {
                 double contrast = ImageContrast.Value;
                 bool gpuRelief = dock?.AtlasSettings.AtlasGpuRelief == true;
+                bool gpuPhoto = dock?.AtlasSettings.AtlasGpuPhoto == true;
                 var photo = await renders.RunAsync(() => RenderViewPhoto(frame, crop.Bounds, crop.Width,
                     crop.Height, job.Token, key.NightVision, key.PolarPhoto, key.RegionalPhoto, contrast, detail: true,
-                    useWacPhoto: key.WacPhoto, gpuRelief: gpuRelief),
+                    useWacPhoto: key.WacPhoto, gpuRelief: gpuRelief, gpuPhoto: gpuPhoto),
                     job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (detailPending != job || job.IsCancellationRequested || displayed != key) return;
@@ -1409,7 +1425,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private static LunarAtlasRenderer.PhotoFrame RenderViewPhoto(LunarProjection frame, Rect bounds,
             int width, int height, CancellationToken token, bool nightVision, bool usePolarPhoto,
             LunarRegionalPhoto regionalPhoto, double contrast, bool detail = false, bool useWacPhoto = false,
-            bool slopeLighting = true, bool gpuRelief = false) {
+            bool slopeLighting = true, bool gpuRelief = false, bool gpuPhoto = false) {
             bool includeDetail = frame.MayContainDaylight(bounds);
             using var polar = includeDetail && usePolarPhoto ? LunarPolarPhoto.TryOpenInstalled() : null;
             using var regional = includeDetail ? regionalPhoto?.OpenLayer(detail) : null;
@@ -1417,10 +1433,10 @@ namespace Zakfo.Unphased.Features.atlas {
             if (frame.IsGlobe || !slopeLighting || !includeDetail)
                 return new(LunarAtlasRenderer.Render(frame, bounds, width, height, token, nightVision,
                     detail: detail && includeDetail, contrast: contrast, polarPhoto: polar, regionalPhoto: regional,
-                    wacPhoto: wac, daySideDetail: !frame.IsGlobe && includeDetail), null);
+                    wacPhoto: wac, daySideDetail: !frame.IsGlobe && includeDetail, gpuPhoto: gpuPhoto), null);
             return LunarAtlasRenderer.RenderWithSlopeLighting(frame, bounds, width, height, token, nightVision,
                 detail: detail, contrast: contrast, polarPhoto: polar, regionalPhoto: regional, wacPhoto: wac,
-                daySideDetail: true, gpuRelief: gpuRelief);
+                daySideDetail: true, gpuRelief: gpuRelief, gpuPhoto: gpuPhoto);
         }
 
         private static void PlaceDetail(Image image, System.Windows.Media.Imaging.BitmapSource source, Rect bounds) {

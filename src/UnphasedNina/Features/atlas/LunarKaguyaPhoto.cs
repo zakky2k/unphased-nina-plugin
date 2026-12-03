@@ -73,6 +73,8 @@ internal sealed class LunarKaguyaPhoto : ILunarRegionalPhoto {
     private readonly HashSet<LunarKaguyaProduct> available = new();
     private readonly Dictionary<LunarKaguyaProduct, LunarPolarPhoto> readers = new();
     private readonly Queue<LunarKaguyaProduct> order = new();
+    internal LunarPolarPhoto Pilot => pilot;
+    internal IEnumerable<LunarKaguyaProduct> Available => available;
 
     internal LunarKaguyaPhoto(LunarPolarPhoto pilot) {
         this.pilot = pilot;
@@ -105,7 +107,7 @@ internal sealed class LunarKaguyaPhoto : ILunarRegionalPhoto {
         return weight > 0;
     }
 
-    private LunarPolarPhoto OpenProduct(LunarKaguyaProduct product) {
+    internal LunarPolarPhoto OpenProduct(LunarKaguyaProduct product) {
         if (!available.Contains(product)) return null;
         if (!readers.TryGetValue(product, out var photo)) {
             if (readers.Count == ReaderLimit) {
