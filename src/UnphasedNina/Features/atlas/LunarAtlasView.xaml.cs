@@ -632,20 +632,21 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void AddRegionalPhotoRows(ContextMenu menu, Button button) {
             var selected = LunarRegionalPhoto.Selected();
-            var section = MenuEntry("Copernicus regional photos (test)", "Optional local photo crops for deep zoom.");
+            var section = MenuEntry("Regional photos", "Optional local imagery for deep zoom.");
             foreach (var option in LunarRegionalPhoto.Options) {
                 long bytes = option.InstalledBytes;
-                var row = MenuEntry(option.Name + (option == selected ? " (active)" : bytes > 0 ? " (installed)" : ""),
+                var row = MenuEntry(option.Name + (option == selected ? " (active)" : option.IsInstalled ? " (installed)" : ""),
                     option.Description);
                 row.Items.Add(MenuAction(bytes > 0 ? "Replace local cache…" : "Import local cache…",
                     "Choose the matching prepared regional .tiles package.", () => ImportRegionalPhoto(button, option)));
-                if (bytes > 0) {
-                    if (option != selected)
-                        row.Items.Add(MenuAction("Use this regional photo", "The Atlas remembers which regional photo you select.",
-                            () => ApplyRegionalPhoto(option)));
-                    row.Items.Add(MenuAction($"Remove cache ({FormatBytes(bytes)})", "Remove the installed copy.",
+                if (option.IsInstalled && option != selected)
+                    row.Items.Add(MenuAction("Use this regional photo", "The Atlas remembers which regional photo you select.",
+                        () => ApplyRegionalPhoto(option)));
+                if (bytes > 0)
+                    row.Items.Add(MenuAction(option.IsNativeKaguya
+                            ? $"Remove Copernicus package ({FormatBytes(bytes)})" : $"Remove cache ({FormatBytes(bytes)})",
+                        "Remove the installed copy.",
                         () => RemoveRegionalPhoto(option, bytes)));
-                }
                 section.Items.Add(row);
             }
             if (selected != null) {
@@ -1411,7 +1412,7 @@ namespace Zakfo.Unphased.Features.atlas {
             bool slopeLighting = true, bool gpuRelief = false) {
             bool includeDetail = frame.MayContainDaylight(bounds);
             using var polar = includeDetail && usePolarPhoto ? LunarPolarPhoto.TryOpenInstalled() : null;
-            using var regional = includeDetail ? regionalPhoto?.TryOpen() : null;
+            using var regional = includeDetail ? regionalPhoto?.OpenLayer(detail) : null;
             using var wac = includeDetail && useWacPhoto ? LunarWacPhoto.OpenInstalled() : null;
             if (frame.IsGlobe || !slopeLighting || !includeDetail)
                 return new(LunarAtlasRenderer.Render(frame, bounds, width, height, token, nightVision,

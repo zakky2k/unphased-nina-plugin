@@ -89,6 +89,28 @@ a suitable graphics adapter and use the vector globe as the low-cost option.
 
 ## Desktop result
 
+### Sinus Iridum at intermediate zoom
+
+On the reported desktop, GPU relief was enabled and the 64 ppd DEM was selected.
+Photo sampling runs on CPU. Near the limb, a wide WAC scanline can span more
+than the old 16-tile cache, causing repeated PNG decoding. The detail photo and
+shadow jobs share a worker, so a stalled photo can also delay the shadow update.
+The 0.11.24.0 Beta keeps up to 64 decoded tiles per WAC sector and skips NASA
+texture reads for pixels fully covered by a detail layer.
+
+The 2,528 × 869 replay used the 27K NASA base, installed WAC sectors, fixed
+observer geometry and a synthetic daylight Sun at Sinus Iridum. Timings are for
+photo only. The original 1,400% and 2,200% WAC runs hit the 16 s limit. After the
+change they took 1.10 s and 0.44 s. The runs that completed on both builds at
+1,000%, 3,200% and 4,800% produced identical image hashes. GPU eligibility for
+the terrain stages remains independent of the selected photo region.
+
+```powershell
+dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.MeasureSinusIridumPhotoAtIntermediateZoom'
+```
+
+### Globe presentation
+
 | Preview | WPF default | Forced software | Default p95 | Software p95 |
 |---|---:|---:|---:|---:|
 | Vector | 120.1 fps | 120.0 fps | 8.7 ms | 8.8 ms |

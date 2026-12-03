@@ -65,7 +65,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal static BitmapSource Render(LunarProjection projection, Rect bounds, int width, int height,
             CancellationToken token, bool nightVision = false, PhotoTexture source = null, double contrast = 1,
-            bool detail = false, LunarPolarPhoto polarPhoto = null, LunarPolarPhoto regionalPhoto = null,
+            bool detail = false, LunarPolarPhoto polarPhoto = null, ILunarRegionalPhoto regionalPhoto = null,
             LunarWacPhoto wacPhoto = null, bool daySideDetail = false) =>
             RenderPhoto(projection, bounds, width, height, token, nightVision, source, null, detail, contrast,
                 polarPhoto: polarPhoto, regionalPhoto: regionalPhoto, wacPhoto: wacPhoto, daySideDetail: daySideDetail).Unlit;
@@ -73,7 +73,7 @@ namespace Zakfo.Unphased.Features.atlas {
         internal static PhotoFrame RenderWithSlopeLighting(LunarProjection projection, Rect bounds, int width,
             int height, CancellationToken token, bool nightVision, bool detail = false, double contrast = 1,
             ReliefKernel relief = ReliefKernel.Legacy, LunarPolarPhoto polarPhoto = null,
-            byte[] polarContribution = null, LunarPolarPhoto regionalPhoto = null, LunarWacPhoto wacPhoto = null,
+            byte[] polarContribution = null, ILunarRegionalPhoto regionalPhoto = null, LunarWacPhoto wacPhoto = null,
             bool daySideDetail = false, bool gpuRelief = false) {
             if (daySideDetail && !projection.MayContainDaylight(bounds))
                 return RenderPhoto(projection, bounds, width, height, token, nightVision, null, null, contrast: contrast);
@@ -94,13 +94,14 @@ namespace Zakfo.Unphased.Features.atlas {
         internal static PhotoFrame RenderPhoto(LunarProjection projection, Rect bounds, int width, int height,
             CancellationToken token, bool nightVision, PhotoTexture source, LunarElevation.HeightGrid grid,
             bool detail = false, double contrast = 1, ReliefKernel relief = ReliefKernel.Legacy,
-            LunarPolarPhoto polarPhoto = null, byte[] polarContribution = null, LunarPolarPhoto regionalPhoto = null,
+            LunarPolarPhoto polarPhoto = null, byte[] polarContribution = null, ILunarRegionalPhoto regionalPhoto = null,
             LunarWacPhoto wacPhoto = null, bool daySideDetail = false, uint[] lightingGains = null) {
             token.ThrowIfCancellationRequested();
             daySideDetail &= !projection.IsGlobe;
             if (daySideDetail && !projection.MayContainDaylight(bounds)) {
                 detail = false;
-                polarPhoto = regionalPhoto = null;
+                polarPhoto = null;
+                regionalPhoto = null;
                 wacPhoto = null;
                 daySideDetail = false;
             }
@@ -155,9 +156,15 @@ namespace Zakfo.Unphased.Features.atlas {
                             useRegion = wacPhoto.TrySample(latitudeDegrees, longitudeDegrees, out red, out green, out blue, out weight);
                         if (!useRegion && polarPhoto != null)
                             polarPhoto.TrySample(latitudeDegrees, longitudeDegrees, out red, out green, out blue, out weight);
-                        var sample = (Red: red, Green: green, Blue: blue, Weight: weight);
-                        if (tiles == null) SampleOverlayColor(texture, u, v, sample, alphaFactor, pixels, index, tone);
-                        else SampleOverlayColor(tiles, u, v, sample, alphaFactor, pixels, index, tone);
+                        if (weight >= 1) {
+                            pixels[index] = (byte)(tone[(byte)blue] * alphaFactor);
+                            pixels[index + 1] = (byte)(tone[(byte)green] * alphaFactor);
+                            pixels[index + 2] = (byte)(tone[(byte)red] * alphaFactor);
+                        } else {
+                            var sample = (Red: red, Green: green, Blue: blue, Weight: weight);
+                            if (tiles == null) SampleOverlayColor(texture, u, v, sample, alphaFactor, pixels, index, tone);
+                            else SampleOverlayColor(tiles, u, v, sample, alphaFactor, pixels, index, tone);
+                        }
                         if (polarContribution != null) {
                             byte mark = (byte)Math.Clamp((int)MathF.Ceiling(weight * dayWeight * 255), 0, 255);
                             polarContribution[index] = polarContribution[index + 1] = polarContribution[index + 2] = mark;

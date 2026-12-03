@@ -1,0 +1,132 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.Globalization;
+using System.IO;
+using System.Text.RegularExpressions;
+using NINA.Core.Utility;
+
+namespace Zakfo.Unphased.Features.atlas;
+
+internal interface ILunarRegionalPhoto : IDisposable {
+    int RegionalReduction(double projectedPixelRadians);
+    bool TrySample(double latitude, double longitude, out float red, out float green, out float blue,
+        out float weight, int reduction = 1);
+}
+
+internal readonly record struct LunarKaguyaProduct(int West, int North) {
+    internal const string Format = "unphased-kaguya-source-v1";
+    internal const int Size = 3 * 4096;
+    internal const int Columns = Size / LunarRegionalPhoto.NativeTileSize;
+    internal const int MidColumns = Columns / LunarRegionalPhoto.NativeMidReduction;
+    internal const int Entries = Columns * Columns + MidColumns * MidColumns + 2;
+    internal const long FileLimit = 256L << 20;
+    private static readonly Regex NamePattern = new(@"^TCO_MAP_02_([NS])(\d{2})E(\d{3})[NS]\d{2}E\d{3}SC$",
+        RegexOptions.CultureInvariant);
+    internal static string Folder => Path.Combine(LunarAtlasAssets.FolderPath, "kaguya-native");
+    internal string Key {
+        get {
+            int eastPositive = (West + 360) % 360;
+            return FormattableString.Invariant($"TCO_MAP_02_{Latitude(North)}E{eastPositive:000}{Latitude(North - 3)}E{eastPositive + 3:000}SC");
+        }
+    }
+
+    internal bool InCopernicus => West is >= -27 and < -15 && North is > 3 and <= 15;
+    internal string InstalledPath => Path.Combine(Folder, Key + ".tiles");
+
+    internal static IEnumerable<LunarKaguyaProduct> Installed() {
+        if (!Directory.Exists(Folder)) yield break;
+        foreach (string path in Directory.EnumerateFiles(Folder, "*.tiles"))
+            if (TryParse(Path.GetFileNameWithoutExtension(path), out var product)) yield return product;
+    }
+
+    internal static bool HasInstalled() {
+        try {
+            return Installed().Any();
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            return false;
+        }
+    }
+
+    internal static LunarKaguyaProduct At(double latitude, double longitude) =>
+        new((int)Math.Floor((longitude + 180) / 3) * 3 - 180, (int)Math.Ceiling(latitude / 3) * 3);
+
+    internal static bool TryParse(string name, out LunarKaguyaProduct product) {
+        product = default;
+        var match = NamePattern.Match(name);
+        if (!match.Success) return false;
+        int latitude = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+        int longitude = int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture);
+        int north = match.Groups[1].Value == "N" ? latitude : -latitude;
+        if (north is <= -90 or > 90 || longitude >= 360 || north % 3 != 0 || longitude % 3 != 0) return false;
+        product = new((longitude + 180) % 360 - 180, north);
+        return product.Key == name;
+    }
+
+    private static string Latitude(int degrees) => FormattableString.Invariant($"{(degrees >= 0 ? 'N' : 'S')}{Math.Abs(degrees):00}");
+}
+
+/// <summary>One reader per visible source, with a bounded decoded working set per viewport.</summary>
+internal sealed class LunarKaguyaPhoto : ILunarRegionalPhoto {
+    private const int ReaderLimit = 32;
+    private readonly LunarPolarPhoto pilot;
+    private readonly HashSet<LunarKaguyaProduct> available = new();
+    private readonly Dictionary<LunarKaguyaProduct, LunarPolarPhoto> readers = new();
+    private readonly Queue<LunarKaguyaProduct> order = new();
+
+    internal LunarKaguyaPhoto(LunarPolarPhoto pilot) {
+        this.pilot = pilot;
+        try {
+            available.UnionWith(LunarKaguyaProduct.Installed());
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            Logger.Error("Unphased could not enumerate the installed Kaguya source tiles.", ex);
+        }
+    }
+
+    public int RegionalReduction(double projectedPixelRadians) => LunarPolarPhoto.KaguyaReduction(projectedPixelRadians);
+
+    public bool TrySample(double latitude, double longitude, out float red, out float green, out float blue,
+        out float weight, int reduction = 1) {
+        longitude = (longitude + 540) % 360 - 180;
+        var product = LunarKaguyaProduct.At(latitude, longitude);
+        red = green = blue = weight = 0;
+        var photo = product.InCopernicus && pilot != null ? pilot : OpenProduct(product);
+        if (photo == null || !photo.TrySample(latitude, longitude, out red, out green, out blue, out weight,
+                reduction, feather: false)) return false;
+
+        const double feather = .02;
+        double fromWest = longitude - product.West, fromNorth = product.North - latitude;
+        double edge = feather;
+        if (fromWest < feather && !Covered(product.West - 3, product.North)) edge = Math.Min(edge, fromWest);
+        if (3 - fromWest < feather && !Covered(product.West + 3, product.North)) edge = Math.Min(edge, 3 - fromWest);
+        if (fromNorth < feather && !Covered(product.West, product.North + 3)) edge = Math.Min(edge, fromNorth);
+        if (3 - fromNorth < feather && !Covered(product.West, product.North - 3)) edge = Math.Min(edge, 3 - fromNorth);
+        weight *= LunarShadowRelief.SmoothStep((float)(edge / feather));
+        return weight > 0;
+    }
+
+    private LunarPolarPhoto OpenProduct(LunarKaguyaProduct product) {
+        if (!available.Contains(product)) return null;
+        if (!readers.TryGetValue(product, out var photo)) {
+            if (readers.Count == ReaderLimit) {
+                var previous = order.Dequeue();
+                readers.Remove(previous, out var retired);
+                retired?.Dispose();
+            }
+            photo = LunarPolarPhoto.TryOpenKaguya(product);
+            readers.Add(product, photo);
+            order.Enqueue(product);
+        }
+        return photo;
+    }
+
+    private bool Covered(int west, int north) {
+        var neighbour = new LunarKaguyaProduct((west + 540) % 360 - 180, north);
+        return pilot != null && neighbour.InCopernicus || available.Contains(neighbour);
+    }
+
+    public void Dispose() {
+        pilot?.Dispose();
+        foreach (var reader in readers.Values) reader?.Dispose();
+    }
+}

@@ -35,6 +35,8 @@ of the Strata workspace `nasa-full` folder; both hash-match the values the plugi
 
 The 64 ppd TIFF was moved from the repository's `artifacts` folder into `NASA-SVS/4720/elevation`
 on 2 December 2026. Its archived size and SHA-256 match the plugin pin.
+The archive copy was rechecked on 3 December 2026. It matches the same pin,
+and the 64 ppd Atlas elevation cache is installed separately.
 
 ## LOLA PDS polar elevation
 
@@ -62,6 +64,12 @@ These original files have arrived. Their measured byte counts and SHA-256 hashes
 | `LROC/WAC_EMP/south-152` | [WAC_EMP_566NM_P900S0000_152P.IMG](https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/DATA/MDR/WAC_EMP/WAC_EMP_566NM_P900S0000_152P.IMG) |
 | `LROC/WAC_EMP/south-152` | [WAC_EMP_415NM_P900S0000_152P.IMG](https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/DATA/MDR/WAC_EMP/WAC_EMP_415NM_P900S0000_152P.IMG) |
 | `LROC/WAC_EMP/north-304` | [WAC_EMP_643NM_P900N0000_304P.IMG](https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/DATA/MDR/WAC_EMP/WAC_EMP_643NM_P900N0000_304P.IMG) |
+
+On 3 December 2026, both south-polar 152 ppd files matched their Downloads
+copies. Each is 346,890,624 bytes. The archived blue (415 nm) SHA-256 is
+`9c2b29d509c9ce113cd3f81d0c00ba840e8e4d2289eaa919f9aebef3ee2a9972`
+and the green (566 nm) digest is
+`3790178f0ad063e9113bba07e4977f45ec89d2bac38510ce5c7ef73ef4106b00`.
 
 ## Equatorial and mid-latitude options
 

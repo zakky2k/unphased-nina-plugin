@@ -623,6 +623,49 @@ public sealed class LunarPolarPhotoTests {
         }
     }
 
+    [TestCase(4.5, 3.0, "TCO_MAP_02_N06E003N03E006SC")]
+    [TestCase(-4.5, -1.5, "TCO_MAP_02_S03E357S06E360SC")]
+    [TestCase(0, -180, "TCO_MAP_02_N00E180S03E183SC")]
+    public void KaguyaProductKeepsSourceGridAndWrap(double latitude, double longitude, string expected) {
+        var product = LunarKaguyaProduct.At(latitude, longitude);
+        Assert.That(product.Key, Is.EqualTo(expected));
+        Assert.That(LunarKaguyaProduct.TryParse(expected, out var parsed), Is.True);
+        Assert.That(parsed, Is.EqualTo(product));
+    }
+
+    [Test, Explicit("Set UNPHASED_KAGUYA_EXPANSION_FIXTURE to the Atlas cache root.")]
+    public void RendersDownloadedKaguyaBeyondCopernicusAcrossProductEdges() {
+        string fixtures = Environment.GetEnvironmentVariable("UNPHASED_KAGUYA_EXPANSION_FIXTURE")
+            ?? throw new InvalidOperationException("Set UNPHASED_KAGUYA_EXPANSION_FIXTURE.");
+        LunarAtlasAssets.FolderPath = fixtures;
+        try {
+            LunarPolarPhoto.VerifyKaguya(LunarKaguyaProduct.At(-4.5, -1.5), CancellationToken.None);
+            using var photo = LunarRegionalPhoto.NativeKaguya.OpenLayer(detail: true);
+            foreach (int reduction in new[] { 1, 8, 32 }) {
+                foreach (double longitude in new[] { 2.999999, 3.0, 3.000001 }) {
+                    Assert.That(photo.TrySample(4.5, longitude, out float red, out float green, out float blue,
+                        out float weight, reduction), Is.True);
+                    Assert.That(red, Is.EqualTo(green).And.EqualTo(blue));
+                    Assert.That(weight, Is.EqualTo(1));
+                }
+                Assert.That(photo.TrySample(4.5, 165, out _, out _, out _, out _, reduction), Is.False);
+            }
+            var projection = new LunarProjection(LunarAtlasGeometry.Calculate(
+                new DateTimeOffset(2026, 1, 29, 10, 0, 0, TimeSpan.Zero), new Site(50.0755, 14.4378, 250)), false);
+            Assert.That(projection.TryProject(LunarProjection.Direction(4.5, 3.0), out var centre), Is.True);
+            var crop = new Rect(centre.X - .027, centre.Y - .012, .054, .024);
+            var plain = LunarAtlasRenderer.Render(projection, crop, 768, 384, CancellationToken.None, detail: true);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var expanded = LunarAtlasRenderer.Render(projection, crop, 768, 384, CancellationToken.None,
+                detail: true, regionalPhoto: photo);
+            Assert.That(Bytes(expanded), Is.Not.EqualTo(Bytes(plain)));
+            TestContext.Progress.WriteLine($"Rendered Kaguya across 3°E at 768 × 384 in {watch.Elapsed.TotalMilliseconds:F0} ms.");
+        } finally {
+            LunarAtlasAssets.FolderPath = folder;
+            LunarAtlasRenderer.InvalidateColor();
+        }
+    }
+
     [Test, Explicit("Set UNPHASED_LUNAR_BENCH_OVERLAYS to the prepared Copernicus packages.")]
     public void InstallsAndSwitchesTheCopernicusPhotos() {
         string fixtures = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_BENCH_OVERLAYS")

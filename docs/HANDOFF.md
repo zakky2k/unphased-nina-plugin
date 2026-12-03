@@ -1,5 +1,20 @@
 # Handoff
 
+## Downloaded Kaguya coverage and intermediate zoom
+
+The 0.11.24.0 Beta reads the per-product Kaguya caches under the Atlas root's
+`kaguya-native` directory. The offline converter can be rerun against both
+archive drives as the visible queue completes more downloads. The local batch
+reuses the 16-product Copernicus cache and builds separate packages for all
+other complete sources. [Batch command and photo selection](LUNAR-KAGUYA-ROLLOUT.md#cache-all-downloaded-products)
+
+The Sinus Iridum photo replay reproduced the 1,400% and 2,200% delay with WAC
+enabled. Keeping the decoded WAC scanline resident reduced the replay from
+over 16 seconds to 1.10 s and 0.44 s. The wider GPU relief setting was already
+enabled, and the isolated photo stage ran on CPU. The archive checks for
+`ldem_64_uint.tif` and the south WAC 415/566 nm images are documented in the
+source inventory. [Limb replay](LUNAR-ATLAS-ACCELERATION.md#sinus-iridum-at-intermediate-zoom)
+
 ## Native Kaguya Copernicus cache
 
 The 0.11.23.0 Beta adds a separate opt-in Copernicus photo at native 4,096 ppd

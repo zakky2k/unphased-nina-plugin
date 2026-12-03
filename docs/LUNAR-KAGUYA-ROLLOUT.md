@@ -129,6 +129,29 @@ $env:UNPHASED_LUNAR_BENCH_OUTPUT = Join-Path $PWD ('artifacts/kaguya-copernicus-
 dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarRenderBenchmark.RenderLunarBenchmark|FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarPolarPhotoTests.ImportsNativeKaguyaWithOverviewAndNativeSamples'
 ```
 
-The native converter and plugin entry are scoped to Copernicus. Further regions
-can use the same verified source layout and level selection once each region has
-its own coverage and cache metadata. [JAXA original data](https://data.darts.isas.jaxa.jp/pub/pds3/sln-l-tc-5-ortho-map-v2.0/) · [ISAS data policy](https://www.isas.jaxa.jp/en/researchers/data-policy/)
+### Cache all downloaded products
+
+The 0.11.24.0 Beta extends **Base photo → Regional photos → Kaguya native ·
+7.4 m/pixel** to the prepared archive tiles. It reuses the Copernicus cache
+for those 16 products and opens additional files in the detailed viewport.
+The photo blends to the existing WAC or NASA layer where the cache ends.
+The atlas keeps the selected photo and uses the downloaded coverage on the next
+detail render. At Fit it uses the standard overview and the original Copernicus
+overview. Product files carry their own 128, 512 and 4,096 ppd levels and use
+the same grayscale curve as Copernicus.
+
+```powershell
+$source = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Lunar Atlas Source Archive/JAXA/Kaguya/TC-Ortho-v2.0'
+$overflow = 'D:/Lunar Atlas Source Archive/JAXA/Kaguya/TC-Ortho-v2.0'
+$cache = Join-Path $env:LOCALAPPDATA 'Unphased/lunar-atlas/kaguya-native'
+python tools/prepare-kaguya-copernicus.py --archive $source --archive $overflow --out $cache --all-downloaded
+```
+
+The batch takes a snapshot of complete IMG/LBL/SHA-256 sets at launch, verifies
+the hashes for newly processed inputs and skips completed cache packages.
+Rerun the same command after more originals finish. File names and geometry
+follow the JAXA labels, including the zero-meridian wrap. The batch keeps a
+300 GB free-space reserve. The per-product files live in the `kaguya-native`
+subfolder of the Atlas cache root. To transfer these particular files, copy that
+subfolder to the same location on a machine with 0.11.24.0 or later.
+[JAXA original data](https://data.darts.isas.jaxa.jp/pub/pds3/sln-l-tc-5-ortho-map-v2.0/) · [ISAS data policy](https://www.isas.jaxa.jp/en/researchers/data-policy/)
