@@ -188,13 +188,9 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnSiteChanged(object sender, PropertyChangedEventArgs e) {
             if (e.PropertyName == nameof(PluginSettings.AtlasGpuPhoto)) {
                 Dispatcher.InvokeAsync(async () => {
-                    if (dock?.AtlasSettings.AtlasGpuPhoto == true && displayed is { Photo: true, Globe: null }) {
-                        await LunarGpuPhoto.Warm();
-                        if (dock?.AtlasSettings.AtlasGpuPhoto == true) RequestDetail();
-                    } else {
-                        _ = Task.Run(LunarGpuPhoto.Clear);
-                        RequestDetail();
-                    }
+                    if (displayed is not { Photo: true, Globe: null }) return;
+                    if (dock?.AtlasSettings.AtlasGpuPhoto == true) await LunarGpuPhoto.Warm();
+                    if (displayed is { Photo: true, Globe: null }) RequestDetail();
                 });
                 return;
             }

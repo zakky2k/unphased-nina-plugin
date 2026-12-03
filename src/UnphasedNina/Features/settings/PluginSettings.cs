@@ -12,8 +12,10 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
+using Zakfo.Unphased.Features.atlas;
 using Zakfo.Unphased.Features.planner;
 // NINA.Core.Utility has a RelayCommand of its own; the commands here are the
 // CommunityToolkit ones, whose WPF integration N.I.N.A. also uses.
@@ -548,6 +550,9 @@ namespace Zakfo.Unphased.Features.settings {
             set {
                 if (atlasGpuPhoto == value) return;
                 atlasGpuPhoto = value;
+                if (!value) _ = Task.Run(() => {
+                    if (!AtlasGpuPhoto) LunarGpuPhoto.Clear();
+                });
                 SaveGlobal();
                 RaisePropertyChanged(nameof(AtlasGpuPhoto));
             }
