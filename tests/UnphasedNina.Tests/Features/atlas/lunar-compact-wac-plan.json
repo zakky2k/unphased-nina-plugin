@@ -1,0 +1,13 @@
+{
+  "Scenes": [
+    { "Name": "copernicus-5000", "Instant": "2026-01-29T10:00:00Z", "Latitude": 9.62, "Longitude": -20.08, "Zoom": 50, "Width": 768, "Height": 512, "ExpectPolarColour": true },
+    { "Name": "north-polar-5000", "Instant": "2027-03-18T19:00:00Z", "Latitude": 74, "Longitude": -50, "Zoom": 50, "Width": 768, "Height": 512, "ExpectPolarColour": true },
+    { "Name": "south-transition-5000", "Instant": "2026-01-29T10:00:00Z", "Latitude": -60, "Longitude": -25, "Zoom": 50, "Width": 768, "Height": 512, "ExpectPolarColour": true }
+  ],
+  "Elevation": ["elevation-64.tiles"],
+  "Photos": ["color-2025-full.tiles"],
+  "Caps": ["polar-60"],
+  "WacSectors": ["wac-emp-e300n3150-304", "wac-emp-e300s3150-304", "wac-emp-p900n0000-304", "wac-emp-p900s0000-304"],
+  "Policies": [{ "Name": "fine-edges", "Fine": true, "Edges": true }],
+  "Repeats": 1
+}
