@@ -28,6 +28,37 @@ public sealed class LunarAccelerationBenchmark {
         double FramesPerSecond, double MedianFrameMs, double P95FrameMs);
     private sealed record Candidate(string CaseSha256, string Device, double[] Milliseconds);
 
+    [Test, Explicit("Replays a wide Sinus Iridum viewport using installed WAC tiles.")]
+    public void MeasureSinusIridumPhotoAtIntermediateZoom() {
+        const int width = 2528, height = 869;
+        var target = LunarProjection.Direction(47.50, -31.42);
+        var geometry = LunarAtlasGeometry.Calculate(Instant, Prague) with { Sun = target };
+        var view = new LunarProjection(geometry, false);
+        Assert.That(view.TryProject(target, out var centre), Is.True);
+        Assert.That(LunarWacPhoto.HasInstalled, Is.True, "Install the WAC sectors first.");
+        LunarAtlasRenderer.Render(view, new Rect(-1, -1, 2, 2), 128, 128, CancellationToken.None);
+        foreach (int zoom in new[] { 10, 14, 22, 32, 48 }) {
+            double spanY = 2d / zoom, spanX = spanY * width / height;
+            var crop = new Rect(centre.X - spanX / 2, centre.Y - spanY / 2, spanX, spanY);
+            foreach (bool wacEnabled in new[] { false, true }) {
+                using var wac = wacEnabled ? LunarWacPhoto.OpenInstalled() : null;
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(16));
+                var watch = Stopwatch.StartNew();
+                try {
+                    var image = LunarAtlasRenderer.Render(view, crop, width, height, limit.Token,
+                        detail: true, wacPhoto: wac, daySideDetail: true);
+                    var ms = watch.Elapsed.TotalMilliseconds;
+                    byte[] pixels = new byte[width * height * 4];
+                    image.CopyPixels(pixels, width * 4, 0);
+                    TestContext.Progress.WriteLine($"{zoom * 100}% WAC {wacEnabled}: {ms:F0} ms, "
+                        + Convert.ToHexString(SHA256.HashData(pixels)));
+                } catch (OperationCanceledException) when (limit.IsCancellationRequested) {
+                    TestContext.Progress.WriteLine($"{zoom * 100}% WAC {wacEnabled}: exceeded 16 s");
+                }
+            }
+        }
+    }
+
     [Test, Explicit("Checks Direct3D availability and measures the CPU work in a native WAC 304 ppd cache build.")]
     public void ProfileCacheBuildAndCheckGpu() {
         int hr = D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0, [0xb100, 0xb000], 2, 7,

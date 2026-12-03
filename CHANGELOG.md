@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.24.0 Beta
+
+- Extended the native Kaguya photo to use prepared local JAXA source tiles
+  outside Copernicus, with bounded readers and fallback at coverage edges.
+- Fixed a large intermediate-zoom delay near the lunar limb by retaining
+  each WAC sector's decoded tiles across a wider scanline.
+
 ## 0.11.23.0 Beta
 
 - Added an opt-in Copernicus photo from the native JAXA Kaguya Terrain Camera
