@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.21.0 Beta
+
+- Restored physically visible sunlight on crater rims and peaks beyond the geometric
+  terminator. Terrain checks extend into a band of up to 15° and deeper night keeps the
+  lightweight base photo.
+
 ## 0.11.20.0 Beta
 
 - WAC_EMP menus use the active theme foreground and show which tier is active.

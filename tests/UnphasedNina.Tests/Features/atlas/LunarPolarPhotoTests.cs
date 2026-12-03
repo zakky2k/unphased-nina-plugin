@@ -308,10 +308,40 @@ public sealed class LunarPolarPhotoTests {
         }
         Assert.That(changedDay && retainedGlobeDetail, Is.True);
         var counts = new LunarShadowRelief.MarchCounters();
-        LunarShadowRelief.Render(frame, new Rect(.005, -.025, .02, .05), width, height, CancellationToken.None,
+        var deepNight = new LunarProjection(geometry with { Sun = new(0, 0, -1) }, false);
+        LunarShadowRelief.Render(deepNight, new Rect(.005, -.025, .02, .05), width, height, CancellationToken.None,
             refineEdges: true, grazingSunlight: true, counters: counts, daySideDetail: true);
         Assert.That(counts.Rays, Is.Zero);
         Assert.That(counts.Probes, Is.Zero);
+    }
+
+    [Test]
+    public void TwilightLightsAnExposedRimButRejectsTerrainBelowTheHorizon() {
+        const int width = 2048, height = width / 2;
+        var ridge = new float[width * height];
+        for (int row = 0; row < height; row++) {
+            ridge[row * width + width / 2 - 2] = 18;
+            ridge[row * width + width / 2 - 1] = 16;
+            ridge[row * width + width / 2] = 13;
+        }
+        var relief = new LunarElevation.HeightGrid(ridge, width, height);
+        var flat = new LunarElevation.HeightGrid(Enumerable.Repeat(16f, 64 * 32).ToArray(), 64, 32);
+        Assert.That(Render(3, relief, dayOnly: false).Alpha, Is.EqualTo(255), "former approximately 2° strip");
+        var rim = Render(3, relief, dayOnly: true);
+        Assert.That(rim.Alpha, Is.LessThan(255));
+        Assert.That(rim.Rays, Is.Positive);
+        Assert.That(Render(3, flat, dayOnly: true).Alpha, Is.EqualTo(255));
+        Assert.That(Render(15, relief, dayOnly: true), Is.EqualTo((255, 0L)));
+
+        static (int Alpha, long Rays) Render(double depression, LunarElevation.HeightGrid grid, bool dayOnly) {
+            float angle = (float)(depression * Math.PI / 180);
+            var geometry = new LunarAtlasGeometry(new(1, 0, 0), new(-MathF.Sin(angle), MathF.Cos(angle), 0),
+                new(0, 0, 1), new(0, 0, 1), new(0, 0, 1), 384400);
+            var counters = new LunarShadowRelief.MarchCounters();
+            var mask = LunarShadowRelief.Render(new LunarProjection(geometry, false), new Rect(-.0001, -.0001, .0002, .0002),
+                1, 1, CancellationToken.None, grid: grid, grazingSunlight: true, counters: counters, daySideDetail: dayOnly);
+            return (Bytes(mask)[3], counters.Rays);
+        }
     }
 
     [Test]
