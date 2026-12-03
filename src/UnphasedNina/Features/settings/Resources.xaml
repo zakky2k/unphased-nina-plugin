@@ -269,6 +269,11 @@
                               Margin="0,4,0,0" HorizontalAlignment="Left"
                               ToolTip="Accelerates terrain lighting and full-resolution shadows with a supported Direct3D adapter and 4 GiB of dedicated memory. Uses CPU during startup or when GPU relief is unavailable."
                               IsChecked="{Binding Settings.AtlasGpuRelief, Mode=TwoWay}" />
+                    <CheckBox Content="GPU acceleration for zoomed Photo imagery" Style="{StaticResource OverlaySwitchStyle}"
+                              Margin="0,4,0,0" HorizontalAlignment="Left"
+                              ToolTip="Projects and blends the Earth-facing photo on a supported Direct3D adapter with 4 GiB dedicated memory. Keeps visible photo tiles in graphics memory for nearby pans and zooms."
+                              IsChecked="{Binding Settings.AtlasGpuPhoto, Mode=TwoWay}"
+                              AutomationProperties.Name="GPU acceleration for zoomed Photo imagery" />
                 </StackPanel>
             </planner:ControlGroup>
 

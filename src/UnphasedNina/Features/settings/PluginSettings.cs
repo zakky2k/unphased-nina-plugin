@@ -93,6 +93,7 @@ namespace Zakfo.Unphased.Features.settings {
             atlasPhotoContrast = DefaultPhotoContrast;
         private bool atlasFullShadowResolution;
         private bool atlasGpuRelief;
+        private bool atlasGpuPhoto;
         // What Reset All restores, until the person sets their own on the Options page.
         private bool atlasDefaultNightInvert = true, atlasDefaultNightLabels, atlasDefaultGrid,
             atlasDefaultLandings = true, atlasDefaultFullShadowResolution;
@@ -207,6 +208,7 @@ namespace Zakfo.Unphased.Features.settings {
                     && highContrast.ValueKind == JsonValueKind.True;
                 atlasFullShadowResolution = Flag("atlasFullShadowResolution", atlasFullShadowResolution);
                 atlasGpuRelief = Flag("atlasGpuRelief", atlasGpuRelief);
+                atlasGpuPhoto = Flag("atlasGpuPhoto", atlasGpuPhoto);
                 atlasDefaultOverlayDetail = Number("atlasDefaultOverlayDetail", atlasDefaultOverlayDetail, 0, 1);
                 atlasDefaultShadowIntensity = Number("atlasDefaultShadowIntensity", atlasDefaultShadowIntensity, 0, 1);
                 atlasDefaultPhotoContrast = Number("atlasDefaultPhotoContrast", atlasDefaultPhotoContrast,
@@ -538,6 +540,16 @@ namespace Zakfo.Unphased.Features.settings {
                 atlasGpuRelief = value;
                 SaveGlobal();
                 RaisePropertyChanged(nameof(AtlasGpuRelief));
+            }
+        }
+
+        public bool AtlasGpuPhoto {
+            get => atlasGpuPhoto;
+            set {
+                if (atlasGpuPhoto == value) return;
+                atlasGpuPhoto = value;
+                SaveGlobal();
+                RaisePropertyChanged(nameof(AtlasGpuPhoto));
             }
         }
 
@@ -1032,6 +1044,7 @@ namespace Zakfo.Unphased.Features.settings {
                     atlasLabelSizesShifted = true,
                     atlasFullShadowResolution,
                     atlasGpuRelief,
+                    atlasGpuPhoto,
                     atlasDefaultOverlayDetail, atlasDefaultShadowIntensity, atlasDefaultPhotoContrast,
                     atlasDefaultFullShadowResolution,
                     atlasDefaultNightInvert, atlasDefaultNightLabels, atlasDefaultGrid, atlasDefaultLandings,

@@ -1,5 +1,21 @@
 # Handoff
 
+## GPU photo projection and tile reuse
+
+The 0.11.25.0 Beta adds **GPU acceleration for zoomed Photo imagery** in
+N.I.N.A. Options under **Unphased Nights → Lunar Atlas Defaults**. It is off
+by default and uses the same plugin package and installed photo caches. The
+Earth-facing detail renderer projects and blends photo layers with Direct3D
+11. It retains up to 384 MiB of tiles across pans and zooms. Photo and relief
+acceleration have separate settings.
+
+The RTX 4090 replay at Sinus Iridum took 13.7 ms with GPU photo and 790.9 ms
+with CPU photo at 1,400%, and 15.2 ms and 425.6 ms at 2,200%. Those are warm
+photo-stage medians. The zoom gesture reused all 113 required tiles. GPU
+slope lighting with GPU photo brought the same views to 30.4 and 27.0 ms.
+The fixed-view photo, layer boundary, and existing GPU relief tests passed.
+[Benchmarks and replay command](LUNAR-ATLAS-ACCELERATION.md#gpu-photo-projection-and-blending)
+
 ## Downloaded Kaguya coverage and intermediate zoom
 
 The 0.11.24.0 Beta reads the per-product Kaguya caches under the Atlas root's
@@ -61,8 +77,7 @@ A warm RTX 4090 drew the 1536 × 1024 Hermite twilight shadow mask in about
 30 ms versus 20 s on CPU. 0.135% of shadow pixels differed by at least 16 levels
 out of 255. In the 768 × 512 day-lit Hermite crop the slope-lit photo
 took 177 ms on CPU and 88 ms with GPU slopes. Cold upload and shader preparation
-take 11–14 s in the background. Photo sampling, WPF presentation, globe motion
-and cache building retain their existing paths.
+take 11–14 s in the background. This benchmark used CPU photo sampling.
 The validated Beta archive was deployed locally and all six files matched
 the validated release ZIP. The prior installation is in
 `artifacts/backup-before-01122-20261203-014526`.

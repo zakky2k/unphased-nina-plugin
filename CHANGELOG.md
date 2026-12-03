@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.25.0 Beta
+
+- Added opt-in GPU projection and blending for zoomed Earth-facing Photo views.
+  The renderer reuses visible tiles across pans and zooms and can use GPU photo
+  acceleration independently of GPU terrain relief.
+
 ## 0.11.24.0 Beta
 
 - Extended the native Kaguya photo to use prepared local JAXA source tiles

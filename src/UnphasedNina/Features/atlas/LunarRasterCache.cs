@@ -11,7 +11,7 @@ namespace Zakfo.Unphased.Features.atlas {
     // A ZIP index gives random access to locally compressed tiles. Decode a bounded set per
     // render so that large assets never need a full native-resolution bitmap in memory.
     internal static class LunarRasterCache {
-        private const int Side = 512;
+        internal const int Side = 512;
         private const int PreviewFactor = 4;
         private const int TileLimit = 64;
 
@@ -228,6 +228,13 @@ namespace Zakfo.Unphased.Features.atlas {
             internal int ColorAt(int x, int y) {
                 var data = Pixel(x, y, out int offset);
                 return data[offset] | data[offset + 1] << 8 | data[offset + 2] << 16;
+            }
+
+            internal LunarGpuPhotoTile ReadPhotoTile(int col, int row) {
+                if (channels != 3) throw new InvalidOperationException("The opened raster stores elevation.");
+                int w = Math.Min(Side, Width - col * Side);
+                int h = Math.Min(Side, Height - row * Side);
+                return LunarGpuPhotoGrid.ReadBgr(RawTile(col, row), w, w, h, 0, 0);
             }
 
             private byte[] Pixel(int x, int y, out int offset) {

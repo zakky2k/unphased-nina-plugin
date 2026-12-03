@@ -37,8 +37,8 @@ the background on Earth-facing Photo entry. Warm timings include GPU readback.
 These are render-stage measurements with the installed WAC tiles and the same
 terrain on both sides. The day-lit Hermite detail photo took a median 177 ms with
 CPU slopes and 88 ms with GPU slopes, including sampling and readback. The
-mean rendered channel error was 0.003/255 for that crop. Photo tile decoding,
-projection and color sampling still use CPU. WPF presents the returned bitmap.
+mean rendered channel error was 0.003/255 for that crop with CPU photo
+projection. WPF presents the returned bitmap.
 Globe motion, cache building and the live N.I.N.A. click-to-settled interval
 have separate benchmarks.
 
@@ -91,8 +91,8 @@ a suitable graphics adapter and use the vector globe as the low-cost option.
 
 ### Sinus Iridum at intermediate zoom
 
-On the reported desktop, GPU relief was enabled and the 64 ppd DEM was selected.
-Photo sampling runs on CPU. Near the limb, a wide WAC scanline can span more
+In the original replay, GPU relief was enabled and the 64 ppd DEM was selected.
+Photo sampling ran on CPU. Near the limb, a wide WAC scanline can span more
 than the old 16-tile cache, causing repeated PNG decoding. The detail photo and
 shadow jobs share a worker, so a stalled photo can also delay the shadow update.
 The 0.11.24.0 Beta keeps up to 64 decoded tiles per WAC sector and skips NASA
@@ -107,6 +107,46 @@ the terrain stages remains independent of the selected photo region.
 
 ```powershell
 dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.MeasureSinusIridumPhotoAtIntermediateZoom'
+```
+
+### GPU photo projection and blending
+
+In 0.11.25.0 Beta, enable **GPU acceleration for zoomed Photo imagery** under
+**Options → Unphased Nights → Lunar Atlas Defaults**. The setting is off on
+first install and independent of GPU terrain relief. It runs in zoomed
+Earth-facing Photo views on a Direct3D 11 hardware adapter with at least 4 GiB
+of dedicated memory. The shader projects the view and blends the selected
+NASA, WAC and regional layers. The CPU decodes source tiles as needed. The GPU
+retains up to 384 MiB of photo tiles and reuses them on later frames. CPU
+rendering covers unavailable hardware and views outside that tile budget.
+
+The RTX 4090 replay used the 2,528 × 869 Sinus Iridum viewport at 47.50°N,
+31.42°W with the NASA 2025 base photo and installed WAC sectors. Each median
+covers an exact repeat, a pan of 2.5% of the viewport width, and the return.
+The slope comparison keeps GPU slope lighting enabled in both columns with
+the 64 ppd LOLA DEM. These render times include CPU tile loading where needed
+and GPU bitmap readback. WPF presentation and cast shadows are separate stages.
+
+| Stage | Zoom | GPU photo off | GPU photo on |
+|---|---:|---:|---:|
+| Photo projection and blending | 1,400% | 790.9 ms | 13.7 ms |
+| Photo projection and blending | 2,200% | 425.6 ms | 15.2 ms |
+| Photo and GPU slope lighting | 1,400% | 820.1 ms | 30.4 ms |
+| Photo and GPU slope lighting | 2,200% | 450.2 ms | 27.0 ms |
+
+Background shader and tile-bank setup took about 1 s. The first photo frame at
+1,400% took 717.9 ms with a prepared device and a cold tile bank. It uploaded
+263 tiles. The pan needed five new tiles out of 257 and the zoom to 2,200%
+reused all 113 tiles it needed. The mean image difference was 0.002 levels out
+of 255. The layer checks included both WAC cap boundaries, longitude zero,
+the terminator and red palette, and Copernicus and downloaded Kaguya coverage.
+
+Select the NASA 2025 base photo and install the WAC sectors, native Copernicus
+cache and 64 ppd LOLA elevation cache to reproduce the runs. Logs from the
+desktop are in `artifacts/lunar-gpu-photo/replay-final.log`.
+
+```powershell
+dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.MeasureSinusIridumGpuPhotoProjection|FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.GpuPhotoPreservesDaylightAndSourceBoundaries' --logger 'console;verbosity=normal'
 ```
 
 ### Globe presentation

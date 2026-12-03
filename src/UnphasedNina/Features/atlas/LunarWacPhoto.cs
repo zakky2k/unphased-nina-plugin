@@ -60,6 +60,16 @@ namespace Zakfo.Unphased.Features.atlas {
         internal static LunarWacPhoto OpenInstalled(bool colourOnly = false) => new(Products.Select(product =>
             (!colourOnly || product.Pitch == 152) && product.InstalledBytes > 0 ? product : null).ToArray());
 
+        internal LunarWacProduct ProductAt(int index) => products[index];
+
+        internal LunarPolarPhoto OpenProduct(int index) {
+            if (!opened[index]) {
+                photos[index] = products[index]?.TryOpen();
+                opened[index] = true;
+            }
+            return photos[index];
+        }
+
         internal bool TrySample(double latitude, double longitude, out float red, out float green,
             out float blue, out float weight) {
             longitude %= 360;
@@ -78,11 +88,8 @@ namespace Zakfo.Unphased.Features.atlas {
             out float blue, out float weight) {
             int first = sector * 2;
             for (int i = first; i < first + 2; i++) {
-                if (!opened[i]) {
-                    photos[i] = products[i]?.TryOpen();
-                    opened[i] = true;
-                }
-                if (photos[i] != null && photos[i].TrySample(latitude, longitude, out red, out green, out blue, out weight))
+                var photo = OpenProduct(i);
+                if (photo != null && photo.TrySample(latitude, longitude, out red, out green, out blue, out weight))
                     return true;
             }
             red = green = blue = weight = 0;
