@@ -157,7 +157,10 @@ public sealed class LunarRenderBenchmark {
         var inputs = files.Select(file => new FileInfo(Path.Combine(source, file)))
             .Concat(overlays.SelectMany(key => new[] { key + ".tiles", key + ".json" })
                 .Select(file => new FileInfo(Path.Combine(overlaySource, file)))).ToArray();
-        var wacInputs = wacProducts.Select(product => new FileInfo(Path.Combine(overlaySource, product.Key + ".tiles"))).ToArray();
+        var wacInputs = wacProducts.Select(product => {
+            var prepared = new FileInfo(Path.Combine(overlaySource, product.Key + ".tiles"));
+            return prepared.Exists ? prepared : new FileInfo(Path.Combine(overlaySource, Path.GetFileName(product.InstalledPath)));
+        }).ToArray();
         foreach (var input in inputs.Concat(wacInputs))
             Assert.That(input.Exists, $"Missing benchmark cache: {input.FullName}");
         Assert.That(!Directory.Exists(output) || !Directory.EnumerateFileSystemEntries(output).Any(),

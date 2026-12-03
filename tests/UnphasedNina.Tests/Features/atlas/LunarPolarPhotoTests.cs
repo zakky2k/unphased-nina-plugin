@@ -434,20 +434,24 @@ public sealed class LunarPolarPhotoTests {
     public void TransfersRealAtlasCachesWithoutRebuilding() {
         string fixture = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_CACHE_TRANSFER_FIXTURE")
             ?? throw new InvalidOperationException("Set UNPHASED_LUNAR_CACHE_TRANSFER_FIXTURE first.");
-        string source = Directory.CreateDirectory(Path.Combine(folder, "source")).FullName;
-        foreach (var file in LunarAtlasCacheBundle.Installed(fixture))
-            File.Copy(Path.Combine(fixture, file.Name), Path.Combine(source, file.Name));
-        string overlays = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_BENCH_OVERLAYS");
-        if (Directory.Exists(overlays)) {
-            foreach (var sector in LunarWacPhoto.Products.Where(product => product.Pitch == 304)) {
-                string installed = Path.Combine(source, Path.GetFileName(sector.InstalledPath));
-                if (!File.Exists(installed)) File.Copy(Path.Combine(overlays, sector.Key + ".tiles"), installed);
+        string bundle = fixture;
+        if (!File.Exists(Path.Combine(fixture, LunarAtlasCacheBundle.ManifestName))) {
+            string source = Directory.CreateDirectory(Path.Combine(folder, "source")).FullName;
+            foreach (var file in LunarAtlasCacheBundle.Installed(fixture))
+                File.Copy(Path.Combine(fixture, file.Name), Path.Combine(source, file.Name));
+            string overlays = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_BENCH_OVERLAYS");
+            if (Directory.Exists(overlays)) {
+                foreach (var sector in LunarWacPhoto.Products.Where(product => product.Pitch == 304)) {
+                    string installed = Path.Combine(source, Path.GetFileName(sector.InstalledPath));
+                    if (!File.Exists(installed)) File.Copy(Path.Combine(overlays, sector.Key + ".tiles"), installed);
+                }
             }
+            bundle = Path.Combine(folder, "bundle");
+            var files = LunarAtlasCacheBundle.Installed(source);
+            Assert.That(files, Is.Not.Empty);
+            LunarAtlasCacheBundle.ExportAsync(source, bundle, files, null, CancellationToken.None).GetAwaiter().GetResult();
         }
-        string bundle = Path.Combine(folder, "bundle"), target = Path.Combine(folder, "receiver");
-        var files = LunarAtlasCacheBundle.Installed(source);
-        Assert.That(files, Is.Not.Empty);
-        LunarAtlasCacheBundle.ExportAsync(source, bundle, files, null, CancellationToken.None).GetAwaiter().GetResult();
+        string target = Path.Combine(folder, "receiver");
         var entries = LunarAtlasCacheBundle.Read(bundle);
         LunarAtlasCacheBundle.ImportAsync(bundle, target, entries, null, CancellationToken.None).GetAwaiter().GetResult();
         Assert.That(LunarAtlasCacheBundle.Missing(target, entries), Is.Empty);

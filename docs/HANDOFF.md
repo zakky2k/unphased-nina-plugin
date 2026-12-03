@@ -1,5 +1,18 @@
 # Handoff
 
+## Compact high-resolution Atlas sidecar
+
+`artifacts/lunar-compact/Atlas-Compact-WAC-304.zip` is a 3.12 GB local sidecar
+built from the 6.09 GB installed cache set. Its ten WAC zones retain native
+sampling, registration and validity geometry. It includes the NASA 27K base,
+LOLA 64 ppd global terrain, 60 m caps, and the optional 21 m Copernicus
+Kaguya pilot. Matching 5,000% Copernicus, north polar, and south transition
+replays show a mean absolute RGB error of 0.67–1.05 levels out of 255 and
+identical alpha, WAC coverage and shadow masks. The package and native
+importer validation use a scratch folder and the installed originals remain
+available. See `artifacts/lunar-compact/comparison-5000.png`.
+[Build, import and reproduction commands](LUNAR-ATLAS-COMPACT-BUNDLE.md)
+
 ## Direct3D 11 deep-zoom Photo relief
 
 The opt-in GPU setting in 0.11.22.0 Beta uses the 64 ppd LOLA elevation tiles
@@ -10,6 +23,9 @@ out of 255. In the 768 × 512 day-lit Hermite crop the slope-lit photo
 took 177 ms on CPU and 88 ms with GPU slopes. Cold upload and shader preparation
 take 11–14 s in the background. Photo sampling, WPF presentation, globe motion
 and cache building retain their existing paths.
+The validated Beta archive was deployed locally and all six files matched
+the validated release ZIP. The prior installation is in
+`artifacts/backup-before-01122-20261203-014526`.
 [GPU benchmark and replay command](LUNAR-ATLAS-ACCELERATION.md#deep-zoom-photo-gpu-benchmark)
 
 ## High-resolution viewport priority and Kaguya intake
