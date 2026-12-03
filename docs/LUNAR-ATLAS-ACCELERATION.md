@@ -129,13 +129,13 @@ and GPU bitmap readback. WPF presentation and cast shadows are separate stages.
 
 | Stage | Zoom | GPU photo off | GPU photo on |
 |---|---:|---:|---:|
-| Photo projection and blending | 1,400% | 790.9 ms | 13.7 ms |
-| Photo projection and blending | 2,200% | 425.6 ms | 15.2 ms |
-| Photo and GPU slope lighting | 1,400% | 820.1 ms | 30.4 ms |
-| Photo and GPU slope lighting | 2,200% | 450.2 ms | 27.0 ms |
+| Photo projection and blending | 1,400% | 788.1 ms | 18.5 ms |
+| Photo projection and blending | 2,200% | 433.5 ms | 15.4 ms |
+| Photo and GPU slope lighting | 1,400% | 817.2 ms | 23.8 ms |
+| Photo and GPU slope lighting | 2,200% | 446.5 ms | 29.5 ms |
 
 Background shader and tile-bank setup took about 1 s. The first photo frame at
-1,400% took 717.9 ms with a prepared device and a cold tile bank. It uploaded
+1,400% took 724.5 ms with a prepared device and a cold tile bank. It uploaded
 263 tiles. The pan needed five new tiles out of 257 and the zoom to 2,200%
 reused all 113 tiles it needed. The mean image difference was 0.002 levels out
 of 255. The layer checks included both WAC cap boundaries, longitude zero,
@@ -143,7 +143,7 @@ the terminator and red palette, and Copernicus and downloaded Kaguya coverage.
 
 Select the NASA 2025 base photo and install the WAC sectors, native Copernicus
 cache and 64 ppd LOLA elevation cache to reproduce the runs. Logs from the
-desktop are in `artifacts/lunar-gpu-photo/replay-final.log`.
+desktop are in `artifacts/lunar-gpu-photo/replay-release.log`.
 
 ```powershell
 dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.MeasureSinusIridumGpuPhotoProjection|FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.GpuPhotoPreservesDaylightAndSourceBoundaries' --logger 'console;verbosity=normal'

@@ -6,17 +6,18 @@ The 0.11.25.0 Beta adds **GPU acceleration for zoomed Photo imagery** in
 N.I.N.A. Options under **Unphased Nights → Lunar Atlas Defaults**. It is off
 by default and uses the same plugin package and installed photo caches. The
 Earth-facing detail renderer projects and blends photo layers with Direct3D
-11. It retains up to 384 MiB of tiles across pans and zooms. Photo and relief
-acceleration have separate settings.
+11. It retains up to 384 MiB of tiles across pans and zooms and releases them
+when GPU photo is switched off. Photo and relief acceleration have separate
+settings.
 
-The RTX 4090 replay at Sinus Iridum took 13.7 ms with GPU photo and 790.9 ms
-with CPU photo at 1,400%, and 15.2 ms and 425.6 ms at 2,200%. Those are warm
+The RTX 4090 replay at Sinus Iridum took 18.5 ms with GPU photo and 788.1 ms
+with CPU photo at 1,400%, and 15.4 ms and 433.5 ms at 2,200%. Those are warm
 photo-stage medians. The zoom gesture reused all 113 required tiles. GPU
-slope lighting with GPU photo brought the same views to 30.4 and 27.0 ms.
+slope lighting with GPU photo brought the same views to 23.8 and 29.5 ms.
 The fixed-view photo, layer boundary, and existing GPU relief tests passed.
 [Benchmarks and replay command](LUNAR-ATLAS-ACCELERATION.md#gpu-photo-projection-and-blending)
 
-The standard Beta package was built from `42b527e` with 44 core and 283 plugin
+The standard Beta package was built from `e7f102a` with 44 core and 283 plugin
 tests passing. All six local N.I.N.A. plugin files match the validated archive
 `artifacts/release/UnphasedNina.0.11.25.0.zip`. The previous installation is in
 `artifacts/backup-before-01125-20261203-230005373`. See the file hashes in
