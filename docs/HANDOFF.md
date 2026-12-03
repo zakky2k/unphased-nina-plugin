@@ -8,6 +8,13 @@ from the 16 archived JAXA originals. The 1.11 GB package is at
 It covers 3–15°N and 27–15°W. A 128 ppd overview and 512 ppd midlevel support
 wider views. The source coordinates match the PDS labels and are retained.
 The prior 21 m Moon Trek cache remains a separate choice.
+The local 0.11.23.0 Beta and the native cache were installed and matched their
+recorded hashes. The native photo is available as an opt-in choice. The
+previous plugin is backed up in `artifacts/backup-before-01123-20261203-082103`.
+The final import replay validated and copied the cache in about 18 seconds.
+The fixed-view photo and slope stage took 32 ms at Fit, 98 ms at 5,000%, and
+259 ms at 19,200%. The comparison and both replay logs are in
+`artifacts/kaguya-copernicus-native`.
 [Source, import and reproduction commands](LUNAR-KAGUYA-ROLLOUT.md#copernicus-native-cache)
 
 ## Compact high-resolution Atlas sidecar
