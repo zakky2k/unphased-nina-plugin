@@ -1,5 +1,17 @@
 # Handoff
 
+## Twilight relief and GPU preparation
+
+The 0.11.21.0 Beta restores sunlight on exposed rims and peaks beyond the geometric
+terminator. The shadow renderer considers a band up to 15°, with global and per-sample
+horizon checks for the installed terrain. Night-side photographic detail still uses
+the base overview. Tests cover a sunlit ridge at 3°, dark flat ground and deep night.
+
+The acceleration harness now measures WAC cache building by stage and can probe a native
+Direct3D 11 hardware device. It also isolates elevation-slope sampling alongside the
+existing photo, shadow and composition benchmarks. The roadmap covers conversion,
+elevation, shadows and map presentation in the same plugin. [GPU preparation and benchmarks](LUNAR-ATLAS-ACCELERATION.md#gpu-work-by-rendering-stage)
+
 ## WAC menu and daylight rendering
 
 The 0.11.20.0 Beta uses the theme foreground for WAC_EMP navigation and marks the active

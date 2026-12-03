@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
@@ -51,7 +52,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private static readonly double[] Gain = [1.01291, 1.00442, 1.00949];
 
         internal static void Build(string output, LunarWacProduct product, IReadOnlyList<LunarWacBand> sources,
-            LunarWacRecipe recipe, CancellationToken token) {
+            LunarWacRecipe recipe, CancellationToken token, LunarWacBuildProfile profile = null) {
             bool detail = product.Pitch == 304;
             var coarse = product with { Pitch = 152 };
             double scale = product.Polar ? coarse.ScaleKm / product.ScaleKm : product.Pitch / 152d;
@@ -64,14 +65,20 @@ namespace Zakfo.Unphased.Features.atlas {
             using var archive = new ZipArchive(File.Create(output), ZipArchiveMode.Create);
             for (int top = 0; top < product.Height; top += Tile) {
                 token.ThrowIfCancellationRequested();
+                long stage = profile == null ? 0 : Stopwatch.GetTimestamp();
                 int height = Math.Min(Tile, product.Height - top);
                 // Include one spare row at either end for rounding of the float interpolation coordinates.
                 int first = (int)Math.Floor(ToCoarse(top)) - 1, last = (int)Math.Floor(ToCoarse(top + height - 1)) + 2;
                 for (int i = 0; i < 3; i++) sources[i].ReadRows(first, last);
                 if (detail) sources[3].ReadRows(top - finePad, top + height - 1 + finePad);
+                if (profile != null) {
+                    profile.ReadRowsTicks += Stopwatch.GetTimestamp() - stage;
+                    stage = Stopwatch.GetTimestamp();
+                }
 
                 var tiles = new byte[columns][];
                 Parallel.For(0, columns, options, col => {
+                    long worker = profile == null ? 0 : Stopwatch.GetTimestamp();
                     int left = col * Tile, width = Math.Min(Tile, product.Width - left);
                     var modulation = detail ? DetailTile(product, recipe, sources[3], top, left, height, width, scale) : null;
                     byte[] pixels = new byte[height * width * 4];
@@ -92,17 +99,28 @@ namespace Zakfo.Unphased.Features.atlas {
                             pixels[4 * pixel + 3] = 255;
                         }
                     }
+                    if (profile != null) {
+                        Interlocked.Add(ref profile.PixelWorkerTicks, Stopwatch.GetTimestamp() - worker);
+                        worker = Stopwatch.GetTimestamp();
+                    }
                     var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
                     var encoder = new PngBitmapEncoder();
                     encoder.Frames.Add(BitmapFrame.Create(bitmap));
                     using var png = new MemoryStream();
                     encoder.Save(png);
                     tiles[col] = png.ToArray();
+                    if (profile != null)
+                        Interlocked.Add(ref profile.EncodeWorkerTicks, Stopwatch.GetTimestamp() - worker);
                 });
+                if (profile != null) {
+                    profile.TileBandTicks += Stopwatch.GetTimestamp() - stage;
+                    stage = Stopwatch.GetTimestamp();
+                }
                 for (int col = 0; col < columns; col++) {
                     using var entry = archive.CreateEntry($"{col}-{top / Tile}", CompressionLevel.NoCompression).Open();
                     entry.Write(tiles[col]);
                 }
+                if (profile != null) profile.WriteArchiveTicks += Stopwatch.GetTimestamp() - stage;
             }
             using var manifest = archive.CreateEntry("manifest.json").Open();
             object geometry = product.Polar ? new {

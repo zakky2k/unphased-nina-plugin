@@ -67,18 +67,19 @@ backend, so the GPU mask comparison is ready for a candidate implementation.
 
 ## Daylight detail benchmark
 
-The Earth-facing Atlas uses the base-photo overview on the geometric night side and fades
-extra detail in on the daylight side. A dark crop can skip optional photo caches, terrain
-slopes and cast-shadow rays entirely. Globe photo keeps its unlit coverage on both sides.
-The benchmark compares the former and current rules over the same 768 × 512 Hermite A
-crop using a mixed and fully dark replay of the Sun direction.
+The Earth-facing Atlas uses the base-photo overview on the geometric night side and
+fades extra photo detail in on the daylight side. Since 0.11.21.0, the shadow mask
+reveals exposed terrain beyond the terminator. Its 15° test band is an upper limit.
+The Moon's curvature and the maximum height in the DEM can rule out the Sun at
+shallower depressions. A deep-night crop skips detail imagery, slopes and rays.
+Globe photo keeps its unlit coverage on both sides.
 
 ```powershell
 dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.MeasureDaySideOnlyDetail' --logger 'console;verbosity=normal'
 ```
 
-Two-run averages on the desktop with the 64 ppd global DEM, 60 m caps and installed
-WAC 304 ppd imagery:
+Historical 0.11.20.0 two-run averages with the 64 ppd global DEM, 60 m caps and
+installed WAC 304 ppd imagery, when the shadow pass used a strict geometric terminator:
 
 | Hermite A replay | Shadow mask before → after | Photo before → after | Terrain rays before → after |
 |---|---:|---:|---:|
@@ -86,3 +87,33 @@ WAC 304 ppd imagery:
 | Fully dark | 517 ms → 2.5 ms | 117 ms → 8.7 ms | 52,088 → 0 |
 
 These are individual render-stage timings for the fixed crop.
+
+## GPU work by rendering stage
+
+The shipped renderer remains the CPU reference. Start with a Direct3D 11 compute
+prototype outside the plugin UI and require a working device on the intended adapter.
+The WPF composition tier alone cannot identify the adapter or show that the terrain
+or photo kernel ran on the GPU. Use a single shared presentation surface only after
+measuring the frame hand-off. WPF interop can copy or flush the surface, and adapter
+switching, screenshots and printing need separate checks. [Direct3D 11 feature-level requirements](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_feature_data_d3d10_x_hardware_options) · [WPF surface interop](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/wpf-and-direct3d9-interoperation)
+
+| Area | Candidate GPU work | End-to-end acceptance check |
+|---|---|---|
+| WAC and elevation cache building | Batch projection, registration replay, resampling, colour and high-pass arithmetic, and elevation overview reduction in bounded strips. | Measure read, upload, compute, readback, encode, ZIP write and validation together. Keep the CPU verifier and atomic install. Compare geometry, valid-data masks and channel values using the approved products. |
+| Elevation rendering | Keep a bounded, reusable texture cache for DEM tiles and polar caps. Sample heights and normals with the same datum, wrap and blend. | Compare heights and slopes on polar seams, across longitude zero and at deep zoom. Report first-use tile upload and warm sampling separately. |
+| Shadow rendering | Dispatch ray marching over the visible crop, reuse the elevation textures and preserve twilight culling, signed horizons and finite solar-disk coverage. | Replay the saved shadow cases and compare the mask. Report total dispatch, transfers and presentation time, including cancellation latency. |
+| Map presentation | Project and sample photo tiles into a resident surface. Reuse it for motion while retaining interactive WPF labels and selection. | Repeat the same vector and photo camera paths. Measure p50/p95 frame intervals, settle time and resource use. Exercise device loss, integrated graphics and CPU fallback. |
+
+Preserve one release path. The eventual per-area backend choice should remain optional
+until the GPU path beats CPU end to end on the intended hardware. Hashing, file I/O,
+PNG/JPEG encoding and cache validation stay separately measured. Pixel compute timings
+alone cannot predict a faster install.
+
+Run the cache build from a complete source archive and the slope pass with the desired
+elevation and caps already selected. The cache profile uses a scratch destination. It
+reports wall time per phase and overlapping aggregate worker time for pixel arithmetic
+and PNG encoding.
+
+```powershell
+dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.ProfileCacheBuildAndCheckGpu|FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.ProfileElevationSampling' --logger 'console;verbosity=normal'
+```

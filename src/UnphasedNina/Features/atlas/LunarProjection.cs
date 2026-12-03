@@ -70,7 +70,9 @@ namespace Zakfo.Unphased.Features.atlas {
             return true;
         }
 
-        internal bool MayContainDaylight(Rect bounds) {
+        internal bool MayContainDaylight(Rect bounds) => MayContainSunAbove(bounds, 0);
+
+        internal bool MayContainSunAbove(Rect bounds, float minimumIncidence) {
             if (IsGlobe) return true;
             float minX = (float)bounds.Left, maxX = (float)bounds.Right;
             float minY = (float)bounds.Top, maxY = (float)bounds.Bottom;
@@ -86,7 +88,7 @@ namespace Zakfo.Unphased.Features.atlas {
             // can overestimate daylight, but the bound must never discard a lit pixel.
             float upper = axial * (axial >= 0 ? nearZ : farZ)
                 + screen * ((distance - (screen >= 0 ? farZ : nearZ)) * tangent);
-            return upper >= -1e-6f;
+            return upper >= minimumIncidence - 1e-6f;
         }
 
         private float AxialAt(float radiusSquared) {

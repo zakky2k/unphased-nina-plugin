@@ -17,6 +17,9 @@ namespace Zakfo.Unphased.Features.atlas {
         private const float StandardTerminatorPixels = 3;
         private const float GrazingIncidenceLimit = .035f; // About 2° into the nominal night side.
         private const float ElevationDatumKm = (float)LunarAtlasGeometry.RadiusKm - 10f;
+        private static readonly float TwilightLimit = MathF.Sin(15 * MathF.PI / 180);
+        // All installed grids store unsigned half-metres above the datum.
+        private static readonly float HighestPossibleTwilightIncidence = TwilightIncidence(ushort.MaxValue * .0005f);
         // Half the cell of the disk-wide elevation preview, about 950 m. Keep this floor
         // for the main march so dense detail tiles do not multiply its sample count.
         private const float MarchCellKm = (float)LunarAtlasGeometry.RadiusKm * MathF.Tau / LunarAtlasAssets.ElevationWidth * .5f;
@@ -71,7 +74,9 @@ namespace Zakfo.Unphased.Features.atlas {
             bool dephaseRelief = false, int smoothShadows = 0, MarchSettings march = null, MarchCounters counters = null,
             bool daySideDetail = false) {
             token.ThrowIfCancellationRequested();
-            bool nightOnly = daySideDetail && !frame.MayContainDaylight(bounds);
+            float earliestSun = grazingSunlight
+                ? (grid == null ? HighestPossibleTwilightIncidence : TwilightIncidence(grid.HighestKm)) : 0;
+            bool nightOnly = daySideDetail && !frame.MayContainSunAbove(bounds, earliestSun);
             using var terrain = !nightOnly && grid == null && refineEdges
                 ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
                 : null;
@@ -80,6 +85,8 @@ namespace Zakfo.Unphased.Features.atlas {
             // grid holds.
             using var caps = terrain == null ? null : LunarPolarTerrain.TryOpen(LunarAtlasAssets.SelectedPolar());
             if (!nightOnly) grid ??= terrain == null ? LunarElevation.Current : LunarElevation.DetailGrid(terrain, caps);
+            float twilightIncidence = daySideDetail && !nightOnly && grazingSunlight
+                ? TwilightIncidence(grid.HighestKm) : -GrazingIncidenceLimit;
             var sun = frame.Geometry.Sun;
             var pixels = new byte[width * height * 4];
             float dx = (float)(bounds.Width / width), dy = (float)(bounds.Height / height);
@@ -142,12 +149,10 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (!frame.TryNormalAt(sx, sy, out var normal, out float emission)) return 0;
                 float incidence = Vector3.Dot(normal, sun);
                 float limb = Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) / (pixel * footprint) + .5f, 0, 1);
-                if (nightOnly || (daySideDetail && incidence <= 0)) return limb;
-                if (grazingSunlight && incidence > -GrazingIncidenceLimit && incidence < TerminatorBlendLimit) {
-                    float shade = TerminatorShade(grid, normal, sun, incidence, rayStep, includeSlope, emission, relief,
-                        refineHorizon, nearField, dephaseRelief, nearFloorPixel, nearReachKm, counters);
-                    return (daySideDetail ? 1 - (1 - shade) * SmoothStep(incidence / TerminatorBlendLimit) : shade) * limb;
-                }
+                if (nightOnly) return limb;
+                if (grazingSunlight && incidence > twilightIncidence && incidence < TerminatorBlendLimit)
+                    return TerminatorShade(grid, normal, sun, incidence, rayStep, includeSlope, emission, relief,
+                        refineHorizon, nearField, dephaseRelief, nearFloorPixel, nearReachKm, counters, daySideDetail) * limb;
 
                 if (incidence <= 0) return limb;
                 // Feather on the day side so the standard pass never lights terrain outside
@@ -160,6 +165,12 @@ namespace Zakfo.Unphased.Features.atlas {
                     refineHorizon, nearField, dephaseRelief, nearFloorPixel, nearReachKm, counters);
                 return (1 - daylight * (1 - blocked)) * limb;
             }
+        }
+
+        private static float TwilightIncidence(float maximumKm) {
+            float ratio = ElevationDatumKm / (ElevationDatumKm + Math.Max(0, maximumKm));
+            float depression = MathF.Acos(ratio) + MathF.Atan(SolarRadiusTangent);
+            return -Math.Min(TwilightLimit, MathF.Sin(depression));
         }
 
         private static float StandardDaylight(LunarProjection frame, float x, float y, float halfX, float halfY, float incidence) {
@@ -190,26 +201,28 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private static float TerminatorShade(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
             float incidence, float step, bool includeSlope, float emission, ReliefKernel relief, bool refineHorizon,
-            bool nearField, bool dephase, float nearFloorPixel, float nearReachKm, MarchCounters counters) {
+            bool nearField, bool dephase, float nearFloorPixel, float nearReachKm, MarchCounters counters,
+            bool physicalTwilight) {
             float longitude = MathF.Atan2(normal.Y, normal.X);
             float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
             float u = .5f + longitude / MathF.Tau, v = .5f - latitude / MathF.PI;
-            float localIncidence = TerrainIncidence(grid, normal, sun, longitude, latitude, u, v, relief);
-            if (incidence <= 0 && localIncidence <= 0) return 1;
-
             float localKm = grid.SampleKm(u, v, relief);
-            float upperTan = incidence / MathF.Sqrt(1 - incidence * incidence) + SolarRadiusTangent;
+            float tanElevation = incidence / MathF.Sqrt(1 - incidence * incidence);
+            float upperTan = tanElevation + SolarRadiusTangent;
+            if (physicalTwilight) upperTan /= 1 - tanElevation * SolarRadiusTangent;
             // Elevations are stored above the datum. If the upper edge of the Sun's ray
             // intersects that solid sphere, all of the solar disc is hidden.
             if (upperTan < 0 && ElevationDatumKm + localKm < ElevationDatumKm * MathF.Sqrt(1 + upperTan * upperTan))
                 return 1;
+            float localIncidence = TerrainIncidence(grid, normal, sun, longitude, latitude, u, v, relief);
+            if (incidence <= 0 && localIncidence <= 0) return 1;
 
             float occlusion = CastOcclusion(grid, normal, sun, incidence, localKm, step, relief, refineHorizon,
                 signedHorizon: true, nearField: nearField, dephase: dephase, nearFloorPixel: nearFloorPixel,
                 nearReachKm: nearReachKm, counters: counters);
             float sunlight = (1 - occlusion) * Math.Clamp(localIncidence * 5, 0, 1);
             if (incidence <= 0)
-                return 1 - sunlight * SmoothStep((incidence + GrazingIncidenceLimit) / .008f);
+                return 1 - sunlight * (physicalTwilight ? 1 : SmoothStep((incidence + GrazingIncidenceLimit) / .008f));
 
             // Use the same lighting rule across the sphere's zero-incidence line, then
             // blend back to the regular day-side mask as the Sun clears the horizon.

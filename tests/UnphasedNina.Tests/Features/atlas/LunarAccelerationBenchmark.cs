@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows;
@@ -27,7 +28,83 @@ public sealed class LunarAccelerationBenchmark {
         double FramesPerSecond, double MedianFrameMs, double P95FrameMs);
     private sealed record Candidate(string CaseSha256, string Device, double[] Milliseconds);
 
-    [Test, Explicit("Replays two polar viewport crops and reports the CPU savings from skipping night-side detail.")]
+    [Test, Explicit("Checks Direct3D availability and measures the CPU work in a native WAC 304 ppd cache build.")]
+    public void ProfileCacheBuildAndCheckGpu() {
+        int hr = D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0, [0xb100, 0xb000], 2, 7,
+            out var device, out uint level, out var context);
+        if (context != IntPtr.Zero) Marshal.Release(context);
+        if (device != IntPtr.Zero) Marshal.Release(device);
+        TestContext.Progress.WriteLine($"D3D11 hardware device HRESULT 0x{hr:X8}; feature level 0x{level:X4}.");
+
+        string previous = LunarAtlasAssets.FolderPath;
+        string folder = Path.Combine(Path.GetTempPath(), "lunar-wac-profile-" + Guid.NewGuid().ToString("N"));
+        string source = Environment.GetEnvironmentVariable("UNPHASED_WAC_SOURCE_ARCHIVE") ?? LunarWacInstallation.DefaultArchive;
+        var product = LunarWacPhoto.Products.First(item => item.Code == "E300N3150" && item.Pitch == 304);
+        LunarAtlasAssets.FolderPath = folder;
+        try {
+            var profile = new LunarWacBuildProfile();
+            var setup = new LunarWacInstallation(product, source, archiveOnly: true, profile);
+            Assert.That(setup.ArchiveProblems(), Is.Empty);
+            var watch = Stopwatch.StartNew();
+            setup.InstallAsync(null, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.That(product.InstalledBytes, Is.Positive);
+            TestContext.Progress.WriteLine($"Total {watch.Elapsed.TotalSeconds:F2}s, verify originals {Seconds(profile.VerifyInputsTicks):F2}s, "
+                + $"convert {Seconds(profile.ConvertTicks):F2}s, validate and commit {Seconds(profile.ValidateAndCommitTicks):F2}s.");
+            TestContext.Progress.WriteLine($"Convert wall times: read strips {Seconds(profile.ReadRowsTicks):F2}s, "
+                + $"tile bands {Seconds(profile.TileBandTicks):F2}s, write archive {Seconds(profile.WriteArchiveTicks):F2}s.");
+            TestContext.Progress.WriteLine($"Overlapping worker totals: sample/filter/encode colour values {Seconds(profile.PixelWorkerTicks):F2}s, "
+                + $"PNG encoding {Seconds(profile.EncodeWorkerTicks):F2}s. Output {product.InstalledBytes:N0} bytes.");
+            Assert.That(profile.ConvertTicks + profile.VerifyInputsTicks + profile.ValidateAndCommitTicks, Is.Positive);
+        } finally {
+            File.Delete(product.InstalledPath);
+            if (Directory.Exists(folder)) Directory.Delete(folder);
+            LunarAtlasAssets.FolderPath = previous;
+        }
+
+        static double Seconds(long ticks) => (double)ticks / Stopwatch.Frequency;
+    }
+
+    [DllImport("d3d11.dll", ExactSpelling = true)]
+    private static extern int D3D11CreateDevice(IntPtr adapter, uint driverType, IntPtr software, uint flags,
+        [In] uint[] featureLevels, uint levelCount, uint sdkVersion, out IntPtr device, out uint featureLevel,
+        out IntPtr context);
+
+    [Test, Explicit("Measures the elevation sampling used by slope lighting without photo or shadow work.")]
+    public void ProfileElevationSampling() {
+        const int width = 768, height = 512;
+        const float step = .0000625f;
+        var geometry = LunarAtlasGeometry.Calculate(Instant, Prague);
+        var frame = new LunarProjection(geometry, false);
+        Assert.That(frame.TryProject(LunarProjection.Direction(87.9403, -51.0219), out var centre), Is.True);
+        using var tiles = LunarElevation.OpenDetail(step);
+        using var caps = tiles == null ? null : LunarPolarTerrain.TryOpen(LunarAtlasAssets.SelectedPolar());
+        var grid = tiles == null ? LunarElevation.Current : LunarElevation.DetailGrid(tiles, caps);
+        var positions = new List<(float U, float V, float Latitude)>();
+        for (int y = 0; y < height; y++) {
+            float sy = (float)centre.Y + (y + .5f - height / 2f) * step;
+            for (int x = 0; x < width; x++) {
+                float sx = (float)centre.X + (x + .5f - width / 2f) * step;
+                if (!frame.TryNormalAt(sx, sy, out var normal, out float emission) || emission <= .06f) continue;
+                float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
+                positions.Add((.5f + MathF.Atan2(normal.Y, normal.X) / MathF.Tau, .5f - latitude / MathF.PI, latitude));
+            }
+        }
+        Assert.That(positions, Is.Not.Empty);
+        for (int i = 0; i < 3; i++) {
+            var watch = Stopwatch.StartNew();
+            double checksum = 0;
+            foreach (var point in positions) {
+                var slope = grid.Slopes(point.U, point.V, point.Latitude);
+                checksum += slope.X + slope.Y;
+            }
+            Assert.That(double.IsFinite(checksum), Is.True);
+            TestContext.Progress.WriteLine($"{positions.Count:N0} samples in {watch.Elapsed.TotalMilliseconds:F1} ms; "
+                + $"sum of slopes {checksum:F6}; DEM {LunarAtlasAssets.Selected(true)?.Cache ?? "bundled"}, "
+                + $"caps {LunarAtlasAssets.SelectedPolar()?.Key ?? "off"}.");
+        }
+    }
+
+    [Test, Explicit("Replays polar viewport crops and measures twilight relief and daytime photo detail.")]
     public void MeasureDaySideOnlyDetail() {
         var geometry = LunarAtlasGeometry.Calculate(Instant, Prague);
         var target = LunarProjection.Direction(87.9403, -51.0219);
@@ -37,7 +114,8 @@ public sealed class LunarAccelerationBenchmark {
         const int width = 768, height = 512;
         var crop = new Rect(centre.X - .024, centre.Y - .016, .048, .032);
         foreach (var replay in new[] {
-            (Name: "mixed", Sun: sun), (Name: "night", Sun: Vector3.Normalize(sun - target * .03f))
+            (Name: "mixed", Sun: sun), (Name: "twilight", Sun: Vector3.Normalize(sun - target * .03f)),
+            (Name: "deep night", Sun: Vector3.Normalize(sun - target * .32f))
         }) {
             var frame = new LunarProjection(geometry with { Sun = replay.Sun }, false);
             var times = new Dictionary<bool, List<double>> { [false] = [], [true] = [] };
@@ -55,7 +133,7 @@ public sealed class LunarAccelerationBenchmark {
                 times[dayOnly].Add(watch.Elapsed.TotalMilliseconds);
                 TestContext.Progress.WriteLine($"{replay.Name} dayOnly={dayOnly}: {shadowMs:F1} ms shadow, "
                     + $"{times[dayOnly][^1]:F1} ms photo, {counts.Rays:N0} rays, {counts.Probes:N0} probes.");
-                if (dayOnly && replay.Name == "night") Assert.That(counts.Rays, Is.Zero);
+                if (dayOnly && replay.Name == "deep night") Assert.That(counts.Rays, Is.Zero);
             }
         }
     }
@@ -90,7 +168,8 @@ public sealed class LunarAccelerationBenchmark {
             Bounds = new { crop.X, crop.Y, crop.Width, crop.Height },
             Elevation = elevation?.Cache ?? "bundled", Caps = caps?.Key ?? "off",
             Inputs = inputs.Select(asset => new { asset.Cache, Sha256 = Digest(asset.Path) }).ToArray(),
-            IncludeSlope = false, RefineEdges = true, GrazingSunlight = true, DaySideDetail = true
+            IncludeSlope = false, RefineEdges = true, GrazingSunlight = true, DaySideDetail = true,
+            TwilightPolicy = "terrain-horizon-15-degrees-v1"
         };
         var caseBytes = JsonSerializer.SerializeToUtf8Bytes(shadowCase, Json);
         string caseHash = Convert.ToHexString(SHA256.HashData(caseBytes));

@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -32,6 +33,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private readonly LunarWacProduct product;
         private readonly LunarWacRecipe recipe;
         private readonly SourceInput[] inputs;
+        private readonly LunarWacBuildProfile profile;
         internal long DownloadBytes { get; }
         internal LunarWacProduct Product => product;
         internal static string DefaultArchive => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
@@ -40,8 +42,10 @@ namespace Zakfo.Unphased.Features.atlas {
         internal IEnumerable<string> LocalPaths => inputs.Where(input => input.LocalPath != null).Select(input => input.LocalPath);
         internal IEnumerable<LunarWacSource> Missing => inputs.Where(input => input.LocalPath == null).Select(input => input.Source);
 
-        internal LunarWacInstallation(LunarWacProduct product, string archiveRoot = null, bool archiveOnly = false) {
+        internal LunarWacInstallation(LunarWacProduct product, string archiveRoot = null, bool archiveOnly = false,
+            LunarWacBuildProfile profile = null) {
             this.product = product;
+            this.profile = profile;
             archiveRoot ??= DefaultArchive;
             recipe = Recipes.Value[product.Code];
             int[] wavelengths = product.Pitch == 304 ? [643, 566, 415, 643] : [643, 566, 415];
@@ -77,6 +81,7 @@ namespace Zakfo.Unphased.Features.atlas {
             var downloads = new List<string>();
             var sources = new List<LunarWacBand>();
             try {
+                long stage = profile == null ? 0 : Stopwatch.GetTimestamp();
                 long complete = 0;
                 foreach (var input in inputs) {
                     token.ThrowIfCancellationRequested();
@@ -101,10 +106,19 @@ namespace Zakfo.Unphased.Features.atlas {
                     }
                 }
                 progress?.Report(1);
+                if (profile != null) {
+                    profile.VerifyInputsTicks = Stopwatch.GetTimestamp() - stage;
+                    stage = Stopwatch.GetTimestamp();
+                }
                 await LunarPolarPhoto.BuildAndInstallWacAsync(product, staging => {
-                    LunarWacConverter.Build(staging, product, sources, recipe, token);
+                    LunarWacConverter.Build(staging, product, sources, recipe, token, profile);
+                    if (profile != null) {
+                        profile.ConvertTicks = Stopwatch.GetTimestamp() - stage;
+                        stage = Stopwatch.GetTimestamp();
+                    }
                     return Task.CompletedTask;
                 }, token).ConfigureAwait(false);
+                if (profile != null) profile.ValidateAndCommitTicks = Stopwatch.GetTimestamp() - stage;
             } finally {
                 foreach (var source in sources) source.Dispose();
                 foreach (string download in downloads) File.Delete(download);
