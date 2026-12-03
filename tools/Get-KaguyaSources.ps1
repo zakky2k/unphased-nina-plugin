@@ -8,6 +8,8 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'NearSide')][switch]$NearSide,
     [Parameter(ParameterSetName = 'NearSide')][ValidateRange(0.001, 2)][double]$BudgetTB = 1,
     [Parameter(ParameterSetName = 'NearSide')][switch]$WaitForSpace,
+    [Parameter(ParameterSetName = 'NearSide')][ValidateRange(0, 10000)][int]$ReserveGB = 0,
+    [Parameter(ParameterSetName = 'NearSide')][string]$OverflowArchive,
     [string]$Archive = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Lunar Atlas Source Archive/JAXA/Kaguya/TC-Ortho-v2.0'),
     [switch]$ListOnly,
     [switch]$CheckOnly
@@ -17,6 +19,29 @@ $ErrorActionPreference = 'Stop'
 $base = 'https://data.darts.isas.jaxa.jp/pub/pds3/sln-l-tc-5-ortho-map-v2.0/'
 $bytesPerImage = 2L * 12288 * 12288
 $archive = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Archive)
+$overflow = if ($OverflowArchive) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OverflowArchive) }
+$reserve = $ReserveGB * 1000000000L
+$destinations = @($archive)
+if ($overflow) {
+    if ([IO.Path]::GetPathRoot($overflow) -eq [IO.Path]::GetPathRoot($archive)) {
+        throw 'The overflow archive must be on another drive.'
+    }
+    $destinations += $overflow
+}
+
+function Get-ArchiveRoom([string]$Destination) {
+    $driveRoot = [IO.Path]::GetPathRoot($Destination)
+    if ($driveRoot -like '\\*' -and !$reserve) { return [long]::MaxValue / 2 }
+    return [Math]::Max(0L, [IO.DriveInfo]::new($driveRoot).AvailableFreeSpace - $reserve - 16MB)
+}
+
+function Get-SavedFolder($Tile) {
+    foreach ($destination in $destinations) {
+        $folder = Join-Path $destination $Tile.Volume
+        $saved = Join-Path $folder ($Tile.Id + '.img')
+        if ((Get-Item -LiteralPath $saved -ErrorAction SilentlyContinue).Length -eq $bytesPerImage) { return $folder }
+    }
+}
 if ($ListOnly -and $CheckOnly) { throw 'Choose either -ListOnly or -CheckOnly.' }
 if ($PSCmdlet.ParameterSetName -eq 'Copernicus') { $West = -27; $East = -15; $South = 3; $North = 15 }
 if ($NearSide) { $West = -90; $East = 90; $South = -90; $North = 90 }
@@ -40,7 +65,7 @@ $tiles = @(
         for ($y = [int](3 * [Math]::Floor($South / 3)); $y -lt $North; $y += 3) {
             $id = 'TCO_MAP_02_{0}E{1:000}{2}E{3:000}SC' -f (Format-Latitude ($y + 3)), $lon, (Format-Latitude $y), ($lon + 3)
             $centreScore = [Math]::Cos(($x + 1.5) * [Math]::PI / 180) * [Math]::Cos(($y + 1.5) * [Math]::PI / 180)
-            [pscustomobject]@{ Id = $id; Url = "$base$volume/$id"; Folder = Join-Path $archive $volume
+            [pscustomobject]@{ Id = $id; Url = "$base$volume/$id"; Volume = $volume; Folder = Join-Path $archive $volume
                 North = $y + 3; West = $lon; CentreScore = $centreScore }
         }
     }
@@ -67,12 +92,13 @@ function Test-Label([string]$Text, $Tile) {
 
 $curlOptions = @('--silent', '--show-error', '--location', '--proto', '=https', '--proto-redir', '=https',
     '--connect-timeout', '20', '--speed-limit', '1024', '--speed-time', '90', '--retry', '3', '--retry-delay', '5')
-$pending = @($tiles.Where({ (Get-Item -LiteralPath (Join-Path $_.Folder ($_.Id + '.img')) -ErrorAction SilentlyContinue).Length -ne $bytesPerImage }))
+$pending = @($tiles.Where({ !(Get-SavedFolder $_) }))
 $newSlots = [Math]::Max(0, $target - ($tiles.Count - $pending.Count))
 $required = $newSlots * $bytesPerImage
 if ($NearSide) {
     Write-Output ("Earth-facing archive target {0} images ({1:N3} TB total), ordered closest to the centre first." -f
         $target, ($target * $bytesPerImage / 1e12))
+    if ($overflow) { Write-Output "Overflow archive $overflow, with a $ReserveGB GB reserve on each drive." }
 }
 Write-Output ("{0} tiles considered, {1} images to fetch at full size ({2:N2} GiB). Archive {3}" -f
     $tiles.Count, $newSlots, ($required / 1GB), $archive)
@@ -82,14 +108,13 @@ if ($ListOnly) {
     return
 }
 if (!$CheckOnly -and $newSlots -gt 0) {
-    $root = [IO.Path]::GetPathRoot($archive)
     $reportedSpace = $false
-    while ($root -notlike '\\*' -and [IO.DriveInfo]::new($root).AvailableFreeSpace -lt $required + (16L * 1MB)) {
+    while (($destinations | ForEach-Object { [Math]::Floor((Get-ArchiveRoom $_) / $bytesPerImage) } | Measure-Object -Sum).Sum -lt $newSlots) {
         if (!$WaitForSpace) {
             throw 'There is insufficient free space for this batch. Use a smaller region or another archive drive.'
         }
         if (!$reportedSpace) {
-            Write-Output ("Waiting for {0:N2} GiB free on {1} before starting." -f (($required + 16L * 1MB) / 1GB), $root)
+            Write-Output ("Waiting for {0:N2} GiB available above the reserve before starting." -f ($required / 1GB))
             $reportedSpace = $true
         }
         Start-Sleep -Seconds 30
@@ -100,11 +125,21 @@ $completed = 0
 $missing = 0
 $failed = 0
 foreach ($tile in $tiles) {
-    $image = Join-Path $tile.Folder ($tile.Id + '.img')
-    $label = Join-Path $tile.Folder ($tile.Id + '.lbl')
-    $digestFile = Join-Path $tile.Folder ($tile.Id + '.sha256')
     if ($CheckOnly -and $completed -ge $target) { break }
-    if (!$CheckOnly -and $newSlots -eq 0 -and !(Test-Path -LiteralPath $image -PathType Leaf)) { continue }
+    $folder = $tile.Folder
+    if (!$CheckOnly) {
+        $saved = Get-SavedFolder $tile
+        if ($saved) { $folder = $saved }
+        elseif ($newSlots -eq 0) { continue }
+        else {
+            $destination = $destinations | Where-Object { (Get-ArchiveRoom $_) -ge $bytesPerImage } | Select-Object -First 1
+            if (!$destination) { throw 'No archive drive has room for another image above the reserve. Rerun after freeing space.' }
+            $folder = Join-Path $destination $tile.Volume
+        }
+    }
+    $image = Join-Path $folder ($tile.Id + '.img')
+    $label = Join-Path $folder ($tile.Id + '.lbl')
+    $digestFile = Join-Path $folder ($tile.Id + '.sha256')
     try {
         if ($CheckOnly -or !(Test-Path -LiteralPath $label -PathType Leaf)) {
             $response = @(& curl.exe @curlOptions --max-time 40 --max-filesize 65536 --write-out "`n%{http_code}" ($tile.Url + '.lbl'))
@@ -118,7 +153,7 @@ foreach ($tile in $tiles) {
             $text = $response[0..($response.Count - 2)] -join "`r`n"
             Test-Label $text $tile
             if (!$CheckOnly) {
-                [IO.Directory]::CreateDirectory($tile.Folder) | Out-Null
+                [IO.Directory]::CreateDirectory($folder) | Out-Null
                 # Preserve the exact published label byte for byte.
                 $labelPartial = $label + '.part'
                 & curl.exe @curlOptions --fail --max-time 40 --max-filesize 65536 --output $labelPartial ($tile.Url + '.lbl')
@@ -138,7 +173,7 @@ foreach ($tile in $tiles) {
             if (!(Test-Path -LiteralPath $image -PathType Leaf)) {
                 $partial = $image + '.part'
                 if ((Get-Item -LiteralPath $partial -ErrorAction SilentlyContinue).Length -ne $bytesPerImage) {
-                    Write-Output "Downloading $($tile.Id) ($bytesPerImage bytes)"
+                    Write-Output "Downloading $($tile.Id) ($bytesPerImage bytes) to $folder"
                     # The archive advertises Accept-Ranges: none. Resume at the next complete IMG.
                     if ($NearSide) { Start-Sleep -Seconds 1 }
                     & curl.exe @curlOptions --fail --max-time 1800 --max-filesize $bytesPerImage --output $partial ($tile.Url + '.img')

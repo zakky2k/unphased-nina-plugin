@@ -22,10 +22,11 @@ downloading it again. The batch continued with the next image.
 
 The user expanded the target to 1 TB and chose to keep the archive on C: while moving
 unrelated files off the drive. The bulk job was started and is queued behind the
-Copernicus process, then waits for enough free space. It uses
-`-NearSide -BudgetTB 1 -WaitForSpace` and prioritises the centre of the Earth-facing
-hemisphere. It targets 3,311 images, counts existing files, and does not spill onto
-the far side. See `artifacts/kaguya-download/near-side-20261203-011439.log`.
+Copernicus process. It prioritises 3,311 images on the Earth-facing hemisphere
+and counts existing files on C: and D:. It preserves a 300 GB reserve on each
+drive and switches from C: to `D:/Lunar Atlas Source Archive/JAXA/Kaguya/TC-Ortho-v2.0`
+when the next file would cross that reserve. See
+`artifacts/kaguya-download/near-side-reserve-20261203-012903.log`.
 
 ## Twilight relief and GPU preparation
 

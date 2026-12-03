@@ -39,7 +39,7 @@ imagery before allowing for holes or generated caches. Use regional batches.
 ### Earth-facing bulk queue
 
 ```powershell
-pwsh -NoProfile -File tools/Get-KaguyaSources.ps1 -NearSide -BudgetTB 1 -WaitForSpace
+pwsh -NoProfile -File tools/Get-KaguyaSources.ps1 -NearSide -BudgetTB 1 -WaitForSpace -ReserveGB 300 -OverflowArchive 'D:/Lunar Atlas Source Archive/JAXA/Kaguya/TC-Ortho-v2.0'
 ```
 
 This queues the nominal Earth-facing hemisphere from 90°W through 90°E. It orders
@@ -49,10 +49,15 @@ within it if a source tile is missing. The 1 TB budget is decimal and targets
 archive. The full nominal Earth-facing grid would contain up to 3,600 images.
 Use `-ListOnly` to preview the queue without transfers.
 
-`-WaitForSpace` checks the archive drive every 30 seconds before downloading.
-For the first desktop run, a local PowerShell process waits for the Copernicus
-batch to exit before starting the bulk job in the same **C:** source archive.
-Track it in `artifacts/kaguya-download/near-side-20261203-011439.log`. The process
+`-WaitForSpace` rechecks available room every 30 seconds. The bulk job uses the
+primary archive first and switches to the overflow archive when the primary
+can no longer fit the next tile above the specified reserve. `-ReserveGB 300`
+reserves 300 decimal GB on each drive. Validated images already on either drive
+count toward the same budget.
+
+The local PowerShell queue waits for the Copernicus batch to exit before
+starting the bulk job. Track it in
+`artifacts/kaguya-download/near-side-reserve-20261203-012903.log`. The process
 uses the local internet connection and can run while Codex is closed.
 
 ## From originals to offline Atlas tiles
