@@ -11,6 +11,7 @@ param(
     [Parameter(ParameterSetName = 'NearSide')][ValidateRange(0, 10000)][int]$ReserveGB = 0,
     [Parameter(ParameterSetName = 'NearSide')][string]$OverflowArchive,
     [string]$Archive = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Lunar Atlas Source Archive/JAXA/Kaguya/TC-Ortho-v2.0'),
+    [switch]$ShowProgress,
     [switch]$ListOnly,
     [switch]$CheckOnly
 )
@@ -92,6 +93,7 @@ function Test-Label([string]$Text, $Tile) {
 
 $curlOptions = @('--silent', '--show-error', '--location', '--proto', '=https', '--proto-redir', '=https',
     '--connect-timeout', '20', '--speed-limit', '1024', '--speed-time', '90', '--retry', '3', '--retry-delay', '5')
+$imageCurlOptions = if ($ShowProgress) { $curlOptions | Where-Object { $_ -ne '--silent' } } else { $curlOptions }
 $pending = @($tiles.Where({ !(Get-SavedFolder $_) }))
 $newSlots = [Math]::Max(0, $target - ($tiles.Count - $pending.Count))
 $required = $newSlots * $bytesPerImage
@@ -99,6 +101,10 @@ if ($NearSide) {
     Write-Output ("Earth-facing archive target {0} images ({1:N3} TB total), ordered closest to the centre first." -f
         $target, ($target * $bytesPerImage / 1e12))
     if ($overflow) { Write-Output "Overflow archive $overflow, with a $ReserveGB GB reserve on each drive." }
+    if ($ShowProgress) {
+        Write-Output ("{0:N0}/{1:N0} images are already on disk. Existing files are checked against their recorded hashes." -f
+            ($tiles.Count - $pending.Count), $target)
+    }
 }
 Write-Output ("{0} tiles considered, {1} images to fetch at full size ({2:N2} GiB). Archive {3}" -f
     $tiles.Count, $newSlots, ($required / 1GB), $archive)
@@ -174,9 +180,15 @@ foreach ($tile in $tiles) {
                 $partial = $image + '.part'
                 if ((Get-Item -LiteralPath $partial -ErrorAction SilentlyContinue).Length -ne $bytesPerImage) {
                     Write-Output "Downloading $($tile.Id) ($bytesPerImage bytes) to $folder"
+                    if ($ShowProgress -and $NearSide) {
+                        $onDisk = $target - $newSlots
+                        Write-Output ("Archive: {0:N0}/{1:N0} images ({2:P1}), {3:N2}/{4:N2} GB on disk." -f
+                            $onDisk, $target, ($onDisk / $target), ($onDisk * $bytesPerImage / 1e9),
+                            ($target * $bytesPerImage / 1e9))
+                    }
                     # The archive advertises Accept-Ranges: none. Resume at the next complete IMG.
                     if ($NearSide) { Start-Sleep -Seconds 1 }
-                    & curl.exe @curlOptions --fail --max-time 1800 --max-filesize $bytesPerImage --output $partial ($tile.Url + '.img')
+                    & curl.exe @imageCurlOptions --fail --max-time 1800 --max-filesize $bytesPerImage --output $partial ($tile.Url + '.img')
                     if ($LASTEXITCODE -ne 0) { throw 'Image transfer failed. Rerun the same batch to retry this IMG.' }
                 }
                 if ((Get-Item -LiteralPath $partial).Length -ne $bytesPerImage) { throw 'Unexpected downloaded IMG size.' }
@@ -184,7 +196,7 @@ foreach ($tile in $tiles) {
                 $newSlots--
             } else {
                 if ((Get-Item -LiteralPath $image).Length -ne $bytesPerImage) { throw "Unexpected size for '$image'. Move it aside before retrying." }
-                Write-Output "Already downloaded, checking $($tile.Id)"
+                if (!$ShowProgress) { Write-Output "Already downloaded, checking $($tile.Id)" }
             }
             $hash = (Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash
             if (Test-Path -LiteralPath $digestFile) {
@@ -193,7 +205,7 @@ foreach ($tile in $tiles) {
                 [IO.File]::WriteAllText($digestFile + '.part', "$hash`r`n")
                 Move-Item -LiteralPath ($digestFile + '.part') -Destination $digestFile
             }
-            Write-Output "$($tile.Id) $hash"
+            if (!$ShowProgress -or !$saved) { Write-Output "$($tile.Id) $hash" }
         }
         $completed++
     } catch {

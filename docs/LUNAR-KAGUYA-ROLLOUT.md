@@ -29,6 +29,9 @@ from transfer errors.
   network transfer.
 - Use `-CheckOnly` to fetch the small detached labels and verify the image lengths
   from HTTP headers.
+- Use `-ShowProgress` in an open PowerShell window to see each image's transfer
+  speed, percentage and ETA. The Earth-facing queue also prints its total
+  completed images and downloaded GB before each transfer.
 - To queue another area, specify `-West -15 -East -3 -South -48 -North -36`, for
   example. That covers the Tycho region. Use east-positive longitude values and
   increased west-to-east bounds. The script rounds outward to the 3° source grid.
@@ -57,7 +60,10 @@ count toward the same budget.
 
 The local PowerShell queue waits for the Copernicus batch to exit before
 starting the bulk job. Track it in
-`artifacts/kaguya-download/near-side-reserve-20261203-012903.log`. The process
+`artifacts/kaguya-download/near-side-reserve-20261203-012903.log`. After the
+Copernicus batch verified all 16 images, the bulk queue was moved to a visible
+PowerShell window with `-ShowProgress`. Its status transcript is
+`artifacts/kaguya-download/near-side-visible-20261203-080523.log`. The process
 uses the local internet connection and can run while Codex is closed.
 
 ## From originals to offline Atlas tiles

@@ -53,8 +53,10 @@ unrelated files off the drive. The bulk job was started and is queued behind the
 Copernicus process. It prioritises 3,311 images on the Earth-facing hemisphere
 and counts existing files on C: and D:. It preserves a 300 GB reserve on each
 drive and switches from C: to `D:/Lunar Atlas Source Archive/JAXA/Kaguya/TC-Ortho-v2.0`
-when the next file would cross that reserve. See
-`artifacts/kaguya-download/near-side-reserve-20261203-012903.log`.
+when the next file would cross that reserve. All 16 Copernicus images verified.
+The bulk queue was restarted in the visible **Kaguya download - Earth-facing
+archive** terminal with `-ShowProgress` at 161 complete images. Its transcript
+is `artifacts/kaguya-download/near-side-visible-20261203-080523.log`.
 
 ## Twilight relief and GPU preparation
 
