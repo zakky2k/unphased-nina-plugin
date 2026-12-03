@@ -195,7 +195,6 @@ namespace Zakfo.Unphased.Features.atlas {
                 return;
             }
             if (e.PropertyName == nameof(PluginSettings.AtlasGpuRelief)) {
-                if (dock?.AtlasSettings.AtlasGpuRelief != true) _ = Task.Run(LunarGpuRelief.Clear);
                 Dispatcher.InvokeAsync(() => {
                     if (dock?.AtlasSettings.AtlasGpuRelief == true && displayed is { Photo: true, Globe: null })
                         _ = Task.Run(LunarGpuRelief.Warm);
@@ -1290,7 +1289,7 @@ namespace Zakfo.Unphased.Features.atlas {
             bool includeSlope = !IsPhoto;
             try {
                 bool fullResolution = dock?.AtlasFullShadowResolution == true;
-                bool gpu = fullResolution && !includeSlope && dock?.AtlasSettings.AtlasGpuRelief == true;
+                bool gpu = !includeSlope && dock?.AtlasSettings.AtlasGpuRelief == true;
                 var renderCrop = request.Detail is { } visible ? AtlasRenderCoordinator.ShadowCrop(visible.Bounds, visible.Width, visible.Height, fullResolution) : default;
                 var mask = await renders.RunAsync(() => request.Detail.HasValue
                     ? (gpu ? LunarGpuRelief.TryRender(frame, renderCrop.Bounds, renderCrop.Width, renderCrop.Height, job.Token) : null)

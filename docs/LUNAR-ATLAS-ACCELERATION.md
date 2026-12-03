@@ -12,15 +12,52 @@ Named features and the optional Robbins catalogue project on either side. The gl
 currently draws both sides without dynamic lighting. Cast shadows remain in the
 Earth-facing views.
 
+## Automatic GPU acceleration and photo cache budget
+
+Starting with 0.11.26.0 Beta, eligible zoomed Earth-facing Photo views use
+GPU acceleration for photo projection, terrain lighting and viewport cast
+shadows by default. Windows must expose a dedicated hardware adapter at
+Direct3D feature level 11 or higher with a readable local memory budget. The
+same Direct3D shader is used across GPU vendors. The renderer uses the CPU
+while the GPU prepares, on systems without an eligible adapter, and when
+the available budget is too small for the render.
+
+In **Options → Unphased Nights → Lunar Atlas Defaults**, the photo and relief
+switches both allow CPU rendering on demand. A reported device removal, reset,
+hang or internal driver error switches off the affected option and saves it.
+Re-enable the option to try the device again. New installs and upgrades from
+0.11.25.0 start with both switches on. The earlier opt-in versions wrote the
+same off value for a fresh install and for a manual opt-out.
+
+The viewport tile array and the retained tile banks share a cap of 75% of the
+local DXGI budget available after other N.I.N.A. allocations, including WPF
+and terrain. The cache grows in 64 MiB blocks as tiles are needed. It checks
+the budget while rendering and when idle. Returning to terrain can copy tiles
+from a retained bank to the viewport array on the GPU. Windows can lower this
+budget while the plugin is open. A render that falls back due to insufficient
+memory can try the GPU again after a short cooldown. [DXGI memory budgeting](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/nf-dxgi1_4-idxgiadapter3-queryvideomemoryinfo) · [Direct3D 11 resource limits](https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-resources-limits)
+
+The desktop RTX 4090 reported 23,370 MiB of local DXGI budget. Photo frames
+had roughly 17 GiB of photo cache headroom. The two 1,400% views in the
+cross-disk replay loaded 439 distinct tiles and allocated 768 MiB. The return
+to Sinus Iridum took 7.4 ms and reused all 263 required tiles, 119 from a
+retained bank. The warm photo medians were 14.5 ms at 1,400% and 16.3 ms at
+2,200%. The shader and cache release probe passed on the RTX 4090 and integrated
+AMD Radeon. Automatic selection excluded the integrated AMD adapter. Intel's
+probe requires an Intel GPU. The run is in `artifacts/lunar-gpu-auto/replay-final.log`.
+[Direct3D unified memory detection](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_feature_data_d3d11_options2)
+
+```powershell
+$bench = 'UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark'
+dotnet test tests/UnphasedNina.Tests -c Release --filter "FullyQualifiedName=${bench}.CheckAutomaticPhotoAdapterSelection|FullyQualifiedName=${bench}.PhotoShaderRendersOnSelectedHardware|FullyQualifiedName=${bench}.PhotoCacheReusesTilesAfterCrossDiskPan" --logger 'console;verbosity=normal'
+```
+
 ## Deep-zoom Photo GPU benchmark
 
-Enable **GPU acceleration for deep-zoom Photo relief** in the plugin Options and
-select the LOLA 64 ppd elevation map. Enable **Full-resolution shadows** in the
-Atlas to use the GPU shadow pass. Both passes use the chosen polar DEM when
-installed. The preference is off by default. A compatible Direct3D 11 hardware
-adapter requires at least 4 GiB dedicated memory. The renderer selects the adapter
-with the most dedicated memory. CPU rendering is available while terrain uploads,
-when hardware is unsupported, and if a GPU operation fails.
+The 0.11.22.0 benchmark used **GPU acceleration for deep-zoom Photo relief**,
+the LOLA 64 ppd elevation map and **Full-resolution shadows**. The shadow and
+slope passes use the chosen polar DEM when installed. The current automatic GPU
+option also applies to eligible viewport shadows at the standard resolution.
 
 On the RTX 4090, the 64 ppd DEM and two 60 m caps occupy about 1.36 GiB of GPU
 texture storage. The measured cold setup took 11–14 seconds, including opening,

@@ -7,7 +7,9 @@ using Zakfo.Unphased.Features.settings;
 using Moq;
 using NINA.Profile.Interfaces;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
+using Zakfo.Unphased.Features.atlas;
 
 namespace Zakfo.Unphased.Tests.Features.settings {
     [NonParallelizable, Apartment(ApartmentState.STA)]
@@ -424,10 +426,11 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             }
         }
 
-        [Test]
-        public void AtlasResetRestoresTheRecordedDefaultsAndNothingElseMovesThem() {
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AtlasResetRestoresTheRecordedDefaultsAndNothingElseMovesThem(bool upgradeFromOptIn) {
             var profiles = ProfilesWithAstrometry(50, 14).Object;
-            WithSettingsFile("{}", _ => {
+            WithSettingsFile(upgradeFromOptIn ? """{"atlasGpuPhoto":false,"atlasGpuRelief":false}""" : "{}", _ => {
                 using (var settings = new PluginSettings(profiles)) {
                     settings.Initialize();
                     Assert.Multiple(() => {
@@ -440,7 +443,8 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                         Assert.That(settings.AtlasDefaultLandings, Is.True);
                         Assert.That(settings.AtlasLabelSize, Is.Zero);
                         Assert.That(settings.AtlasHighContrastLabels, Is.False);
-                        Assert.That(settings.AtlasGpuPhoto, Is.False);
+                        Assert.That(settings.AtlasGpuPhoto, Is.True);
+                        Assert.That(settings.AtlasGpuRelief, Is.True);
                     });
                     // Working in the Atlas moves the working values and leaves the defaults alone.
                     settings.AtlasOverlayDetail = .8;
@@ -453,7 +457,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                     // Choosing your own landing point is a separate act on the Options page.
                     settings.AtlasDefaultOverlayDetail = .4;
                     settings.AtlasDefaultFullShadowResolution = true;
-                    settings.AtlasGpuPhoto = true;
+                    settings.AtlasGpuPhoto = false;
                 }
                 using (var reopened = new PluginSettings(profiles)) {
                     reopened.Initialize();
@@ -465,8 +469,8 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                         Assert.That(reopened.AtlasDefaultFullShadowResolution, Is.True);
                         Assert.That(reopened.AtlasLabelSize, Is.EqualTo(4));
                         Assert.That(reopened.AtlasHighContrastLabels, Is.True);
-                        Assert.That(reopened.AtlasGpuPhoto, Is.True);
-                        Assert.That(reopened.AtlasGpuRelief, Is.False);
+                        Assert.That(reopened.AtlasGpuPhoto, Is.False);
+                        Assert.That(reopened.AtlasGpuRelief, Is.True);
                     });
                     reopened.ResetAtlasDefaults(resetBehaviour: true);
                     Assert.Multiple(() => {
@@ -477,12 +481,35 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                         Assert.That(reopened.AtlasLandings, Is.True);
                         Assert.That(reopened.AtlasLabelSize, Is.Zero);
                         Assert.That(reopened.AtlasHighContrastLabels, Is.False);
+                        Assert.That(reopened.AtlasGpuPhoto, Is.False);
                     });
                 }
                 using var nextRun = new PluginSettings(profiles);
                 nextRun.Initialize();
                 Assert.That(nextRun.AtlasOverlayDetail, Is.EqualTo(.4),
                     "what the reset put back is what the next run opens on");
+            });
+        }
+
+        [Test]
+        public void GpuDriverFailureDisablesOnlyTheAffectedAtlasOption() {
+            var profiles = ProfilesWithAstrometry(50, 14).Object;
+            WithSettingsFile("{}", _ => {
+                using (var settings = new PluginSettings(profiles)) {
+                    settings.Initialize();
+                    LunarGpuPhoto.ReportDriverFailure(new OutOfMemoryException());
+                    Assert.That(settings.AtlasGpuPhoto, Is.True);
+                    LunarGpuPhoto.ReportDriverFailure(new COMException("Device removed", unchecked((int)0x887a0005)));
+                    Assert.That(settings.AtlasGpuPhoto, Is.False);
+                    Assert.That(settings.AtlasGpuRelief, Is.True);
+                }
+                using var reopened = new PluginSettings(profiles);
+                reopened.Initialize();
+                Assert.That(reopened.AtlasGpuPhoto, Is.False);
+                reopened.AtlasGpuPhoto = true;
+                LunarGpuRelief.ReportDriverFailure(new COMException("Driver error", unchecked((int)0x887a0020)));
+                Assert.That(reopened.AtlasGpuPhoto, Is.True);
+                Assert.That(reopened.AtlasGpuRelief, Is.False);
             });
         }
 

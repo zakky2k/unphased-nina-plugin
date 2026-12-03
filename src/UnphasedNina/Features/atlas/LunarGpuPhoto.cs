@@ -11,8 +11,12 @@ namespace Zakfo.Unphased.Features.atlas;
 
 internal static class LunarGpuPhoto {
     private static readonly object Gate = new();
+    private static readonly Timer MemoryTimer = new(_ => CheckMemoryBudget(), null, Timeout.Infinite, Timeout.Infinite);
     private static Task<LunarGpuPhotoDevice> preparation;
+    private static CancellationTokenSource prepareCancellation;
     private static int sourceRevision;
+    private static long retryAfter;
+    internal static event Action DriverFailed;
     internal static LunarGpuPhotoStatistics LastFrame { get; private set; }
     internal static int SourceRevision => Volatile.Read(ref sourceRevision);
 
@@ -21,7 +25,7 @@ internal static class LunarGpuPhoto {
     internal static Task Warm() {
         if (Volatile.Read(ref preparation) is { } current) return current;
         lock (Gate) {
-            return preparation ??= Task.Run(Prepare);
+            return preparation ??= StartPreparation();
         }
     }
 
@@ -34,8 +38,8 @@ internal static class LunarGpuPhoto {
         lock (Gate) {
             LastFrame = default;
             token.ThrowIfCancellationRequested();
-            preparation ??= Task.Run(Prepare);
-            if (!preparation.IsCompletedSuccessfully || preparation.Result == null) return null;
+            preparation ??= StartPreparation();
+            if (!preparation.IsCompletedSuccessfully || preparation.Result == null || Environment.TickCount64 < retryAfter) return null;
             var device = preparation.Result;
             try {
                 using var sources = new LunarGpuPhotoSources(overview, detail, tone, wac, polar, regional, reduction);
@@ -56,10 +60,7 @@ internal static class LunarGpuPhoto {
                 LastFrame = device.LastFrame;
                 return pixels;
             } catch (Exception ex) when (CanFallback(ex)) {
-                if (ex is COMException or OutOfMemoryException) {
-                    device.Dispose();
-                    preparation = Task.FromResult<LunarGpuPhotoDevice>(null);
-                }
+                HandleFailure(device, ex);
                 Logger.Error("Unphased reverted to CPU lunar photo rendering.", ex);
                 return null;
             }
@@ -72,20 +73,76 @@ internal static class LunarGpuPhoto {
                 _ = preparation.ContinueWith(task => {
                     if (task.IsCompletedSuccessfully) task.Result?.Dispose();
                 }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            prepareCancellation?.Cancel();
+            prepareCancellation?.Dispose();
+            prepareCancellation = null;
             preparation = null;
+            retryAfter = 0;
+            MemoryTimer.Change(Timeout.Infinite, Timeout.Infinite);
             LastFrame = default;
         }
     }
 
-    private static LunarGpuPhotoDevice Prepare() {
+    private static Task<LunarGpuPhotoDevice> StartPreparation() {
+        MemoryTimer.Change(2000, 2000);
+        prepareCancellation = new CancellationTokenSource();
+        var token = prepareCancellation.Token;
+        return Task.Run(() => Prepare(token));
+    }
+
+    private static void CheckMemoryBudget() {
+        if (!Monitor.TryEnter(Gate)) return;
         try {
+            if (preparation == null || preparation.IsFaulted) {
+                MemoryTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                return;
+            }
+            if (!preparation.IsCompletedSuccessfully) return;
+            if (preparation.Result is not { } device) {
+                MemoryTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                return;
+            }
+            try {
+                device.TrimCache();
+            } catch (Exception ex) when (CanFallback(ex)) {
+                HandleFailure(device, ex);
+                Logger.Error("Unphased could not refresh the lunar photo GPU budget.", ex);
+            }
+        } finally {
+            Monitor.Exit(Gate);
+        }
+    }
+
+    private static void HandleFailure(LunarGpuPhotoDevice device, Exception error) {
+        if (error is OutOfMemoryException) {
+            device.ReleaseTiles();
+            retryAfter = Environment.TickCount64 + 5000;
+        } else if (error is COMException || LunarD3D11.IsDriverFailure(error.HResult)) {
+            device.Dispose();
+            preparation = Task.FromResult<LunarGpuPhotoDevice>(null);
+            MemoryTimer.Change(Timeout.Infinite, Timeout.Infinite);
+            ReportDriverFailure(error);
+        }
+    }
+
+    internal static void ReportDriverFailure(Exception error) {
+        if (LunarD3D11.IsDriverFailure(error.HResult)) DriverFailed?.Invoke();
+    }
+
+    private static LunarGpuPhotoDevice Prepare(CancellationToken token) {
+        try {
+            if (token.IsCancellationRequested) return null;
             using var stream = typeof(LunarGpuPhoto).Assembly.GetManifestResourceStream("LunarAtlas.GpuPhoto.hlsl");
             using var shader = new StreamReader(stream);
             var device = new LunarGpuPhotoDevice(shader.ReadToEnd());
             Logger.Info("Unphased lunar GPU photos ready on " + device.Adapter);
             return device;
+        } catch (NotSupportedException ex) {
+            Logger.Info("Unphased using CPU lunar photos. " + ex.Message);
+            return null;
         } catch (Exception ex) when (CanFallback(ex)) {
             Logger.Error("Unphased could not prepare GPU lunar photos. Using CPU.", ex);
+            if (!token.IsCancellationRequested) ReportDriverFailure(ex);
             return null;
         }
     }

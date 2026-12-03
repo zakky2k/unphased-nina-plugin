@@ -1,5 +1,23 @@
 # Handoff
 
+## Automatic GPU defaults and adaptive photo VRAM
+
+The 0.11.26.0 Beta enables eligible GPU photo, slope lighting and viewport
+cast shadows by default. Both switches remain in **Options → Unphased Nights
+→ Lunar Atlas Defaults**. Unsupported hardware uses CPU. A reported driver
+failure switches off the affected option and persists that setting. Upgrades
+from the old opt-in defaults start automatic. Subsequent choices are saved.
+
+Photo VRAM grows on demand up to 75% of the available local DXGI budget and
+trims on both viewport updates and idle checks. Terrain and other N.I.N.A.
+usage reduces the space available to the photo cache. On the RTX 4090 the
+replay reached a cache ceiling near 17 GiB. The cross-disk pan loaded 439
+unique tiles. Its return to Sinus Iridum needed zero source uploads and
+reused 119 tiles from the GPU history banks in 7.4 ms. The shader and tile
+release passed on the RTX 4090 and the integrated AMD Radeon. Automatic mode
+used the RTX 4090. See `artifacts/lunar-gpu-auto/replay-final.log`.
+[Adapter probes, benchmark and replay command](LUNAR-ATLAS-ACCELERATION.md#automatic-gpu-acceleration-and-photo-cache-budget)
+
 ## GPU photo projection and tile reuse
 
 The 0.11.25.0 Beta adds **GPU acceleration for zoomed Photo imagery** in

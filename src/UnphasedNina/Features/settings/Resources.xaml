@@ -268,11 +268,11 @@
                     <TextBox Style="{StaticResource SelectableTextStyle}" Text="GPU acceleration" FontWeight="Bold" FontSize="15" Margin="0,16,0,0" />
                     <CheckBox Content="GPU acceleration for deep-zoom Photo relief" Style="{StaticResource OverlaySwitchStyle}"
                               Margin="0,4,0,0" HorizontalAlignment="Left"
-                              ToolTip="Accelerates terrain lighting and full-resolution shadows with a supported Direct3D adapter and 4 GiB of dedicated memory. Uses CPU during startup or when GPU relief is unavailable."
+                              ToolTip="Uses a compatible dedicated Direct3D adapter for zoomed terrain lighting and shadows. Reverts to CPU if unavailable and turns off after a driver failure."
                               IsChecked="{Binding Settings.AtlasGpuRelief, Mode=TwoWay}" />
                     <CheckBox Content="GPU acceleration for zoomed Photo imagery" Style="{StaticResource OverlaySwitchStyle}"
                               Margin="0,4,0,0" HorizontalAlignment="Left"
-                              ToolTip="Projects and blends the Earth-facing photo on a supported Direct3D adapter with 4 GiB dedicated memory. Keeps visible photo tiles in graphics memory for nearby pans and zooms."
+                              ToolTip="Uses a compatible dedicated Direct3D adapter and caches tiles within 75% of the available graphics memory budget. Reverts to CPU if unavailable and turns off after a driver failure."
                               IsChecked="{Binding Settings.AtlasGpuPhoto, Mode=TwoWay}"
                               AutomationProperties.Name="GPU acceleration for zoomed Photo imagery" />
                 </StackPanel>
