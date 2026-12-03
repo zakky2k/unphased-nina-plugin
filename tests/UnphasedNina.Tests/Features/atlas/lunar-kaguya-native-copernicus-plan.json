@@ -1,0 +1,15 @@
+{
+  "Scenes": [
+    { "Name": "copernicus-fit", "Instant": "2026-01-29T10:00:00Z", "Latitude": 9.62, "Longitude": -20.08, "Zoom": 1, "Width": 768, "Height": 512, "Contrast": 1.0, "ShadowStrength": 0.0 },
+    { "Name": "copernicus-5000", "Instant": "2026-01-29T10:00:00Z", "Latitude": 9.62, "Longitude": -20.08, "Zoom": 50, "Width": 768, "Height": 512, "Contrast": 1.0, "ExpectPolarColour": true },
+    { "Name": "copernicus-19200", "Instant": "2026-01-29T10:00:00Z", "Latitude": 9.62, "Longitude": -20.08, "Zoom": 192, "Width": 1280, "Height": 896, "Contrast": 1.0, "ExpectPolarColour": true },
+    { "Name": "north-control", "Instant": "2027-03-18T19:00:00Z", "Latitude": 87.9403, "Longitude": -51.0219, "Zoom": 50, "Width": 384, "Height": 256, "ExpectPolarColour": false }
+  ],
+  "Elevation": ["elevation-64.tiles"],
+  "Photos": ["color-2025-full.tiles"],
+  "Caps": ["off"],
+  "Policies": [{ "Name": "fine-edges", "Fine": true, "Edges": true }],
+  "Overlays": ["copernicus-kaguya", "copernicus-kaguya-native"],
+  "WacSectors": ["wac-emp-e300n3150-304"],
+  "Repeats": 2
+}

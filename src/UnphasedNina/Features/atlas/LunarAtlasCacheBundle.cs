@@ -33,7 +33,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 yield return new(Path.GetFileName(product.InstalledPath), product.FileLimit,
                     (path, token) => LunarPolarPhoto.VerifyInstalledArchive(path, token, wac: product));
             foreach (var photo in LunarRegionalPhoto.Options)
-                yield return new(Path.GetFileName(photo.InstalledPath), LunarPhotoArchive.RegionalFileLimit,
+                yield return new(Path.GetFileName(photo.InstalledPath), photo.FileLimit,
                     (path, token) => LunarPolarPhoto.VerifyInstalledArchive(path, token, regional: photo));
         }
 

@@ -59,6 +59,8 @@ namespace Zakfo.Unphased.Features.atlas {
         private readonly int tileColumns;
         private readonly double regionPpd, westSampleCentre, northSampleCentre;
         private readonly bool tolerateUnreadableTiles;
+        private readonly bool nativeKaguya;
+        private DecodedTile? overview;
         private readonly LunarWacProduct wac;
         private readonly double matrixA, matrixB, matrixC, matrixD;
         private int lastKey = -1;
@@ -79,6 +81,7 @@ namespace Zakfo.Unphased.Features.atlas {
         internal float GainRed { get; }
         internal float GainGreen { get; }
         internal float GainBlue { get; }
+        internal bool IsRegional => regionPpd > 0;
 
         /// <summary>One line naming the source, for the run report and the atlas status text.</summary>
         internal string Description {
@@ -142,13 +145,20 @@ namespace Zakfo.Unphased.Features.atlas {
             GainBlue = (float)gains[2].GetDouble();
             if (Width <= 0 || Height <= 0 || TileSize <= 0)
                 throw new InvalidDataException($"Polar photo {sidecar} has an unusable grid.");
-            if (regional != null && (Key != regional.Key || Math.Abs(regionPpd - regional.PixelsPerDegree) > .00001
-                    || TileSize != 256 || Width / regionPpd > 2 || Height / regionPpd > 2
-                    || westSampleCentre is < -22 or > -20.08 || northSampleCentre is < 9.62 or > 11
-                    || westSampleCentre + (Width - 1) / regionPpd < -20.08
-                    || northSampleCentre - (Height - 1) / regionPpd > 9.62
-                    || GainRed != 1 || GainGreen != 1 || GainBlue != 1))
-                throw new InvalidDataException("The archive does not match the selected Copernicus photo option.");
+            nativeKaguya = regional?.IsNativeKaguya == true;
+            if (regional != null) {
+                bool geometryMatches = nativeKaguya
+                    ? TileSize == LunarRegionalPhoto.NativeTileSize && Width == LunarRegionalPhoto.NativeSize
+                        && Height == LunarRegionalPhoto.NativeSize && westSampleCentre == -27 && northSampleCentre == 15
+                        && archive.GetEntry("overview.png") != null
+                    : TileSize == 256 && Width / regionPpd <= 2 && Height / regionPpd <= 2
+                        && westSampleCentre is >= -22 and <= -20.08 && northSampleCentre is >= 9.62 and <= 11
+                        && westSampleCentre + (Width - 1) / regionPpd >= -20.08
+                        && northSampleCentre - (Height - 1) / regionPpd <= 9.62;
+                if (!geometryMatches || Key != regional.Key || Math.Abs(regionPpd - regional.PixelsPerDegree) > .00001
+                    || GainRed != 1 || GainGreen != 1 || GainBlue != 1)
+                    throw new InvalidDataException("The archive does not match the selected Copernicus photo option.");
+            }
             if (installedNorth) VerifyNorthManifest(root);
             if (wac != null) VerifyWacManifest(wac);
             tileColumns = (Width + TileSize - 1) / TileSize;
@@ -160,8 +170,8 @@ namespace Zakfo.Unphased.Features.atlas {
         private static LunarPolarPhoto Open(string path, string sidecar, bool installedNorth = false,
             bool allowRegional = false, LunarRegionalPhoto regional = null, LunarWacProduct wac = null) {
             long? fileLimit = wac != null ? wac.FileLimit : installedNorth ? LunarPhotoArchive.NorthFileLimit
-                : regional != null ? LunarPhotoArchive.RegionalFileLimit : null;
-            var archive = LunarPhotoArchive.Open(path, fileLimit, wac?.EntryLimit);
+                : regional?.FileLimit;
+            var archive = LunarPhotoArchive.Open(path, fileLimit, wac?.EntryLimit ?? regional?.EntryLimit);
             try {
                 return new LunarPolarPhoto(archive, sidecar, installedNorth, allowRegional, regional, wac);
             } catch {
@@ -170,7 +180,7 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
-        private static LunarPolarPhoto OpenRegional(string path, LunarRegionalPhoto option) =>
+        internal static LunarPolarPhoto OpenRegional(string path, LunarRegionalPhoto option) =>
             Open(path, null, allowRegional: true, regional: option);
 
         internal static LunarPolarPhoto TryOpenWac(string path, LunarWacProduct product) {
@@ -195,15 +205,26 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void ValidateTiles(IProgress<double> progress, CancellationToken token) {
             int rows = TileRows;
-            if (archive.Entries.Count != 1 + tileColumns * rows)
+            int entries = nativeKaguya ? LunarRegionalPhoto.NativeEntries : 1 + tileColumns * rows;
+            if (archive.Entries.Count != entries)
                 throw new InvalidDataException("The photo cache archive has an unexpected number of entries.");
+            if (nativeKaguya) DecodeOverview();
+            int midRows = nativeKaguya ? LunarRegionalPhoto.NativeMidColumns : 0;
+            double totalRows = rows + midRows;
             for (int row = 0; row < rows; row++) {
                 for (int col = 0; col < tileColumns; col++) {
                     token.ThrowIfCancellationRequested();
                     Decode(TileName(col, row), Math.Min(TileSize, Width - col * TileSize),
                         Math.Min(TileSize, Height - row * TileSize));
                 }
-                progress?.Report((row + 1d) / rows);
+                progress?.Report((row + 1) / totalRows);
+            }
+            for (int row = 0; row < midRows; row++) {
+                for (int col = 0; col < midRows; col++) {
+                    token.ThrowIfCancellationRequested();
+                    Decode(TileName(col, row, LunarRegionalPhoto.NativeMidReduction), TileSize, TileSize);
+                }
+                progress?.Report((rows + row + 1) / totalRows);
             }
         }
 
@@ -354,7 +375,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal static Task ImportRegionalAsync(string source, string destination, LunarRegionalPhoto regional,
             IProgress<double> progress, CancellationToken token) =>
-            ImportArchiveAsync(source, destination, LunarPhotoArchive.RegionalFileLimit,
+            ImportArchiveAsync(source, destination, regional.FileLimit,
                 path => OpenRegional(path, regional), progress, token);
 
         internal static Task ImportWacAsync(string source, string destination, LunarWacProduct product,
@@ -466,8 +487,15 @@ namespace Zakfo.Unphased.Features.atlas {
         /// use. Outside the covered latitudes, or on a hole with no valid neighbour, it returns false so
         /// the caller keeps the mosaic sample it already had.
         /// </summary>
+        internal int RegionalReduction(double projectedPixelRadians) {
+            if (!nativeKaguya) return 1;
+            double nativePixels = projectedPixelRadians * regionPpd / DegreesToRadians;
+            if (nativePixels >= LunarRegionalPhoto.NativeOverviewReduction) return LunarRegionalPhoto.NativeOverviewReduction;
+            return nativePixels >= LunarRegionalPhoto.NativeMidReduction ? LunarRegionalPhoto.NativeMidReduction : 1;
+        }
+
         internal bool TrySample(double latitudeDegrees, double longitudeDegrees, out float red, out float green,
-            out float blue, out float weight) {
+            out float blue, out float weight, int reduction = 1) {
             red = green = blue = 0;
             weight = 0;
             if (regionPpd > 0) {
@@ -483,7 +511,21 @@ namespace Zakfo.Unphased.Features.atlas {
                     double edge = Math.Min(Math.Min(column, Width - column), Math.Min(row, Height - row));
                     edgeRamp = LunarShadowRelief.SmoothStep((float)(edge / (.02 * regionPpd)));
                 }
-                return TrySampleAt(column, row, edgeRamp, out red, out green, out blue, out weight);
+                if (edgeRamp <= 0) return false;
+                if (reduction == LunarRegionalPhoto.NativeOverviewReduction) {
+                    try {
+                        overview ??= DecodeOverview();
+                    } catch (Exception ex) when (IsCacheError(ex)) {
+                        Logger.Error($"Unphased could not read the overview for {Key}.", ex);
+                        overview = default(DecodedTile);
+                    }
+                    if (overview.Value.Width == 0) return false;
+                    // Coarse samples are means of the corresponding native pixel blocks.
+                    return TrySampleAt(column / reduction, row / reduction, edgeRamp,
+                        out red, out green, out blue, out weight, reduction, overview);
+                }
+                return TrySampleAt(column / reduction, row / reduction, edgeRamp,
+                    out red, out green, out blue, out weight, reduction);
             }
             double absolute = North ? latitudeDegrees : -latitudeDegrees;
             if (absolute < CoverageLatitudeDegrees) return false;
@@ -505,18 +547,20 @@ namespace Zakfo.Unphased.Features.atlas {
         /// around holes instead of dropping to the mosaic in one step.
         /// </summary>
         private bool TrySampleAt(double column, double row, double ramp, out float red, out float green,
-            out float blue, out float weight) {
+            out float blue, out float weight, int reduction = 1, DecodedTile? coarse = null) {
             red = green = blue = 0;
             weight = 0;
             double originColumn = column - .5, originRow = row - .5;
             int left = (int)Math.Floor(originColumn), top = (int)Math.Floor(originRow);
             double fx = originColumn - left, fy = originRow - top;
             double sum = 0, channelRed = 0, channelGreen = 0, channelBlue = 0;
+            int width = Width / reduction, height = Height / reduction;
             for (int offsetY = 0; offsetY <= 1; offsetY++) {
                 for (int offsetX = 0; offsetX <= 1; offsetX++) {
                     int sampleColumn = left + offsetX, sampleRow = top + offsetY;
-                    if (sampleColumn < 0 || sampleRow < 0 || sampleColumn >= Width || sampleRow >= Height) continue;
-                    uint packed = Pixel(sampleColumn, sampleRow);
+                    if (sampleColumn < 0 || sampleRow < 0 || sampleColumn >= width || sampleRow >= height) continue;
+                    uint packed = coarse is { } preview ? preview.Pixels[sampleRow * width + sampleColumn]
+                        : Pixel(sampleColumn, sampleRow, reduction);
                     if ((packed >> 24) < 128) continue;
                     double tap = (offsetX == 0 ? 1 - fx : fx) * (offsetY == 0 ? 1 - fy : fy);
                     if (tap <= 0) continue;
@@ -535,30 +579,37 @@ namespace Zakfo.Unphased.Features.atlas {
             return weight > 0;
         }
 
-        private uint Pixel(int column, int row) {
+        private uint Pixel(int column, int row, int reduction) {
             int tileColumn = column / TileSize, tileRow = row / TileSize;
-            int key = tileRow * tileColumns + tileColumn;
-            var tile = key == lastKey ? lastTile : Tile(key, tileColumn, tileRow);
+            int key = reduction == 1 ? tileRow * tileColumns + tileColumn
+                : tileColumns * TileRows + tileRow * LunarRegionalPhoto.NativeMidColumns + tileColumn;
+            var tile = key == lastKey ? lastTile : Tile(key, tileColumn, tileRow, reduction);
             lastKey = key;
             lastTile = tile;
             return tile.Pixels[(row - tileRow * TileSize) * tile.Width + column - tileColumn * TileSize];
         }
 
-        private DecodedTile Tile(int key, int tileColumn, int tileRow) {
+        private DecodedTile Tile(int key, int tileColumn, int tileRow, int reduction) {
             if (!tiles.TryGetValue(key, out var tile)) {
-                int width = Math.Min(TileSize, Width - tileColumn * TileSize);
-                int height = Math.Min(TileSize, Height - tileRow * TileSize);
+                int width = Math.Min(TileSize, Width / reduction - tileColumn * TileSize);
+                int height = Math.Min(TileSize, Height / reduction - tileRow * TileSize);
                 try {
-                    tile = Decode(TileName(tileColumn, tileRow), width, height);
+                    tile = Decode(TileName(tileColumn, tileRow, reduction), width, height);
                 } catch (Exception ex) when (tolerateUnreadableTiles && IsCacheError(ex)) {
                     Logger.Error($"Unphased could not read photo tile {tileColumn}-{tileRow} in {Key}.", ex);
                     tile = new DecodedTile(new uint[width * height], width);
                 }
-                if (tiles.Count == TileLimit) tiles.Remove(order.Dequeue());
+                // A scanline across the full native region can touch up to 96 tiles.
+                if (tiles.Count == (nativeKaguya ? 128 : TileLimit)) tiles.Remove(order.Dequeue());
                 tiles.Add(key, tile);
                 order.Enqueue(key);
             }
             return tile;
+        }
+
+        private DecodedTile DecodeOverview() {
+            const int size = LunarRegionalPhoto.NativeSize / LunarRegionalPhoto.NativeOverviewReduction;
+            return Decode("overview.png", size, size);
         }
 
         private DecodedTile Decode(string name, int width, int height) {
@@ -581,7 +632,8 @@ namespace Zakfo.Unphased.Features.atlas {
             return new DecodedTile(pixels, width);
         }
 
-        private static string TileName(int column, int row) => column + "-" + row;
+        private static string TileName(int column, int row, int reduction = 1) =>
+            reduction == 1 ? $"{column}-{row}" : $"m-{column}-{row}";
 
         public void Dispose() => archive.Dispose();
 

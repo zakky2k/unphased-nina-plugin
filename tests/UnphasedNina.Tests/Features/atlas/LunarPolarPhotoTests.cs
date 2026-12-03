@@ -597,6 +597,32 @@ public sealed class LunarPolarPhotoTests {
         });
     }
 
+    [Test, Explicit("Set UNPHASED_LUNAR_BENCH_OVERLAYS to the prepared native Copernicus package.")]
+    public void ImportsNativeKaguyaWithOverviewAndNativeSamples() {
+        string fixtures = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_BENCH_OVERLAYS")
+            ?? throw new InvalidOperationException("Set UNPHASED_LUNAR_BENCH_OVERLAYS.");
+        var option = LunarRegionalPhoto.NativeKaguya;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        option.ImportAsync(Path.Combine(fixtures, option.Key + ".tiles"), null!, CancellationToken.None)
+            .GetAwaiter().GetResult();
+        TestContext.Progress.WriteLine($"Validated and imported {option.InstalledBytes:N0} bytes in {clock.Elapsed.TotalSeconds:F2}s.");
+        Assert.That(LunarRegionalPhoto.Selected(), Is.Null);
+        LunarRegionalPhoto.Select(option);
+        Assert.That(LunarRegionalPhoto.Selected(), Is.EqualTo(option));
+        using var photo = option.TryOpen();
+        Assert.That(photo, Is.Not.Null);
+        Assert.That(photo!.Width, Is.EqualTo(49152));
+        Assert.That(photo.RegionalReduction(.001), Is.EqualTo(32));
+        Assert.That(photo.RegionalReduction(.00008), Is.EqualTo(8));
+        Assert.That(photo.RegionalReduction(.00001), Is.EqualTo(1));
+        foreach (int reduction in new[] { 1, 8, 32 }) {
+            Assert.That(photo.TrySample(9.62, -20.08, out float red, out float green, out float blue, out float weight, reduction));
+            Assert.That(red, Is.EqualTo(green).And.EqualTo(blue));
+            Assert.That(weight, Is.EqualTo(1));
+            Assert.That(photo.TrySample(16, -20.08, out _, out _, out _, out _, reduction), Is.False);
+        }
+    }
+
     [Test, Explicit("Set UNPHASED_LUNAR_BENCH_OVERLAYS to the prepared Copernicus packages.")]
     public void InstallsAndSwitchesTheCopernicusPhotos() {
         string fixtures = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_BENCH_OVERLAYS")
