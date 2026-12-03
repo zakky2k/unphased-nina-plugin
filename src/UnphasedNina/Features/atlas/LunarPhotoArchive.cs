@@ -7,8 +7,8 @@ using System.IO.Compression;
 
 namespace Zakfo.Unphased.Features.atlas {
     internal static class LunarPhotoArchive {
-        // The largest current import is a 19 x 19 north grid plus its manifest. Its PNG budget
-        // fits within the archive limit even if the tiles don't compress well.
+        // The original north-cap pilot uses a 19 x 19 grid plus its manifest.
+        // Larger products provide their own file and directory limits.
         internal const long NorthFileLimit = 448L << 20;
         internal const long RegionalFileLimit = 32L << 20;
         internal const int ManifestLimit = 64 << 10;

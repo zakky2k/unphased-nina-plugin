@@ -180,7 +180,9 @@ public sealed class LunarRenderBenchmark {
             for (int i = 0; i < wacProducts.Length; i++)
                 wacProducts[i].ImportAsync(wacInputs[i].FullName, null!, CancellationToken.None).GetAwaiter().GetResult();
             foreach (var key in overlays) {
-                var photo = LunarPolarPhoto.OpenRequired(key, allowRegional: true);
+                var photo = key == LunarRegionalPhoto.NativeKaguya.Key
+                    ? LunarPolarPhoto.OpenRegional(LunarPolarPhoto.CachePath(key), LunarRegionalPhoto.NativeKaguya)
+                    : LunarPolarPhoto.OpenRequired(key, allowRegional: true);
                 polar.Add(key, photo);
                 TestContext.Progress.WriteLine("Polar overlay " + photo.Description);
             }
@@ -301,6 +303,7 @@ public sealed class LunarRenderBenchmark {
             LunarAtlasAssets.Select(false, variant.Asset);
             LunarAtlasRenderer.InvalidateColor();
             var overlay = polar.GetValueOrDefault(variant.Overlay);
+            bool regional = overlay?.IsRegional == true;
             using var wac = variant.Overlay is WacColourOnly or WacWithDetail
                 ? LunarWacPhoto.OpenInstalled(colourOnly: variant.Overlay == WacColourOnly) : null;
             var contribution = overlay == null && wac == null ? null : new byte[scene.Width * scene.Height * 4];
@@ -348,7 +351,8 @@ public sealed class LunarRenderBenchmark {
 
             LunarAtlasRenderer.PhotoFrame DrawPhoto(byte[]? diagnostic) => LunarAtlasRenderer.RenderWithSlopeLighting(
                 frame, crop, scene.Width, scene.Height, CancellationToken.None, nightVision: false,
-                detail: true, contrast: scene.Contrast, polarPhoto: overlay, polarContribution: diagnostic, wacPhoto: wac);
+                detail: true, contrast: scene.Contrast, polarPhoto: regional ? null : overlay,
+                polarContribution: diagnostic, regionalPhoto: regional ? overlay : null, wacPhoto: wac);
         }
         return new Combination(scene.Name, elevationId, capId, shadowResults, photoResults.ToArray());
     }

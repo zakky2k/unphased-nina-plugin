@@ -17,10 +17,24 @@ namespace Zakfo.Unphased.Features.atlas {
             "Displays grayscale imagery at about 21 m/pixel near Copernicus. "
             + "Source shadows remain visible. Set Shadow intensity to 0% to see the source lighting alone.",
             524288d / 360);
-        internal static readonly LunarRegionalPhoto[] Options = [Wac, Kaguya];
+        internal static readonly LunarRegionalPhoto NativeKaguya = new("copernicus-kaguya-native",
+            "Copernicus Kaguya native · 7.4 m/pixel",
+            "https://data.darts.isas.jaxa.jp/pub/pds3/sln-l-tc-5-ortho-map-v2.0/",
+            "ISAS/JAXA SELENE Terrain Camera Ortho Map v2.0. Native sampling and display tone adjusted.",
+            "Displays native grayscale imagery from 3–15°N and 27–15°W, with residual source lighting. "
+            + "Set Shadow intensity to 0% to see the source photo alone.", 4096);
+        internal const int NativeSize = 12 * 4096, NativeTileSize = 512;
+        internal const int NativeMidReduction = 8, NativeOverviewReduction = 32;
+        internal const int NativeTileColumns = NativeSize / NativeTileSize, NativeMidColumns = NativeTileColumns / NativeMidReduction;
+        internal const int NativeEntries = NativeTileColumns * NativeTileColumns + NativeMidColumns * NativeMidColumns + 2;
+        internal const long NativeFileLimit = 3L << 30;
+        internal static readonly LunarRegionalPhoto[] Options = [Wac, Kaguya, NativeKaguya];
         private static string SelectionPath => Path.Combine(LunarAtlasAssets.FolderPath, "regional-photo-selected.txt");
         internal string InstalledPath => LunarPolarPhoto.CachePath(Key + "-installed");
         internal long InstalledBytes => LunarAtlasAssets.CacheBytes(InstalledPath);
+        internal bool IsNativeKaguya => Key == NativeKaguya.Key;
+        internal long FileLimit => IsNativeKaguya ? NativeFileLimit : LunarPhotoArchive.RegionalFileLimit;
+        internal int? EntryLimit => IsNativeKaguya ? NativeEntries : null;
 
         internal static LunarRegionalPhoto Selected() {
             try {

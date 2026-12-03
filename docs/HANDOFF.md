@@ -1,5 +1,15 @@
 # Handoff
 
+## Native Kaguya Copernicus cache
+
+The 0.11.23.0 Beta adds a separate opt-in Copernicus photo at native 4,096 ppd
+from the 16 archived JAXA originals. The 1.11 GB package is at
+`artifacts/kaguya-copernicus-native/prepared/copernicus-kaguya-native.tiles`.
+It covers 3–15°N and 27–15°W. A 128 ppd overview and 512 ppd midlevel support
+wider views. The source coordinates match the PDS labels and are retained.
+The prior 21 m Moon Trek cache remains a separate choice.
+[Source, import and reproduction commands](LUNAR-KAGUYA-ROLLOUT.md#copernicus-native-cache)
+
 ## Compact high-resolution Atlas sidecar
 
 `artifacts/lunar-compact/Atlas-Compact-WAC-304.zip` is a 3.12 GB local sidecar
@@ -38,8 +48,8 @@ where their own end-to-end measurements justify it. [GPU roadmap](LUNAR-ATLAS-AC
 The native Kaguya intake uses JAXA TC Ortho Map v2.0. The Copernicus batch covers
 3–15°N and 27–15°W, with 16 PDS IMG/LBL pairs and 4.50 GiB of image data.
 `tools/Get-KaguyaSources.ps1` creates the regional archive and verifies the product
-labels and sizes. It retains completed files and records SHA-256. The 4096 ppd
-converter and plugin cache support are the next rollout steps.
+labels and sizes. It retains completed files and records SHA-256. The native
+Copernicus converter is now available from the section above.
 [Kaguya download and rollout](LUNAR-KAGUYA-ROLLOUT.md)
 
 The preflight verified all 16 Copernicus labels and IMG sizes, plus four files

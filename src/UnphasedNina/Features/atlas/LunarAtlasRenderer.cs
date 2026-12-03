@@ -115,6 +115,7 @@ namespace Zakfo.Unphased.Features.atlas {
             var lit = grid == null && lightingGains == null ? null : new byte[pixels.Length];
             var sun = projection.Geometry.Sun;
             float dx = (float)(bounds.Width / width), dy = (float)(bounds.Height / height);
+            int regionalReduction = regionalPhoto?.RegionalReduction(Math.Max(dx, dy)) ?? 1;
             // Use the base mosaic for overview renders, where reading fine tiles would dominate the frame.
             if (!detail || Math.Max(dx, dy) * RadiansToDegrees > 2.0 / 152) wacPhoto = null;
             float left = (float)bounds.Left, top = (float)bounds.Top;
@@ -149,7 +150,7 @@ namespace Zakfo.Unphased.Features.atlas {
                         double latitudeDegrees = latitude * RadiansToDegrees, longitudeDegrees = longitude * RadiansToDegrees;
                         float red = 0, green = 0, blue = 0, weight = 0;
                         bool useRegion = regionalPhoto != null && regionalPhoto.TrySample(latitudeDegrees,
-                            longitudeDegrees, out red, out green, out blue, out weight);
+                            longitudeDegrees, out red, out green, out blue, out weight, regionalReduction);
                         if (!useRegion && wacPhoto != null)
                             useRegion = wacPhoto.TrySample(latitudeDegrees, longitudeDegrees, out red, out green, out blue, out weight);
                         if (!useRegion && polarPhoto != null)

@@ -636,8 +636,7 @@ namespace Zakfo.Unphased.Features.atlas {
             foreach (var option in LunarRegionalPhoto.Options) {
                 long bytes = option.InstalledBytes;
                 var row = MenuEntry(option.Name + (option == selected ? " (active)" : bytes > 0 ? " (installed)" : ""),
-                    option == LunarRegionalPhoto.Kaguya ? "Detailed grayscale photo with source lighting."
-                        : "WAC colour with fine brightness detail around Copernicus.");
+                    option.Description);
                 row.Items.Add(MenuAction(bytes > 0 ? "Replace local cache…" : "Import local cache…",
                     "Choose the matching prepared regional .tiles package.", () => ImportRegionalPhoto(button, option)));
                 if (bytes > 0) {
@@ -654,7 +653,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     CentreOnCopernicus);
                 centre.IsEnabled = IsPhoto && projection.HasValue;
                 section.Items.Add(centre);
-                section.Items.Add(MenuAction("Turn off regional photo", "Keep both caches for later use.",
+                section.Items.Add(MenuAction("Turn off regional photo", "Keep the regional caches for later use.",
                     () => ApplyRegionalPhoto(null)));
             }
             menu.Items.Add(section);

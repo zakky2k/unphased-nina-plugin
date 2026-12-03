@@ -68,25 +68,67 @@ uses the local internet connection and can run while Codex is closed.
 
 ## From originals to offline Atlas tiles
 
-1. **Validate the native Copernicus crop.** Decode the pinned PDS label and
-   big-endian unsigned 16-bit samples in bounded row strips. Cross-check pixel
-   posts, projection offsets, longitude wrapping, image validity and tone with a
-   second decoder. Compare overlapping craters with the Moon Trek pilot and the
-   WAC 304 ppd imagery. Measure independent registration before applying any shift.
-2. **Build a separate Kaguya cache per region.** Prepare an overview and native
-   detail tiles, carry the valid-data mask through all levels, and feather region
-   boundaries. Store sources, local SHA-256 digests, registration, and projection in
-   the cache manifest. Use separate package keys from the existing Copernicus Moon
-   Trek fixture. Validate file and decompression limits before installing.
-3. **Test in the current plugin.** Offer an opt-in Kaguya photo with a clear label
-   for source lighting. Keep WAC and the NASA photo as fallbacks for uncovered
-   locations. Use the same release path and cache transfer controls. Benchmark the
-   final high-resolution viewport with the selected DEM and shadows on and off.
-   Record cold and warm timings separately before widening coverage.
-4. **Expand by requested region.** Add downloads or local source import only after
-   validating the first region. Start with regional offline packages. Establish
-   service usage expectations before considering public live tile streaming.
+### Copernicus native cache
 
-The downloader prepares the source archive. The wider native Kaguya region still
-needs a converter and a plugin reader before its files can become usable Atlas
-`.tiles` caches. Credit SELENE/Kaguya Terrain Camera and JAXA/ISAS DARTS. [JAXA data use FAQ](https://darts.isas.jaxa.jp/missions/kaguya/faq.html) · [ISAS data policy](https://www.isas.jaxa.jp/en/researchers/data-policy/)
+The local 0.11.23.0 Beta adds **Copernicus Kaguya native · 7.4 m/pixel** under
+**Base photo → Copernicus regional photos (test)**. Choose **Import local cache…**
+and select the prepared `.tiles` if another installation needs the cache. Use
+**Centre on Copernicus** and set the Atlas to **2026-01-29 10:00 UTC** for the
+comparison. Set **Shadow intensity** to **0%** to inspect the source photo.
+The source keeps residual lighting. WAC or NASA covers ground outside the
+regional photo. The existing 21 m Moon Trek pilot is another selectable photo.
+
+The 16 PDS originals cover 3–15°N, 27–15°W, joined into a 49,152 × 49,152
+grid at 4,096 ppd. The source post is at the reported upper-left coordinate.
+The decoder checks both edges at 1/4,096° spacing, reads big-endian unsigned
+16-bit data, compares byte-addressed sample reads, and verifies every original
+against its archived SHA-256. A single grayscale curve uses black and white
+points of 204 and 1,482 DN and a logarithmic shoulder to retain bright crater
+detail. Values 1 and 32767 represent saturation
+and preserve their dark and bright appearance. Dummy samples fall back through
+the Atlas's normal photo layers. All 2,415,919,104 samples in this region were valid.
+
+There are 9,216 native tiles, 144 tiles at 512 ppd, and a 128 ppd overview.
+The lower levels average valid samples and keep a mask. They reduce image decode
+work as the viewport widens. The native package is 1,112,361,124 bytes and retains
+the product IDs, source URLs, label and image hashes, tone and geometry in
+`manifest.json`. The plugin verifies file, ZIP directory and PNG geometry limits
+for this product and checks the package before it replaces an installed cache.
+
+Six Moon Trek comparison windows had signed gradient correlations of 0.85–0.90
+after a relative shift. The best native sample positions were 0.75–0.79 columns
+and 1.20–1.25 rows earlier on the 21 m reference grid. This compares two
+derivatives of the same imagery. WAC was an independent but weaker control
+with peak correlations of 0.30–0.35. The cache keeps JAXA's published geometry.
+Across the 24 internal boundaries, the median and maximum one-post brightness
+jump were 0.99× and 1.07× the jumps immediately beside the boundary.
+The local measurements are in `artifacts/kaguya-copernicus-native/registration-and-seams.json`.
+The fixed-view Atlas replay uses both wider levels and the native level. The
+comparison image at 19,200% is
+`artifacts/kaguya-copernicus-native/copernicus-19200-comparison.png`.
+
+### Rebuild and replay
+
+With Python, NumPy and Pillow, run from the repository. Add another `--archive`
+argument if any of the original tiles are on the overflow drive.
+
+```powershell
+$source = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Lunar Atlas Source Archive/JAXA/Kaguya/TC-Ortho-v2.0'
+python tools/prepare-kaguya-copernicus.py --archive $source --out artifacts/kaguya-copernicus-native/prepare-example/copernicus-kaguya-native.tiles
+```
+
+Choose a fresh output folder for a rebuild. The output folder also receives a
+JSON record with the cache digest. For the replay, place the 21 m Moon Trek
+`.tiles` and `.json` from the existing pilot alongside the native pair, plus
+the installed `wac-emp-e300n3150-304-installed.tiles`.
+
+```powershell
+$env:UNPHASED_LUNAR_BENCH_OVERLAYS = (Resolve-Path 'artifacts/kaguya-copernicus-native/prepared').Path
+$env:UNPHASED_LUNAR_BENCH_PLAN = (Resolve-Path 'tests/UnphasedNina.Tests/Features/atlas/lunar-kaguya-native-copernicus-plan.json').Path
+$env:UNPHASED_LUNAR_BENCH_OUTPUT = Join-Path $PWD ('artifacts/kaguya-copernicus-native/run-' + (Get-Date -Format yyyyMMdd-HHmmss))
+dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarRenderBenchmark.RenderLunarBenchmark|FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarPolarPhotoTests.ImportsNativeKaguyaWithOverviewAndNativeSamples'
+```
+
+The native converter and plugin entry are scoped to Copernicus. Further regions
+can use the same verified source layout and level selection once each region has
+its own coverage and cache metadata. [JAXA original data](https://data.darts.isas.jaxa.jp/pub/pds3/sln-l-tc-5-ortho-map-v2.0/) · [ISAS data policy](https://www.isas.jaxa.jp/en/researchers/data-policy/)

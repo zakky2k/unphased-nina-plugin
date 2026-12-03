@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.23.0 Beta
+
+- Added an opt-in Copernicus photo from the native JAXA Kaguya Terrain Camera
+  mosaic at 7.4 m per sample. The offline cache includes preview levels for
+  wider views and keeps the existing Moon Trek and WAC photo choices.
+
 ## 0.11.22.0 Beta
 
 - Added optional GPU terrain lighting and full-resolution cast shadows for
