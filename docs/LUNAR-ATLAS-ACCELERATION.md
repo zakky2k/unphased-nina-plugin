@@ -117,3 +117,19 @@ and PNG encoding.
 ```powershell
 dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.ProfileCacheBuildAndCheckGpu|FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.ProfileElevationSampling' --logger 'console;verbosity=normal'
 ```
+
+### 0.11.21.0 desktop baselines
+
+- The Direct3D hardware device opened at feature level 11.1. The probe does not select or
+  identify a specific adapter.
+- The Copernicus 304 ppd WAC cache built in 27.00 s. Original verification used 3.00 s,
+  conversion 20.70 s, and cache validation plus commit 3.30 s. Pixel arithmetic used 47.46
+  aggregate worker seconds and PNG encoding 28.04. Worker times overlap.
+- With the 64 ppd global DEM and 120 m caps, 173,365 slope samples took 206, 161 and 96 ms.
+  The isolated pass excludes projection, photo sampling and shadow rays.
+- The 768 × 512 mixed polar replay took about 2.93 s for the shadow mask. The twilight
+  replay took about 0.61 s, and the deep-night mask took 2.4 ms with zero rays.
+- The 1024 × 640 CPU shadow reference with the twilight rule took a median 6.72 s.
+  New masks, timings and globe-motion results are in `artifacts/lunar-acceleration-0.11.21.0`.
+  The case fingerprint includes the twilight rule, so older GPU candidates cannot be
+  compared against the new mask by mistake.

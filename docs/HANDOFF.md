@@ -12,6 +12,13 @@ Direct3D 11 hardware device. It also isolates elevation-slope sampling alongside
 existing photo, shadow and composition benchmarks. The roadmap covers conversion,
 elevation, shadows and map presentation in the same plugin. [GPU preparation and benchmarks](LUNAR-ATLAS-ACCELERATION.md#gpu-work-by-rendering-stage)
 
+The standard Beta package from commit `22fafb7` passed 324 tests. The explicit twilight,
+cache build, elevation sampling and globe/shadow reference runs also passed. Direct3D
+hardware device creation reported feature level 11.1. CPU masks and timings are saved
+in `artifacts/lunar-acceleration-0.11.21.0`. GPU kernels remain follow-on implementation.
+All six local plugin files matched the verified 0.11.21.0 ZIP. The rollback is
+`artifacts/deployment-backups/local-0.11.20.0-before-0.11.21.0-20261203-010131122`.
+
 ## WAC menu and daylight rendering
 
 The 0.11.20.0 Beta uses the theme foreground for WAC_EMP navigation and marks the active
