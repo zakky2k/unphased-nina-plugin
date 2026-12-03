@@ -20,6 +20,13 @@ desktop with progress in `artifacts/kaguya-download/copernicus-20261203-010748.l
 The first 288 MiB image completed, and a one-tile replay verified its digest without
 downloading it again. The batch continued with the next image.
 
+The user expanded the target to 1 TB and chose to keep the archive on C: while moving
+unrelated files off the drive. The bulk job was started and is queued behind the
+Copernicus process, then waits for enough free space. It uses
+`-NearSide -BudgetTB 1 -WaitForSpace` and prioritises the centre of the Earth-facing
+hemisphere. It targets 3,311 images, counts existing files, and does not spill onto
+the far side. See `artifacts/kaguya-download/near-side-20261203-011439.log`.
+
 ## Twilight relief and GPU preparation
 
 The 0.11.21.0 Beta restores sunlight on exposed rims and peaks beyond the geometric

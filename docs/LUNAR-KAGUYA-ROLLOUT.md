@@ -36,6 +36,25 @@ from transfer errors.
 The whole 3° grid has up to 7,200 tile positions, or about **1.98 TiB** of raw
 imagery before allowing for holes or generated caches. Use regional batches.
 
+### Earth-facing bulk queue
+
+```powershell
+pwsh -NoProfile -File tools/Get-KaguyaSources.ps1 -NearSide -BudgetTB 1 -WaitForSpace
+```
+
+This queues the nominal Earth-facing hemisphere from 90°W through 90°E. It orders
+the 3° tiles by angular distance from the centre of that hemisphere and stays
+within it if a source tile is missing. The 1 TB budget is decimal and targets
+3,311 complete images (999,888,519,168 bytes), including images already in the
+archive. The full nominal Earth-facing grid would contain up to 3,600 images.
+Use `-ListOnly` to preview the queue without transfers.
+
+`-WaitForSpace` checks the archive drive every 30 seconds before downloading.
+For the first desktop run, a local PowerShell process waits for the Copernicus
+batch to exit before starting the bulk job in the same **C:** source archive.
+Track it in `artifacts/kaguya-download/near-side-20261203-011439.log`. The process
+uses the local internet connection and can run while Codex is closed.
+
 ## From originals to offline Atlas tiles
 
 1. **Validate the native Copernicus crop.** Decode the pinned PDS label and
