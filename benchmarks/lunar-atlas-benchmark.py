@@ -16,13 +16,15 @@ import re
 import statistics
 import subprocess
 import sys
+from tempfile import mkdtemp
 import time
 from urllib.parse import quote
 from uuid import uuid4
 from xml.etree import ElementTree
 
-from history import (FORMAT, anchor_jobs, archive, group_runs, load_run, ordered_runs, read_json, report_lock,
-                     run_folder, run_key, saved_runs, write_json, write_text)
+from history import (FORMAT, MANAGED_CAPTURE, anchor_jobs, archive, group_runs, load_run, ordered_runs,
+                     publish_captures, read_json, report_lock, retain_previews, run_folder, run_key,
+                     saved_runs, write_json, write_text)
 
 REPO = Path(__file__).resolve().parents[1]
 HISTORY = REPO / "benchmarks/results"
@@ -101,7 +103,8 @@ def machine_info():
 def source_hash():
     # Hash the renderer and test sources, including uncommitted edits, independent of checkout path and line endings.
     endings = {".cs", ".xaml", ".hlsl", ".csproj", ".props", ".targets", ".resx", ".json"}
-    files = [Path(__file__), REPO / "global.json"]
+    # Changes to report generation or file retention do not change the renderer.
+    files = [REPO / "global.json"]
     for folder in (REPO / "src", PROJECT.parent, REPO / "build"):
         for directory, children, names in os.walk(folder):
             children[:] = [name for name in children if name not in {"bin", "obj", "TestResults"}]
@@ -158,12 +161,21 @@ def run_conditions(label, idle_seconds):
             {"idleCpuPercent": idle.get("cpuPercent", []), "defenderWorkingSetBytes": state.get("defenderWorkingSetBytes")})
 
 
-def fresh_folder(requested, prefix):
-    folder = (requested or REPO / "artifacts" / f"{prefix}-{datetime.now():%Y%m%d-%H%M%S-%f}").resolve()
-    folder.mkdir(parents=True, exist_ok=True)
-    if any(folder.iterdir()):
-        raise ValueError(f"Choose an empty output folder. {folder} already contains files.")
-    return folder
+def fresh_folder(requested, prefix, *, parent=None, separate=False):
+    if requested is not None:
+        parent = requested.resolve()
+        parent.mkdir(parents=True, exist_ok=True)
+        if not separate and not any(parent.iterdir()):
+            try:
+                # Claim an empty explicit destination without overwriting an overlapping launch.
+                (parent / ".benchmark-output").touch(exist_ok=False)
+                return parent
+            except FileExistsError:
+                pass
+    else:
+        parent = (parent or REPO / "artifacts").resolve()
+        parent.mkdir(parents=True, exist_ok=True)
+    return Path(mkdtemp(prefix=f"{prefix}-{datetime.now():%Y%m%d-%H%M%S}-", dir=parent))
 
 
 def run_command(command, log, env=None):
@@ -539,7 +551,7 @@ def update_machine_report(path, section):
     write_text(path, report)
 
 
-def write_run_page(root, report):
+def write_run_page(root, report, details=None):
     rows = []
     for job in report["jobs"]:
         if job["status"] == "passed":
@@ -549,15 +561,24 @@ def write_run_page(root, report):
             rows.append((job["id"], job.get("reason", ""), job["status"], ""))
     machine = report["machine"]
     caption = f'{machine_label(machine)} · {source_label(report)} · {report["profile"]} · {report["started"]}'
+    files = (("plan.json", "Replay plan"), ("build.log", "Build log"),
+             ("display-modes/report.html", "Display-mode report"), ("display-modes/display-modes.json", "Display samples"))
+    links = ([report_link(details / path, root, label) for path, label in files if (details / path).is_file()]
+             if details is not None else [])
+    for job in report["jobs"]:
+        if details is not None and job.get("log") and (details / job["log"]).is_file():
+            links.append(report_link(details / job["log"], root, f'{job["id"]} log'))
     write_page(root, "Lunar Atlas benchmark run",
                f'<p>{escape(caption)}</p><p>{escape(condition_label(report))}</p>'
                '<p><a href="benchmark.json">Benchmark data and samples</a></p>'
-               '<div class="table-wrap">' + html_table(("Workload", "Measurement", "Median or status", "Samples"), rows) + "</div>")
+               + (f"<p>{' · '.join(links)}</p>" if links else "")
+               + '<div class="table-wrap">' + html_table(("Workload", "Measurement", "Median or status", "Samples"), rows) + "</div>")
 
 
 def write_run(root, report):
+    write_run_page(root, report, root)
+    # Publish the completed manifest after the rest of the capture is in place.
     write_json(root / "benchmark.json", report)
-    write_run_page(root, report)
 
 
 def history_report(history, runs):
@@ -584,32 +605,43 @@ def history_report(history, runs):
 
 def record_history(history, imports):
     with report_lock(history):
+        for report, location in publish_captures(history):
+            folder = run_folder(history, report)
+            if location != folder.resolve() or not (folder / "report.html").is_file():
+                write_run_page(folder, report, location)
         for report in imports:
             folder = archive(history, report)
             if not (folder / "report.html").is_file():
                 write_run_page(folder, report)
         runs = saved_runs(history)
         history_report(history, runs)
+        retain_previews(history, runs)
         return runs
 
 
-def run_once(args, output):
-    if output is None and args.history is not None:
-        name = f"atlas-{datetime.now():%Y%m%d-%H%M%S}-{uuid4().hex[:8]}"
-        output = args.history / "captures" / name
-    root = fresh_folder(output, "lunar-benchmark")
-    default_cache = Path(os.environ["LOCALAPPDATA"]) / "Unphased/lunar-atlas"
-    cache = (args.cache or (default_cache if args.profile == "installed" else root / "bundled-cache")).resolve()
+def run_once(args):
+    managed = args.output is None and args.history is not None
+    staging = args.history / "captures" if managed else None
+    root = fresh_folder(args.output, "atlas" if managed else "lunar-benchmark",
+                        parent=staging, separate=args.repeat > 1)
+    if managed:
+        (root / MANAGED_CAPTURE).touch()
+    cache = args.cache or root / "bundled-cache"
+    if args.cache is None and args.profile == "installed":
+        cache = Path(os.environ["LOCALAPPDATA"]) / "Unphased/lunar-atlas"
+    cache = cache.resolve()
     overlays = (args.overlays or cache).resolve()
     wac = (args.wac_source or Path.home() / "Documents/Lunar Atlas Source Archive/LROC/WAC_EMP").resolve()
     shadow_candidate = args.shadow_candidate.resolve() if args.shadow_candidate else None
-    plan = read_json(args.plan) if args.plan else default_plan(args.profile)
-    write_json(root / "plan.json", plan)
     report = {"format": FORMAT, "runId": uuid4().hex, "started": datetime.now().astimezone().isoformat(),
-              "machine": machine_info(), "sourceHash": source_hash(), "profile": args.profile,
+              "machine": {"name": platform.node()}, "profile": args.profile,
               "cache": str(cache), "jobs": []}
     interrupted = False
     try:
+        plan = read_json(args.plan) if args.plan else default_plan(args.profile)
+        write_json(root / "plan.json", plan)
+        report["machine"] = machine_info()
+        report["sourceHash"] = source_hash()
         print(f"Building the Release benchmark runner. Output {root}", flush=True)
         if run_command(["dotnet", "build", str(PROJECT), "-c", "Release"], root / "build.log"):
             raise RuntimeError(f"Benchmark build failed. See {root / 'build.log'}.")
@@ -651,10 +683,17 @@ def run_once(args, output):
         report["jobs"].append({"id": "runner", "status": "failed", "reason": str(error)})
     report["finished"] = datetime.now().astimezone().isoformat()
     write_run(root, report)
-    print(f"Results {root / 'report.html'}", flush=True)
     if args.history is not None:
-        record_history(args.history, [report])
+        try:
+            record_history(args.history, [report])
+        finally:
+            if managed and not root.is_dir():
+                folder = run_folder(args.history, report)
+                root = folder if (folder / MANAGED_CAPTURE).is_file() else folder / "capture"
+            print(f"Results {root.resolve() / 'report.html'}", flush=True)
         print(f"Combined history {args.history.resolve() / 'report.html'}", flush=True)
+    else:
+        print(f"Results {root / 'report.html'}", flush=True)
     states = {job["status"] for job in report["jobs"]}
     if interrupted:
         return 130
@@ -662,19 +701,24 @@ def run_once(args, output):
 
 
 def run(args):
-    with report_lock(HISTORY / ".runner"):
+    with report_lock(HISTORY / ".runner", wait=False):
         for index in range(args.repeat):
-            output = args.output
-            if output is not None and args.repeat > 1:
-                output /= f"run-{index + 1:02}"
-            code = run_once(args, output)
+            if args.repeat > 1:
+                print(f"Run {index + 1} of {args.repeat}", flush=True)
+            code = run_once(args)
             if code:
                 return code
     return 0
 
 
 def report_command(args):
-    runs = record_history(args.history, [load_run(path) for path in args.runs])
+    imports = []
+    for path in args.runs:
+        if (path / "runs").is_dir() and not (path / "benchmark.json").is_file():
+            imports.extend(saved_runs(path))
+        else:
+            imports.append(load_run(path))
+    runs = record_history(args.history, imports)
     print(f"{len(runs)} individual runs. Combined history {args.history.resolve() / 'report.html'}", flush=True)
     return 0
 
@@ -767,7 +811,7 @@ def main():
     runner.add_argument("--wac-source", type=Path, help="Include a cache-build workload using these WAC originals.")
     runner.add_argument("--shadow-candidate", type=Path, help="Compare a Hermite A candidate mask and timings during globe-motion.")
     runner.add_argument("--display-cpu-only", action="store_true", help="Run only the software CPU profile in display-modes.")
-    runner.add_argument("--output", type=Path, help="Write the run to an empty directory. Repeats use a subdirectory per run.")
+    runner.add_argument("--output", type=Path, help="Keep a full capture here. Use new subfolders for repeats or a populated directory.")
     runner.add_argument("--repeat", type=positive_int, default=1, help="Run the same workload suite this many times.")
     runner.add_argument("--conditions", default="", help="Label a repeatable background or power configuration.")
     runner.add_argument("--wait-for-idle", type=positive_int, metavar="SECONDS", help="Wait for quiet CPU readings after setup.")
@@ -776,12 +820,12 @@ def main():
     comparison = commands.add_parser("compare", help="Compare benchmark.json files or run folders")
     comparison.add_argument("baseline", type=Path)
     comparison.add_argument("candidate", type=Path)
-    comparison.add_argument("--output", type=Path, help="Write the comparison to an empty directory.")
+    comparison.add_argument("--output", type=Path, help="Write the comparison here or create a subfolder if it already contains files.")
     comparison.add_argument("--update-report", type=Path, help="Refresh the machine comparison in an existing release HTML report.")
     add_history_arguments(comparison)
     comparison.set_defaults(handler=compare)
     summary = commands.add_parser("report", help="Import completed runs and regenerate the averaged report")
-    summary.add_argument("runs", nargs="*", type=Path, help="Completed benchmark.json files or run folders to import.")
+    summary.add_argument("runs", nargs="*", type=Path, help="Completed benchmark.json files, run folders, or histories to import.")
     summary.add_argument("--history", type=Path, default=HISTORY, help="Folder for the run history and averaged reports.")
     summary.set_defaults(handler=report_command)
     args = parser.parse_args()

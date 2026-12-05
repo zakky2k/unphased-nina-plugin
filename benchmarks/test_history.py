@@ -3,10 +3,13 @@
 
 from copy import deepcopy
 from pathlib import Path
+import runpy
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
-from history import anchor_jobs, archive, group_runs, load_run, report_lock, saved_runs, write_json
+from history import MANAGED_CAPTURE, anchor_jobs, archive, group_runs, load_run, report_lock, run_folder, saved_runs, write_json
 
 
 def capture(minute, times, host="Host", inputs="bundle"):
@@ -82,6 +85,105 @@ class BenchmarkHistoryTest(unittest.TestCase):
             write_json(manifest, first)
             with self.assertRaisesRegex(ValueError, "completed benchmark"):
                 load_run(manifest)
+
+
+class CaptureStorageTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.runner = runpy.run_path(str(Path(__file__).with_name("lunar-atlas-benchmark.py")))
+
+    def test_existing_named_output_and_repeats_get_fresh_capture_folders(self):
+        fresh_folder = self.runner["fresh_folder"]
+        with TemporaryDirectory() as directory:
+            requested = Path(directory) / "baseline"
+            original = fresh_folder(requested, "atlas")
+            (original / "benchmark.json").write_text("prior result", encoding="utf-8")
+            folders = [fresh_folder(requested, "atlas"), fresh_folder(requested, "atlas"),
+                       fresh_folder(requested, "atlas", separate=True)]
+
+            self.assertEqual(original, requested.resolve())
+            self.assertEqual(len(set(folders)), 3)
+            self.assertTrue(all(folder.parent == original for folder in folders))
+            self.assertEqual((requested / "benchmark.json").read_text(encoding="utf-8"), "prior result")
+
+    def test_completed_captures_keep_history_and_trim_only_older_render_previews(self):
+        record_history = self.runner["record_history"]
+        with TemporaryDirectory() as directory:
+            history = Path(directory)
+            records = [capture(minute, [minute * 10, minute * 10]) for minute in (1, 2, 3)]
+            for index, record in enumerate(records):
+                folder = history / "captures" / f"atlas-{index}"
+                renders = folder / "render/render/copernicus/bundled/off"
+                renders.mkdir(parents=True)
+                (folder / MANAGED_CAPTURE).touch()
+                (renders / "mask-fine.png").write_bytes(b"preview")
+                (folder / "render/render/results.json").write_text("{}", encoding="utf-8")
+                (folder / "globe-motion").mkdir()
+                (folder / "globe-motion/cpu-shadow.png").write_bytes(b"shadow")
+                (folder / "display-modes").mkdir()
+                (folder / "display-modes/display-modes.json").write_text("{}", encoding="utf-8")
+                (folder / "build.log").write_text("build", encoding="utf-8")
+                write_json(folder / "plan.json", {"test": "test plan"})
+                write_json(folder / "benchmark.json", record)
+            # A result which was already imported can receive the rest of its files later.
+            archive(history, records[1])
+            unmanaged = history / "captures/atlas-manual"
+            unmanaged.mkdir()
+            write_json(unmanaged / "benchmark.json", capture(4, [90, 90]))
+            busy = history / "captures/atlas-unfinished"
+            busy.mkdir()
+            (busy / MANAGED_CAPTURE).touch()
+            partial = capture(5, [50, 50])
+            del partial["finished"]
+            write_json(busy / "benchmark.json", partial)
+            (busy / "render.png").write_bytes(b"partial")
+
+            runs = record_history(history, [])
+            record_history(history, [records[0]])
+            self.assertEqual(len(runs), 3)
+            self.assertEqual(len(saved_runs(history)), 3)
+            self.assertEqual(group_runs(runs)[0]["workloads"][0]["metrics"][0]["mean"], 20)
+            expected = (("oldest", run_folder(history, records[0]), False),
+                        ("imported", run_folder(history, records[1]) / "capture", True),
+                        ("latest", run_folder(history, records[2]), True))
+            for label, folder, has_preview in expected:
+                with self.subTest(label=label):
+                    self.assertTrue((folder / "plan.json").is_file())
+                    self.assertTrue((folder / "build.log").is_file())
+                    self.assertTrue((folder / "display-modes/display-modes.json").is_file())
+                    self.assertTrue((folder / "render/render/results.json").is_file())
+                    self.assertEqual((folder / "render/render/copernicus/bundled/off/mask-fine.png").is_file(), has_preview)
+                    self.assertEqual((folder / "globe-motion/cpu-shadow.png").is_file(), has_preview)
+            html = (run_folder(history, records[1]) / "report.html").read_text(encoding="utf-8")
+            self.assertIn("capture/display-modes/display-modes.json", html)
+            self.assertIn("Individual runs", (history / "report.html").read_text(encoding="utf-8"))
+            self.assertTrue((busy / "render.png").is_file())
+            self.assertTrue((unmanaged / "benchmark.json").is_file())
+
+    def test_repeat_runs_and_import_a_history_without_double_counting(self):
+        run = self.runner["run"]
+        report_command = self.runner["report_command"]
+        test_machine = capture(1, [10, 10])["machine"]
+        with TemporaryDirectory() as directory:
+            history = Path(directory) / "results"
+            args = SimpleNamespace(output=None, repeat=3, history=history, profile="portable", only=["elevation"],
+                                   plan=None, cache=None, overlays=None, wac_source=None, shadow_candidate=None,
+                                   conditions="", wait_for_idle=None, display_cpu_only=True)
+            with patch.dict(run.__globals__, {"HISTORY": history, "machine_info": lambda: test_machine,
+                                             "source_hash": lambda: "source", "run_command": lambda *args: 0,
+                                             "fingerprint": lambda *args: ("inputs", {}),
+                                             "run_conditions": lambda *args: ({"idle": "unchecked"}, {}),
+                                             "measure": lambda *args: {"status": "passed",
+                                                                      "metrics": [{"name": "Load", "unit": "ms",
+                                                                                   "median": 10, "samples": [10]}]}}):
+                self.assertEqual(run(args), 0)
+            self.assertEqual(len(saved_runs(history)), 3)
+            self.assertFalse(any((history / "captures").iterdir()))
+            combined = Path(directory) / "imported"
+            args = SimpleNamespace(history=combined, runs=[history, history])
+            self.assertEqual(report_command(args), 0)
+            self.assertEqual(len(saved_runs(combined)), 3)
+            self.assertEqual(group_runs(saved_runs(combined))[0]["workloads"][0]["metrics"][0]["runs"], 3)
 
 
 if __name__ == "__main__":

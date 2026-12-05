@@ -11,10 +11,15 @@ import json
 import math
 import os
 from pathlib import Path
+import stat
 from statistics import fmean
+import sys
 from tempfile import NamedTemporaryFile
 
 FORMAT = 1
+MANAGED_CAPTURE = ".managed-capture"
+PREVIEWS_REMOVED = ".previews-removed"
+PREVIEW_CAPTURES = 2
 
 
 def canonical(value):
@@ -94,20 +99,115 @@ def archive(history, run):
 
 
 def saved_runs(history):
-    return [load_run(path) for path in sorted((history / "runs").glob("*/benchmark.json"))]
+    runs = []
+    for path in sorted((history / "runs").glob("*/benchmark.json")):
+        try:
+            runs.append(load_run(path))
+        except (OSError, ValueError) as error:
+            print(f"Skipping unreadable history entry {path}. {error}", file=sys.stderr)
+    return runs
+
+
+def ordinary_directory(path):
+    try:
+        details = path.lstat()
+    except FileNotFoundError:
+        return False
+    attributes = getattr(details, "st_file_attributes", 0)
+    return stat.S_ISDIR(details.st_mode) and not attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+
+
+def managed_capture(path):
+    return ordinary_directory(path) and (path / MANAGED_CAPTURE).is_file()
+
+
+def publish_captures(history):
+    """Move completed, automatically allocated captures into their report entries."""
+    history = history.resolve()
+    staging, records = history / "captures", history / "runs"
+    if not ordinary_directory(staging):
+        return
+    records.mkdir(exist_ok=True)
+    if not ordinary_directory(records):
+        return
+    for source in staging.glob("atlas-*"):
+        if not managed_capture(source) or source.resolve().parent != staging:
+            continue
+        try:
+            run = load_run(source)
+        except (OSError, ValueError):
+            continue  # Preserve an unfinished capture and its logs for inspection.
+        destination = run_folder(history, run)
+        try:
+            if destination.exists():
+                # The manifest can already have been imported from another copy.
+                if not ordinary_directory(destination):
+                    continue
+                destination /= "capture"
+            if destination.resolve().parent not in (records, run_folder(history, run)):
+                continue
+            source.rename(destination)
+        except OSError as error:
+            print(f"Run files are still in {source}. Archiving will retry. {error}", file=sys.stderr)
+        else:
+            yield run, destination
+
+
+def remove_previews(capture):
+    # These are disposable images emitted by the benchmark, separate from the
+    # plans, per-stage samples and test logs used to reproduce a result.
+    render, globe = capture / "render", capture / "globe-motion"
+    reference = globe / "cpu-shadow.png"
+    if ordinary_directory(globe) and reference.is_file():
+        reference.unlink()
+    if ordinary_directory(render) and ordinary_directory(render / "render"):
+        for folder, dirs, names in os.walk(render / "render", followlinks=False):
+            folder = Path(folder)
+            dirs[:] = [name for name in dirs if ordinary_directory(folder / name)]
+            for name in names:
+                if name.lower().endswith(".png"):
+                    (folder / name).unlink()
+    (capture / PREVIEWS_REMOVED).touch()
+
+
+def retain_previews(history, runs):
+    history = history.resolve()
+    if not ordinary_directory(history / "runs"):
+        return
+    captures = []
+    for run in sorted(runs, key=lambda run: datetime.fromisoformat(run["finished"]).timestamp(), reverse=True):
+        folder = run_folder(history, run)
+        if not ordinary_directory(folder):
+            continue
+        capture = folder if managed_capture(folder) else folder / "capture"
+        if managed_capture(capture):
+            captures.append(capture)
+    for capture in captures[PREVIEW_CAPTURES:]:
+        if (capture / PREVIEWS_REMOVED).is_file():
+            continue
+        try:
+            remove_previews(capture)
+        except OSError as error:
+            print(f"Could not remove older benchmark previews in {capture}. Cleanup will retry. {error}", file=sys.stderr)
 
 
 @contextmanager
-def report_lock(history):
+def report_lock(history, *, wait=True):
     history.mkdir(parents=True, exist_ok=True)
     with (history / ".report.lock").open("a+b") as stream:
-        if os.name == "nt":
-            import msvcrt
-            stream.seek(0)
-            msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(stream, fcntl.LOCK_EX)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                stream.seek(0)
+                msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK if wait else msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                flags = fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB
+                fcntl.flock(stream, flags)
+        except (BlockingIOError, PermissionError) as error:
+            if not wait:
+                raise RuntimeError("A benchmark is already running in this checkout.") from error
+            raise
         # Closing the descriptor releases the cross-process lock on both platforms.
         yield
 

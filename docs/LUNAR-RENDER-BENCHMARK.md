@@ -33,9 +33,12 @@ CPU shadow reference.
 python benchmarks/lunar-atlas-benchmark.py run --only globe-shadows --output artifacts/atlas-shadow-before
 ```
 
-Each run saves `report.html`, `benchmark.json`, detailed logs, and the images
-from the render and motion harnesses. Open the HTML report locally. To compare
-machines, import each completed `benchmark.json` on the same computer. `compare`
+Each run saves `report.html`, `benchmark.json`, and detailed logs. Automatic
+captures keep the render and motion preview images for the two newest runs.
+Use `--output` to keep all files from a named capture. A repeated command uses
+a new subfolder when its output path contains a previous result. To compare
+machines, import each completed `benchmark.json` or the whole results directory
+on the same computer. `compare`
 selects one reference run per machine and uses the matching conditions and input
 digests to select runs from the history. Lower milliseconds and higher frames per
 second indicate better performance. For comparable presentation results, use the
