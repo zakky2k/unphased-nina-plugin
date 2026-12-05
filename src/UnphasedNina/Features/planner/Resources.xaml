@@ -120,18 +120,26 @@
     <DataTemplate x:Key="PlannerDockableTemplate">
         <Grid Background="{DynamicResource BackgroundBrush}"
               planner:PlannerViewGlue.ResponsiveGroups="{Binding AtlasSettings.Groups}">
-        <Grid x:Name="PlannerView" Margin="4" planner:PlannerViewGlue.NightPalette="{Binding Planner.Scheme}"
+        <planner:ControlGroupDock x:Name="PlannerView" Margin="4" planner:PlannerViewGlue.NightPalette="{Binding Planner.Scheme}"
             planner:PlannerViewGlue.KeyboardScope="{Binding IsPlannerActive, FallbackValue=True}"
             Background="{DynamicResource BackgroundBrush}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
 
             <!-- The header groups wrap together. Shared grid columns let the buttons in
                  open groups size together even when neighbouring groups are closed. -->
-            <WrapPanel x:Name="HeaderGroups" Grid.Row="0" Margin="2,2,2,4" Grid.IsSharedSizeScope="True">
+            <ScrollViewer Grid.Row="0" Grid.ColumnSpan="3" DockPanel.Dock="Top"
+                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <WrapPanel x:Name="HeaderGroups" Margin="2,2,2,4" Grid.IsSharedSizeScope="True">
                 <Button x:Name="ViewMode" Margin="0,0,12,6" VerticalAlignment="Top"
                         Padding="5,2" BorderThickness="2" BorderBrush="{DynamicResource ButtonBackgroundBrush}"
                         Click="OnViewModeClick" ToolTip="Switch between Night Planner and Lunar Atlas">
@@ -179,7 +187,7 @@
                 </Button>
                 <!-- Each group's expansion rides on the persisted per-group state; a group nobody
                      has toggled yet opens expanded on a >=1080 display and collapsed below it. -->
-                <planner:ControlGroup Header="DATE" Margin="0,0,12,6" ToolTip="{Binding Planner.SiteDetails}"
+                <planner:ControlGroup Header="DATE" planner:ControlGroupDock.GroupKey="DATE" Margin="0,0,12,6" ToolTip="{Binding Planner.SiteDetails}"
                                       IsExpanded="{Binding AtlasSettings.Groups.DATE, Mode=TwoWay}">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
@@ -231,7 +239,7 @@
                     </Grid>
                 </planner:ControlGroup>
 
-                <planner:ControlGroup Header="ZOOM" Margin="0,0,12,6"
+                <planner:ControlGroup Header="ZOOM" planner:ControlGroupDock.GroupKey="ZOOM" Margin="0,0,12,6"
                                       ToolTip="Change the number of nights shown in Planner or the magnification in Lunar Atlas."
                                       IsExpanded="{Binding AtlasSettings.Groups.ZOOM, Mode=TwoWay}">
                     <planner:ControlGroup.Style>
@@ -276,7 +284,7 @@
                     </Grid>
                 </planner:ControlGroup>
 
-                <planner:ControlGroup Header="TIME SCRUB" Margin="0,0,12,6"
+                <planner:ControlGroup Header="TIME SCRUB" planner:ControlGroupDock.GroupKey="TIME" Margin="0,0,12,6"
                                       ToolTip="Step through the selected view by the hour. Lunar Atlas also accepts a UTC time."
                                       IsExpanded="{Binding AtlasSettings.Groups.TIME, Mode=TwoWay}">
                     <planner:ControlGroup.Style>
@@ -339,11 +347,14 @@
                      owns 1 DIP, so the content row is 34 DIP - the reference band every other
                      cluster's buttons and status box are level with. -->
                 <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="DISPLAY PALETTE" Margin="0,0,12,6"
+                                      planner:ControlGroupDock.GroupKey="PALETTE"
                                       ToolTip="Choose how the chart is coloured. Lunar Atlas also has separate map colour controls here."
                                       IsExpanded="{Binding AtlasSettings.Groups.PALETTE, Mode=TwoWay}"
                     Status="{Binding Planner.SchemeLabel}">
                     <planner:ControlGroup.FooterContent>
+                        <StackPanel>
                         <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="ATLAS COLOURS"
+                                              planner:ControlGroupDock.GroupKey="COLOURS"
                                               ToolTip="Set the vector surface and mare colours, plus the overlay and grid colours shared by Atlas and Photo."
                                               Margin="0,4,0,0" HorizontalAlignment="Left"
                                               IsExpanded="{Binding AtlasSettings.Groups.COLOURS, Mode=TwoWay}"
@@ -357,6 +368,7 @@
                             </planner:ControlGroup.StatusAction>
                             <ContentControl Content="{Binding AtlasSettings}" ContentTemplate="{StaticResource AtlasColourPickerTemplate}"/>
                         </planner:ControlGroup>
+                        </StackPanel>
                     </planner:ControlGroup.FooterContent>
                     <UniformGrid Columns="3">
                         <!-- The scheme in effect is outlined rather than highlighted, and the outline
@@ -427,6 +439,7 @@
                 </planner:ControlGroup>
 
                 <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="LUNAR CONSOLE"
+                                      planner:ControlGroupDock.GroupKey="CONSOLE"
                                       ToolTip="Read or copy the Moon’s coordinates, phase, and selected feature at the current Atlas time."
                                       Margin="0,0,12,6"
                                       IsExpanded="{Binding AtlasSettings.Groups.CONSOLE, Mode=TwoWay}"
@@ -502,8 +515,10 @@
                     </WrapPanel>
                 </planner:ControlGroup>
                 <ContentPresenter x:Name="AtlasOptionsSlot" Content="{Binding Options, ElementName=AtlasView}"
+                                  planner:ControlGroupDock.GroupKey="ATLAS_OPTIONS"
                                   Visibility="{Binding Visibility, ElementName=AtlasView, FallbackValue=Collapsed}"/>
                 <planner:ControlGroup Style="{StaticResource ControlGroupStyle}" Header="OVERLAYS" Status="{x:Null}"
+                                      planner:ControlGroupDock.GroupKey="OVERLAYS"
                                       ToolTip="Choose which planets and saved targets are plotted in Night Planner."
                                       Margin="0,0,12,6"
                                       Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}"
@@ -679,6 +694,7 @@
                     </StackPanel>
                 </planner:ControlGroup>
                 <planner:ControlGroup Style="{StaticResource ControlGroupStyle}" Header="CHART ELEMENTS" Status="{x:Null}"
+                                      planner:ControlGroupDock.GroupKey="CHART"
                                       ToolTip="Choose which curves, symbols, labels, event markers, and alerts appear on the chart."
                                       Margin="0,0,0,6"
                                       Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}"
@@ -814,9 +830,23 @@
                     </StackPanel>
                 </planner:ControlGroup>
             </WrapPanel>
+            </ScrollViewer>
+
+            <ScrollViewer Grid.Row="1" Grid.RowSpan="2" Grid.Column="0" DockPanel.Dock="Left"
+                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="LeftGroups" Grid.IsSharedSizeScope="True"/>
+            </ScrollViewer>
+            <ScrollViewer Grid.Row="1" Grid.RowSpan="2" Grid.Column="2" DockPanel.Dock="Right"
+                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="RightGroups" Grid.IsSharedSizeScope="True"/>
+            </ScrollViewer>
+            <ScrollViewer Grid.Row="3" Grid.ColumnSpan="3" DockPanel.Dock="Bottom"
+                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <WrapPanel x:Name="BottomGroups" Grid.IsSharedSizeScope="True"/>
+            </ScrollViewer>
 
             <!-- The summary follows the selected night. Extra chips wrap on narrow docks. -->
-            <Grid Grid.Row="1" Margin="2,0,2,1"
+            <Grid Grid.Row="1" Grid.Column="1" Margin="2,0,2,1"
                   Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -884,12 +914,12 @@
 
             <!-- The chart takes the whole of the remaining panel now the night strip is
                  gone; it no longer has to share the row with a scrolling list. -->
-            <planner:NightChartControl x:Name="NightChart" Grid.Row="2" Margin="2" MinHeight="160"
+            <planner:NightChartControl x:Name="NightChart" Grid.Row="2" Grid.Column="1" Margin="2" MinHeight="160"
                 Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}"
                 ToolTip="Drag across the chart to move the time marker. Shift + wheel steps by an hour."/>
-            <atlas:LunarAtlasView x:Name="AtlasView" Grid.Row="2"
+            <atlas:LunarAtlasView x:Name="AtlasView" Grid.Row="2" Grid.Column="1"
                 Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"/>
-        </Grid>
+         </planner:ControlGroupDock>
         </Grid>
     </DataTemplate>
 </ResourceDictionary>

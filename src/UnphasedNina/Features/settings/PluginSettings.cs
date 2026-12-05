@@ -115,6 +115,12 @@ namespace Zakfo.Unphased.Features.settings {
         /// is actually running on.
         /// </summary>
         public GroupExpansionState Groups { get; }
+        internal IReadOnlyDictionary<string, string[]> GroupDocks { get; private set; } = new Dictionary<string, string[]>();
+
+        internal void SaveGroupDocks(IReadOnlyDictionary<string, string[]> layout) {
+            GroupDocks = layout;
+            SaveGlobal();
+        }
 
         public int DeepSkyClearanceArcminutes {
             get => deepSkyClearanceArcminutes;
@@ -240,6 +246,15 @@ namespace Zakfo.Unphased.Features.settings {
                     ChartDefaults.Value = (ChartElements)flags & ~ChartElements.LunarOccultations;
                 if (root.TryGetProperty("groupsExpanded", out var groupsToken))
                     Groups.LoadFrom(groupsToken);
+                if (root.TryGetProperty("groupDocks", out var docksToken) && docksToken.ValueKind == JsonValueKind.Object) {
+                    var layout = new Dictionary<string, string[]>(StringComparer.Ordinal);
+                    foreach (var dock in docksToken.EnumerateObject()) {
+                        if (dock.Value.ValueKind == JsonValueKind.Array)
+                            layout[dock.Name] = dock.Value.EnumerateArray().Where(key => key.ValueKind == JsonValueKind.String)
+                                .Select(key => key.GetString()).ToArray();
+                    }
+                    GroupDocks = layout;
+                }
                 return carriedNightFlag || labelSizesShifted;
             } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) {
                 return false;
@@ -1113,7 +1128,8 @@ namespace Zakfo.Unphased.Features.settings {
                     atlasDefaultFullShadowResolution,
                     atlasDefaultNightInvert, atlasDefaultNightLabels, atlasDefaultGrid, atlasDefaultLandings,
                     chartDefaults = (int)(ChartDefaults.Value & ~ChartElements.LunarOccultations),
-                    groupsExpanded = Groups.Snapshot()
+                    groupsExpanded = Groups.Snapshot(),
+                    groupDocks = GroupDocks
                 });
                 File.WriteAllText(temporaryPath, payload);
                 // Windows file watchers can briefly open the old file without delete
