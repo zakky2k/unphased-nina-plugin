@@ -81,6 +81,12 @@ Earlier captures remain importable with their original data. Legacy captures
 have individual result groups because their background conditions are unrecorded.
 Reports keep failed workloads in run history and average successful measurements.
 
+## Read the reports
+
+The run, history and comparison pages use the same offline HTML layout. The display table shows CPU and GPU settled times, the stages that ran on the GPU, and the overview timings and shadow raster sizes where recorded. Other sections retain the render stages, workload status, replay setup, raw samples and links to the data. A portable CPU-only capture has a CPU display table.
+
+Installed runs record a Kaguya coverage snapshot before measurement. The report shows the original products, installed footprints, archive products awaiting conversion and the NASA basemap. It checks the standard source archive locations on the Documents and D drives. Pass `--source-archive PATH` to use a different archive and repeat it for extra archive drives. To add a separately dated current snapshot to a comparison, use `compare --coverage-cache PATH` with the installed cache folder.
+
 ## Compare machines in a release report
 
 Select one completed run per machine to identify the conditions and workload
@@ -106,7 +112,7 @@ $revision = git rev-parse HEAD
 New-Item -ItemType Directory -Force artifacts | Out-Null
 git archive --format=zip --prefix=Lunar-Atlas-Benchmark/ `
   --add-virtual-file="Lunar-Atlas-Benchmark/benchmarks/revision.txt:$revision" `
-  --output=artifacts/Lunar-Atlas-Benchmark.zip $revision benchmarks build src tests assets docs global.json LICENSE.txt THIRD-PARTY-NOTICES.txt
+  --output=artifacts/Lunar-Atlas-Benchmark.zip $revision benchmarks build src tests assets docs tools/kaguya_archive.py tools/lunar-archive-basemap.js global.json LICENSE.txt THIRD-PARTY-NOTICES.txt
 ```
 
 Extract the ZIP on the other PC and run `benchmarks\Run benchmark.cmd` there.

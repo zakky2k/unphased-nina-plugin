@@ -25,6 +25,9 @@ from xml.etree import ElementTree
 from history import (FORMAT, MANAGED_CAPTURE, RUNS_PER_CATEGORY, anchor_jobs, archive, evict_runs, group_runs,
                      load_run, ordered_runs, publish_captures, read_json, register_named_capture, report_lock,
                      retain_previews, retention_window, run_folder, run_key, saved_runs, write_json, write_text)
+from kaguya_coverage import capture_coverage, coverage_panel
+from presentation import (WORKLOAD_NAMES, definitions, detail, display_case, display_details, display_method,
+                          display_panel, display_rows, html_table, section, write_page)
 
 REPO = Path(__file__).resolve().parents[1]
 HISTORY = REPO / "benchmarks/results"
@@ -268,14 +271,6 @@ def measurements(key, folder):
                 yield metric(f'{scene} · {shadow["Policy"]} shadows', shadow["Milliseconds"])
             for photo in item["Photos"]:
                 yield metric(f'{scene} · {photo["Photo"]} photo', photo["Milliseconds"])
-    elif key == "display-modes":
-        report = read_json(folder / "display-modes.json")
-        write_display_report(folder, report)
-        for case in report["Cases"]:
-            name = (f'{case["Mode"]} · {case["Zoom"]} {case["Magnification"]:,.0%} · '
-                    f'{case["ShadowQuality"]} shadows · {case["Acceleration"]}')
-            for label, field in (("overview", "PreviewMs"), ("settled", "SettledMs")):
-                yield metric(f"{name} · {label}", [sample[field] for sample in case["Samples"]])
     elif key == "globe-motion":
         for run in read_json(folder / "globe-motion.json"):
             name = f'{run["View"]} · {run["Presentation"]}'
@@ -292,6 +287,22 @@ def measurements(key, folder):
             yield metric(sample["Name"], sample["Samples"], sample["Unit"])
 
 
+def display_measurements(report):
+    groups = {}
+    for case in report["Cases"]:
+        groups.setdefault(display_case(case), set()).add(case["Acceleration"])
+    profiles = {case["Acceleration"] for case in report["Cases"]}
+    if (len(groups) != 16 or profiles not in ({"CPU only"}, {"CPU only", "GPU enabled"})
+            or any(pair != profiles for pair in groups.values())):
+        raise ValueError("The Atlas display matrix is incomplete.")
+    if len(report["Cases"]) != len(groups) * len(profiles):
+        raise ValueError("The Atlas display matrix contains duplicate cases.")
+    for case in report["Cases"]:
+        name = " · ".join((*display_case(case), case["Acceleration"]))
+        for label, field in (("overview", "PreviewMs"), ("settled", "SettledMs")):
+            yield metric(f"{name} · {label}", [sample[field] for sample in case["Samples"]])
+
+
 def trx_cases(path):
     if not path.is_file():
         return []
@@ -300,8 +311,7 @@ def trx_cases(path):
             for result in ElementTree.parse(path).findall(".//{*}UnitTestResult")]
 
 
-def display_execution(folder):
-    report = read_json(folder / "display-modes.json")
+def display_execution(report):
     cases = []
     for case in report["Cases"]:
         outcomes = sorted({tuple(sample[stage] > 0 for stage in ("GpuPhotos", "GpuShadows", "GpuSlopes"))
@@ -335,91 +345,22 @@ def measure(key, test, root, cache, overlays, wac_archive, candidate, display_cp
         reasons = {case["message"] for case in cases if case["message"]}
         return result | {"status": "skipped", "reason": " ".join(sorted(reasons)) or "See the test log for the skip reason."}
     try:
-        samples = list(measurements(key, folder))
+        if key == "display-modes":
+            raw = read_json(folder / "display-modes.json")
+            samples = list(display_measurements(raw))
+            result.update(execution=display_execution(raw), display=display_details(raw))
+            panel = display_panel(result | {"metrics": samples})
+            contents = section("display", "Display-mode results", panel) + section(
+                "method", "Method and samples", display_method(result) + '<p><a href="display-modes.json">Display samples</a></p>')
+            write_page(folder, "Lunar Atlas display-mode benchmark", contents,
+                       navigation=(("display", "Display modes"), ("method", "Method and samples")))
+        else:
+            samples = list(measurements(key, folder))
         if not samples or len({(row["name"], row["unit"]) for row in samples}) != len(samples):
             raise ValueError("The benchmark returned missing or duplicate measurements.")
-        if key == "display-modes":
-            result["execution"] = display_execution(folder)
     except (OSError, ValueError, KeyError) as error:
         return result | {"status": "failed", "reason": str(error)}
     return result | {"status": "passed", "metrics": samples}
-
-
-def html_table(headers, rows):
-    head = "".join(f"<th scope='col'>{escape(label)}</th>" for label in headers)
-    body = "".join("<tr>" + "".join(f"<td>{escape(str(value))}</td>" for value in row) + "</tr>" for row in rows)
-    return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
-
-
-def write_page(folder, title, contents):
-    page = f"""<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{escape(title)}</title>
-<style>
-  :root {{ color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }}
-  main {{ max-width: 70rem; margin: auto; padding: 1.4rem; }}
-  table {{ width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }}
-  th, td {{ text-align: left; padding: .5rem; border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent); }}
-  details {{ margin-block: .9rem; }}
-  summary {{ cursor: pointer; }}
-  .table-wrap {{ overflow-x: auto; }}
-</style>
-<main><h1>{escape(title)}</h1>{contents}</main>
-"""
-    write_text(folder / "report.html", page)
-
-
-def html_report(folder, title, caption, headers, rows):
-    write_page(folder, title, f'<p>{escape(caption)}</p><div class="table-wrap">{html_table(headers, rows)}</div>')
-
-
-def write_display_report(folder, report):
-    groups = {}
-    for case in report["Cases"]:
-        key = case["Mode"], case["Zoom"], case["Magnification"], case["ShadowQuality"]
-        groups.setdefault(key, {})[case["Acceleration"]] = case
-    profiles = {case["Acceleration"] for case in report["Cases"]}
-    if (len(groups) != 16 or profiles not in ({"CPU only"}, {"CPU only", "GPU enabled"})
-            or any(pair.keys() != profiles for pair in groups.values())):
-        raise ValueError("The Atlas display matrix is incomplete.")
-    if len(report["Cases"]) != len(groups) * len(profiles):
-        raise ValueError("The Atlas display matrix contains duplicate cases.")
-    cpu_only = profiles == {"CPU only"}
-
-    def resolution(sample):
-        if sample["ShadowCropWidth"]:
-            return f'{sample["ShadowCropWidth"]}×{sample["ShadowCropHeight"]} crop'
-        return f'{sample["DiskMaskPixels"]}×{sample["DiskMaskPixels"]} disk'
-
-    rows = []
-    for (mode, zoom, magnification, quality), pair in groups.items():
-        cpu = pair["CPU only"]["Samples"]
-        before = statistics.median(sample["SettledMs"] for sample in cpu)
-        label = (mode, f"{zoom} ({magnification:,.0%})", quality)
-        if cpu_only:
-            overview = statistics.median(sample["PreviewMs"] for sample in cpu)
-            rows.append((*label, f"{overview:,.0f} ms", f"{before:,.0f} ms", resolution(cpu[0])))
-            continue
-        gpu = pair["GPU enabled"]["Samples"]
-        after = statistics.median(sample["SettledMs"] for sample in gpu)
-        compute = []
-        for stage, key in (("Photo", "GpuPhotos"), ("Shadows", "GpuShadows"), ("Slopes", "GpuSlopes")):
-            if count := sum(sample[key] > 0 for sample in gpu):
-                compute.append(f"{stage} {count}/{len(gpu)}")
-        cpu_size, gpu_size = resolution(cpu[0]), resolution(gpu[0])
-        sizes = cpu_size if cpu_size == gpu_size else f"{cpu_size} → {gpu_size}"
-        rows.append((*label, f"{before:,.0f} ms", f"{after:,.0f} ms",
-                     f"{before / after:.2f}×" if after > 0 else "—", ", ".join(compute) or "CPU renderer", sizes))
-
-    metadata = report["Metadata"]
-    caption = (f'Warm redraws · {metadata["ReferenceUtc"]} · maximum zoom centred on Copernicus · '
-               f'{metadata["Photo"]} · {metadata["Elevation"]} · {metadata["Polar"]}. '
-               'Medians include the renderer’s normal settle delays.')
-    columns = ("CPU overview", "CPU settled", "Shadow raster") if cpu_only else (
-        "CPU settled", "GPU enabled settled", "Speedup", "GPU compute", "Shadow raster")
-    if not cpu_only:
-        caption += " GPU stages show the number of samples that used compute."
-    html_report(folder, "Lunar Atlas display-mode benchmark", caption, ("Mode", "Zoom", "Shadows", *columns), rows)
 
 
 def machine_label(machine):
@@ -528,9 +469,9 @@ def machine_display_section(baseline, candidate, desktop_job, candidate_job, row
      Both CPU columns use software rendering.
      A ratio above 1× means the candidate took longer.</p>
   <h3>High-detail shadows</h3>
-  <div class="table-wrap" style="overflow-x:auto">{timings("High shadows")}</div>
+  {timings("High shadows")}
   <details><summary>Low-detail shadows</summary>
-    <div class="table-wrap" style="overflow-x:auto">{timings("Low shadows")}</div>
+    <div class="details-body">{timings("Low shadows")}</div>
   </details>
   <details><summary>Individual runs</summary>{individual}{all_runs}</details>
 </section>'''
@@ -555,16 +496,66 @@ def update_machine_report(path, section):
     write_text(path, report)
 
 
-def write_run_page(root, report, details=None):
-    rows = []
-    for job in report["jobs"]:
-        if job["status"] == "passed":
-            rows.extend((job["id"], item["name"], f'{item["median"]:.2f} {item["unit"]}', len(item["samples"]))
-                        for item in job["metrics"])
-        else:
-            rows.append((job["id"], job.get("reason", ""), job["status"], ""))
+def workload_panel(jobs, field, *, include_display=False, raw=False):
+    contents = []
+    for job in jobs:
+        if job["id"] == "display-modes" and not include_display:
+            continue
+        name = WORKLOAD_NAMES.get(job["id"], job["id"])
+        if job["status"] != "passed":
+            reason = job.get("reason", "")
+            contents.append(f'<p><strong>{escape(name)} · {escape(job["status"])}</strong> {escape(reason)}</p>')
+            continue
+        rows = []
+        for item in job["metrics"]:
+            row = (item["name"], item["unit"], f'{item[field]:,.2f}')
+            row += (", ".join(f"{value:,.2f}" for value in item["samples"]),) if raw else (item["runs"],) if field == "mean" else ()
+            rows.append(row)
+        extra = ("Samples",) if raw else ("Runs",) if field == "mean" else ()
+        headers = ("Measurement", "Unit", "Average" if field == "mean" else "Median", *extra)
+        contents.append(detail(f"{name} · {len(rows)} measurements", html_table(headers, rows, name)))
+    return "".join(contents)
+
+
+def method_panel(report, display):
     machine = report["machine"]
-    caption = f'{machine_label(machine)} · {source_label(report)} · {report["profile"]} · {report["started"]}'
+    renderer = report.get("renderer", {})
+    hardware = machine.get("hardware", {})
+    displays = [f'{item["Name"]} · {item["DriverVersion"]}' +
+                (f' · {item["CurrentRefreshRate"]} Hz' if item.get("CurrentRefreshRate") else "")
+                for item in hardware.get("gpu", ()) if item.get("DriverVersion")]
+    details = definitions((("Run started", report["started"]), ("Profile", report.get("profile")),
+                           ("Operating system", machine.get("os")), (".NET SDK", machine.get("dotnetSdk")),
+                           ("GPU and driver", " / ".join(displays)), ("Conditions", condition_label(report)),
+                           ("Source revision", machine.get("revision")), ("Renderer source digest", report.get("sourceHash")),
+                           ("Tested assembly", renderer.get("version")), ("Assembly SHA-256", renderer.get("sha256"))))
+    return details + ("<h3>Display setup</h3>" + setup if (setup := display_method(display)) else "")
+
+
+def run_facts(report, display):
+    jobs = report["jobs"]
+    passed = sum(job["status"] == "passed" for job in jobs)
+    redraws = sum(len(item["samples"]) for item in display.get("metrics", ()) if item["name"].endswith(" · settled"))
+    facts = [(f"{passed}/{len(jobs)}", "Workloads passed")]
+    if speedup := photo_speedup(display, "median"):
+        facts.append(speedup)
+    if redraws:
+        facts.append((f"{redraws:,}", "Timed display redraws"))
+    if coverage := report.get("kaguya"):
+        facts.append((f'{len(coverage["installed"]):,}', "Installed Kaguya products"))
+    return facts
+
+
+def photo_speedup(display, field):
+    for (mode, zoom, shadows), timings in display_rows(display, field).items():
+        gpu = timings.get(("GPU enabled", "settled"))
+        if mode == "Photo" and zoom.startswith("Maximum ") and shadows == "High shadows" and gpu and gpu[0]:
+            cpu = timings["CPU only", "settled"][0]
+            return f"{cpu / gpu[0]:.2f}×", "Max-zoom Photo CPU ÷ GPU with high-detail shadows"
+    return None
+
+
+def write_run_page(root, report, details=None):
     files = (("plan.json", "Replay plan"), ("build.log", "Build log"),
              ("display-modes/report.html", "Display-mode report"), ("display-modes/display-modes.json", "Display samples"))
     links = ([report_link(details / path, root, label) for path, label in files if (details / path).is_file()]
@@ -572,11 +563,29 @@ def write_run_page(root, report, details=None):
     for job in report["jobs"]:
         if details is not None and job.get("log") and (details / job["log"]).is_file():
             links.append(report_link(details / job["log"], root, f'{job["id"]} log'))
-    write_page(root, "Lunar Atlas benchmark run",
-               f'<p>{escape(caption)}</p><p>{escape(condition_label(report))}</p>'
-               '<p><a href="benchmark.json">Benchmark data and samples</a></p>'
-               + (f"<p>{' · '.join(links)}</p>" if links else "")
-               + '<div class="table-wrap">' + html_table(("Workload", "Measurement", "Median or status", "Samples"), rows) + "</div>")
+    display = next((job for job in report["jobs"] if job["id"] == "display-modes"), {})
+    panel = display_panel(display)
+    stage_results = workload_panel(report["jobs"], "median", include_display=not panel)
+    sections, nav = [], []
+    if panel:
+        sections.append(section("display", "Display-mode results", panel))
+        nav.append(("display", "Display modes"))
+    if stage_results:
+        sections.append(section("stages", "Render-stage benchmarks", stage_results))
+        nav.append(("stages", "Render stages"))
+    if coverage := report.get("kaguya"):
+        sections.append(coverage_panel(coverage, display=bool(panel)))
+        nav.append(("kaguya", "Kaguya coverage"))
+    links.insert(0, '<a href="benchmark.json">Benchmark data and input digests</a>')
+    method = method_panel(report, display) + f"<p>{' · '.join(links)}</p>"
+    method += "<h3>Complete measurements</h3>" + workload_panel(report["jobs"], "median", include_display=True, raw=True)
+    sections.append(section("method", "Method and complete measurements", method))
+    nav.append(("method", "Method and samples"))
+    subtitle = f'{report.get("profile", "").capitalize()} capture'
+    if version := report.get("renderer", {}).get("version"):
+        subtitle = f'{version.split("+", 1)[0]} · {subtitle}'
+    write_page(root, "Lunar Atlas benchmark run", "".join(sections), subtitle=subtitle,
+               metadata=machine_label(report["machine"]), navigation=nav, facts=run_facts(report, display))
 
 
 def write_run(root, report):
@@ -588,24 +597,30 @@ def write_run(root, report):
 def history_report(history, runs):
     sections = []
     groups = group_runs(runs)
-    for group in groups:
+    for index, group in enumerate(groups, 1):
         count = len(group["runIds"])
         title = f'{machine_label(group["machine"])} · {count} {"run" if count == 1 else "runs"}'
         workloads = []
         for job in group["workloads"]:
             rows = [(metric["name"], f'{metric["mean"]:.2f} {metric["unit"]}', metric["runs"]) for metric in job["metrics"]]
-            label = f'{job["id"]} · inputs {job["inputHash"][:8]} · series {job["key"][:8]}'
-            workloads.append(f'<details><summary>{escape(label)}</summary><div class="table-wrap">'
-                             f'{html_table(("Measurement", "Average", "Runs"), rows)}</div></details>')
+            label = f'{WORKLOAD_NAMES.get(job["id"], job["id"])} · inputs {job["inputHash"][:8]} · series {job["key"][:8]}'
+            panel = display_panel(job, "mean", chart=False) if job["id"] == "display-modes" else ""
+            workloads.append(detail(label, panel or html_table(("Measurement", "Average", "Runs"), rows, label)))
         factors = f'{group["profile"]} · source {source_label(group)} · {condition_label(group)}'
-        sections.append(f'<section><h2>{escape(title)}</h2><p>{escape(factors)}</p>'
-                        + ("".join(workloads) or "<p>No passed workloads in this group.</p>") + "</section>")
+        identifier = "averages" if index == 1 else f"series-{index}"
+        sections.append(section(identifier, title, f'<p class="note">{escape(factors)}</p>'
+                                + ("".join(workloads) or "<p>No passed workloads in this group.</p>")))
     history_html = run_entries(runs, history, history) if runs else "<p>No runs recorded yet.</p>"
     write_json(history / "summary.json", {"format": FORMAT, "runsPerCategory": RUNS_PER_CATEGORY, "series": groups})
-    write_page(history, "Lunar Atlas benchmark history",
-               f'<p>History keeps the {RUNS_PER_CATEGORY} newest runs per benchmark category. '
-               f'Each average gives equal weight to up to {RUNS_PER_CATEGORY} recent matching run medians.</p>'
-               + "".join(sections) + f'<h2>Individual runs</h2>{history_html}')
+    method = (f'<p>History keeps the {RUNS_PER_CATEGORY} newest runs per benchmark category. Each average gives equal weight '
+              f'to up to {RUNS_PER_CATEGORY} recent matching run medians. '
+              'Matching uses the machine, renderer source, run conditions, workload inputs and observed acceleration.</p>')
+    links = (("averages", "Machine averages"),) if sections else ()
+    write_page(history, "Lunar Atlas benchmark history", "".join(sections) + section("runs", "Individual runs", history_html)
+               + section("method", "Averaging and retention", method + '<p><a href="summary.json">Combined results data</a></p>'),
+               subtitle="Machine averages and retained runs", navigation=(*links, ("runs", "Individual runs"), ("method", "Method")),
+               facts=((len({run["machine"]["name"] for run in runs}), "Machines"), (len(groups), "Condition groups"),
+                      (len(runs), "Retained runs")))
 
 
 def record_history(history, imports, named_capture=None):
@@ -625,6 +640,16 @@ def record_history(history, imports, named_capture=None):
         history_report(history, runs)
         retain_previews(history, runs)
         return runs
+
+
+def tested_assembly():
+    dll = PROJECT.parent / "bin/Release/net8.0-windows/UnphasedNina.dll"
+    if not dll.is_file():
+        return {}
+    command = "(Get-Item -LiteralPath '" + str(dll).replace("'", "''") + "').VersionInfo.ProductVersion"
+    version = capture(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command])
+    with dll.open("rb") as stream:
+        return {"version": version, "sha256": hashlib.file_digest(stream, "sha256").hexdigest()}
 
 
 def run_once(args):
@@ -653,6 +678,12 @@ def run_once(args):
         print(f"Building the Release benchmark runner. Output {root}", flush=True)
         if run_command(["dotnet", "build", str(PROJECT), "-c", "Release"], root / "build.log"):
             raise RuntimeError(f"Benchmark build failed. See {root / 'build.log'}.")
+        report["renderer"] = tested_assembly()
+        if args.profile == "installed":
+            try:
+                report["kaguya"] = capture_coverage(cache, args.source_archive)
+            except OSError as error:
+                print(f"Kaguya coverage snapshot could not be read. {error}", file=sys.stderr)
         workloads = list(dict.fromkeys(args.only or (PORTABLE if args.profile == "portable" else INSTALLED)))
         if args.wac_source and not args.only:
             workloads.append("wac-build")
@@ -762,35 +793,72 @@ def compare(args):
                                 "baselineRuns": n, "candidateRuns": m, "deltaPercent": delta})
             rows.append((key, name, f"{a:.2f} {unit} (n={n})", f"{b:.2f} {unit} (n={m})", f"{delta:+.1f}%" if delta is not None else "—"))
     pair = None
-    if args.update_report:
-        revisions = ({run["sourceHash"] for run in anchors} if all(run.get("sourceHash") for run in anchors)
-                     else {run["machine"].get("revision") for run in anchors} - {None, ""})
-        if len(revisions) > 1:
-            raise ValueError("Run both machines from the same Atlas source revision before updating the report.")
-        pair = machine_display_rows(comparisons, before.get("display-modes", {}))
+    revisions = ({run["sourceHash"] for run in anchors} if all(run.get("sourceHash") for run in anchors)
+                 else {run["machine"].get("revision") for run in anchors} - {None, ""})
+    if len(revisions) <= 1:
+        try:
+            pair = machine_display_rows(comparisons, before.get("display-modes", {}))
+        except ValueError:
+            if args.update_report:
+                raise
+    elif args.update_report:
+        raise ValueError("Run both machines from the same Atlas source revision before updating the report.")
     root = fresh_folder(args.output, "lunar-comparison")
-    caption = (f'{machine_label(baseline["machine"])} → {machine_label(candidate["machine"])}. '
-               f'Values average the medians of up to {RUNS_PER_CATEGORY} recent matching runs. '
-               'Lower milliseconds and higher fps are faster.')
+    display = after.get("display-modes", {})
+    candidate_panel = display_panel(display, "mean") if display.get("status") == "passed" else ""
+    stages = workload_panel(after.values(), "mean", include_display=not candidate_panel)
+    sections, nav = [], []
+    if candidate_panel:
+        sections.append(section("display", "Candidate display-mode results", candidate_panel))
+        nav.append(("display", "Display modes"))
+    if stages:
+        sections.append(section("stages", "Candidate render-stage benchmarks", stages))
+        nav.append(("stages", "Render stages"))
+    if pair is not None:
+        sections.append(machine_display_section(baseline, candidate, before["display-modes"], after["display-modes"],
+                                                pair, records, root, args.history))
+        nav.append(("machine-comparison", "Machine comparison"))
     header = ("Workload", "Measurement", "Baseline average", "Candidate average", "Change")
-    contents = f'<p>{escape(caption)}</p><div class="table-wrap">{html_table(header, rows)}</div>'
-    if pair is None:
-        included = {identifier for job in (*before.values(), *after.values()) for identifier in job.get("runIds", ())}
-        if included:
-            selected = run_entries([run for run in records if run_key(run) in included], root, args.history)
-            contents += f'<details><summary>Individual runs</summary>{selected}</details>'
-    write_page(root, "Lunar Atlas comparison", contents)
+    caption = (f'Values average the medians of up to {RUNS_PER_CATEGORY} recent matching runs. '
+               'Lower milliseconds and higher fps are faster.')
+    sections.append(section("comparison", "Comparison with the baseline", f'<p>{caption}</p>' +
+                            html_table(header, rows, "Matching results and workload availability")))
+    nav.append(("comparison", "Baseline comparison"))
+    coverage = candidate.get("kaguya")
+    if args.coverage_cache:
+        if not args.coverage_cache.is_dir():
+            raise ValueError("Choose an existing Atlas cache folder for the coverage snapshot.")
+        coverage = capture_coverage(args.coverage_cache, args.source_archive)
+    if coverage:
+        sections.append(coverage_panel(coverage, candidate.get("kaguya"), display=bool(candidate_panel), current=bool(args.coverage_cache)))
+        nav.append(("kaguya", "Kaguya coverage"))
+    included = {identifier for job in (*before.values(), *after.values()) for identifier in job.get("runIds", ())}
+    selected = run_entries([run for run in records if run_key(run) in included], root, args.history)
+    links = [(path / "benchmark.json" if path.is_dir() else path, label) for path, label in
+             ((args.baseline, "Baseline benchmark data"), (args.candidate, "Candidate benchmark data"))]
+    links.append((REPO / "docs/LUNAR-RENDER-BENCHMARK.md", "Benchmark methodology"))
+    method = (method_panel(candidate, display) + detail("Individual runs", selected) +
+              f'<p>{" · ".join(report_link(path, root, label) for path, label in links)}</p>' +
+              detail("All candidate samples", workload_panel(candidate["jobs"], "median", include_display=True, raw=True)))
+    sections.append(section("method", "Method and complete measurements", method))
+    nav.append(("method", "Method and samples"))
+    facts = [(len(comparisons), "Matched measurements"), (len(before), "Baseline workloads"), (len(after), "Candidate workloads")]
+    if candidate_panel and (speedup := photo_speedup(display, "mean")):
+        facts.append(speedup)
+    if coverage:
+        facts.append((f'{len(coverage["installed"]):,}', "Installed Kaguya products"))
+    write_page(root, "Lunar Atlas benchmark comparison", "".join(sections), subtitle="Baseline and candidate measurements",
+               metadata=f'{machine_label(baseline["machine"])} → {machine_label(candidate["machine"])}', navigation=nav, facts=facts)
     report = {"format": FORMAT, "baseline": baseline["machine"], "candidate": candidate["machine"], "comparisons": comparisons}
     if pair is not None:
-        section = machine_display_section(baseline, candidate, before["display-modes"], after["display-modes"],
-                                          pair, records, root, args.history)
-        update_machine_report(root / "report.html", section)
         report["machineDisplayComparison"] = pair
+    if coverage:
+        report["kaguya"] = coverage
     write_json(root / "comparison.json", report)
-    if pair is not None:
-        section = machine_display_section(baseline, candidate, before["display-modes"], after["display-modes"],
-                                          pair, records, args.update_report.parent, args.history)
-        update_machine_report(args.update_report, section)
+    if args.update_report:
+        machine_section = machine_display_section(baseline, candidate, before["display-modes"], after["display-modes"],
+                                                  pair, records, args.update_report.parent, args.history)
+        update_machine_report(args.update_report, machine_section)
         print(f"Updated {args.update_report.resolve()}", flush=True)
     print(f"{len(comparisons)} matched measurements. Results {root / 'report.html'}", flush=True)
     return 0 if comparisons else 1
@@ -817,6 +885,8 @@ def main():
     runner.add_argument("--profile", choices=("portable", "installed"), default="portable")
     runner.add_argument("--only", choices=tuple(WORKLOADS), action="append", help="Run only this workload. May be repeated.")
     runner.add_argument("--cache", type=Path, help="Use an Atlas cache directory for this run.")
+    runner.add_argument("--source-archive", type=Path, action="append", default=[],
+                        help="Source archive to scan for an installed benchmark coverage snapshot. Repeat for extra archives.")
     runner.add_argument("--plan", type=Path, help="Use a custom JSON render plan.")
     runner.add_argument("--overlays", type=Path, help="Directory for render-plan overlays.")
     runner.add_argument("--wac-source", type=Path, help="Include a cache-build workload using these WAC originals.")
@@ -833,6 +903,9 @@ def main():
     comparison.add_argument("candidate", type=Path)
     comparison.add_argument("--output", type=Path, help="Write the comparison here or create a subfolder if it already contains files.")
     comparison.add_argument("--update-report", type=Path, help="Refresh the machine comparison in an existing release HTML report.")
+    comparison.add_argument("--coverage-cache", type=Path, help="Include a current Kaguya snapshot from this Atlas cache.")
+    comparison.add_argument("--source-archive", type=Path, action="append", default=[],
+                            help="Source archive to scan alongside --coverage-cache. Repeat for extra archives.")
     add_history_arguments(comparison)
     comparison.set_defaults(handler=compare)
     summary = commands.add_parser("report", help="Import completed runs and regenerate the averaged report")

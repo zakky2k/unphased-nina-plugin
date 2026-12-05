@@ -11,6 +11,8 @@ from unittest.mock import patch
 
 from history import (MANAGED_CAPTURE, anchor_jobs, archive, group_runs, load_run, report_lock, retention_window,
                      run_folder, run_key, saved_runs, write_json)
+from kaguya_coverage import footprint_area
+from presentation import display_panel
 
 
 def capture(minute, times, host="Host", inputs="bundle"):
@@ -108,6 +110,25 @@ class BenchmarkHistoryTest(unittest.TestCase):
             write_json(manifest, first)
             with self.assertRaisesRegex(ValueError, "completed benchmark"):
                 load_run(manifest)
+
+    def test_cpu_only_display_report_has_overview_and_no_gpu_timing_column(self):
+        workload = capture(1, [10, 10])["jobs"][0]
+        workload["metrics"] = [
+            {"name": f"Photo · Full disk 100% · High shadows · CPU only · {stage}", "unit": "ms", "median": value}
+            for stage, value in (("overview", 20), ("settled", 35))
+        ]
+        page = display_panel(workload)
+        self.assertIn("CPU settled, s", page)
+        self.assertIn("Overview timings and shadow raster sizes", page)
+        self.assertNotIn("GPU enabled settled, s", page)
+        self.assertNotIn("GPU compute used", page)
+
+    def test_coverage_area_weights_latitude_and_earth_facing_hemisphere(self):
+        near_hemisphere = [(west, north) for west in range(-90, 90, 3) for north in range(-87, 91, 3)]
+        moon, near = footprint_area(near_hemisphere)
+        self.assertAlmostEqual(moon, .5)
+        self.assertAlmostEqual(near, 1)
+        self.assertLess(footprint_area([(0, 90)])[0], footprint_area([(0, 3)])[0])
 
 
 class CaptureStorageTest(unittest.TestCase):

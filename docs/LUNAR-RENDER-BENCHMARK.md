@@ -79,7 +79,8 @@ $releaseVersion = '0.12.0.0'
 $previousRun = 'artifacts/previous-major-benchmark'
 $output = "artifacts/release-benchmarks/$releaseVersion"
 python benchmarks/lunar-atlas-benchmark.py run --profile installed --output "$output/run"
-python benchmarks/lunar-atlas-benchmark.py compare $previousRun "$output/run" --output "$output/comparison"
+python benchmarks/lunar-atlas-benchmark.py compare $previousRun "$output/run" --output "$output/comparison" `
+  --coverage-cache "$env:LOCALAPPDATA/Unphased/lunar-atlas"
 ```
 
 - Record the version, source revision, assembly SHA-256, machine, GPU driver,

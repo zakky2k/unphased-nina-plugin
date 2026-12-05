@@ -377,6 +377,8 @@ def average_jobs(runs):
                         "runIds": [key for key, _ in records],
                         "metrics": [{"name": name, "unit": unit, "mean": fmean(values), "runs": len(values)}
                                     for (name, unit), values in samples.items()]}
+        if "display" in first:
+            results[key]["display"] = first["display"]
     return results
 
 
