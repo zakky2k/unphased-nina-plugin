@@ -27,6 +27,14 @@ It validates the manifest against the vendored N.I.N.A. schema and verifies the
 ZIP's SHA-256 checksum, the installer URL, the DLL version and source revision,
 and the bundled MPL-2.0 licence. Tagging and uploading are manual steps.
 
+## Benchmark each major release
+
+Run the [major-release Atlas benchmark](LUNAR-RENDER-BENCHMARK.md#major-release-baseline)
+from the release candidate checkout. Keep the report, input digests, raw timings,
+and Kaguya coverage snapshot with the release records for the next comparison.
+Add the [desktop and MeLE comparison](LUNAR-RENDER-BENCHMARK.md#desktop-and-mele-comparison)
+to the same report when the mini PC run is available.
+
 ## Publish on GitHub
 
 1. Create or confirm the release tag on the exact commit used to build the ZIP.

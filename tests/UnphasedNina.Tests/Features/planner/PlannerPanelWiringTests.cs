@@ -33,7 +33,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
     /// the chart simply paints an empty rectangle. So this loads the markup and looks.
     /// </summary>
     [NonParallelizable, Apartment(ApartmentState.STA)]
-    public class PlannerPanelWiringTests {
+    public partial class PlannerPanelWiringTests {
         private Window host;
 
         [SetUp]
@@ -251,6 +251,16 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             panel.AtlasInstant = instant;
             WaitForAtlas(() => atlas.Surface.Source != null, atlas);
             var first = (BitmapSource)atlas.Surface.Source;
+            Assert.That(atlas.PhotoPassthrough.Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(Visual<Slider>(atlas.PhotoPassthrough).Select(AutomationProperties.GetName), Is.EqualTo(new[] {
+                "Colour passthrough", "Luminosity passthrough", "Detail passthrough"
+            }));
+            settings.AtlasColourPassthrough = .65;
+            Assert.That(atlas.ColourPassthrough.Value, Is.EqualTo(.65));
+            atlas.LuminosityPassthrough.SetCurrentValue(Slider.ValueProperty, .55);
+            Assert.That(settings.AtlasLuminosityPassthrough, Is.EqualTo(.55));
+            settings.AtlasColourPassthrough = 1;
+            settings.AtlasLuminosityPassthrough = .35;
             var lit = atlas.SlopeSurface.Source;
             Assert.That(lit, Is.Not.Null);
             var center = new byte[4];
@@ -331,10 +341,17 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Visual<CheckBox>(atlas.OptionsGroup)
                 .Single(toggle => AutomationProperties.GetName(toggle) == "Full-resolution shadows").IsChecked = true;
             Assert.That(panel.AtlasFullShadowResolution, Is.True);
+            Assert.That(atlas.Map.ShadowDetail?.Mask, Is.SameAs(shadowDetail.Mask),
+                "the completed crop stays visible during a quality change");
             WaitForAtlas(() => atlas.Map.ShadowDetail is { } full && full.Mask != shadowDetail.Mask, atlas);
             Assert.That(atlas.Map.ShadowDetail.Value.Mask.PixelWidth, Is.EqualTo(((BitmapSource)atlas.Detail.Source).PixelWidth));
             Assert.That(atlas.Map.ShadowDetail.Value.Mask.PixelHeight, Is.EqualTo(((BitmapSource)atlas.Detail.Source).PixelHeight));
             Assert.That(atlas.Surface.Source, Is.SameAs(first), "refining shadows does not rebuild the Photo preview");
+            var fullShadow = atlas.Map.ShadowDetail.Value.Mask;
+            atlas.Viewport.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice, 0, 120) { RoutedEvent = UIElement.MouseWheelEvent });
+            Assert.That(atlas.Map.ShadowDetail?.Mask, Is.SameAs(fullShadow),
+                "the crop remains anchored while zooming to a new shadow scale");
             // The switch is kept between runs now, so a test that turned it on leaves it on for the
             // next panel unless it puts it back the way a fresh install has it.
             Visual<CheckBox>(atlas.OptionsGroup)
@@ -356,9 +373,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             WaitForAtlas(() => atlas.Surface.Source != null && atlas.Surface.Source != second, atlas);
             Assert.That(panel.AtlasSettings.EffectiveAtlasSite()?.Lat, Is.EqualTo(-33.8688));
 
-            panel.AtlasInstant = instant.AddDays(12);
             var previous = atlas.Surface.Source;
+            var previousShadow = atlas.Map.ShadowMask;
+            Assert.That(previousShadow, Is.Not.Null);
+            panel.AtlasInstant = instant.AddDays(12);
+            Assert.That(atlas.Map.ShadowMask, Is.SameAs(previousShadow));
             WaitForAtlas(() => atlas.Surface.Source != null && atlas.Surface.Source != previous, atlas);
+            Assert.That(atlas.Map.ShadowMask, Is.Not.Null.And.Not.SameAs(previousShadow),
+                "the new lunar frame and its own shadow preview are published together");
             var color = atlas.Surface.Source;
             panel.NightSchemeCommand.Execute(null);
             WaitForAtlas(() => atlas.Surface.Source != null && atlas.Surface.Source != color, atlas);
@@ -1324,6 +1346,128 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(condition(), Is.True, atlas.Status.Text);
         }
 
+        [TestCase(false, Explicit = true)]
+        [TestCase(true, Explicit = true)]
+        public void AtlasGpuRestoresOverscannedViewWhenZoomingBack(bool shadows) {
+            string previousFolder = LunarAtlasAssets.FolderPath;
+            LunarAtlasAssets.FolderPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Unphased", "lunar-atlas");
+            try {
+                PluginSettings.Shared?.Dispose();
+                var panel = new PlannerDockableVM(ProfilesWithNoSite(),
+                    new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+                using var settings = panel.AtlasSettings;
+                settings.SiteLatOverride = "50.0755";
+                settings.SiteLonOverride = "14.4378";
+                settings.AtlasGpuPhoto = true;
+                settings.AtlasGpuRelief = shadows;
+                settings.AtlasShadowIntensity = shadows ? .5 : 0;
+                panel.AtlasFullShadowResolution = shadows;
+                var previousPreparation = LunarGpuPhoto.Warm();
+                previousPreparation.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+                Assume.That(LunarGpuPhoto.AvailableMemoryMiB, Is.GreaterThanOrEqualTo(2048));
+                if (shadows) {
+                    LunarGpuRelief.Warm();
+                    Assert.That(SpinWait.SpinUntil(() => LunarGpuRelief.ReadyTwilightIncidence.HasValue,
+                        TimeSpan.FromSeconds(35)), Is.True, "Prepare the installed GPU elevation data.");
+                }
+                var root = Panel(panel);
+                var atlas = Only<LunarAtlasView>(root);
+                panel.ShowAtlasCommand.Execute(null);
+                SelectDisplayMode(atlas, "Photo");
+                panel.AtlasInstant = new DateTimeOffset(2026, 1, 29, 10, 0, 0, TimeSpan.Zero);
+                WaitForAtlas(() => atlas.Surface.Source != null, atlas);
+                var freshPreparation = LunarGpuPhoto.Warm();
+                Assert.That(freshPreparation, Is.Not.SameAs(previousPreparation), "Switching into Photo starts a fresh GPU session.");
+                freshPreparation.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+                if (shadows) {
+                    Assert.That(SpinWait.SpinUntil(() => LunarGpuRelief.ReadyTwilightIncidence.HasValue,
+                        TimeSpan.FromSeconds(35)), Is.True, "Prepare fresh GPU elevation data after switching modes.");
+                }
+                panel.SetAtlasZoom(16);
+                WaitForAtlas(() => atlas.Detail.Source != null, atlas);
+                var first = atlas.Detail.Source;
+                Assert.That(atlas.Detail.Width, Is.GreaterThan(atlas.Viewport.ActualWidth + 5));
+                TestContext.Progress.WriteLine($"GPU viewport {atlas.Viewport.ActualWidth:F0} DIP, rendered {atlas.Detail.Width:F0} DIP wide.");
+                BitmapSource firstShadow = null;
+                if (shadows) {
+                    WaitForAtlas(() => atlas.Map.ShadowDetail.HasValue, atlas);
+                    firstShadow = atlas.Map.ShadowDetail.Value.Mask;
+                    double visiblePixels = atlas.Viewport.ActualWidth * VisualTreeHelper.GetDpi(atlas.Viewport).DpiScaleX;
+                    Assert.That(firstShadow.PixelWidth, Is.GreaterThan(visiblePixels + 5));
+                    TestContext.Progress.WriteLine($"GPU shadow {firstShadow.PixelWidth}px across a {visiblePixels:F0}px viewport.");
+                }
+                panel.SetAtlasZoom(22);
+                WaitForAtlas(() => atlas.Detail.Source != null && !ReferenceEquals(atlas.Detail.Source, first), atlas);
+                if (shadows) WaitForAtlas(() => atlas.Map.ShadowDetail.HasValue && !ReferenceEquals(atlas.Map.ShadowDetail.Value.Mask, firstShadow), atlas);
+                panel.SetAtlasZoom(16);
+                WaitForAtlas(() => ReferenceEquals(atlas.Detail.Source, first), atlas);
+                if (shadows) WaitForAtlas(() => ReferenceEquals(atlas.Map.ShadowDetail?.Mask, firstShadow), atlas);
+
+                SelectDisplayMode(atlas, "Atlas");
+                WaitForAtlas(() => atlas.Surface.Source == null && LunarGpuPhoto.AvailableMemoryMiB == 0 &&
+                    LunarGpuRelief.ReadyTwilightIncidence == null, atlas);
+                Assert.That(LunarGpuPhoto.LastFrame, Is.EqualTo(default(LunarGpuPhotoStatistics)));
+            } finally {
+                host.Content = null;
+                LunarGpuPhoto.Clear();
+                LunarGpuRelief.Clear();
+                LunarAtlasAssets.FolderPath = previousFolder;
+            }
+        }
+
+        [Test, Explicit("Checks live photo sliders using the locally installed WAC and native Kaguya caches.")]
+        public void AtlasPhotoPassthroughRedrawsTheVisibleCrop() {
+            string previousFolder = LunarAtlasAssets.FolderPath;
+            LunarAtlasAssets.FolderPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Unphased", "lunar-atlas");
+            try {
+                Assert.That(LunarWacPhoto.Enabled, Is.True);
+                Assert.That(LunarRegionalPhoto.Selected()?.IsNativeKaguya, Is.True);
+                PluginSettings.Shared?.Dispose();
+                var panel = new PlannerDockableVM(ProfilesWithNoSite(),
+                    new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+                using var settings = panel.AtlasSettings;
+                settings.SiteLatOverride = "50.0755";
+                settings.SiteLonOverride = "14.4378";
+                settings.AtlasShadowIntensity = 0;
+                var root = Panel(panel);
+                var atlas = Only<LunarAtlasView>(root);
+                panel.ShowAtlasCommand.Execute(null);
+                SelectDisplayMode(atlas, "Photo");
+                panel.AtlasInstant = new DateTimeOffset(2026, 1, 29, 10, 0, 0, TimeSpan.Zero);
+                WaitForAtlas(() => atlas.Surface.Source != null, atlas);
+                panel.SetAtlasZoom(16);
+                WaitForAtlas(() => atlas.Detail.Source != null, atlas);
+                var overview = atlas.Surface.Source;
+                CheckSlider(atlas.ColourPassthrough, .0);
+                CheckSlider(atlas.LuminosityPassthrough, 1);
+                CheckSlider(atlas.DetailPassthrough, 1);
+                Assert.That(atlas.Surface.Source, Is.SameAs(overview), "Photo blend only redraws the visible crop.");
+
+                void CheckSlider(Slider slider, double value) {
+                    Assert.That(slider.IsEnabled, Is.True, AutomationProperties.GetName(slider));
+                    var previous = (BitmapSource)atlas.Detail.Source;
+                    slider.SetCurrentValue(Slider.ValueProperty, value);
+                    WaitForAtlas(() => atlas.Detail.Source is BitmapSource next && next != previous, atlas);
+                    Assert.That(Pixels((BitmapSource)atlas.Detail.Source), Is.Not.EqualTo(Pixels(previous)),
+                        AutomationProperties.GetName(slider));
+                }
+
+                static byte[] Pixels(BitmapSource bitmap) {
+                    int stride = bitmap.PixelWidth * 4;
+                    var pixels = new byte[stride * bitmap.PixelHeight];
+                    bitmap.CopyPixels(pixels, stride, 0);
+                    return pixels;
+                }
+            } finally {
+                host.Content = null;
+                LunarAtlasAssets.FolderPath = previousFolder;
+                LunarAtlasRenderer.InvalidateColor();
+                LunarElevation.Invalidate();
+            }
+        }
+
         [Test]
         public void GlobeViewIsOptInAndFitRestoresTheEarthFacingView() {
             PluginSettings.Shared?.Dispose();
@@ -1333,28 +1477,40 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             settings.SiteLonOverride = "14.4378";
             var atlas = Only<LunarAtlasView>(Panel(panel));
             panel.ShowAtlasCommand.Execute(null);
-            panel.AtlasInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
+            var instant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
+            panel.AtlasInstant = instant;
+            atlas.ShadowLevel.Value = .7;
             WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
             Assert.That(atlas.Surface.Source, Is.Null);
             string phase = panel.AtlasConsolePhase;
 
             SelectDisplayMode(atlas, "Globe view");
-            WaitForAtlas(() => !atlas.Orientation.IsEnabled && atlas.CapturePrintJob() != null, atlas);
+            WaitForAtlas(() => atlas.CapturePrintJob() != null && atlas.Map.ShadowMask?.PixelWidth == LunarAtlasView.GlobeShadowSize, atlas);
+            var litGlobe = atlas.Map.ShadowMask;
             Assert.Multiple(() => {
                 Assert.That(ContentOf(atlas.DisplayMode), Is.EqualTo("Globe ▾"));
                 Assert.That(atlas.Orientation.IsEnabled, Is.False);
                 Assert.That(atlas.Surface.Source, Is.Null);
                 Assert.That(atlas.SlopeSurface.Source, Is.Null);
-                Assert.That(atlas.Map.ShadowMask, Is.Null);
+                Assert.That(atlas.ShadowLevel.IsEnabled, Is.True);
+                Assert.That(CentreShadow(litGlobe), Is.LessThan(32));
                 Assert.That(panel.AtlasConsolePhase, Is.EqualTo(phase));
             });
 
             SelectDisplayMode(atlas, "Globe photo");
             WaitForAtlas(() => atlas.Surface.Source != null && atlas.CapturePrintJob() != null, atlas);
             Assert.That(ContentOf(atlas.DisplayMode), Is.EqualTo("Globe photo ▾"));
+            Assert.That(atlas.Map.ShadowMask, Is.SameAs(litGlobe));
+
+            panel.AtlasInstant = instant.AddDays(14);
+            WaitForAtlas(() => atlas.Map.ShadowMask is { PixelWidth: LunarAtlasView.GlobeShadowSize } next && next != litGlobe, atlas);
+            var darkGlobe = atlas.Map.ShadowMask;
+            Assert.That(CentreShadow(darkGlobe), Is.GreaterThan(220));
 
             panel.SetAtlasZoom(3);
+            Assert.That(atlas.Map.ShadowMask, Is.SameAs(darkGlobe));
             panel.ResetZoomCommand.Execute(null);
+            panel.AtlasInstant = instant;
             WaitForAtlas(() => atlas.Surface.Source == null && atlas.CapturePrintJob() != null, atlas);
             Assert.Multiple(() => {
                 Assert.That(panel.AtlasZoom, Is.EqualTo(1));
@@ -1363,6 +1519,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(atlas.ShadowLevel.IsEnabled, Is.True);
                 Assert.That(panel.AtlasConsolePhase, Is.EqualTo(phase));
             });
+
+            static byte CentreShadow(BitmapSource mask) {
+                var pixel = new byte[4];
+                mask.CopyPixels(new Int32Rect(mask.PixelWidth / 2, mask.PixelHeight / 2, 1, 1), pixel, 4, 0);
+                return pixel[3];
+            }
         }
 
         [Test]

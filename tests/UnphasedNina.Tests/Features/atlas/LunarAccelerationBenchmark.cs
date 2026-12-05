@@ -20,7 +20,7 @@ using Zakfo.Unphased.Features.atlas;
 namespace UnphasedNina.Tests.Features.atlas;
 
 [NonParallelizable, Apartment(ApartmentState.STA)]
-public sealed class LunarAccelerationBenchmark {
+public sealed class LunarAccelerationBenchmark : LunarBenchmarkFixture {
     private static readonly Site Prague = new(50.0755, 14.4378, 250);
     private static readonly DateTimeOffset Instant = new(2027, 3, 18, 19, 0, 0, TimeSpan.Zero);
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
@@ -28,14 +28,56 @@ public sealed class LunarAccelerationBenchmark {
         double FramesPerSecond, double MedianFrameMs, double P95FrameMs);
     private sealed record Candidate(string CaseSha256, string Device, double[] Milliseconds);
 
-    [TestCase(24576, 20480, 9216, 5120, 12288)]
-    [TestCase(8192, 12288, 1024, 0, 5376)]
+    [TestCase(24576, 20480, 9216, 5120, 13926)]
+    [TestCase(8192, 12288, 1024, 0, 6092)]
     [TestCase(24576, 4096, 9216, 5120, 0)]
-    [TestCase(8192, 4096, 128, 512, 3072)]
-    public void PhotoCacheUsesThreeQuartersOfLocalRoom(int dedicated, int budget, int usage, int allocated, int expected) {
+    [TestCase(8192, 4096, 128, 512, 3328)]
+    [TestCase(4096, 4096, 1024, 0, 2304)]
+    public void PhotoCacheLeavesHeadroomInTheLocalBudget(int dedicated, int budget, int usage, int allocated, int expected) {
         const ulong mib = 1UL << 20;
         Assert.That(LunarGpuPhotoTileCache.BudgetSlots((ulong)dedicated * mib, (ulong)budget * mib, (ulong)usage * mib,
             allocated), Is.EqualTo(expected));
+    }
+
+    [Test, Explicit("Checks full-size imagery in the terrain twilight band with installed NASA and native Kaguya caches.")]
+    public void GpuShowsNativeDetailAcrossTheTwilightBand() {
+        using var terrainPhoto = LunarRegionalPhoto.NativeKaguya.OpenLayer(detail: true);
+        Assert.That(LunarRegionalPhoto.NativeKaguya.IsInstalled, Is.True);
+        const int width = 512, height = 384;
+        var target = LunarProjection.Direction(9.62, -20.08);
+        var across = Vector3.Normalize(Vector3.Cross(Vector3.UnitZ, target));
+        var geo = LunarAtlasGeometry.Calculate(Instant, Prague);
+        var twilight = new LunarProjection(geo with { Sun = Vector3.Normalize(across - .035f * target) }, false);
+        Assert.That(twilight.TryProject(target, out var centre), Is.True);
+        var crop = new Rect(centre.X - .0075, centre.Y - .0055, .015, .011);
+        float floor = LunarShadowRelief.PhotoTwilightFloor(LunarShadowRelief.TwilightIncidence(8));
+        Assert.That(twilight.MayContainDaylight(crop), Is.False);
+        Assert.That(twilight.MayContainSunAbove(crop, floor), Is.True);
+        LunarGpuPhoto.Clear();
+        try {
+            LunarGpuPhoto.Warm().WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+            var old = Draw(twilight, 0, false);
+            var cpu = Draw(twilight, floor, false);
+            var gpu = Draw(twilight, floor, true);
+            Assert.That(gpu.UsedGpu, Is.True);
+            Assert.That(LunarGpuPhoto.LastFrame.RequestedTiles, Is.Positive);
+            AssertPhotoAgreement(cpu.Unlit, gpu.Unlit, width, height, out double parity, out _);
+            var oldPixels = Bgra(old.Unlit);
+            var newPixels = Bgra(gpu.Unlit);
+            Assert.That(oldPixels.Zip(newPixels, (a, b) => Math.Abs(a - b)).Average(), Is.GreaterThan(.5));
+            var night = new LunarProjection(geo with { Sun = Vector3.Normalize(across - .45f * target) }, false);
+            var deep = Draw(night, floor, true);
+            Assert.That(deep.UsedGpu, Is.False);
+            Assert.That(Bgra(deep.Unlit), Is.EqualTo(oldPixels));
+            TestContext.Progress.WriteLine($"Twilight detail used {LunarGpuPhoto.LastFrame.RequestedTiles} source tiles and matched CPU within {parity:F3}/255.");
+        } finally {
+            LunarGpuPhoto.Clear();
+        }
+
+        LunarAtlasRenderer.PhotoFrame Draw(LunarProjection frame, float minimum, bool gpu) =>
+            LunarAtlasRenderer.RenderPhoto(frame, crop, width, height, CancellationToken.None, false, null, null,
+                detail: true, regionalPhoto: terrainPhoto, daySideDetail: true, gpuPhoto: gpu,
+                blend: LunarPhotoBlend.AtZoom(50), detailFloor: minimum);
     }
 
     [Test, Explicit("Probes the Windows adapter selection policy with the graphics drivers installed on this PC.")]
@@ -90,7 +132,10 @@ public sealed class LunarAccelerationBenchmark {
                 -.25f, -.125f, .5f / width, .25f / height,
                 distance, 1 / MathF.Sqrt(distance * distance - 1), 0, 0,
                 width, height, 0, 0,
-                0, 0, 0, (float)LunarAtlasGeometry.RadiusKm
+                0, 0, 0, (float)LunarAtlasGeometry.RadiusKm,
+                0, 0, 0, 0,     // passthrough
+                0, 0, 0, 0,    // layer weights
+                0, 0, 0, 0     // detail and broad reference
             ];
             var pixels = device.Render(sources, constants, width, height, CancellationToken.None);
             Assert.That(pixels, Has.Length.EqualTo(width * height));
@@ -107,15 +152,16 @@ public sealed class LunarAccelerationBenchmark {
 
     [Test, Explicit("Uses the installed photo caches and enough available VRAM to hold more than the original 384 tiles.")]
     public void PhotoCacheReusesTilesAfterCrossDiskPan() {
+        RequireHardware();
         const int width = 2528, height = 869;
         var geometry = LunarAtlasGeometry.Calculate(Instant, Prague);
         Assert.That(LunarWacPhoto.HasInstalled, Is.True);
         LunarGpuPhoto.Clear();
         try {
             LunarGpuPhoto.Warm().WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
-            var start = Draw(47.50, -31.42);
-            var excursion = Draw(-30, 43);
-            var visit = Draw(47.50, -31.42);
+            var start = Draw(47.50, -31.42, "First viewport");
+            var excursion = Draw(-30, 43, "Cross-disk pan");
+            var visit = Draw(47.50, -31.42, "Return to first viewport");
             if (visit.Stats.MemoryLimitMiB < 1024) Assert.Inconclusive("The replay needs at least 1 GiB of photo cache budget.");
             Assert.That(start.Stats.UploadedTiles + excursion.Stats.UploadedTiles, Is.GreaterThan(384));
             Assert.That(excursion.Stats.AllocatedMiB, Is.GreaterThan(384));
@@ -127,7 +173,7 @@ public sealed class LunarAccelerationBenchmark {
             LunarGpuPhoto.Clear();
         }
 
-        (BitmapSource Image, LunarGpuPhotoStatistics Stats) Draw(double latitude, double longitude) {
+        (BitmapSource Image, LunarGpuPhotoStatistics Stats) Draw(double latitude, double longitude, string step) {
             var point = LunarProjection.Direction(latitude, longitude);
             var frame = new LunarProjection(geometry with { Sun = point }, false);
             Assert.That(frame.TryProject(point, out var centre), Is.True);
@@ -138,9 +184,11 @@ public sealed class LunarAccelerationBenchmark {
             var timer = Stopwatch.StartNew();
             var image = LunarAtlasRenderer.Render(frame, crop, width, height, timeout.Token,
                 detail: true, wacPhoto: wac, daySideDetail: true, gpuPhoto: true);
+            double elapsed = timer.Elapsed.TotalMilliseconds;
             var stats = LunarGpuPhoto.LastFrame;
             Assert.That(stats.RequestedTiles, Is.Positive);
-            TestContext.Progress.WriteLine($"{latitude:F2} {longitude:F2}: {timer.Elapsed.TotalMilliseconds:F1} ms, "
+            Record(step, elapsed);
+            TestContext.Progress.WriteLine($"{latitude:F2} {longitude:F2}: {elapsed:F1} ms, "
                 + $"{stats.RequestedTiles} requested, {stats.UploadedTiles} uploaded, {stats.HistoryHits} from retained banks, "
                 + $"{stats.AllocatedMiB} of {stats.MemoryLimitMiB} MiB allocated.");
             return (image, stats);
@@ -150,6 +198,7 @@ public sealed class LunarAccelerationBenchmark {
     [TestCase(false, Explicit = true)]
     [TestCase(true, Explicit = true)]
     public void MeasureSinusIridumGpuPhotoProjection(bool slopeLighting) {
+        RequireHardware();
         const int width = 2528, height = 869;
         var target = LunarProjection.Direction(47.50, -31.42);
         var geometry = LunarAtlasGeometry.Calculate(Instant, Prague) with { Sun = target };
@@ -158,12 +207,15 @@ public sealed class LunarAccelerationBenchmark {
         Assert.That(LunarWacPhoto.HasInstalled, Is.True, "Install the WAC sectors first.");
         LunarAtlasRenderer.Render(view, new Rect(-1, -1, 2, 2), 128, 128, CancellationToken.None);
         using var terrain = slopeLighting ? OpenBenchmarkTerrain() : null;
-        TestContext.Progress.WriteLine(slopeLighting ? "Photo and GPU slope lighting." : "Photo only.");
+        string stage = slopeLighting ? "Photo and GPU slope lighting" : "Photo only";
+        TestContext.Progress.WriteLine(stage);
         LunarGpuPhoto.Clear();
         try {
             var setup = Stopwatch.StartNew();
             LunarGpuPhoto.Warm().WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
-            TestContext.Progress.WriteLine($"Background device and shader preparation: {setup.Elapsed.TotalMilliseconds:F0} ms.");
+            double setupMs = setup.Elapsed.TotalMilliseconds;
+            Record($"{stage} · device preparation", setupMs);
+            TestContext.Progress.WriteLine($"Background device and shader preparation: {setupMs:F0} ms.");
             foreach (int zoom in new[] { 14, 22 }) {
                 double spanY = 2d / zoom, spanX = spanY * width / height;
                 var crop = new Rect(centre.X - spanX / 2, centre.Y - spanY / 2, spanX, spanY);
@@ -194,6 +246,8 @@ public sealed class LunarAccelerationBenchmark {
                 }
                 TestContext.Progress.WriteLine($"{zoom * 100}% repeated/pan median: CPU {cpuTimes.Order().ElementAt(1):F1} ms, "
                     + $"GPU {gpuTimes.Order().ElementAt(1):F1} ms.");
+                Record($"{stage} · {zoom * 100}% · CPU", cpuTimes.ToArray());
+                Record($"{stage} · {zoom * 100}% · GPU", gpuTimes.ToArray());
 
                 LunarAtlasRenderer.PhotoFrame Draw(bool gpu, out double ms) {
                     var clock = Stopwatch.StartNew();
@@ -257,8 +311,17 @@ public sealed class LunarAccelerationBenchmark {
             Compare("Kaguya overview", 9.62, -20.08, .00016, regional: kaguya);
             Compare("Kaguya 512 ppd", 9.62, -20.08, .00007, regional: kaguya);
             Compare("Kaguya native", 9.62, -20.08, .000017, regional: kaguya, cpuSlopes: true);
+            Compare("wide Kaguya detail with WAC", 9.62, -20.08, .00018, regional: kaguya, blend: LunarPhotoBlend.AtZoom(10));
+            Compare("Kaguya luminosity crossfade", 9.62, -20.08, .000075, regional: kaguya, blend: LunarPhotoBlend.AtZoom(26));
+            Compare("Kaguya texture with broad NASA carryover", 9.62, -20.08, .00005, regional: kaguya,
+                blend: LunarPhotoBlend.AtZoom(50, luminosity: .7), verifyWacIsolation: true);
+            Compare("NASA colour through WAC at the terminator", 20, -30, .00009, terminator: true,
+                blend: LunarPhotoBlend.AtZoom(12));
             string source = Path.Combine(LunarKaguyaProduct.Folder, "TCO_MAP_02_N06E003N03E006SC.tiles");
-            if (File.Exists(source)) Compare("Kaguya downloaded source boundary", 4.5, 3, .00006, regional: kaguya);
+            if (File.Exists(source)) {
+                Compare("Kaguya downloaded source boundary", 4.5, 3, .00006, regional: kaguya);
+                Compare("blended Kaguya boundary", 4.5, 3, .00006, regional: kaguya, blend: LunarPhotoBlend.AtZoom(32));
+            }
 
             using var moonTrek = LunarRegionalPhoto.Kaguya.TryOpen();
             if (moonTrek != null) Compare("Moon Trek overlay edge", 9.62, -20.88, .000065, regional: moonTrek);
@@ -271,7 +334,8 @@ public sealed class LunarAccelerationBenchmark {
         }
 
         void Compare(string name, double lat, double lon, double pitch, bool wacEnabled = true, bool terminator = false,
-            ILunarRegionalPhoto regional = null, LunarPolarPhoto polar = null, bool cpuSlopes = false) {
+            ILunarRegionalPhoto regional = null, LunarPolarPhoto polar = null, bool cpuSlopes = false,
+            LunarPhotoBlend? blend = null, bool verifyWacIsolation = false) {
             var direction = LunarProjection.Direction(lat, lon);
             var sun = terminator ? Vector3.Normalize(Vector3.Cross(Vector3.UnitZ, direction) + direction * .003f) : direction;
             var frame = new LunarProjection(geometry with { Sun = sun }, false);
@@ -283,16 +347,21 @@ public sealed class LunarAccelerationBenchmark {
             AssertPhotoAgreement(cpu.Unlit, gpu.Unlit, width, height, out double mean, out double pct16);
             if (cpuSlopes) AssertPhotoAgreement(cpu.Lit, gpu.Lit, width, height, out _, out _);
             TestContext.Progress.WriteLine($"{name}: mean byte error {mean:F3}; ≥16 in {pct16:F3}%.");
+            if (verifyWacIsolation) {
+                var withoutWac = Draw(true, bypassWac: true);
+                AssertPhotoAgreement(gpu.Unlit, withoutWac.Unlit, width, height, out double wacError, out _);
+                Assert.That(wacError, Is.Zero, "A fully covered Kaguya crop must be independent of WAC.");
+            }
 
-            LunarAtlasRenderer.PhotoFrame Draw(bool accelerate) {
-                using var wac = wacEnabled ? LunarWacPhoto.OpenInstalled() : null;
+            LunarAtlasRenderer.PhotoFrame Draw(bool accelerate, bool bypassWac = false) {
+                using var wac = wacEnabled && !bypassWac ? LunarWacPhoto.OpenInstalled() : null;
                 if (cpuSlopes)
                     return LunarAtlasRenderer.RenderWithSlopeLighting(frame, crop, width, height, token, terminator,
                         detail: true, regionalPhoto: regional, polarPhoto: polar, wacPhoto: wac,
-                        daySideDetail: true, gpuPhoto: accelerate);
+                        daySideDetail: true, gpuPhoto: accelerate, blend: blend);
                 return new(LunarAtlasRenderer.Render(frame, crop, width, height, token, nightVision: terminator,
                     detail: true, contrast: 1.15, regionalPhoto: regional, polarPhoto: polar, wacPhoto: wac,
-                    daySideDetail: true, gpuPhoto: accelerate), null);
+                    daySideDetail: true, gpuPhoto: accelerate, blend: blend), null);
             }
         }
     }
@@ -317,6 +386,7 @@ public sealed class LunarAccelerationBenchmark {
                     var image = LunarAtlasRenderer.Render(view, crop, width, height, limit.Token,
                         detail: true, wacPhoto: wac, daySideDetail: true);
                     var ms = watch.Elapsed.TotalMilliseconds;
+                    Record($"{zoom * 100}% · WAC {(wacEnabled ? "on" : "off")}", ms);
                     byte[] pixels = new byte[width * height * 4];
                     image.CopyPixels(pixels, width * 4, 0);
                     TestContext.Progress.WriteLine($"{zoom * 100}% WAC {wacEnabled}: {ms:F0} ms, "
@@ -324,6 +394,56 @@ public sealed class LunarAccelerationBenchmark {
                 } catch (OperationCanceledException) when (limit.IsCancellationRequested) {
                     TestContext.Progress.WriteLine($"{zoom * 100}% WAC {wacEnabled}: exceeded 16 s");
                 }
+            }
+        }
+    }
+
+    [Test, Explicit("Checks the installed NASA 27k tone profile against rendered photo pixels.")]
+    public void MatchedPhotoBrightnessAcrossTheZoomTransitions() {
+        const int size = 384;
+        var nasa = LunarAtlasAssets.PhotoOptions.Single(asset => asset.File == LunarAtlasAssets.Full2025Photo);
+        Assert.That(LunarPhotoCalibration.For(nasa), Is.Not.Null, "Run prepare-lunar-photometry.py on the installed caches.");
+        var texture = LunarAtlasAssets.ReadPhoto(nasa);
+        Assert.That(texture, Is.Not.Null);
+        var geometry = LunarAtlasGeometry.Calculate(Instant, Prague);
+        using var wac = LunarWacPhoto.OpenInstalled();
+        using var kaguya = LunarRegionalPhoto.NativeKaguya.OpenLayer(detail: true);
+        Assert.That(kaguya, Is.Not.Null);
+
+        Check("Copernicus", 9.62, -20.08, .045);
+        Check("Mare Tranquillitatis", 8.45, 28.45, .012);
+
+        void Check(string name, double latitude, double longitude, double span) {
+            var direction = LunarProjection.Direction(latitude, longitude);
+            var projection = new LunarProjection(geometry with { Sun = direction }, horizonUp: false);
+            Assert.That(projection.TryProject(direction, out var centre), Is.True, name);
+            var bounds = new Rect(centre.X - span / 2, centre.Y - span / 2, span, span);
+            var master = Draw(8.65, 0, regional: null);
+            float brightness = Light(master);
+            var intermediate = new[] { 10.38, 12.46 }.Select(zoom => Light(Draw(zoom, 0, regional: null))).ToArray();
+            var native = Draw(50, 0, kaguya);
+            float nativeBrightness = Light(native);
+            TestContext.Progress.WriteLine($"{name}: median lightness on a fixed crop at 865/1038/1246/5000% "
+                + $"{brightness:F1}/{intermediate[0]:F1}/{intermediate[1]:F1}/{nativeBrightness:F1} out of 255.");
+            Assert.That(intermediate.All(value => Math.Abs(value - brightness) < 10), Is.True, "WAC handoff brightness.");
+            Assert.That(Math.Abs(nativeBrightness - brightness), Is.LessThan(15), "Kaguya brightness against NASA 27k.");
+            Assert.That(Draw(50, 1, kaguya), Is.EqualTo(native), "The WAC brightness slider cannot wash out fully covered Kaguya.");
+
+            byte[] Draw(double zoom, double luminosity, ILunarRegionalPhoto regional) {
+                var photo = LunarAtlasRenderer.Render(projection, bounds, size, size, CancellationToken.None,
+                    source: texture, detail: true, regionalPhoto: regional, wacPhoto: wac,
+                    blend: LunarPhotoBlend.AtZoom(zoom, colour: 0, luminosity: luminosity, detail: 0));
+                var pixels = new byte[size * size * 4];
+                photo.CopyPixels(pixels, size * 4, 0);
+                return pixels;
+            }
+
+            static float Light(byte[] pixels) {
+                float[] luminance = new float[pixels.Length / 4];
+                for (int i = 0; i < luminance.Length; i++)
+                    luminance[i] = LunarPhotoBlend.Light(new(pixels[4 * i], pixels[4 * i + 1], pixels[4 * i + 2]));
+                Array.Sort(luminance);
+                return luminance[luminance.Length / 2];
             }
         }
     }
@@ -347,8 +467,13 @@ public sealed class LunarAccelerationBenchmark {
             Assert.That(setup.ArchiveProblems(), Is.Empty);
             var watch = Stopwatch.StartNew();
             setup.InstallAsync(null, CancellationToken.None).GetAwaiter().GetResult();
+            double elapsed = watch.Elapsed.TotalMilliseconds;
             Assert.That(product.InstalledBytes, Is.Positive);
-            TestContext.Progress.WriteLine($"Total {watch.Elapsed.TotalSeconds:F2}s, verify originals {Seconds(profile.VerifyInputsTicks):F2}s, "
+            Record("Build and validate", elapsed);
+            Record("Verify source images", 1000 * Seconds(profile.VerifyInputsTicks));
+            Record("Convert source images", 1000 * Seconds(profile.ConvertTicks));
+            Record("Validate and commit cache", 1000 * Seconds(profile.ValidateAndCommitTicks));
+            TestContext.Progress.WriteLine($"Total {elapsed / 1000:F2}s, verify originals {Seconds(profile.VerifyInputsTicks):F2}s, "
                 + $"convert {Seconds(profile.ConvertTicks):F2}s, validate and commit {Seconds(profile.ValidateAndCommitTicks):F2}s.");
             TestContext.Progress.WriteLine($"Convert wall times: read strips {Seconds(profile.ReadRowsTicks):F2}s, "
                 + $"tile bands {Seconds(profile.TileBandTicks):F2}s, write archive {Seconds(profile.WriteArchiveTicks):F2}s.");
@@ -390,18 +515,21 @@ public sealed class LunarAccelerationBenchmark {
             }
         }
         Assert.That(positions, Is.Not.Empty);
-        for (int i = 0; i < 3; i++) {
+        var times = new double[3];
+        for (int i = 0; i < times.Length; i++) {
             var watch = Stopwatch.StartNew();
             double checksum = 0;
             foreach (var point in positions) {
                 var slope = grid.Slopes(point.U, point.V, point.Latitude);
                 checksum += slope.X + slope.Y;
             }
+            times[i] = watch.Elapsed.TotalMilliseconds;
             Assert.That(double.IsFinite(checksum), Is.True);
-            TestContext.Progress.WriteLine($"{positions.Count:N0} samples in {watch.Elapsed.TotalMilliseconds:F1} ms; "
+            TestContext.Progress.WriteLine($"{positions.Count:N0} samples in {times[i]:F1} ms; "
                 + $"sum of slopes {checksum:F6}; DEM {LunarAtlasAssets.Selected(true)?.Cache ?? "bundled"}, "
                 + $"caps {LunarAtlasAssets.SelectedPolar()?.Key ?? "off"}.");
         }
+        Record("Elevation slope samples", times);
     }
 
     [Test, Explicit("Replays polar viewport crops and measures twilight relief and daytime photo detail.")]
@@ -418,7 +546,8 @@ public sealed class LunarAccelerationBenchmark {
             (Name: "deep night", Sun: Vector3.Normalize(sun - target * .32f))
         }) {
             var frame = new LunarProjection(geometry with { Sun = replay.Sun }, false);
-            var times = new Dictionary<bool, List<double>> { [false] = [], [true] = [] };
+            var photoTimes = new Dictionary<bool, List<double>> { [false] = [], [true] = [] };
+            var shadowTimes = new Dictionary<bool, List<double>> { [false] = [], [true] = [] };
             foreach (bool dayOnly in new[] { false, true, true, false }) {
                 var counts = new LunarShadowRelief.MarchCounters();
                 var watch = Stopwatch.StartNew();
@@ -426,16 +555,75 @@ public sealed class LunarAccelerationBenchmark {
                     refineEdges: true, includeSlope: false, grazingSunlight: true, counters: counts,
                     daySideDetail: dayOnly);
                 double shadowMs = watch.Elapsed.TotalMilliseconds;
+                shadowTimes[dayOnly].Add(shadowMs);
                 watch.Restart();
                 using var wac = LunarWacPhoto.OpenInstalled();
                 LunarAtlasRenderer.RenderWithSlopeLighting(frame, crop, width, height, CancellationToken.None,
                     false, detail: true, wacPhoto: wac, daySideDetail: dayOnly);
-                times[dayOnly].Add(watch.Elapsed.TotalMilliseconds);
+                photoTimes[dayOnly].Add(watch.Elapsed.TotalMilliseconds);
                 TestContext.Progress.WriteLine($"{replay.Name} dayOnly={dayOnly}: {shadowMs:F1} ms shadow, "
-                    + $"{times[dayOnly][^1]:F1} ms photo, {counts.Rays:N0} rays, {counts.Probes:N0} probes.");
+                    + $"{photoTimes[dayOnly][^1]:F1} ms photo, {counts.Rays:N0} rays, {counts.Probes:N0} probes.");
                 if (dayOnly && replay.Name == "deep night") Assert.That(counts.Rays, Is.Zero);
             }
+            foreach (bool dayOnly in new[] { false, true }) {
+                string workload = $"{replay.Name} · daylight detail {(dayOnly ? "on" : "off")}";
+                Record($"{workload} · photo", photoTimes[dayOnly].ToArray());
+                Record($"{workload} · shadows", shadowTimes[dayOnly].ToArray());
+            }
         }
+    }
+
+    [Test, Explicit("Measures globe photos, live globe shadows and detailed shadows on a fixed view.")]
+    public void MeasureGlobeShadowCost() {
+        const int size = LunarAtlasView.GlobePreviewSize;
+        var geometry = LunarAtlasGeometry.Calculate(Instant, Prague);
+        var frame = new LunarProjection(geometry, false, new LunarGlobeView(15, -20));
+        var bounds = new Rect(-1, -1, 2, 2);
+        RenderPhoto();
+        var warmMask = RenderMask();
+        Assert.That(Bgra(warmMask).Where((_, index) => index % 4 == 3).Any(alpha => alpha > 16), Is.True);
+        RenderGlobe(preview: true);
+        var previous = new LunarShadowRelief.GlobeShadowMask(frame, RenderGlobe(preview: false));
+        var turned = new LunarProjection(geometry, false, new LunarGlobeView(20, -8));
+        RenderTurnedGlobe();
+        var photos = new double[3];
+        var masks = new double[photos.Length];
+        var previews = new double[photos.Length];
+        var reprojected = new double[photos.Length];
+        var settled = new double[photos.Length];
+        for (int i = 0; i < photos.Length; i++) {
+            var clock = Stopwatch.StartNew();
+            RenderPhoto();
+            photos[i] = clock.Elapsed.TotalMilliseconds;
+            clock.Restart();
+            RenderMask();
+            masks[i] = clock.Elapsed.TotalMilliseconds;
+            clock.Restart();
+            RenderGlobe(preview: true);
+            previews[i] = clock.Elapsed.TotalMilliseconds;
+            clock.Restart();
+            RenderTurnedGlobe();
+            reprojected[i] = clock.Elapsed.TotalMilliseconds;
+            clock.Restart();
+            RenderGlobe(preview: false);
+            settled[i] = clock.Elapsed.TotalMilliseconds;
+        }
+        Record("Globe photo", photos);
+        Record("Globe shadows", masks);
+        Record("Globe photo and shadows", photos.Zip(masks, (photo, mask) => photo + mask).ToArray());
+        Record("Globe terminator preview", previews);
+        Record("Globe terrain shadow reprojection", reprojected);
+        Record("Globe overview terrain shadows", settled);
+
+        BitmapSource RenderPhoto() => LunarAtlasRenderer.Render(frame, bounds, size, size, CancellationToken.None);
+        BitmapSource RenderMask() => LunarShadowRelief.Render(frame, bounds, size, size, CancellationToken.None,
+            includeSlope: false, refineEdges: true, grazingSunlight: true, daySideDetail: true);
+        BitmapSource RenderGlobe(bool preview) {
+            int pixels = preview ? LunarAtlasView.GlobeShadowPreviewSize : LunarAtlasView.GlobeShadowSize;
+            return LunarShadowRelief.RenderGlobe(frame, bounds, pixels, pixels, CancellationToken.None, preview);
+        }
+        BitmapSource RenderTurnedGlobe() => LunarShadowRelief.RenderGlobe(turned, bounds, LunarAtlasView.GlobeShadowSize,
+            LunarAtlasView.GlobeShadowSize, CancellationToken.None, preview: true, previous: previous);
     }
 
     [Test, Explicit("Uses a live WPF window and writes the motion results and a CPU shadow reference.")]

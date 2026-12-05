@@ -88,9 +88,9 @@ namespace Zakfo.Unphased.Features.atlas {
             InvalidateVisual();
         }
 
-        internal void SetShadowMask(BitmapSource? mask) {
+        internal void SetShadowMask(BitmapSource? mask, bool keepDetail = false) {
             ShadowMask = mask;
-            ShadowDetail = null;
+            if (mask == null || !keepDetail) ShadowDetail = null;
             InvalidateVisual();
         }
 

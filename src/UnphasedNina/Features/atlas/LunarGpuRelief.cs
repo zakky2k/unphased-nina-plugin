@@ -17,7 +17,13 @@ internal static class LunarGpuRelief {
     private static InputSet active;
     private static Task<LoadResult> loading;
     private static CancellationTokenSource preparation;
+    private static long completedShadows, completedSlopes;
     internal static event Action DriverFailed;
+    internal static bool IsPreparing => Volatile.Read(ref loading) is { IsCompleted: false };
+    internal static (long Shadows, long Slopes) CompletedRenders =>
+        (Interlocked.Read(ref completedShadows), Interlocked.Read(ref completedSlopes));
+    internal static float? ReadyTwilightIncidence => Volatile.Read(ref loading) is { IsCompletedSuccessfully: true } prepared
+        ? prepared.Result.Session?.TwilightIncidence : null;
 
     private sealed record Source(LunarAtlasAssets.NasaAsset Asset, string Path, long Bytes, DateTime Written) {
         internal static Source From(LunarAtlasAssets.NasaAsset asset) {
@@ -34,11 +40,17 @@ internal static class LunarGpuRelief {
             ? new(null, Environment.TickCount64 + 5000) : default;
     }
 
-    internal static BitmapSource TryRender(LunarProjection frame, Rect bounds, int width, int height, CancellationToken token) =>
-        TryCompute(frame, bounds, width, height, token, session => session.Render(frame, bounds, width, height));
+    internal static BitmapSource TryRender(LunarProjection frame, Rect bounds, int width, int height, CancellationToken token) {
+        var bitmap = TryCompute(frame, bounds, width, height, token, session => session.Render(frame, bounds, width, height));
+        if (bitmap != null) Interlocked.Increment(ref completedShadows);
+        return bitmap;
+    }
 
-    internal static uint[] TryRenderSlopes(LunarProjection frame, Rect bounds, int width, int height, CancellationToken token) =>
-        TryCompute(frame, bounds, width, height, token, session => session.RenderSlopes(frame, bounds, width, height));
+    internal static uint[] TryRenderSlopes(LunarProjection frame, Rect bounds, int width, int height, CancellationToken token) {
+        var gains = TryCompute(frame, bounds, width, height, token, session => session.RenderSlopes(frame, bounds, width, height));
+        if (gains != null) Interlocked.Increment(ref completedSlopes);
+        return gains;
+    }
 
     internal static void Warm() {
         lock (Gate) {
@@ -54,6 +66,7 @@ internal static class LunarGpuRelief {
             return null;
 
         lock (Gate) {
+            token.ThrowIfCancellationRequested();
             if (!PrepareIfNeeded() || loading is not { IsCompletedSuccessfully: true } prepared
                 || prepared.Result.Session is not { } session) return null;
             try {
@@ -149,6 +162,7 @@ internal sealed class LunarGpuReliefSession : IDisposable {
     private readonly LunarGpuShadowDevice device;
     private readonly int demWidth, demHeight, capSize;
     private readonly float cellKm, peak, capPitch, twilight;
+    internal float TwilightIncidence => twilight;
     internal string Adapter => device.Adapter;
 
     internal LunarGpuReliefSession(LunarAtlasAssets.NasaAsset elevation, string path,

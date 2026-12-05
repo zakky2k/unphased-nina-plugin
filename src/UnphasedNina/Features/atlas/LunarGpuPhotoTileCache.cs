@@ -39,7 +39,12 @@ internal sealed unsafe class LunarGpuPhotoTileCache(nint device, nint context, u
         ulong otherUsage = usage - Math.Min(usage, (ulong)allocated * BytesPerTile);
         ulong localLimit = Math.Min(dedicated, budget);
         ulong room = localLimit - Math.Min(localLimit, otherUsage);
-        return (int)Math.Min(int.MaxValue, (room / 4 * 3) / BytesPerTile);
+        // On roomier cards, lend more of the usable budget to retained source tiles.
+        // Keep enough room for projected textures, the compositor, and shifting DXGI budgets.
+        const ulong gib = 1UL << 30;
+        ulong reserve = dedicated >= 8 * gib && room >= 4 * gib
+            ? Math.Max(768UL * BytesPerTile, room / 20 * 3) : room - room / 4 * 3;
+        return (int)Math.Min(int.MaxValue, (room - reserve) / BytesPerTile);
     }
 
     internal void Trim(int limit) {

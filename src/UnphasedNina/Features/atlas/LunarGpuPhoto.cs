@@ -16,9 +16,13 @@ internal static class LunarGpuPhoto {
     private static CancellationTokenSource prepareCancellation;
     private static int sourceRevision;
     private static long retryAfter;
+    private static long completedFrames;
     internal static event Action DriverFailed;
     internal static LunarGpuPhotoStatistics LastFrame { get; private set; }
+    internal static long CompletedFrames => Interlocked.Read(ref completedFrames);
     internal static int SourceRevision => Volatile.Read(ref sourceRevision);
+    internal static int AvailableMemoryMiB => Volatile.Read(ref preparation) is { IsCompletedSuccessfully: true } prepared
+        && Environment.TickCount64 >= Volatile.Read(ref retryAfter) ? prepared.Result?.MemoryLimitMiB ?? 0 : 0;
 
     internal static void InvalidateSourceFiles() => Interlocked.Increment(ref sourceRevision);
 
@@ -32,7 +36,8 @@ internal static class LunarGpuPhoto {
     internal static uint[] TryRender(LunarProjection frame, Rect bounds, int width, int height,
         LunarAtlasRenderer.PhotoTexture overview, LunarAtlasAssets.NasaAsset detail, byte[] tone,
         LunarWacPhoto wac, LunarPolarPhoto polar, ILunarRegionalPhoto regional, int reduction,
-        bool daySideDetail, bool nightVision, CancellationToken token) {
+        bool daySideDetail, bool nightVision, CancellationToken token, LunarPhotoBlend? blend, float filterDegrees,
+        LunarAtlasRenderer.PhotoTexture broad, LunarPhotoCalibration calibration, float detailFloor = 0) {
         token.ThrowIfCancellationRequested();
         if (frame.IsGlobe || width is <= 0 or > 4096 || height is <= 0 or > 4096) return null;
         lock (Gate) {
@@ -42,9 +47,10 @@ internal static class LunarGpuPhoto {
             if (!preparation.IsCompletedSuccessfully || preparation.Result == null || Environment.TickCount64 < retryAfter) return null;
             var device = preparation.Result;
             try {
-                using var sources = new LunarGpuPhotoSources(overview, detail, tone, wac, polar, regional, reduction);
+                using var sources = new LunarGpuPhotoSources(overview, detail, tone, wac, polar, regional, reduction, broad, calibration);
                 float distance = (float)(frame.Geometry.ObserverDistanceKm / LunarAtlasGeometry.RadiusKm);
                 var sun = frame.Geometry.Sun;
+                var weights = blend.GetValueOrDefault();
                 Span<float> constants = stackalloc float[] {
                     frame.ViewDirection.X, frame.ViewDirection.Y, frame.ViewDirection.Z, 0,
                     frame.Right.X, frame.Right.Y, frame.Right.Z, 0,
@@ -52,12 +58,16 @@ internal static class LunarGpuPhoto {
                     sun.X, sun.Y, sun.Z, 0,
                     (float)bounds.X, (float)bounds.Y, (float)(bounds.Width / width), (float)(bounds.Height / height),
                     distance, 1 / MathF.Sqrt(distance * distance - 1), daySideDetail ? 1 : 0, nightVision ? 1 : 0,
-                    width, height, LunarShadowRelief.TerminatorBlendLimit, sources.KaguyaCoverage ? 1 : 0,
+                    width, height, detailFloor, sources.KaguyaCoverage ? 1 : 0,
                     sources.DetailId, sources.RegionalId, sources.PolarId, (float)LunarAtlasGeometry.RadiusKm,
+                    blend.HasValue ? 1 : 0, weights.Colour, weights.Luminosity, filterDegrees,
+                    weights.Wac, weights.KaguyaLuminosity, weights.EarlyDetail, regional?.IsKaguya == true ? 1 : 0,
+                    weights.KaguyaDetail, sources.BroadId, 1.5f / overview.Width, calibration != null ? 1 : 0
                 };
                 var pixels = device.Render(sources, constants, width, height, token);
                 token.ThrowIfCancellationRequested();
                 LastFrame = device.LastFrame;
+                if (pixels != null) Interlocked.Increment(ref completedFrames);
                 return pixels;
             } catch (Exception ex) when (CanFallback(ex)) {
                 HandleFailure(device, ex);
@@ -135,6 +145,10 @@ internal static class LunarGpuPhoto {
             using var stream = typeof(LunarGpuPhoto).Assembly.GetManifestResourceStream("LunarAtlas.GpuPhoto.hlsl");
             using var shader = new StreamReader(stream);
             var device = new LunarGpuPhotoDevice(shader.ReadToEnd());
+            if (token.IsCancellationRequested) {
+                device.Dispose();
+                return null;
+            }
             Logger.Info("Unphased lunar GPU photos ready on " + device.Adapter);
             return device;
         } catch (NotSupportedException ex) {

@@ -72,6 +72,12 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal bool TrySample(double latitude, double longitude, out float red, out float green,
             out float blue, out float weight) {
+            var sample = SampleLayer(latitude, longitude, 0);
+            sample.Unpack(out red, out green, out blue, out weight);
+            return weight > 0;
+        }
+
+        internal LunarPhotoLayer SampleLayer(double latitude, double longitude, float filterDegrees) {
             longitude %= 360;
             if (longitude < 0) longitude += 360;
             double absolute = Math.Abs(latitude);
@@ -79,21 +85,20 @@ namespace Zakfo.Unphased.Features.atlas {
             int hemisphere = latitude >= 0 ? 0 : 5;
             bool polar = absolute >= 60;
             int sector = hemisphere + (polar ? 4 : quarter);
-            if (!TrySampleSector(sector, latitude, longitude, out red, out green, out blue, out weight)) return false;
-            weight *= EdgeWeight(absolute, longitude, quarter, hemisphere, polar);
-            return weight > 0;
+            var sample = SampleSector(sector, latitude, longitude, filterDegrees);
+            if (sample.Weight <= 0) return default;
+            return sample with { Weight = sample.Weight * EdgeWeight(absolute, longitude, quarter, hemisphere, polar) };
         }
 
-        private bool TrySampleSector(int sector, double latitude, double longitude, out float red, out float green,
-            out float blue, out float weight) {
+        private LunarPhotoLayer SampleSector(int sector, double latitude, double longitude, float filterDegrees) {
             int first = sector * 2;
             for (int i = first; i < first + 2; i++) {
                 var photo = OpenProduct(i);
-                if (photo != null && photo.TrySample(latitude, longitude, out red, out green, out blue, out weight))
-                    return true;
+                if (photo == null) continue;
+                var sample = photo.SampleLayer(latitude, longitude, filterDegrees);
+                if (sample.Weight > 0) return sample;
             }
-            red = green = blue = weight = 0;
-            return false;
+            return default;
         }
 
         private float EdgeWeight(double latitude, double longitude, int quarter, int hemisphere, bool polar) {
@@ -109,9 +114,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (!HasSector(5 - hemisphere + quarter)) edge = Math.Min(edge, latitude);
                 if (latitude > 60 - degrees) {
                     double polarEdge = hemisphere == 0 ? 60.001 : -60.001;
-                    if (!TrySampleSector(hemisphere + 4, polarEdge, longitude, out _, out _, out _, out var coverage))
-                        edge = Math.Min(edge, 60 - latitude);
-                    else if (coverage < 1)
+                    float coverage = SampleSector(hemisphere + 4, polarEdge, longitude, 0).Weight;
+                    if (coverage < 1)
                         edge = Math.Min(edge, 60 - latitude + degrees * coverage);
                 }
             }

@@ -19,7 +19,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private const float ElevationDatumKm = (float)LunarAtlasGeometry.RadiusKm - 10f;
         private static readonly float TwilightLimit = MathF.Sin(15 * MathF.PI / 180);
         // All installed grids store unsigned half-metres above the datum.
-        private static readonly float HighestPossibleTwilightIncidence = TwilightIncidence(ushort.MaxValue * .0005f);
+        internal static readonly float HighestPossibleTwilightIncidence = TwilightIncidence(ushort.MaxValue * .0005f);
         // Half the cell of the disk-wide elevation preview, about 950 m. Keep this floor
         // for the main march so dense detail tiles do not multiply its sample count.
         private const float MarchCellKm = (float)LunarAtlasGeometry.RadiusKm * MathF.Tau / LunarAtlasAssets.ElevationWidth * .5f;
@@ -70,24 +70,66 @@ namespace Zakfo.Unphased.Features.atlas {
             Render(frame, new Rect(-1, -1, 2, 2), size, size, token, grid: grid, includeSlope: includeSlope,
                 grazingSunlight: grazingSunlight, daySideDetail: daySideDetail);
 
+        internal static BitmapSource RenderGlobe(LunarProjection frame, Rect bounds, int width, int height,
+            CancellationToken token, bool preview = false, GlobeShadowMask previous = null) =>
+            Render(frame, bounds, width, height, token, grazingSunlight: !preview, daySideDetail: true,
+                includeTerrain: !preview, previewMask: preview && previous?.Projection.Geometry.Sun == frame.Geometry.Sun ? previous : null);
+
+        // Keep the last full terrain calculation as the source for every preview of a drag.
+        // Sampling the previous preview would accumulate blur and lose coverage on a return drag.
+        internal sealed class GlobeShadowMask {
+            internal LunarProjection Projection { get; }
+            internal BitmapSource Bitmap { get; }
+            private readonly byte[] pixels;
+            private readonly int width, height;
+
+            internal GlobeShadowMask(LunarProjection projection, BitmapSource mask) {
+                Projection = projection;
+                Bitmap = mask;
+                width = mask.PixelWidth;
+                height = mask.PixelHeight;
+                pixels = new byte[width * height * 4];
+                mask.CopyPixels(pixels, width * 4, 0);
+            }
+
+            internal float Blend(Vector3 normal, float geometricShade) {
+                if (!Projection.TryProject(normal, out var point)) return geometricShade;
+                float x = (float)point.X, y = (float)point.Y;
+                // Feather into the geometric preview across the old limb as new ground comes into view.
+                float weight = SmoothStep((1 - MathF.Sqrt(x * x + y * y)) * Math.Min(width, height) / 8);
+                if (weight <= 0) return geometricShade;
+                float column = Math.Clamp((x + 1) * width / 2 - .5f, 0, width - 1);
+                float row = Math.Clamp((y + 1) * height / 2 - .5f, 0, height - 1);
+                int left = (int)column, top = (int)row;
+                int right = Math.Min(left + 1, width - 1), bottom = Math.Min(top + 1, height - 1);
+                float across = column - left, down = row - top;
+                float upper = Alpha(left, top) * (1 - across) + Alpha(right, top) * across;
+                float lower = Alpha(left, bottom) * (1 - across) + Alpha(right, bottom) * across;
+                float shade = (upper * (1 - down) + lower * down) / 255;
+                return geometricShade + (shade - geometricShade) * weight;
+            }
+
+            private byte Alpha(int x, int y) => pixels[(y * width + x) * 4 + 3];
+        }
+
         internal static BitmapSource Render(LunarProjection frame, Rect bounds, int width, int height,
             CancellationToken token, bool refineEdges = false, LunarElevation.HeightGrid grid = null,
             bool includeSlope = true, bool grazingSunlight = false, ReliefKernel relief = ReliefKernel.Legacy,
             bool dephaseRelief = false, int smoothShadows = 0, MarchSettings march = null, MarchCounters counters = null,
-            bool daySideDetail = false) {
+            bool daySideDetail = false, bool includeTerrain = true, GlobeShadowMask previewMask = null) {
             token.ThrowIfCancellationRequested();
             float earliestSun = grazingSunlight
                 ? (grid == null ? HighestPossibleTwilightIncidence : TwilightIncidence(grid.HighestKm)) : 0;
             bool nightOnly = daySideDetail && !frame.MayContainSunAbove(bounds, earliestSun);
-            using var terrain = !nightOnly && grid == null && refineEdges
+            using var terrain = includeTerrain && !nightOnly && grid == null && refineEdges
                 ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
                 : null;
             // A deep zoom opens its own pair of polar caps beside its own tile cache, so the caps close
             // with the render and never outlive it; the overview path keeps using the pair the static
             // grid holds.
             using var caps = terrain == null ? null : LunarPolarTerrain.TryOpen(LunarAtlasAssets.SelectedPolar());
-            if (!nightOnly) grid ??= terrain == null ? LunarElevation.Current : LunarElevation.DetailGrid(terrain, caps);
-            float twilightIncidence = daySideDetail && !nightOnly && grazingSunlight
+            if (includeTerrain && !nightOnly) grid ??= terrain == null ? LunarElevation.Current : LunarElevation.DetailGrid(terrain, caps);
+            float twilightIncidence = includeTerrain && daySideDetail && !nightOnly && grazingSunlight
                 ? TwilightIncidence(grid.HighestKm) : -GrazingIncidenceLimit;
             var sun = frame.Geometry.Sun;
             var pixels = new byte[width * height * 4];
@@ -95,7 +137,7 @@ namespace Zakfo.Unphased.Features.atlas {
             float left = (float)bounds.X, top = (float)bounds.Y;
             float pixel = Math.Max(dx, dy), minimumEmission = MathF.Sqrt(pixel);
             float featherSearch = 2 * StandardTerminatorPixels * (dx + dy);
-            float rayStep = nightOnly ? 0 : RayStep(grid, dephaseRelief);
+            float rayStep = !includeTerrain || nightOnly ? 0 : RayStep(grid, dephaseRelief);
             // At deep zoom the march spacing spans several mask pixels, so the exact
             // position of the strongest obstruction matters along a sharp shadow edge.
             bool refineHorizon = refineEdges && pixel <= rayStep * .5f;
@@ -152,20 +194,22 @@ namespace Zakfo.Unphased.Features.atlas {
                 float incidence = Vector3.Dot(normal, sun);
                 float limb = Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) / (pixel * footprint) + .5f, 0, 1);
                 if (nightOnly) return limb;
-                if (grazingSunlight && incidence > twilightIncidence && incidence < TerminatorBlendLimit)
+                if (includeTerrain && grazingSunlight && incidence > twilightIncidence && incidence < TerminatorBlendLimit)
                     return TerminatorShade(grid, normal, sun, incidence, rayStep, includeSlope, emission, relief,
                         refineHorizon, nearField, dephaseRelief, nearFloorPixel, nearReachKm, counters, daySideDetail) * limb;
 
-                if (incidence <= 0) return limb;
                 // Feather on the day side so the standard pass never lights terrain outside
                 // the geometric terminator. Keep the width fixed during subpixel sampling.
                 // Incidence changes faster per pixel near the limb.
-                float daylight = incidence * Math.Max(emission, minimumEmission) <= featherSearch
+                float daylight = incidence <= 0 ? 0 : incidence * Math.Max(emission, minimumEmission) <= featherSearch
                     ? StandardDaylight(frame, sx, sy, dx / 2, dy / 2, incidence)
                     : 1;
-                float blocked = TerrainShade(grid, normal, sun, incidence, rayStep, includeSlope, emission, relief,
-                    refineHorizon, nearField, dephaseRelief, nearFloorPixel, nearReachKm, counters);
-                return (1 - daylight * (1 - blocked)) * limb;
+                float blocked = includeTerrain && incidence > 0 ? TerrainShade(grid, normal, sun, incidence, rayStep,
+                    includeSlope, emission, relief, refineHorizon, nearField, dephaseRelief, nearFloorPixel, nearReachKm, counters) : 0;
+                float shade = 1 - daylight * (1 - blocked);
+                if (previewMask != null && incidence > HighestPossibleTwilightIncidence)
+                    shade = previewMask.Blend(normal, shade);
+                return shade * limb;
             }
         }
 
@@ -173,6 +217,14 @@ namespace Zakfo.Unphased.Features.atlas {
             float ratio = ElevationDatumKm / (ElevationDatumKm + Math.Max(0, maximumKm));
             float depression = MathF.Acos(ratio) + MathF.Atan(SolarRadiusTangent);
             return -Math.Min(TwilightLimit, MathF.Sin(depression));
+        }
+
+        // Finish fading in the full-size imagery by the last incidence that can light a peak.
+        internal static float PhotoTwilightFloor(float horizon) => Math.Max(-TwilightLimit, horizon - TerminatorBlendLimit);
+
+        internal static float PhotoDetailWeight(float incidence, float floor) {
+            float full = floor < 0 ? Math.Min(0, floor + TerminatorBlendLimit) : TerminatorBlendLimit;
+            return incidence >= full ? 1 : incidence <= floor ? 0 : SmoothStep((incidence - floor) / (full - floor));
         }
 
         private static float StandardDaylight(LunarProjection frame, float x, float y, float halfX, float halfY, float incidence) {
