@@ -7,6 +7,7 @@ using NUnit.Framework;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Zakfo.Unphased.Features.atlas;
 using Zakfo.Unphased.Features.planner;
@@ -14,6 +15,43 @@ using Zakfo.Unphased.Features.settings;
 
 namespace Zakfo.Unphased.Tests.Features.planner {
     public partial class PlannerPanelWiringTests {
+        [TestCase("DATE", false)]
+        [TestCase("OPTIONS", false)]
+        [TestCase("DATE", true)]
+        [TestCase("OPTIONS", true)]
+        public void DragStartsFromVisibleTitleInHostedPanel(string name, bool outerPreviewHandled) {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            host.Width = 1500;
+            host.Height = 900;
+            panel.ShowAtlasCommand.Execute(null);
+            var resources = new Zakfo.Unphased.Features.planner.Resources();
+            var template = (DataTemplate)resources[typeof(PlannerDockableVM).FullName + "_Dockable"];
+            // Apply the template through its presenter as N.I.N.A. does, so its values have template precedence.
+            var presenter = new ContentPresenter { Content = panel, ContentTemplate = template };
+            host.Content = presenter;
+            host.UpdateLayout();
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            var dock = Only<ControlGroupDock>(presenter);
+            var group = Group(dock, name);
+            var title = (FrameworkElement)group.Template.FindName("PART_DockTitle", group);
+            var hit = (UIElement)dock.InputHitTest(title.TranslatePoint(new Point(title.ActualWidth / 2, title.ActualHeight / 2), dock));
+            Assert.That(hit == title || title.IsAncestorOf(hit), Is.True, "the visible title is the mouse target");
+
+            if (outerPreviewHandled) {
+                host.AddHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler((_, args) => args.Handled = true));
+                host.AddHandler(Mouse.PreviewMouseUpEvent, new MouseButtonEventHandler((_, args) => args.Handled = true));
+            }
+            try {
+                hit.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent });
+                Assert.That(dock.IsMouseCaptured, Is.True, "pressing the title starts a dock gesture");
+                dock.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseUpEvent });
+                Assert.That(dock.IsMouseCaptured, Is.False, "releasing the title ends the gesture");
+            } finally {
+                dock.EndDocking(false);
+            }
+        }
+
         [Test]
         public void ControlDocksPreviewMoveCancelAndPersistAcceptedLayout() {
             PluginSettings.Shared?.Dispose();
