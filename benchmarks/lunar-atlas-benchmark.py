@@ -92,12 +92,15 @@ def machine_info():
     } | ConvertTo-Json -Compress -Depth 3
     """
     hardware = capture(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", query])
+    packaged_revision = REPO / "benchmarks/revision.txt"
+    revision = (packaged_revision.read_text(encoding="utf-8").strip() if packaged_revision.is_file()
+                else capture(["git", "rev-parse", "HEAD"]))
     return {"name": platform.node(), "os": platform.platform(), "architecture": platform.machine(),
             "dotnetSdk": capture(["dotnet", "--version"]),
             "dotnetRuntimes": sorted(line.split(" [", 1)[0] for line in capture(["dotnet", "--list-runtimes"]).splitlines()),
             "hardware": json.loads(hardware) if hardware else {},
-            "revision": capture(["git", "rev-parse", "HEAD"]),
-            "workspaceChanges": capture(["git", "status", "--short"]).splitlines()}
+            "revision": revision,
+            "workspaceChanges": [] if packaged_revision.is_file() else capture(["git", "status", "--short"]).splitlines()}
 
 
 def source_hash():

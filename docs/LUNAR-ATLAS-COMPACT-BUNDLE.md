@@ -45,15 +45,14 @@ a ZIP alongside it, and a JSON report with archive size, SHA-256, and sector err
 statistics. The original source archive and installed cache files stay in place.
 
 For the render comparison, run the same plan twice with distinct output folders.
-Point `UNPHASED_ATLAS_CACHE_FIXTURES` first at the original installed cache
+Point `--cache` first at the original installed cache
 folder and then at the new bundle folder.
 
 ```powershell
-$env:UNPHASED_LUNAR_BENCH_PLAN = (Resolve-Path 'tests/UnphasedNina.Tests/Features/atlas/lunar-compact-wac-plan.json').Path
-$env:UNPHASED_ATLAS_CACHE_FIXTURES = (Resolve-Path 'artifacts/lunar-compact/Atlas-Compact-WAC-304').Path
-$env:UNPHASED_LUNAR_BENCH_OUTPUT = Join-Path $PWD 'artifacts/lunar-compact/render-compact'
-dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarRenderBenchmark.RenderLunarBenchmark'
-$env:UNPHASED_LUNAR_CACHE_TRANSFER_FIXTURE = $env:UNPHASED_ATLAS_CACHE_FIXTURES
+$plan = 'tests/UnphasedNina.Tests/Features/atlas/lunar-compact-wac-plan.json'
+$compact = 'artifacts/lunar-compact/Atlas-Compact-WAC-304'
+python benchmarks/lunar-atlas-benchmark.py run --profile installed --only render --plan $plan --cache $compact --output 'artifacts/lunar-compact/render-compact'
+$env:UNPHASED_LUNAR_CACHE_TRANSFER_FIXTURE = (Resolve-Path $compact).Path
 dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarPolarPhotoTests.TransfersRealAtlasCachesWithoutRebuilding'
 ```
 

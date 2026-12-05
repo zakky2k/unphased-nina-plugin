@@ -173,7 +173,6 @@ Open the generated `artifacts/lunar-layer-blend/index.html` or the path supplied
 The [benchmark folder](../benchmarks/README.md) contains the Windows launcher,
 repeat controls, run archive, and averaged reports. It supports portable and
 installed data, and imports saved `benchmark.json` files from another machine.
-The original [tool command](lunar-atlas-benchmark.py) is also supported.
 
 [Workloads and benchmark methodology](../docs/LUNAR-RENDER-BENCHMARK.md#standalone-runner)
 

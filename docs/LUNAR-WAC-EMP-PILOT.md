@@ -98,11 +98,8 @@ python tools/prepare-wac-emp-polar.py --sources "$sourceArchive/north-152" `
   --stages inspect,match,convert --use-label-geometry `
   --out "$pilot/cache-label-origin" --key wac-emp-north-152 `
   --state "$pilot/pilot-state.json" --report "$pilot/pilot-conversion.json"
-$env:UNPHASED_LUNAR_BENCH_PLAN = Join-Path $PWD 'tests/UnphasedNina.Tests/Features/atlas/lunar-wac-emp-pilot-plan.json'
-$env:UNPHASED_LUNAR_BENCH_OVERLAYS = Join-Path $pilot 'cache-label-origin'
-$env:UNPHASED_LUNAR_BENCH_OUTPUT = Join-Path $pilot 'benchmark'
-dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release `
-  --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarRenderBenchmark.RenderLunarBenchmark'
+$plan = 'tests/UnphasedNina.Tests/Features/atlas/lunar-wac-emp-pilot-plan.json'
+python benchmarks/lunar-atlas-benchmark.py run --profile installed --only render --plan $plan --overlays (Join-Path $pilot 'cache-label-origin') --output "$pilot/benchmark"
 ```
 
 | View | What to check |

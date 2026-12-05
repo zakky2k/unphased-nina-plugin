@@ -71,7 +71,8 @@ probe requires an Intel GPU. The run is in `artifacts/lunar-gpu-auto/replay-fina
 
 ```powershell
 $bench = 'UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark'
-dotnet test tests/UnphasedNina.Tests -c Release --filter "FullyQualifiedName=${bench}.CheckAutomaticPhotoAdapterSelection|FullyQualifiedName=${bench}.PhotoShaderRendersOnSelectedHardware|FullyQualifiedName=${bench}.PhotoCacheReusesTilesAfterCrossDiskPan" --logger 'console;verbosity=normal'
+dotnet test tests/UnphasedNina.Tests -c Release --filter "FullyQualifiedName=${bench}.CheckAutomaticPhotoAdapterSelection|FullyQualifiedName=${bench}.PhotoShaderRendersOnSelectedHardware" --logger 'console;verbosity=normal'
+python benchmarks/lunar-atlas-benchmark.py run --profile installed --only gpu-residency
 ```
 
 ## Deep-zoom Photo GPU benchmark
@@ -102,7 +103,7 @@ Globe motion, cache building and the live N.I.N.A. click-to-settled interval
 have separate benchmarks.
 
 ```powershell
-dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarGpuViewportPrototype.CompareNativeElevationShadowRayMarch' --logger 'console;verbosity=normal'
+python benchmarks/lunar-atlas-benchmark.py run --profile installed --only gpu-relief
 ```
 
 ## Run the presentation benchmark
@@ -125,8 +126,7 @@ benchmarking to avoid other Atlas work. The test opens a small window for each m
 presentation mode and writes its results in the chosen folder.
 
 ```powershell
-$env:UNPHASED_LUNAR_ACCEL_OUTPUT = Join-Path $PWD 'artifacts/lunar-acceleration'
-dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.MeasureGlobePresentationAndCompareShadowBackend' --logger 'console;verbosity=normal'
+python benchmarks/lunar-atlas-benchmark.py run --profile installed --only globe-motion --output artifacts/lunar-acceleration
 ```
 
 **Globe.** `globe-motion.json` reports composition-paced frame rate and median and
@@ -145,7 +145,7 @@ To compare a future GPU shadow backend, replay the case and save its `gpu-shadow
 `gpu-timing.json` in a separate folder. The JSON uses `CaseSha256` from the CPU report,
 `Device`, and `Milliseconds` with at least three wall-clock times. Include resource or
 texture transfers and readback in the times if they are needed per frame. Rerun with
-`UNPHASED_LUNAR_ACCEL_SHADOW_RESULT` set to that folder. The report checks the case ID
+`--shadow-candidate` set to that folder. The report checks the case ID
 and output dimensions and reports median speedup, mean shadow-alpha error, and the
 percentage of pixels with error of at least 16 levels.
 
@@ -177,7 +177,7 @@ change they took 1.10 s and 0.44 s. The runs that completed on both builds at
 the terrain stages remains independent of the selected photo region.
 
 ```powershell
-dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.MeasureSinusIridumPhotoAtIntermediateZoom'
+python benchmarks/lunar-atlas-benchmark.py run --profile installed --only zoom-photo
 ```
 
 ### GPU photo projection and blending
@@ -217,7 +217,7 @@ cache and 64 ppd LOLA elevation cache to reproduce the runs. Logs from the
 desktop are in `artifacts/lunar-gpu-photo/replay-release.log`.
 
 ```powershell
-dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.MeasureSinusIridumGpuPhotoProjection|FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.GpuPhotoPreservesDaylightAndSourceBoundaries' --logger 'console;verbosity=normal'
+python benchmarks/lunar-atlas-benchmark.py run --profile installed --only gpu-photo
 ```
 
 ### Globe presentation
@@ -242,7 +242,7 @@ shallower depressions. A deep-night crop skips detail imagery, slopes and rays.
 Globe photo keeps its unlit coverage on both sides.
 
 ```powershell
-dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.MeasureDaySideOnlyDetail' --logger 'console;verbosity=normal'
+python benchmarks/lunar-atlas-benchmark.py run --profile installed --only daylight-detail
 ```
 
 Historical 0.11.20.0 two-run averages with the 64 ppd global DEM, 60 m caps and
@@ -290,7 +290,7 @@ reports wall time per phase and overlapping aggregate worker time for pixel arit
 and PNG encoding.
 
 ```powershell
-dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.ProfileCacheBuildAndCheckGpu|FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarAccelerationBenchmark.ProfileElevationSampling' --logger 'console;verbosity=normal'
+python benchmarks/lunar-atlas-benchmark.py run --profile installed --only wac-build --only elevation
 ```
 
 ### 0.11.21.0 desktop baselines

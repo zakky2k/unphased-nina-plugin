@@ -32,8 +32,8 @@ and the bundled MPL-2.0 licence. Tagging and uploading are manual steps.
 Run the [major-release Atlas benchmark](LUNAR-RENDER-BENCHMARK.md#major-release-baseline)
 from the release candidate checkout. Keep the report, input digests, raw timings,
 and Kaguya coverage snapshot with the release records for the next comparison.
-Add the [desktop and MeLE comparison](LUNAR-RENDER-BENCHMARK.md#desktop-and-mele-comparison)
-to the same report when the mini PC run is available. Archive each individual
+Add the [machine comparison](LUNAR-RENDER-BENCHMARK.md#machine-comparison)
+to the same report when a second machine's run is available. Archive each individual
 capture and use the [averaged report](../benchmarks/README.md#how-runs-are-matched)
 for repeat runs with matching conditions and workload inputs.
 

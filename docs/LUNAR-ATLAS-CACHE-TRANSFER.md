@@ -39,8 +39,8 @@ Use **Cancel transfer** while the copy is running.
 
 The explicit test copies a real installed cache collection through export and import,
 compares the destination digests, and uses temporary directories throughout.
-To include the complete 304 ppd WAC benchmark set, also point
-`UNPHASED_LUNAR_BENCH_OVERLAYS` at the prepared sector packages.
+For a benchmark with the complete 304 ppd WAC set, pass the prepared sector
+package folder to the benchmark runner with `--overlays`.
 
 ```powershell
 $env:UNPHASED_LUNAR_CACHE_TRANSFER_FIXTURE = Join-Path $env:LOCALAPPDATA 'Unphased/lunar-atlas'

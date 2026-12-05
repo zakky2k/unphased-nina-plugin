@@ -98,10 +98,9 @@ python benchmarks/lunar-atlas-benchmark.py compare $previousRun "$output/run" --
   run comparison, and coverage snapshot. Keep the run and comparison folders with
   their JSON, raw samples, logs, and replay plan for the next major release.
 
-### Desktop and MeLE comparison
+### Machine comparison
 
-Run the portable display sweep on the MeLE Quieter from the same source
-snapshot as the desktop run, including any uncommitted benchmark changes.
+Run the portable display sweep on both machines from the same source snapshot.
 Use the [standalone runner prerequisites](#standalone-runner) and an interactive
 Windows session. The sweep uses bundled Moon data and software rendering. It
 times all four modes at full disk and each mode's maximum for the bundled
@@ -112,21 +111,20 @@ python benchmarks/lunar-atlas-benchmark.py run --profile portable --only display
 ```
 
 Transfer the completed `benchmark.json` from each run and import it into the
-desktop history. Choose a run from each machine to select the conditions to
-compare. The example uses the captures already saved for the 0.11.26.7 report.
+same history. Choose a run from each machine to select the conditions to compare.
 
 ```powershell
-$releaseFolder = 'artifacts/lunar-atlas-0.11.26.7-report-20261205'
-$desktopRun = "$releaseFolder/desktop-portable"
-$miniPcRun = "$releaseFolder/mele-portable-20261205-141822"
+$releaseFolder = 'artifacts/atlas-release-report'
+$baselineRun = "$releaseFolder/baseline"
+$candidateRun = "$releaseFolder/candidate"
 $releaseReport = "$releaseFolder/report.html"
-python benchmarks/lunar-atlas-benchmark.py compare $desktopRun $miniPcRun --update-report $releaseReport
+python benchmarks/lunar-atlas-benchmark.py compare $baselineRun $candidateRun --update-report $releaseReport
 ```
 
 The report pairs the average of the settled CPU medians for each case and shows
-how long the MeLE took relative to the desktop. It also shows the desktop's
-GPU-enabled times if the matched desktop runs include them. Omit `--display-cpu-only` on the
-desktop to measure both profiles. The comparison requires the full set of 16
+how long the candidate took relative to the baseline. It also shows the baseline's
+GPU-enabled times if the matched runs include them. Omit `--display-cpu-only` on the
+baseline machine to measure both profiles. The comparison requires the full set of 16
 CPU cases and a matching workload input hash. For a comparison with installed
 imagery, give both runs the same prepared cache via `--cache` and retain the
 corresponding CPU-only reference.
@@ -136,7 +134,7 @@ corresponding CPU-only reference.
 The explicit test runs the Atlas's photo, slope and shadow renderers without launching N.I.N.A. It uses
 the normal lunar ephemeris and perspective projection. The exported composites use the selected contrast
 and shadow strength with the Atlas layer order. Labels, the render queue, and display scaling are outside
-the timing. Use the same plan on Desktop and MeLE to compare machines.
+the timing. Use the same plan on both machines.
 
 ## 1. Smoke-test the harness
 
@@ -146,8 +144,7 @@ and needs no Atlas downloads.
 
 ```powershell
 $run = Join-Path $PWD ('artifacts/lunar-smoke-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-$env:UNPHASED_LUNAR_BENCH_PLAN = "$run-input.json"
-$env:UNPHASED_LUNAR_BENCH_OUTPUT = $run
+$plan = "$run-input.json"
 New-Item -ItemType Directory -Force (Split-Path $run) | Out-Null
 @'
 {
@@ -164,14 +161,12 @@ New-Item -ItemType Directory -Force (Split-Path $run) | Out-Null
   ],
   "Repeats": 1
 }
-'@ | Set-Content -LiteralPath $env:UNPHASED_LUNAR_BENCH_PLAN -Encoding utf8
+'@ | Set-Content -LiteralPath $plan -Encoding utf8
 
-dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release `
-  --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarRenderBenchmark.RenderLunarBenchmark' `
-  --logger 'console;verbosity=detailed'
+python benchmarks/lunar-atlas-benchmark.py run --only render --plan $plan --output $run
 if ($LASTEXITCODE -ne 0) { throw 'Lunar benchmark failed.' }
 
-$report = Get-Content -Raw (Join-Path $run 'results.json') | ConvertFrom-Json
+$report = Get-Content -Raw (Join-Path $run 'render/render/results.json') | ConvertFrom-Json
 if (@($report.Results).Count -ne 1 -or @($report.Results[0].Shadows).Count -ne 2) {
     throw 'Expected one terrain combination and two march policies.'
 }
@@ -179,9 +174,8 @@ $report.Results[0].Shadows | Select-Object Policy, MedianMs, Probes
 Get-ChildItem -LiteralPath $run -Recurse -Filter '*.png' | Select-Object -ExpandProperty FullName
 ```
 
-Expect one passing explicit test, the resolved `plan.json`, one terrain combination in
-`results.json`, and six PNGs under `copernicus/bundled/off`. Keep the fully qualified filter.
-The normal test suite skips explicit benchmarks.
+Expect a passed render workload, the replay plan, and one terrain combination
+in `render/render/results.json`. Preview PNGs are under `render/render/copernicus/bundled/off`.
 
 ## 2. Run a real-data comparison
 
@@ -189,34 +183,22 @@ Pick an experiment and set its inputs before running the test.
 
 | Experiment | Inputs |
 |---|---|
-| Standard march and terrain matrix | Clear `UNPHASED_LUNAR_BENCH_PLAN` to use the default. Requires both full-size NASA photos, the 64 ppd DEM, and both LOLA cap pairs. |
-| March accuracy | Set `UNPHASED_LUNAR_BENCH_PLAN` to the [Hermite A reference plan](../tests/UnphasedNina.Tests/Features/atlas/lunar-render-reference-plan.json). Requires the caches named in the plan. |
-| WAC_EMP north colour | Set `UNPHASED_LUNAR_BENCH_PLAN` to the [WAC_EMP preset](../tests/UnphasedNina.Tests/Features/atlas/lunar-wac-emp-pilot-plan.json). Prepare the overlay using the [WAC_EMP cache instructions](LUNAR-WAC-EMP-PILOT.md). Set `UNPHASED_LUNAR_BENCH_OVERLAYS` to the directory containing the matching WAC `.tiles` and `.json` files. Requires the 2025 NASA photo, 64 ppd DEM, and 120 m north and south terrain caches. |
-| Custom comparison | Copy an emitted `plan.json`, change the relevant fields, and set `UNPHASED_LUNAR_BENCH_PLAN` to its path. Start with one scene and one combination before expanding the matrix. |
+| Standard march and terrain matrix | Use `--profile installed --only render` for the installed preset, which uses the full NASA 2025 photo and the 64 ppd DEM. |
+| March accuracy | Pass the [Hermite A reference plan](../tests/UnphasedNina.Tests/Features/atlas/lunar-render-reference-plan.json) with `--plan` and provide the caches named in the plan. |
+| WAC_EMP north colour | Pass the [WAC_EMP preset](../tests/UnphasedNina.Tests/Features/atlas/lunar-wac-emp-pilot-plan.json) with `--plan`. Prepare the overlay using the [WAC_EMP cache instructions](LUNAR-WAC-EMP-PILOT.md) and pass its folder with `--overlays`. |
+| Custom comparison | Copy an emitted `plan.json`, change the relevant fields, and pass its path with `--plan`. Start with one scene and one combination before expanding the matrix. |
 
-```powershell
-$env:UNPHASED_LUNAR_BENCH_OUTPUT = Join-Path $PWD ('artifacts/lunar-render-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release `
-  --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarRenderBenchmark.RenderLunarBenchmark' `
-  --logger 'console;verbosity=detailed'
-if ($LASTEXITCODE -ne 0) { throw 'Lunar benchmark failed. Check the first error and any partial report.' }
-Get-Item (Join-Path $env:UNPHASED_LUNAR_BENCH_OUTPUT 'results.json')
-```
+The installed profile uses `%LOCALAPPDATA%\Unphased\lunar-atlas` by default.
+Use `--cache` for a different directory of converted cache files. The render fixture
+copies the requested files to scratch space. A workload with missing inputs is
+listed as skipped with the missing cache names.
 
-Set a fresh output directory for each run. By default, the source is
-`%LOCALAPPDATA%\Unphased\lunar-atlas`. Set `UNPHASED_ATLAS_CACHE_FIXTURES` to use another directory
-containing the converted cache files. The test copies only the requested files into a temporary directory
-and writes its map selections there. Allow scratch disk space for those copies. Missing requested caches
-stop the run with the precise path, so a render cannot quietly substitute a different tier.
+The default plan runs Hermite A at 4,800% on 2027-03-18 19:00 UTC and Copernicus at
+1,200% near sunrise. It compares coarse rays with fine rays and subpixel edge sampling.
+A custom plan can add other terrain and photo combinations or a uniform reference
+policy to check accuracy on a small crop.
 
-The default plan runs Hermite A at 4,800% on 2027-03-18 19:00 UTC and Copernicus at 1,200% near sunrise.
-It pairs both full-size NASA photo caches with the 64 ppd global DEM and tests polar terrain off, 120 m
-and 60 m. Coarse and fine rays are each rendered with and without subpixel edge sampling at identical
-mask dimensions. The ray-level horizon refinement remains on for the coarse and fine comparisons when
-the production gate allows it. The final default policy tests a shorter fine reach. Add a uniform reference policy
-when assessing accuracy on a small crop.
-
-Copy the emitted `plan.json` and set `UNPHASED_LUNAR_BENCH_PLAN` to its path to tune the experiment.
+Copy the emitted `plan.json` and pass it with `--plan` to tune the experiment.
 It supports the UTC instant, lunar latitude and east-positive longitude, observer coordinates, zoom as a
 factor (48 means 4,800%), width, height, contrast, shadow strength and repeat count. Each march policy can
 set the near reach in kilometres and the stride floor as a fraction of a projected mask pixel. A
@@ -247,12 +229,12 @@ march over a large bright crop can take substantially longer than an interactive
 
 The [Hermite A reference plan](../tests/UnphasedNina.Tests/Features/atlas/lunar-render-reference-plan.json)
 keeps Hermite A's projected pixel pitch and uses a smaller crop at the same instant. Point
-`UNPHASED_LUNAR_BENCH_PLAN` to it to compare the 5 km and 2.5 km reaches against both 50 m and 25 m
+`--plan` at it to compare the 5 km and 2.5 km reaches against both 50 m and 25 m
 uniform marches.
 
 The [WAC_EMP pilot plan](LUNAR-WAC-EMP-PILOT.md) describes the registered, coverage-aware source
 adapter and the matched views for the 152 ppd north polar colour comparison. Use the plan's
-`Overlays` list and `UNPHASED_LUNAR_BENCH_OVERLAYS` to select the local pilot cache even when
+`Overlays` list and `--overlays` to select the local pilot cache even when
 it is stored separately from installed Atlas caches. The report includes the sidecar and
 coverage metrics. Kaguya remains a separate photographic layer experiment.
 
@@ -265,7 +247,7 @@ coverage metrics. Kaguya remains a separate photographic layer experiment.
    variants using the same march policy. Compare march variants at the same edge setting. For
    timing runs, use at least three repeats and record medians for photo plus slope and shadows
    separately.
-3. Check that the exact explicit test passed and that `Results` contains every requested
+3. Check that the render workload passed and that `Results` contains every requested
    scene × elevation × cap combination. Each combination should contain the requested policies
    and photo variants. A partial report can exist after a failed test. Use the first error to
    correct the missing cache or invalid preset and retry in a fresh directory.
@@ -274,5 +256,4 @@ coverage metrics. Kaguya remains a separate photographic layer experiment.
    with unchanged photo bytes in the Copernicus control. For march quality, use alpha mask
    differences and the small-crop dense reference as well as timings.
 5. Link `plan.json`, `results.json` and the relevant PNGs in the handoff. State whether the run
-   measured the renderer or the live N.I.N.A. viewport. Follow the [current Desktop-first scope](HANDOFF.md)
-   before scheduling runs on a second machine.
+   measured the renderer or the live N.I.N.A. viewport.

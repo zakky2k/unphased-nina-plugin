@@ -1,7 +1,7 @@
 @echo off
 setlocal
 pushd "%~dp0.." || exit /b 1
-if not defined UNPHASED_BENCHMARK_RUNTIME goto detect_python
+if not defined UNPHASED_BENCHMARK_RUNTIME set "UNPHASED_BENCHMARK_RUNTIME=%LOCALAPPDATA%\Unphased\benchmark-runtime"
 if exist "%UNPHASED_BENCHMARK_RUNTIME%\dotnet\dotnet.exe" (
   set "DOTNET_ROOT=%UNPHASED_BENCHMARK_RUNTIME%\dotnet"
   set "PATH=%UNPHASED_BENCHMARK_RUNTIME%\dotnet;%PATH%"
@@ -10,7 +10,6 @@ if exist "%UNPHASED_BENCHMARK_RUNTIME%\python\python.exe" (
   set BENCH_PYTHON="%UNPHASED_BENCHMARK_RUNTIME%\python\python.exe"
   goto check_python
 )
-:detect_python
 where py.exe >nul 2>nul
 if errorlevel 1 (set "BENCH_PYTHON=python") else (set "BENCH_PYTHON=py -3")
 :check_python

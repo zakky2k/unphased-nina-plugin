@@ -2,12 +2,18 @@
 
 ## Run on a Windows machine
 
-Open the source checkout in a signed-in Windows session with Python 3.11 or
-later, the SDK pinned by [global.json](../global.json), and the .NET 8 Desktop
-Runtime. Double-click **Run benchmark.cmd** and select CPU only or CPU and GPU.
+Open this folder from the source checkout or the extracted **Lunar Atlas Benchmark**
+ZIP. Use a signed-in Windows session with Python 3.11 or later, the SDK pinned
+by [global.json](../global.json), and the .NET 8 Desktop Runtime. The first run
+may need network access to restore NuGet packages. Double-click
+**Run benchmark.cmd** and select CPU only or CPU and GPU.
 It uses the bundled Moon data, measures the four display modes, and opens the
 combined history. Run it again whenever you want another measurement. Each
 launch adds its own result to the same history.
+
+The launcher also recognizes portable prerequisites in
+`%LOCALAPPDATA%\Unphased\benchmark-runtime`, with sibling `python` and `dotnet`
+folders. Set `UNPHASED_BENCHMARK_RUNTIME` to use another portable runtime folder.
 
 For a repeatable CPU comparison, close N.I.N.A. and other foreground applications
 on both machines. Repeat the same command from the same source and data snapshot.
@@ -44,8 +50,8 @@ results directory. The manifest contains the samples and metadata the averages
 need.
 
 ```powershell
-python benchmarks/lunar-atlas-benchmark.py report C:/BenchmarkImports/mini-pc/benchmark.json C:/BenchmarkImports/desktop
-python benchmarks/lunar-atlas-benchmark.py report C:/BenchmarkImports/mini-pc/results
+python benchmarks/lunar-atlas-benchmark.py report C:/BenchmarkImports/candidate/benchmark.json C:/BenchmarkImports/baseline
+python benchmarks/lunar-atlas-benchmark.py report C:/BenchmarkImports/candidate/results
 ```
 
 The import saves one history entry per unique run. Reimport a results folder
@@ -77,11 +83,25 @@ inputs to compare. The comparison automatically includes matching runs already
 in the selected history.
 
 ```powershell
-$releaseFolder = 'artifacts/lunar-atlas-0.11.26.7-report-20261205'
-$miniPc = "$releaseFolder/mele-portable-20261205-141822"
-python benchmarks/lunar-atlas-benchmark.py compare "$releaseFolder/desktop-portable" $miniPc --update-report "$releaseFolder/report.html"
+$releaseFolder = 'artifacts/atlas-release-report'
+python benchmarks/lunar-atlas-benchmark.py compare "$releaseFolder/baseline" "$releaseFolder/candidate" --update-report "$releaseFolder/report.html"
 ```
 
 The release report shows settled averages side by side and links to the
 individual runs used for the comparison. Import a new round from both machines
 and select one of the new runs from each when the hardware or run conditions change.
+
+## Package for another Windows PC
+
+From the repository root, use a committed revision to make a source bundle
+with the same runner, benchmark fixtures and bundled Moon data.
+
+```powershell
+$revision = git rev-parse HEAD
+New-Item -ItemType Directory -Force artifacts | Out-Null
+git archive --format=zip --prefix=Lunar-Atlas-Benchmark/ `
+  --add-virtual-file="Lunar-Atlas-Benchmark/benchmarks/revision.txt:$revision" `
+  --output=artifacts/Lunar-Atlas-Benchmark.zip $revision benchmarks build src tests assets docs global.json LICENSE.txt THIRD-PARTY-NOTICES.txt
+```
+
+Extract the ZIP on the other PC and run `benchmarks\Run benchmark.cmd` there.

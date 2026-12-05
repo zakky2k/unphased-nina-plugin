@@ -133,10 +133,9 @@ JSON record with the cache digest. For the replay, place the 21 m Moon Trek
 the installed `wac-emp-e300n3150-304-installed.tiles`.
 
 ```powershell
-$env:UNPHASED_LUNAR_BENCH_OVERLAYS = (Resolve-Path 'artifacts/kaguya-copernicus-native/prepared').Path
-$env:UNPHASED_LUNAR_BENCH_PLAN = (Resolve-Path 'tests/UnphasedNina.Tests/Features/atlas/lunar-kaguya-native-copernicus-plan.json').Path
-$env:UNPHASED_LUNAR_BENCH_OUTPUT = Join-Path $PWD ('artifacts/kaguya-copernicus-native/run-' + (Get-Date -Format yyyyMMdd-HHmmss))
-dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarRenderBenchmark.RenderLunarBenchmark|FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarPolarPhotoTests.ImportsNativeKaguyaWithOverviewAndNativeSamples'
+$plan = 'tests/UnphasedNina.Tests/Features/atlas/lunar-kaguya-native-copernicus-plan.json'
+python benchmarks/lunar-atlas-benchmark.py run --profile installed --only render --plan $plan --overlays 'artifacts/kaguya-copernicus-native/prepared' --output "artifacts/kaguya-copernicus-native/run"
+dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarPolarPhotoTests.ImportsNativeKaguyaWithOverviewAndNativeSamples'
 ```
 
 ### Cache all downloaded products

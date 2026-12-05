@@ -38,11 +38,8 @@ preserve source range positions, URL and hashes, including each Kaguya tile's SH
 $pilot = Join-Path $PWD 'artifacts/lunar-midlatitude-pilot'
 python tools/prepare-copernicus-photo-pilot.py --out $pilot
 if ($LASTEXITCODE -ne 0) { throw 'Photo preparation failed.' }
-$env:UNPHASED_LUNAR_BENCH_PLAN = Join-Path $PWD 'tests/UnphasedNina.Tests/Features/atlas/lunar-midlatitude-pilot-plan.json'
-$env:UNPHASED_LUNAR_BENCH_OVERLAYS = Join-Path $pilot 'overlays'
-$env:UNPHASED_LUNAR_BENCH_OUTPUT = Join-Path $pilot ('run-' + [guid]::NewGuid().ToString('N').Substring(0,8))
-dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release `
-  --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarRenderBenchmark.RenderLunarBenchmark'
+$plan = 'tests/UnphasedNina.Tests/Features/atlas/lunar-midlatitude-pilot-plan.json'
+python benchmarks/lunar-atlas-benchmark.py run --profile installed --only render --plan $plan --overlays (Join-Path $pilot 'overlays') --output "$pilot/run"
 ```
 
 Compare the unlit photos first, then the composite PNGs. The NASA 2025 base, 64 ppd terrain,

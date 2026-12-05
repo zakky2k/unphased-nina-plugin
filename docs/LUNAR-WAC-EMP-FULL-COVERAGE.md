@@ -295,10 +295,8 @@ all 20 packages before invoking the full plan. A smaller replay can list just th
 by its scenes in `WacSectors`.
 
 ```powershell
-$env:UNPHASED_LUNAR_BENCH_PLAN = (Resolve-Path tests/UnphasedNina.Tests/Features/atlas/lunar-wac-emp-sector-plan.json).Path
-$env:UNPHASED_LUNAR_BENCH_OVERLAYS = (Resolve-Path artifacts/wac-emp-full/overlays).Path
-$env:UNPHASED_LUNAR_BENCH_OUTPUT = Join-Path $PWD ('artifacts/wac-emp-full/benchmark-' + [Guid]::NewGuid().ToString('N'))
-dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=UnphasedNina.Tests.Features.atlas.LunarRenderBenchmark.RenderLunarBenchmark'
+$plan = 'tests/UnphasedNina.Tests/Features/atlas/lunar-wac-emp-sector-plan.json'
+python benchmarks/lunar-atlas-benchmark.py run --profile installed --only render --plan $plan --overlays 'artifacts/wac-emp-full/overlays' --output "artifacts/wac-emp-full/benchmark"
 ```
 
 ## Explore the far side
