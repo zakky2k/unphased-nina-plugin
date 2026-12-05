@@ -35,12 +35,18 @@ namespace Zakfo.Unphased.Features.planner {
             Loaded += OnLoaded;
             Unloaded += (_, _) => EndDocking(false);
             SizeChanged += (_, _) => LimitDockSizes();
+            // A host can handle preview input before the route reaches the plug-in. Only our title handles start a drag.
+            AddHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler(OnTitlePress), handledEventsToo: true);
+            AddHandler(Mouse.PreviewMouseMoveEvent, new MouseEventHandler(OnPointerMove), handledEventsToo: true);
+            AddHandler(Mouse.PreviewMouseUpEvent, new MouseButtonEventHandler(OnPointerRelease), handledEventsToo: true);
         }
 
         private void OnLoaded(object sender, RoutedEventArgs e) {
             if (docks.Count != 0) return;
             foreach (var host in Children.OfType<ScrollViewer>()) {
-                if (host.ReadLocalValue(DockPanel.DockProperty) == DependencyProperty.UnsetValue || host.Content is not Panel panel)
+                // In the hosted data template, the dock side comes from the template instead of a local value.
+                if (host.Content is not Panel panel ||
+                    DependencyPropertyHelper.GetValueSource(host, DockPanel.DockProperty).BaseValueSource == BaseValueSource.Default)
                     continue;
                 docks.Add(DockPanel.GetDock(host), (host, panel));
                 foreach (var child in panel.Children.OfType<FrameworkElement>()) {
@@ -76,30 +82,26 @@ namespace Zakfo.Unphased.Features.planner {
             }
         }
 
-        protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e) {
-            base.OnPreviewMouseLeftButtonDown(e);
-            if (e.Handled || FindTitleOwner(e.OriginalSource as DependencyObject) is not { } group ||
+        private void OnTitlePress(object sender, MouseButtonEventArgs e) {
+            if (e.ChangedButton != MouseButton.Left || FindTitleOwner(e.OriginalSource as DependencyObject) is not { } group ||
                 !BeginDocking(group, e.GetPosition(this))) return;
-            if (!CaptureMouse()) {
+            if (!CaptureMouse() || !IsMouseCaptured) {
                 EndDocking(false);
                 return;
             }
             dragWindow = Window.GetWindow(this);
-            if (dragWindow != null) dragWindow.PreviewKeyDown += OnDragKeyDown;
+            dragWindow?.AddHandler(Keyboard.PreviewKeyDownEvent, new KeyEventHandler(OnDragKeyDown), handledEventsToo: true);
             e.Handled = true;
         }
 
-        protected override void OnPreviewMouseMove(MouseEventArgs e) {
-            base.OnPreviewMouseMove(e);
+        private void OnPointerMove(object sender, MouseEventArgs e) {
             if (drag == null || !IsMouseCaptured) return;
-            if (e.LeftButton == MouseButtonState.Pressed) PreviewDocking(e.GetPosition(this));
-            else EndDocking(false);
+            PreviewDocking(e.GetPosition(this));
             e.Handled = true;
         }
 
-        protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e) {
-            base.OnPreviewMouseLeftButtonUp(e);
-            if (drag == null || !IsMouseCaptured) return;
+        private void OnPointerRelease(object sender, MouseButtonEventArgs e) {
+            if (e.ChangedButton != MouseButton.Left || drag == null || !IsMouseCaptured) return;
             PreviewDocking(e.GetPosition(this));
             EndDocking(true);
             e.Handled = true;
@@ -204,7 +206,7 @@ namespace Zakfo.Unphased.Features.planner {
                 guide.ShowTargets(null, null, null);
             }
             if (dragWindow != null) {
-                dragWindow.PreviewKeyDown -= OnDragKeyDown;
+                dragWindow.RemoveHandler(Keyboard.PreviewKeyDownEvent, new KeyEventHandler(OnDragKeyDown));
                 dragWindow = null;
             }
             if (IsMouseCaptured) ReleaseMouseCapture();

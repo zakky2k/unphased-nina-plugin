@@ -65,9 +65,12 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock x:Name="PART_DockTitle" Text="{TemplateBinding Header}" FontSize="11" FontWeight="SemiBold"
-                                    Background="Transparent" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryBrush}"
-                                    TextTrimming="CharacterEllipsis" Cursor="SizeAll" ToolTip="Drag to move this group"/>
+                                <Border x:Name="PART_DockTitle" Background="Transparent" MinHeight="20"
+                                        Padding="0,0,3,0" Cursor="SizeAll" ToolTip="Drag to move this group">
+                                    <TextBlock Text="{TemplateBinding Header}" FontSize="11" FontWeight="SemiBold"
+                                        VerticalAlignment="Center" Foreground="{DynamicResource SecondaryBrush}"
+                                        TextTrimming="CharacterEllipsis"/>
+                                </Border>
                                 <ToggleButton x:Name="PART_Collapse" Grid.Column="1" Style="{StaticResource CollapseChevronStyle}"
                                     VerticalAlignment="Center" Margin="5,0,0,0"
                                     AutomationProperties.Name="{TemplateBinding Header}"

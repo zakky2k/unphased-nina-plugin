@@ -67,6 +67,10 @@ or shorter than 400 DIP, or if the primary display is below 1,080 DIP in effecti
 You can reopen any group, and your saved choices take precedence over the automatic defaults.
 The header wraps onto additional rows as needed.
 
+Drag a group by its title to reorder it or move it to the top, bottom, left or right inside the Unphased panel.
+The layout previews while you hold the mouse button. Release inside a highlighted dock to save, or press **Esc**
+to restore the starting layout. The chevron opens or closes the group.
+
 ## Planner controls
 
 - **Overlays** start with the Moon enabled. Use **All** or **Reset** in each group. **Targets → All** preserves enabled targets and fills open slots in list order, up to 10. You can keep additional targets saved.
