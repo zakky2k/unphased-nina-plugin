@@ -16,7 +16,7 @@ from lunar_preview import COPERNICUS_BOUNDS, COPERNICUS_LAYER, WAC_CROPS_BY_NAME
 GLOBAL = (-180, -90, 180, 90)
 CACHE_LOCATION = "Installed cache"
 LAYERS = {
-    "kaguya-source": ("Kaguya originals", "#478de4"),
+    "kaguya-source": ("Kaguya · SELENE TC Ortho Map", "#478de4"),
     "wac-152": ("LROC WAC · 152 ppd", "#eca35c"),
     "wac-304": ("LROC WAC · 304 ppd", "#e87c6b"),
     "nasa-2025": ("NASA 2025 photo · 27K", "#8ecdf8"),

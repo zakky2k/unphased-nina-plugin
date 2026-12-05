@@ -8,7 +8,7 @@ images with source lighting. [Pilot results](LUNAR-MIDLATITUDE-PHOTO-PILOT.md) �
 ## Download or continue a batch
 
 Open the [archive viewer](../tools/ARCHIVE-DOWNLOADER.md) and choose
-**Downloads → Kaguya originals** to manage Kaguya with the rest of the archive.
+**Layer Status → Kaguya · SELENE TC Ortho Map** to manage Kaguya with the rest of the archive.
 The viewer starts with Earth-facing mid-latitudes, both poles, then the far side.
 For bounds or a fixed batch size, use the PowerShell command from the repository.
 

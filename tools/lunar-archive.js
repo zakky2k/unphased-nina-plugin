@@ -1,6 +1,24 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+const lunarArchiveStorage = {
+  get(key) {
+    try {
+      const value = localStorage.getItem(key);
+      return value === null ? undefined : JSON.parse(value);
+    } catch {
+      return undefined;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // The viewer also runs with browser storage disabled.
+    }
+  }
+};
+
 function formatLunarCoordinate(value, negative, positive) {
   const n = Math.round(value * 100) / 100;
   return n === 0 || Math.abs(n) === 180 ? `${Math.abs(n)}°` : `${Math.abs(n)}° ${n < 0 ? negative : positive}`;
@@ -50,6 +68,7 @@ function formatLunarBounds([west, south, east, north]) {
   const copernicusLayer = 'copernicus-preview';
   const outlineColor = [126, 202, 244];
   const fileMode = location.protocol === 'file:';
+  const viewKey = 'atlas-globe-view';
   const labelStyle = getComputedStyle(canvas);
   const numberInk = labelStyle.getPropertyValue('--queue-number-ink').trim();
   const numberFont = labelStyle.getPropertyValue('--queue-number-font').trim();
@@ -61,6 +80,7 @@ function formatLunarBounds([west, south, east, north]) {
   let picked, selected, firstScan = true, archivePath, downloadScanPending = false;
   let pickerError = '';
   let longitude = 0, latitude = 0, sine = 0, cosine = 1, zoom = 1;
+  let viewRestored = false, viewSaveTimer;
   let texture, surface, geometry, animation, drag, rasterRadius, rasterZoom;
   const paintStrokes = new Set();
   const paintOverrides = new Map();
@@ -358,7 +378,7 @@ function formatLunarBounds([west, south, east, north]) {
     latValue.value = formatLunarCoordinate(Number(latInput.value), 'S', 'N');
     lonInput.setAttribute('aria-valuetext', lonValue.value);
     latInput.setAttribute('aria-valuetext', latValue.value);
-    requestDraw();
+    viewChanged();
   }
 
   function setZoom(percent) {
@@ -366,7 +386,51 @@ function formatLunarBounds([west, south, east, north]) {
     zoom = Number(zoomInput.value) / 100;
     zoomValue.value = `${zoomInput.value}%`;
     zoomInput.setAttribute('aria-valuetext', zoomValue.value);
+    viewChanged();
+  }
+
+  function viewChanged() {
     requestDraw();
+    if (!viewRestored) return;
+    clearTimeout(viewSaveTimer);
+    viewSaveTimer = setTimeout(saveView, 200);
+  }
+
+  function saveView() {
+    if (viewSaveTimer === undefined) return;
+    clearTimeout(viewSaveTimer);
+    viewSaveTimer = undefined;
+    lunarArchiveStorage.set(viewKey, { longitude, latitude, zoomPercent: Number(zoomInput.value) });
+  }
+
+  function restoreView() {
+    const saved = lunarArchiveStorage.get(viewKey);
+    const lon = Number.isFinite(saved?.longitude) ? saved.longitude : 0;
+    const lat = Number.isFinite(saved?.latitude) ? saved.latitude : 0;
+    const percent = Number.isFinite(saved?.zoomPercent) ? saved.zoomPercent : 100;
+    setView(lon, lat);
+    setZoom(percent);
+    viewRestored = true;
+    window.addEventListener('pagehide', saveView);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') saveView();
+    });
+  }
+
+  function restorePanels() {
+    for (const id of ['globe-view', 'coverage-panel', 'downloads']) {
+      const panel = element(id), key = `atlas-panel-${id}`;
+      const saved = lunarArchiveStorage.get(key);
+      if (typeof saved === 'boolean') panel.open = saved;
+      let open = panel.open;
+      const savePanel = () => {
+        if (panel.open === open) return;
+        open = panel.open;
+        lunarArchiveStorage.set(key, open);
+      };
+      panel.addEventListener('toggle', savePanel);
+      window.addEventListener('pagehide', savePanel);
+    }
   }
 
   function focusPole(lat) {
@@ -806,7 +870,7 @@ function formatLunarBounds([west, south, east, north]) {
       updateWidthLabel();
     }
 
-    const savedWidth = Number(localStorage.getItem(storageKey));
+    const savedWidth = lunarArchiveStorage.get(storageKey);
     if (savedWidth >= queueMin && Number.isFinite(savedWidth)) {
       layout.style.setProperty('--queue-width', `${savedWidth}px`);
     }
@@ -826,7 +890,7 @@ function formatLunarBounds([west, south, east, north]) {
       window.addEventListener(type, event => {
         if (resizing?.id !== event.pointerId) return;
         const width = queueWidth();
-        if (divider.clientWidth && width !== resizing.width) localStorage.setItem(storageKey, String(width));
+        if (divider.clientWidth && width !== resizing.width) lunarArchiveStorage.set(storageKey, width);
         resizing = undefined;
       });
     }
@@ -836,7 +900,7 @@ function formatLunarBounds([west, south, east, north]) {
       if (!Object.hasOwn(steps, event.key)) return;
       event.preventDefault();
       resize(steps[event.key]);
-      localStorage.setItem(storageKey, String(queueWidth()));
+      lunarArchiveStorage.set(storageKey, queueWidth());
     });
   }
 
@@ -986,8 +1050,8 @@ function formatLunarBounds([west, south, east, north]) {
     requestDraw();
   });
   moon.src = lunarArchiveBasemap;
-  setView(0, 0);
-  setZoom(100);
+  restorePanels();
+  restoreView();
   if (fileMode) {
     status.textContent = 'Photographic globe';
     refresh.hidden = form.hidden = element('inventory-panel').hidden = true;

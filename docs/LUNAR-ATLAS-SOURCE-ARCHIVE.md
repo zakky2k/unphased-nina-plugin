@@ -36,7 +36,7 @@ missing NINA caches using the selected archive. The view accounts for
 shared WAC and native Kaguya packages and shows the cache destination.
 [Cache build guide](../tools/ARCHIVE-DOWNLOADER.md#build-the-atlas-cache)
 
-Toggle the coverage for Kaguya originals, WAC sectors, NASA
+Toggle the coverage for **Kaguya · SELENE TC Ortho Map**, WAC sectors, NASA
 photo and global elevation maps, LOLA polar maps, and regional overlays. Select
 a footprint to see the products, choose between overlapping sources, or
 inspect a photo sample. The Moon background is the NASA 2025 map used in the
@@ -58,10 +58,10 @@ to check the regional selections before starting a queue. Mint outlines show
 active transfers. Select a globe tile to see its coordinates in **Tile
 selection** above the globe, or choose a queue entry to centre and outline it in
 lavender. Drag the divider to adjust the space between the globe and queues. Filter
-the queue to see downloaded or waiting tiles, and drag waiting entries to set
+the list to see queued or chosen tiles, and drag waiting entries to set
 their order. In tile selection mode, drag across footprints to add
 them to the custom queue. To select a full
-polar band, open **Select tiles to download** for **Kaguya originals**, enable
+polar band, open **Select tiles to download** for **Kaguya · SELENE TC Ortho Map**, enable
 **Select polar latitude bands (51°–90°)**, and click the band on either pole.
 **Band coverage** offers the full 120-tile ring or the 60 tiles on the
 **Earth-facing side**, between 90° W and 90° E. The details show how many

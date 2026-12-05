@@ -94,12 +94,11 @@
     .queue-focus-key .swatch { border: 2px solid #e6b9ff; }
     #region-preview-control { display: block; margin-top: 10px; font-size: .9rem; }
     #inspect { margin-top: 10px; }
-    #picker { margin-top: 16px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
+    #picker { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
     #picker label { display: grid; gap: 4px; }
     #picker #band-picker-option { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
     #band-coverage-option { margin-top: 10px; }
     #picker p { margin-top: 8px; font-size: .88rem; }
-    #pick-mode { margin-top: 10px; }
     #pick-mode[aria-pressed="true"] { border-color: var(--highlight); background: #25415a; }
     .queue-heading, .queue-pages, .queue-move { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
     .queue-heading label { font-size: .84rem; }
@@ -240,14 +239,27 @@
           <h2 id="queues-heading">Download queues</h2>
           <label>Show
             <select id="queue-filter" aria-label="Filter download queues">
-              <option value="all">All tiles</option>
+              <option value="all">All waiting</option>
               <option value="queued">Queued</option>
-              <option value="downloaded">Downloaded</option>
+              <option value="chosen">Chosen</option>
             </select>
           </label>
         </div>
         <p id="queue-notice" role="alert" hidden></p>
         <div id="queue-current-list"></div>
+        <button id="pick-mode" type="button" aria-pressed="false" aria-controls="picker">Select tiles to download</button>
+        <div id="picker" hidden>
+          <label for="catalog-layer">Download layer<select id="catalog-layer"></select></label>
+          <label id="band-picker-option" hidden><input id="band-picker" type="checkbox"> <span id="band-picker-label">Select polar latitude bands</span></label>
+          <label id="band-coverage-option" for="band-coverage" hidden>Band coverage
+            <select id="band-coverage">
+              <option value="all">Full ring</option>
+              <option value="earth-facing">Earth-facing side</option>
+            </select>
+          </label>
+          <p id="picker-hint" class="secondary" role="status"></p>
+          <p><a id="selection-link" href="#globe-queues">Custom downloads · 0</a></p>
+        </div>
         <div id="queue-list"></div>
       </section>
       <div id="queue-divider" class="resize-divider" role="separator" aria-label="Queue list size" aria-controls="queue-list"
@@ -266,19 +278,6 @@
           </p>
           <label id="region-preview-control" hidden><input id="region-preview" type="checkbox"> Preview region priorities</label>
         </fieldset>
-        <button id="pick-mode" type="button" aria-pressed="false" aria-controls="picker">Select tiles to download</button>
-        <div id="picker" hidden>
-          <label for="catalog-layer">Download layer<select id="catalog-layer"></select></label>
-          <label id="band-picker-option" hidden><input id="band-picker" type="checkbox"> <span id="band-picker-label">Select polar latitude bands</span></label>
-          <label id="band-coverage-option" for="band-coverage" hidden>Band coverage
-            <select id="band-coverage">
-              <option value="all">Full ring</option>
-              <option value="earth-facing">Earth-facing side</option>
-            </select>
-          </label>
-          <p id="picker-hint" class="secondary" role="status"></p>
-          <p><a id="selection-link" href="#globe-queues">Custom downloads · 0</a></p>
-        </div>
         <button id="inspect" type="button">Inspect centre</button>
       </details>
     </aside>

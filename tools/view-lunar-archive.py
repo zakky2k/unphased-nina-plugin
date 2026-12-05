@@ -35,7 +35,7 @@ ATLAS_CACHE = LOCAL / "lunar-atlas"
 SETTINGS = LOCAL / "lunar-archive-viewer.json"
 PORT = 43721
 VIEWER = "lunar-atlas-archive"
-DOWNLOAD_PROTOCOL = 10
+DOWNLOAD_PROTOCOL = 11
 
 STATIC = {
     "/": ("kaguya-archive.html", "text/html; charset=utf-8"),

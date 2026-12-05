@@ -22,6 +22,8 @@
   const maxRows = Number(divider.getAttribute('aria-valuemax'));
   let pageSize = Number(divider.getAttribute('aria-valuenow'));
   let inspectedTile, dragged, dropRow, sizing;
+  const savedQueue = lunarArchiveStorage.get('atlas-open-queue');
+  let openQueueId = savedQueue === null || typeof savedQueue === 'string' ? savedQueue : 'custom';
 
   function displayBytes(bytes) {
     if (bytes < 1000) return `${bytes} B`;
@@ -124,7 +126,7 @@
       current.note].filter(Boolean).join(' · ') : layer.detail || (remaining ? `Up to ${displayBytes(layer.bytes)} for this queue` : '');
     const otherFolder = running && layer.archivePath !== element('archive-path').value;
     row.detail.textContent = otherFolder ? `${detail} · ${layer.archivePath}` : detail;
-    row.queueLinkLine.hidden = !layer.viewCount;
+    row.queueLinkLine.hidden = !layer.queueCount;
   }
 
   function showSelection(layer) {
@@ -167,7 +169,6 @@
     current.className = 'queue-current queue-entry';
     current.hidden = true;
     details.name = 'archive-download-queues';
-    details.open = id === 'custom';
     items.className = 'queue-items';
     note.className = help.className = 'queue-note secondary';
     note.setAttribute('role', 'status');
@@ -193,8 +194,10 @@
       movers, help, up, down, count, offset: 0, selected: new Set(), waiting: [], controls: new Map() };
     current.addEventListener('click', () => inspectTile(current.dataset.tile));
     details.addEventListener('toggle', () => {
-      if (details.open && state) showQueues();
-      else if (state) {
+      if (!state) return;
+      rememberOpenQueue();
+      if (details.open) showQueues();
+      else {
         refreshQueueVisibility(queue, state.layers.find(layer => layer.id === id));
         publishQueueOrder();
       }
@@ -215,7 +218,8 @@
     summary.className = bytes.className = detail.className = 'secondary';
     progress.setAttribute('aria-label', 'Custom queue tiles downloaded');
     file.setAttribute('aria-label', 'Current file download progress');
-    root.append(summary, progress, bytes, file, detail, controls.actions);
+    controls.actions.append(element('pick-mode'));
+    root.append(summary, progress, bytes, file, detail, controls.actions, element('picker'));
     container.append(root);
     return { ...controls, summary, progress, bytes, file, detail };
   }
@@ -401,8 +405,7 @@
   }
 
   function refreshQueueVisibility(queue, layer) {
-    const completed = queueFilter.value === 'downloaded' && layer.downloaded > 0;
-    queue.root.hidden = !(queue.custom || layer.queueCount || completed || queue.details.open && layer.viewCount);
+    queue.root.hidden = !(queue.custom || layer.queueCount);
   }
 
   function openQueue(id) {
@@ -410,12 +413,22 @@
     if (!layer) return;
     if (!queues.has(id)) queues.set(id, createQueue(layer.id, layer.name));
     queues.get(id).details.open = true;
+    rememberOpenQueue();
     showQueues();
+  }
+
+  function rememberOpenQueue() {
+    const open = [...queues.values()].find(queue => queue.details.open)?.id;
+    if (open === undefined && !queues.has(openQueueId)) return;
+    const id = open ?? null;
+    if (id === openQueueId) return;
+    openQueueId = id;
+    lunarArchiveStorage.set('atlas-open-queue', id);
   }
 
   function showQueues() {
     for (const layer of state.layers) {
-      if (layer.id === 'custom' || layer.viewCount || layer.currentTile) {
+      if (layer.id === 'custom' || layer.queueCount || layer.currentTile) {
         if (!queues.has(layer.id)) queues.set(layer.id, createQueue(layer.id, layer.name));
       }
       const queue = queues.get(layer.id);
@@ -431,7 +444,7 @@
         queue.waiting = [];
         queue.note.textContent = '';
         queue.pages.hidden = true;
-        if (!queue.custom) queue.details.open = false;
+        queue.details.open = layer.id === openQueueId;
       }
       refreshQueueVisibility(queue, layer);
       const current = layer.archivePath === state.archivePath ? layer.currentTile : undefined;
@@ -468,7 +481,7 @@
     divider.setAttribute('aria-valuenow', size);
     divider.setAttribute('aria-valuetext', `${size} rows per page`);
     sizeLabel.textContent = `${size} rows per page`;
-    localStorage.setItem('atlas-queue-size', String(size));
+    lunarArchiveStorage.set('atlas-queue-size', size);
     for (const queue of queues.values()) queue.offset = Math.floor(queue.offset / size) * size;
     if (state) showQueues();
   }
@@ -503,8 +516,8 @@
     const version = JSON.stringify([archivePath, revision, orderRevision, coverageVersion, selectionVersion, priorityVersion]);
     if (version === orderVersion) return;
     orderVersion = version;
-    const hasQueue = layers.some(layer => layer.id === 'custom' ? state.selection.length :
-      layer.archivePath === archivePath && layer.queueCount);
+    const hasQueue = layers.some(layer => layer.viewCount &&
+      (layer.id === 'custom' || layer.archivePath === archivePath));
     try {
       const snapshot = hasQueue ? await request('/order') : { archivePath, queues: {} };
       if (version !== orderVersion || snapshot.archivePath !== state.archivePath) return;
@@ -576,6 +589,7 @@
   function show(result) {
     if (state?.archivePath !== result.archivePath) markInspected(undefined);
     state = result;
+    if (openQueueId !== null && !result.layers.some(layer => layer.id === openQueueId)) openQueueId = 'custom';
     const external = result.layers.some(layer => layer.phase === 'external');
     const sources = result.layers.filter(layer => layer.id !== 'custom');
     const active = sources.filter(layer => activePhases.has(layer.phase) || layer.phase === 'external').length;
@@ -653,7 +667,10 @@
     }
   }
 
+  const savedFilter = lunarArchiveStorage.get('atlas-queue-filter');
+  if ([...queueFilter.options].some(option => option.value === savedFilter)) queueFilter.value = savedFilter;
   queueFilter.addEventListener('change', () => {
+    lunarArchiveStorage.set('atlas-queue-filter', queueFilter.value);
     for (const queue of queues.values()) {
       queue.offset = 0;
       queue.selected.clear();
@@ -689,7 +706,7 @@
     event.preventDefault();
     resizeQueueList(steps[event.key]);
   });
-  const savedSize = Number(localStorage.getItem('atlas-queue-size'));
+  const savedSize = lunarArchiveStorage.get('atlas-queue-size');
   if (Number.isInteger(savedSize) && savedSize >= minRows && savedSize <= maxRows) resizeQueueList(savedSize);
   element('selection-link').addEventListener('click', () => openQueue('custom'));
   element('downloads-link').addEventListener('click', () => { panel.open = true; });
@@ -705,5 +722,6 @@
   });
   window.addEventListener('lunar-archive:inventory', poll);
   window.addEventListener('lunar-archive:selection-toggle', ({ detail }) => changeSelection(detail));
+  window.addEventListener('pagehide', rememberOpenQueue);
   poll();
 })();

@@ -262,8 +262,9 @@ class QueueTests(unittest.TestCase):
             self.assertEqual((tail["offset"], [item["id"] for item in tail["items"]]),
                              (20, [item.key for item in near[21:]]))
             self.assertEqual([item["position"] for item in tail["items"]], list(range(21, 32)))
-            self.assertEqual(manager.get_queue(root, layer, view="downloaded")["items"],
-                             [manager.queue_item(near[0], "Downloaded")])
+            self.assertEqual(manager.get_queue(root, layer, view="downloaded")["items"], [])
+            self.assertEqual(manager.get_queue(root, layer, view="chosen")["items"], [])
+            self.assertEqual(manager.get_queue(root, layer)["total"], 31)
             self.assertEqual(manager.get_queue(root / "other", layer)["items"], [])
 
     def test_move_waiting_tiles_as_block_during_transfer_and_resume_the_same_file(self):
@@ -322,9 +323,10 @@ class QueueTests(unittest.TestCase):
             manager = Downloads(root / "preferences.json", {products[0].layer: products}, probe=set)
             manager.update_selection(root, None, True, ids=ids)
             manager.reorder(CUSTOM_LAYER, root, [ids[1], ids[3]], "down", None)
-            page = manager.get_queue(root, CUSTOM_LAYER, view="queued")
+            page = manager.get_queue(root, CUSTOM_LAYER, view="chosen")
             self.assertEqual([item["id"] for item in page["items"]], [ids[index] for index in (0, 2, 4, 1, 3)])
             self.assertEqual({item["status"] for item in page["items"]}, {"Chosen"})
+            self.assertEqual(manager.get_queue(root, CUSTOM_LAYER, view="queued")["items"], [])
             manager.reorder(CUSTOM_LAYER, root, [ids[1], ids[3]], "up", None)
             self.assertEqual([item["id"] for item in manager.get_queue(root, CUSTOM_LAYER)["items"]],
                              [ids[index] for index in (0, 2, 1, 3, 4)])
@@ -706,7 +708,7 @@ class QueueTests(unittest.TestCase):
                 self.assertEqual(changed.exception.code, 409)
                 state = request("/selection", {"ids": [product.key], "selected": True, "archivePath": str(root)})
                 self.assertEqual([item["id"] for item in state["selection"]], [product.key])
-                self.assertEqual(request("/queue/custom?view=queued&size=5")["items"], [
+                self.assertEqual(request("/queue/custom?view=chosen&size=5")["items"], [
                     {"id": product.key, "name": product.name, "bounds": list(product.bounds),
                      "status": "Chosen", "position": 1}])
                 self.assertEqual(request("/order"), {"archivePath": str(root), "queues": {"custom": [product.key]}})

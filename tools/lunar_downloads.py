@@ -277,27 +277,21 @@ class Downloads:
     def get_queue(self, archive, layer, offset=0, size=QUEUE_PAGE_SIZE, view="all"):
         if layer not in self.catalog and layer != CUSTOM_LAYER:
             raise ValueError("Choose a downloadable layer.")
-        if view not in ("all", "queued", "downloaded") or not 5 <= size <= 20 or offset < 0:
+        if view not in ("all", "queued", "chosen", "downloaded") or not 5 <= size <= 20 or offset < 0:
             raise ValueError("Choose a queue filter and page size from 5 to 20.")
         with self.lock:
             job, phase, blocked, _, order = self.queue_status(layer, archive)
             current = job.current_product if job and phase in ACTIVE else None
-            products = self.queue_products(layer, archive)
-            entries = []
-            if view != "downloaded":
+            status = "Queued" if phase in QUEUED or phase == "complete" else "Chosen"
+            waiting = []
+            if view in ("all", status.lower()):
+                products = self.queue_products(layer, archive)
                 waiting = self.waiting_products(layer, archive, products, phase, blocked, current, order)
-                status = "Queued" if phase in QUEUED or phase == "complete" else "Chosen"
-                entries.extend((item, status, position) for position, item in enumerate(waiting, 1))
-            if view != "queued":
-                saved = self.archived[archive]
-                entries.extend((item, "Downloaded") for item in products if item.key in saved and item.key != current)
-                if view == "all" and layer == CUSTOM_LAYER:
-                    entries.extend((item, "Unavailable") for item in products if item.key not in saved
-                                   and item.key != current and item.key in blocked)
-            total = len(entries)
+            total = len(waiting)
             offset = min(offset, max(0, (total - 1) // size) * size)
             return {"archivePath": str(archive), "offset": offset, "total": total, "pageSize": size,
-                    "items": [self.queue_item(*entry) for entry in entries[offset:offset + size]]}
+                    "items": [self.queue_item(item, status, position)
+                              for position, item in enumerate(waiting[offset:offset + size], offset + 1)]}
 
     def queue_orders(self, archive):
         with self.lock:
@@ -420,7 +414,7 @@ class Downloads:
                                          "catalogTotal": len(products), "downloaded": downloaded,
                                          "total": len(selected), "remaining": len(remaining),
                                          "queueCount": queue_count,
-                                         "viewCount": queue_count + (downloaded if layer != CUSTOM_LAYER else 0),
+                                         "viewCount": len(waiting) if layer == CUSTOM_LAYER or waiting_is_queued else 0,
                                          "bytes": bytes_remaining, "downloadedBytes": bytes_saved,
                                          "clearable": clearable, "clearing": bool(job and job.clear_requested),
                                          "completed": len(selected_keys & saved),
