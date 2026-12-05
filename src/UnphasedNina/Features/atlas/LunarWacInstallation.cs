@@ -47,20 +47,27 @@ namespace Zakfo.Unphased.Features.atlas {
             this.product = product;
             this.profile = profile;
             archiveRoot ??= DefaultArchive;
-            recipe = Recipes.Value[product.Code];
-            int[] wavelengths = product.Pitch == 304 ? [643, 566, 415, 643] : [643, 566, 415];
-            inputs = wavelengths.Select((wavelength, index) => {
-                int pitch = index == 3 ? 304 : 152;
-                var grid = product with { Pitch = pitch };
-                string folder = grid.Polar ? $"{(grid.North ? "north" : "south")}-{pitch}"
-                    : Path.Combine("equatorial", grid.Code);
-                var source = new LunarWacSource($"WAC_EMP_{wavelength}NM_{grid.Code}_{pitch}P", recipe.Hashes[index],
-                    folder, grid.Width, grid.Height);
+            recipe = RecipeFor(product);
+            inputs = SourcesFor(product, recipe).Select(source => {
                 string archived = Path.Combine(archiveRoot, source.ArchiveFolder, source.FileName);
                 string inbox = Path.Combine(LunarAtlasAssets.FolderPath, source.FileName);
                 return new SourceInput(source, File.Exists(archived) ? archived : !archiveOnly && File.Exists(inbox) ? inbox : null);
             }).ToArray();
             DownloadBytes = Missing.Sum(source => source.Length);
+        }
+
+        internal static LunarWacRecipe RecipeFor(LunarWacProduct product) => Recipes.Value[product.Code];
+
+        internal static LunarWacSource[] SourcesFor(LunarWacProduct product, LunarWacRecipe recipe) {
+            int[] wavelengths = product.Pitch == 304 ? [643, 566, 415, 643] : [643, 566, 415];
+            return wavelengths.Select((wavelength, index) => {
+                int pitch = index == 3 ? 304 : 152;
+                var grid = product with { Pitch = pitch };
+                string folder = grid.Polar ? $"{(grid.North ? "north" : "south")}-{pitch}"
+                    : Path.Combine("equatorial", grid.Code);
+                return new LunarWacSource($"WAC_EMP_{wavelength}NM_{grid.Code}_{pitch}P", recipe.Hashes[index],
+                    folder, grid.Width, grid.Height);
+            }).ToArray();
         }
 
         internal IEnumerable<string> ArchiveProblems() {

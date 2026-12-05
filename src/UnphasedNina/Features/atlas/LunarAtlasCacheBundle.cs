@@ -47,17 +47,24 @@ namespace Zakfo.Unphased.Features.atlas {
                 throw new InvalidDataException("The Lunar Atlas bundle index has an unexpected size.");
             var manifest = JsonSerializer.Deserialize<Manifest>(index);
             if (manifest == null || manifest.Version != Version || manifest.Files == null
-                || manifest.Files.Length == 0 || manifest.Files.Length > Caches.Count)
+                || manifest.Files.Length == 0 || manifest.Files.Length > Caches.Count + 2)
                 throw new InvalidDataException("The selected folder does not contain a compatible Lunar Atlas bundle.");
 
             var names = new HashSet<string>(StringComparer.Ordinal);
+            var supported = new List<Entry>();
             foreach (var file in manifest.Files) {
-                if (file?.Name == null || !Caches.TryGetValue(file.Name, out var cache) || !names.Add(file.Name)
-                    || file.Bytes <= 0 || file.Bytes > cache.Limit || file.Sha256?.Length != 64
+                if (file?.Name == null || !names.Add(file.Name) || file.Bytes <= 0 || file.Sha256?.Length != 64
                     || !file.Sha256.All(Uri.IsHexDigit))
                     throw new InvalidDataException("The Lunar Atlas bundle index contains an invalid cache entry.");
+                if (LunarRegionalPhoto.IsRetiredCache(file.Name) && file.Bytes <= LunarPhotoArchive.RegionalFileLimit)
+                    continue;
+                if (!Caches.TryGetValue(file.Name, out var cache) || file.Bytes > cache.Limit)
+                    throw new InvalidDataException("The Lunar Atlas bundle index contains an invalid cache entry.");
+                supported.Add(file);
             }
-            return manifest.Files;
+            if (supported.Count == 0)
+                throw new InvalidDataException("The selected folder contains no supported Lunar Atlas caches.");
+            return supported.ToArray();
         }
 
         internal static Entry[] Missing(string root, Entry[] files) =>

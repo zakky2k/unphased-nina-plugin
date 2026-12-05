@@ -353,19 +353,21 @@ public sealed class LunarPolarPhotoTests {
         File.WriteAllText(LunarAtlasAssets.PolarNorth60.Path, "only one cap");
         File.WriteAllText(LunarRegionalPhoto.Kaguya.InstalledPath, "available");
         File.WriteAllText(LunarPolarPhoto.InstalledPath, "available");
-        LunarRegionalPhoto.Select(LunarRegionalPhoto.Kaguya);
+        File.WriteAllText(Path.Combine(folder, "regional-photo-selected.txt"), LunarRegionalPhoto.Kaguya.Key);
         File.WriteAllText(LunarWacPhoto.Products.First().InstalledPath, "available");
         LunarAtlasAssets.UseBestInstalledCaches();
         Assert.That(LunarAtlasAssets.Selected(false), Is.EqualTo(LunarAtlasAssets.PhotoOptions.Last()));
         Assert.That(LunarAtlasAssets.Selected(true), Is.EqualTo(LunarAtlasAssets.ElevationOptions.Last()));
         Assert.That(LunarAtlasAssets.SelectedPolar(), Is.EqualTo(LunarAtlasAssets.PolarTiers[0]));
         Assert.That(LunarWacPhoto.Enabled && LunarPolarPhoto.Enabled, Is.True);
-        Assert.That(LunarRegionalPhoto.Selected(), Is.EqualTo(LunarRegionalPhoto.Kaguya));
+        Assert.That(LunarRegionalPhoto.Selected(), Is.Null);
 
         var copernicus = LunarWacPhoto.Products.First(product => product.Code == "E300N3150" && product.Pitch == 304);
         File.WriteAllText(copernicus.InstalledPath, "available");
+        File.WriteAllText(LunarRegionalPhoto.NativeKaguya.InstalledPath, "available");
+        LunarRegionalPhoto.Select(LunarRegionalPhoto.NativeKaguya);
         LunarAtlasAssets.UseBestInstalledCaches();
-        Assert.That(LunarRegionalPhoto.Selected(), Is.Null);
+        Assert.That(LunarRegionalPhoto.Selected(), Is.EqualTo(LunarRegionalPhoto.NativeKaguya));
         Assert.That(LunarWacPhoto.Enabled, Is.True);
     }
 
@@ -375,6 +377,8 @@ public sealed class LunarPolarPhotoTests {
         string target = Directory.CreateDirectory(Path.Combine(folder, "receiver")).FullName;
         var elevation = LunarAtlasAssets.ElevationOptions[0];
         WriteElevationCache(elevation);
+        var photo = LunarAtlasAssets.PhotoOptions[0];
+        WritePhotoCache(photo);
         WriteRegionalImport(LunarRegionalPhoto.Wac.InstalledPath);
         File.WriteAllText(LunarAtlasAssets.SourcePath(elevation), "source TIFF");
         File.WriteAllText(Path.Combine(folder, "photo-selected.txt"), "bundled");
@@ -387,12 +391,11 @@ public sealed class LunarPolarPhotoTests {
         var installed = LunarAtlasCacheBundle.Installed(folder);
         LunarAtlasCacheBundle.ExportAsync(folder, bundle, installed, null, CancellationToken.None).GetAwaiter().GetResult();
         var entries = LunarAtlasCacheBundle.Read(bundle);
-        string regional = Path.GetFileName(LunarRegionalPhoto.Wac.InstalledPath);
-        Assert.That(entries.Select(file => file.Name), Is.EquivalentTo(new[] { elevation.Cache, regional }));
+        Assert.That(entries.Select(file => file.Name), Is.EquivalentTo(new[] { elevation.Cache, photo.Cache }));
         LunarAtlasCacheBundle.ImportAsync(bundle, target, entries, null, CancellationToken.None).GetAwaiter().GetResult();
         Assert.That(File.ReadAllText(existing), Is.EqualTo("receiver elevation"));
         Assert.That(File.ReadAllText(choice), Is.EqualTo("receiver choice"));
-        Assert.That(File.ReadAllBytes(Path.Combine(target, regional)), Is.EqualTo(File.ReadAllBytes(Path.Combine(bundle, regional))));
+        Assert.That(File.ReadAllBytes(Path.Combine(target, photo.Cache)), Is.EqualTo(File.ReadAllBytes(Path.Combine(bundle, photo.Cache))));
         Assert.That(LunarAtlasCacheBundle.Missing(target, entries), Is.Empty);
     }
 
@@ -403,17 +406,17 @@ public sealed class LunarPolarPhotoTests {
         string target = Directory.CreateDirectory(Path.Combine(folder, "receiver")).FullName;
         var elevation = LunarAtlasAssets.ElevationOptions[0];
         WriteElevationCache(elevation);
-        WriteRegionalImport(LunarRegionalPhoto.Wac.InstalledPath, fault == "dimensions" ? fault : null);
-        string regional = Path.GetFileName(LunarRegionalPhoto.Wac.InstalledPath);
+        var photo = LunarAtlasAssets.PhotoOptions[0];
+        WritePhotoCache(photo, fault == "dimensions");
         LunarAtlasCacheBundle.ExportAsync(folder, bundle, LunarAtlasCacheBundle.Installed(folder), null, CancellationToken.None)
             .GetAwaiter().GetResult();
         var entries = LunarAtlasCacheBundle.Read(bundle);
         if (fault == "checksum") {
-            using var broken = File.OpenWrite(Path.Combine(bundle, regional));
+            using var broken = File.OpenWrite(Path.Combine(bundle, photo.Cache));
             broken.WriteByte(0);
         }
 
-        string previous = Path.Combine(target, LunarAtlasAssets.PhotoOptions[0].Cache);
+        string previous = Path.Combine(target, LunarAtlasAssets.PhotoOptions[1].Cache);
         File.WriteAllText(previous, "existing");
         Assert.That(() => LunarAtlasCacheBundle.ImportAsync(bundle, target, entries, null, CancellationToken.None)
             .GetAwaiter().GetResult(), Throws.TypeOf<InvalidDataException>().With.Message.Contains(fault));
@@ -428,6 +431,17 @@ public sealed class LunarPolarPhotoTests {
             Version = 1, Files = new[] { new LunarAtlasCacheBundle.Entry("../color-16k.jpg", 1, new string('A', 64)) }
         }));
         Assert.That(() => LunarAtlasCacheBundle.Read(folder), Throws.TypeOf<InvalidDataException>());
+    }
+
+    [Test]
+    public void BundleIndexSkipsRetiredPilotsInExistingBundles() {
+        string digest = new('A', 64);
+        var elevation = new LunarAtlasCacheBundle.Entry(LunarAtlasAssets.ElevationOptions[0].Cache, 1, digest);
+        var retired = new LunarAtlasCacheBundle.Entry(Path.GetFileName(LunarRegionalPhoto.Kaguya.InstalledPath), 1, digest);
+        File.WriteAllText(Path.Combine(folder, LunarAtlasCacheBundle.ManifestName), JsonSerializer.Serialize(new {
+            Version = 1, Files = new[] { retired, elevation }
+        }));
+        Assert.That(LunarAtlasCacheBundle.Read(folder), Is.EqualTo(new[] { elevation }));
     }
 
     [Test, Explicit("Set UNPHASED_LUNAR_CACHE_TRANSFER_FIXTURE to an installed Lunar Atlas cache folder.")]
@@ -467,6 +481,16 @@ public sealed class LunarPolarPhotoTests {
         using var zlib = new ZLibStream(file, CompressionLevel.Fastest);
         var row = new byte[elevation.Width * 2];
         for (int i = 0; i < elevation.Height; i++) zlib.Write(row);
+    }
+
+    private static void WritePhotoCache(LunarAtlasAssets.NasaAsset photo, bool wrongSize = false) {
+        int width = wrongSize ? 8 : photo.Width, height = wrongSize ? 4 : photo.Height;
+        var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Gray8, null,
+            new byte[width * height], width);
+        var encoder = new JpegBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var output = File.Create(photo.Path);
+        encoder.Save(output);
     }
 
     [TestCase("wac-emp-e300n3150-152", Explicit = true)]
@@ -578,7 +602,9 @@ public sealed class LunarPolarPhotoTests {
         string rejected = Path.Combine(folder, "rejected.tiles");
         WriteRegionalImport(source);
         option.ImportAsync(source, null!, CancellationToken.None).GetAwaiter().GetResult();
-        LunarRegionalPhoto.Select(option);
+        var native = LunarRegionalPhoto.NativeKaguya;
+        File.WriteAllText(native.InstalledPath, "available");
+        LunarRegionalPhoto.Select(native);
         byte[] original = File.ReadAllBytes(source);
 
         if (invalid == "file size") {
@@ -592,7 +618,7 @@ public sealed class LunarPolarPhotoTests {
             Throws.TypeOf<InvalidDataException>().With.Message.Contains(expectedMessage));
         Assert.Multiple(() => {
             Assert.That(File.ReadAllBytes(LunarPolarPhoto.CachePath(option.Key + "-installed")), Is.EqualTo(original));
-            Assert.That(LunarRegionalPhoto.Selected(), Is.EqualTo(option));
+            Assert.That(LunarRegionalPhoto.Selected(), Is.EqualTo(native));
             Assert.That(Directory.EnumerateFiles(folder, "*.part"), Is.Empty);
         });
     }
@@ -667,7 +693,7 @@ public sealed class LunarPolarPhotoTests {
     }
 
     [Test, Explicit("Set UNPHASED_LUNAR_BENCH_OVERLAYS to the prepared Copernicus packages.")]
-    public void InstallsAndSwitchesTheCopernicusPhotos() {
+    public void HistoricalCopernicusPhotosRemainReadableForBenchmarks() {
         string fixtures = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_BENCH_OVERLAYS")
             ?? throw new InvalidOperationException("Set UNPHASED_LUNAR_BENCH_OVERLAYS.");
         var wac = LunarRegionalPhoto.Wac;
@@ -676,14 +702,11 @@ public sealed class LunarPolarPhotoTests {
         string kaguyaPath = Path.Combine(fixtures, kaguya.Key + ".tiles");
         wac.ImportAsync(wacPath, null!, CancellationToken.None).GetAwaiter().GetResult();
         Assert.That(LunarRegionalPhoto.Selected(), Is.Null);
-        LunarRegionalPhoto.Select(wac);
-        Assert.That(LunarRegionalPhoto.Selected(), Is.EqualTo(wac));
+        Assert.That(() => LunarRegionalPhoto.Select(wac), Throws.ArgumentException);
         Assert.That(() => wac.ImportAsync(kaguyaPath, null!, CancellationToken.None).GetAwaiter().GetResult(),
             Throws.TypeOf<InvalidDataException>());
-        Assert.That(LunarRegionalPhoto.Selected(), Is.EqualTo(wac));
         kaguya.ImportAsync(kaguyaPath, null!, CancellationToken.None).GetAwaiter().GetResult();
-        LunarRegionalPhoto.Select(kaguya);
-        Assert.That(LunarRegionalPhoto.Selected(), Is.EqualTo(kaguya));
+        Assert.That(() => LunarRegionalPhoto.Select(kaguya), Throws.ArgumentException);
 
         var projection = new LunarProjection(LunarAtlasGeometry.Calculate(
             new DateTimeOffset(2026, 1, 29, 10, 0, 0, TimeSpan.Zero), new Site(50.0755, 14.4378, 250)), false);
