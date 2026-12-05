@@ -11,13 +11,16 @@ import json
 import math
 import os
 from pathlib import Path
+import shutil
 import stat
 from statistics import fmean
 import sys
 from tempfile import NamedTemporaryFile
 
 FORMAT = 1
+RUNS_PER_CATEGORY = 5
 MANAGED_CAPTURE = ".managed-capture"
+NAMED_CAPTURE = ".named-capture.json"
 PREVIEWS_REMOVED = ".previews-removed"
 PREVIEW_CAPTURES = 2
 
@@ -212,12 +215,14 @@ def report_lock(history, *, wait=True):
         yield
 
 
-def conditions_key(run):
+def conditions_key(run, *, include_legacy=False):
     machine = run["machine"]
     hardware = machine.get("hardware") or {}
     source = run.get("sourceHash") or machine.get("revision")
     # A missing hardware or source record cannot establish compatibility.
-    if not source or not hardware.get("cpu") or not hardware.get("memoryBytes") or "gpu" not in hardware or not run.get("conditions"):
+    if not source or not hardware.get("cpu") or not hardware.get("memoryBytes") or "gpu" not in hardware:
+        return run_key(run)
+    if not include_legacy and not run.get("conditions"):
         return run_key(run)
     return digest({
         "machine": machine["name"].casefold(),
@@ -241,15 +246,125 @@ def workload_key(job):
 
 def ordered_runs(runs):
     return sorted({run_key(run): run for run in runs}.values(),
-                  key=lambda run: datetime.fromisoformat(run["started"]).timestamp(), reverse=True)
+                  key=lambda run: (datetime.fromisoformat(run["started"]).timestamp(), run_key(run)), reverse=True)
+
+
+def retention_category(run):
+    # A full suite and a single workload have different capture files. Match
+    # whole runs for eviction, while averaging each compatible workload below.
+    jobs = [{"id": job["id"], "status": job["status"], "inputs": job.get("inputHash"),
+             "variant": workload_key(job) if job["status"] == "passed" else job.get("displayCpuOnly")}
+            for job in run["jobs"]]
+    return digest({"conditions": conditions_key(run, include_legacy=True), "jobs": sorted(jobs, key=canonical)})
+
+
+def retention_window(runs):
+    retained, expired = [], []
+    counts = defaultdict(int)
+    for run in ordered_runs(runs):
+        category = retention_category(run)
+        if counts[category] < RUNS_PER_CATEGORY:
+            retained.append(run)
+            counts[category] += 1
+        else:
+            expired.append(run)
+    return retained, expired
+
+
+def register_named_capture(history, run, source):
+    folder = run_folder(history, run)
+    source = source.resolve()
+    root_files = ("benchmark.json", "report.html", "build.log", "plan.json", ".benchmark-output")
+    files = [source / name for name in root_files if (source / name).is_file()]
+    for label in [*(job["id"] for job in run["jobs"]), "bundled-cache"]:
+        output = source / label
+        if not ordinary_directory(output) or output.resolve().parent != source:
+            continue
+        for directory, children, names in os.walk(output, followlinks=False):
+            directory = Path(directory)
+            children[:] = [name for name in children if ordinary_directory(directory / name)]
+            files.extend(directory / name for name in names)
+    entries = {}
+    for file in files:
+        info = file.lstat()
+        if stat.S_ISREG(info.st_mode):
+            entries[file.relative_to(source).as_posix()] = [info.st_size, info.st_mtime_ns]
+    write_json(folder / NAMED_CAPTURE, {"path": str(source), "files": entries})
+
+
+def remove_named_capture(record, run):
+    registration = record / NAMED_CAPTURE
+    if not registration.is_file():
+        return
+    location = read_json(registration)
+    source = Path(location["path"])
+    if not source.is_absolute() or source.resolve() != source or not ordinary_directory(source):
+        return
+    manifest = source / "benchmark.json"
+    if not manifest.is_file() or run_key(load_run(manifest)) != run_key(run):
+        return
+    files = location["files"]
+    directories = {source}
+    # Keep the original manifest until last so a locked file can be retried.
+    for name in sorted(files, key=lambda name: name == "benchmark.json"):
+        file = source / name
+        if not file.resolve().is_relative_to(source) or file.resolve() != file or not file.is_file():
+            continue
+        info = file.lstat()
+        if stat.S_ISREG(info.st_mode) and [info.st_size, info.st_mtime_ns] == files[name]:
+            file.unlink()
+            directories.update(parent for parent in file.parents if parent.is_relative_to(source))
+    for directory in sorted(directories, key=lambda part: len(part.parts), reverse=True):
+        if ordinary_directory(directory) and not any(directory.iterdir()):
+            directory.rmdir()
+
+
+def evict_runs(history, runs):
+    history = history.resolve()
+    records = history / "runs"
+    if not ordinary_directory(records) or records.resolve() != records:
+        return
+    pending = history / ".expired"
+    if not runs and not pending.exists():
+        return
+    pending.mkdir(exist_ok=True)
+    if not ordinary_directory(pending) or pending.resolve() != pending:
+        raise ValueError(f"Expected a regular benchmark cleanup directory at {pending}.")
+    delete_expired(pending)
+    for run in runs:
+        folder = run_folder(history, run)
+        if not ordinary_directory(folder) or folder.resolve().parent != records:
+            continue
+        try:
+            if run_key(load_run(folder)) != run_key(run):
+                continue
+            remove_named_capture(folder, run)
+            folder.rename(pending / folder.name)
+        except (OSError, ValueError, KeyError) as error:
+            print(f"Could not remove expired benchmark files in {folder}. Cleanup will retry. {error}", file=sys.stderr)
+    delete_expired(pending)
+
+
+def delete_expired(folder):
+    for item in folder.iterdir():
+        if (len(item.name) != 64 or any(letter not in "0123456789abcdef" for letter in item.name)
+                or not ordinary_directory(item) or item.resolve().parent != folder):
+            continue
+        try:
+            shutil.rmtree(item)
+        except OSError as error:
+            print(f"Could not remove expired benchmark files in {item}. Cleanup will retry. {error}", file=sys.stderr)
 
 
 def average_jobs(runs):
+    """Average up to five passed measurements per workload from newest-first runs."""
     variants = defaultdict(list)
     for run in runs:
         for job in run["jobs"]:
             if job["status"] == "passed":
-                variants[workload_key(job)].append((run_key(run), job))
+                records = variants[workload_key(job)]
+                if len(records) < RUNS_PER_CATEGORY:
+                    records.append((run_key(run), job))
     results = {}
     for key, records in variants.items():
         samples = defaultdict(list)

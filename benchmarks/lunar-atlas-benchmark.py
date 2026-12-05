@@ -22,9 +22,9 @@ from urllib.parse import quote
 from uuid import uuid4
 from xml.etree import ElementTree
 
-from history import (FORMAT, MANAGED_CAPTURE, anchor_jobs, archive, group_runs, load_run, ordered_runs,
-                     publish_captures, read_json, report_lock, retain_previews, run_folder, run_key,
-                     saved_runs, write_json, write_text)
+from history import (FORMAT, MANAGED_CAPTURE, RUNS_PER_CATEGORY, anchor_jobs, archive, evict_runs, group_runs,
+                     load_run, ordered_runs, publish_captures, read_json, register_named_capture, report_lock,
+                     retain_previews, retention_window, run_folder, run_key, saved_runs, write_json, write_text)
 
 REPO = Path(__file__).resolve().parents[1]
 HISTORY = REPO / "benchmarks/results"
@@ -524,7 +524,8 @@ def machine_display_section(baseline, candidate, desktop_job, candidate_job, row
   <h2>Machine benchmark comparison</h2>
   <p><strong>Baseline</strong> {escape(machine_label(baseline["machine"]))} · {baseline_count} {'run' if baseline_count == 1 else 'runs'}<br>
      <strong>Candidate</strong> {escape(machine_label(candidate["machine"]))} · {candidate_count} {'run' if candidate_count == 1 else 'runs'}</p>
-  <p>{cache} Each value averages the run medians for the same display case. Both CPU columns use software rendering.
+  <p>{cache} Each value averages the medians of up to {RUNS_PER_CATEGORY} recent matching runs.
+     Both CPU columns use software rendering.
      A ratio above 1× means the candidate took longer.</p>
   <h3>High-detail shadows</h3>
   <div class="table-wrap" style="overflow-x:auto">{timings("High shadows")}</div>
@@ -600,13 +601,14 @@ def history_report(history, runs):
         sections.append(f'<section><h2>{escape(title)}</h2><p>{escape(factors)}</p>'
                         + ("".join(workloads) or "<p>No passed workloads in this group.</p>") + "</section>")
     history_html = run_entries(runs, history, history) if runs else "<p>No runs recorded yet.</p>"
-    write_json(history / "summary.json", {"format": FORMAT, "series": groups})
+    write_json(history / "summary.json", {"format": FORMAT, "runsPerCategory": RUNS_PER_CATEGORY, "series": groups})
     write_page(history, "Lunar Atlas benchmark history",
-               '<p>Each average gives equal weight to the median from each matching run.</p>'
+               f'<p>History keeps the {RUNS_PER_CATEGORY} newest runs per benchmark category. '
+               f'Each average gives equal weight to up to {RUNS_PER_CATEGORY} recent matching run medians.</p>'
                + "".join(sections) + f'<h2>Individual runs</h2>{history_html}')
 
 
-def record_history(history, imports):
+def record_history(history, imports, named_capture=None):
     with report_lock(history):
         for report, location in publish_captures(history):
             folder = run_folder(history, report)
@@ -616,7 +618,10 @@ def record_history(history, imports):
             folder = archive(history, report)
             if not (folder / "report.html").is_file():
                 write_run_page(folder, report)
-        runs = saved_runs(history)
+        if named_capture is not None:
+            register_named_capture(history, *named_capture)
+        runs, expired = retention_window(saved_runs(history))
+        evict_runs(history, expired)
         history_report(history, runs)
         retain_previews(history, runs)
         return runs
@@ -663,6 +668,8 @@ def run_once(args):
                 print(f"Fingerprinting {key} inputs…", flush=True)
                 identity, inputs = fingerprint(key, plan, files, digests)
                 prepared[key] = {"inputHash": identity, "inputs": inputs}
+            if key == "display-modes":
+                prepared[key]["displayCpuOnly"] = args.display_cpu_only
         report["conditions"], report["environmentNotes"] = run_conditions(args.conditions, args.wait_for_idle)
         if report["conditions"]["idle"] in ("unavailable", "timed-out"):
             print(f'Idle check {report["conditions"]["idle"]}. This run will have a separate condition group.', flush=True)
@@ -688,7 +695,7 @@ def run_once(args):
     write_run(root, report)
     if args.history is not None:
         try:
-            record_history(args.history, [report])
+            record_history(args.history, [report], named_capture=None if managed else (report, root))
         finally:
             if managed and not root.is_dir():
                 folder = run_folder(args.history, report)
@@ -763,7 +770,8 @@ def compare(args):
         pair = machine_display_rows(comparisons, before.get("display-modes", {}))
     root = fresh_folder(args.output, "lunar-comparison")
     caption = (f'{machine_label(baseline["machine"])} → {machine_label(candidate["machine"])}. '
-               'Values average matching run medians. Lower milliseconds and higher fps are faster.')
+               f'Values average the medians of up to {RUNS_PER_CATEGORY} recent matching runs. '
+               'Lower milliseconds and higher fps are faster.')
     header = ("Workload", "Measurement", "Baseline average", "Candidate average", "Change")
     contents = f'<p>{escape(caption)}</p><div class="table-wrap">{html_table(header, rows)}</div>'
     if pair is None:

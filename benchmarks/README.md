@@ -33,13 +33,13 @@ repeating a background setup, and a different label when changing it.
 
 `benchmarks/results/report.html` contains the averaged tables and a link to each
 individual run. Completed automatic captures move from `benchmarks/results/captures`
-into `benchmarks/results/runs`. Every run keeps its replay plan, samples,
-workload output data, and logs. The runner keeps generated preview images for
-the two newest automatic captures and removes those images from older ones
-after saving their results.
+into `benchmarks/results/runs`. Each category keeps its five newest runs. A
+sixth completed run in a category removes its oldest run, including the
+history entry, replay plan, samples, logs and images. The runner keeps preview
+images for the two newest automatic captures.
 
-Use `--output PATH` for a named capture that keeps all of its files, for example
-when saving images for a release comparison. If that path already contains
+Use `--output PATH` for a named capture. A named capture saved to history
+follows the same five-run limit. If its path already contains
 files or you use `--repeat`, the runner makes a fresh subfolder for each run.
 Use the printed results path to find the newest capture.
 
@@ -63,7 +63,7 @@ covers installed data, custom plans, and the other workloads.
 
 ## How runs are matched
 
-The tables average per-run medians with one vote per completed run. The report
+The tables average up to five recent matching per-run medians. The report
 shows the contributing run count for each measurement. Each machine has its
 own groups for hardware, source, OS and .NET versions, and recorded conditions.
 Hardware includes the host name, CPU, GPUs, drivers, active display modes, and
@@ -71,6 +71,11 @@ total memory. Workloads also have separate groups for different input hashes,
 available measurements, and, for display workloads, observed GPU use and
 viewport size. The installed Kaguya catalogue uses product sizes and modified
 times to identify cache changes without rereading the archive.
+
+The retention limit applies independently to each machine configuration,
+run condition and set of workloads. CPU-only runs and GPU-enabled runs have
+separate categories. Saving or importing a run refreshes the window in that
+history. A capture made with `--no-history` is independent of it.
 
 Earlier captures remain importable with their original data. Legacy captures
 have individual result groups because their background conditions are unrecorded.

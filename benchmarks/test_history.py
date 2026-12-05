@@ -9,7 +9,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from history import MANAGED_CAPTURE, anchor_jobs, archive, group_runs, load_run, report_lock, run_folder, saved_runs, write_json
+from history import (MANAGED_CAPTURE, anchor_jobs, archive, group_runs, load_run, report_lock, retention_window,
+                     run_folder, run_key, saved_runs, write_json)
 
 
 def capture(minute, times, host="Host", inputs="bundle"):
@@ -73,6 +74,28 @@ class BenchmarkHistoryTest(unittest.TestCase):
         metric = anchor_jobs(anchor, runs)["display-modes"]["metrics"][0]
         self.assertEqual(metric["mean"], 15)
         self.assertEqual(metric["runs"], 2)
+
+    def test_limit_is_independent_for_hardware_and_acceleration(self):
+        cpu = [capture(minute, [minute * 10, minute * 10]) for minute in range(1, 7)]
+        for run in cpu:
+            run["jobs"][0]["execution"]["gpu"] = False
+        gpu = [capture(minute, [minute * 10, minute * 10]) for minute in range(1, 7)]
+        different_processor = deepcopy(cpu[0])
+        different_processor["machine"]["hardware"]["cpu"][0]["Name"] = "New CPU"
+        different_memory = deepcopy(cpu[0])
+        different_memory["machine"]["hardware"]["memoryBytes"] *= 2
+        different_gpu = deepcopy(cpu[0])
+        different_gpu["machine"]["hardware"]["gpu"] = []
+        different_cache = deepcopy(cpu[0])
+        different_cache["jobs"][0]["inputHash"] = "installed"
+        other_categories = [different_processor, different_memory, different_gpu, different_cache]
+        retained, expired = retention_window([*cpu, *other_categories, *gpu, deepcopy(cpu[-1])])
+        self.assertEqual({run_key(run) for run in expired}, {run_key(cpu[0]), run_key(gpu[0])})
+        self.assertEqual(len(retained), 14)
+        self.assertTrue(all(run in retained for run in other_categories))
+        for anchor in (cpu[0], gpu[0]):
+            job = anchor_jobs(anchor, [*cpu, *gpu])["display-modes"]
+            self.assertEqual(job["metrics"][0], {"name": "Photo", "unit": "ms", "mean": 40, "runs": 5})
 
     def test_legacy_and_incomplete_runs(self):
         first, second = capture(1, [10, 10]), capture(2, [20, 20])
@@ -159,6 +182,43 @@ class CaptureStorageTest(unittest.TestCase):
             self.assertIn("Individual runs", (history / "report.html").read_text(encoding="utf-8"))
             self.assertTrue((busy / "render.png").is_file())
             self.assertTrue((unmanaged / "benchmark.json").is_file())
+
+    def test_sixth_capture_removes_managed_files_named_outputs_and_report_entry(self):
+        record_history = self.runner["record_history"]
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            history = work / "history"
+            runs = [capture(minute, [minute, minute]) for minute in range(1, 7)]
+            original = work / "named-output"
+            original.mkdir()
+            write_json(original / "benchmark.json", runs[0])
+            (original / "plan.json").write_text("{}", encoding="utf-8")
+            output = original / "display-modes"
+            output.mkdir()
+            (output / "run.log").write_text("benchmark output", encoding="utf-8")
+            record_history(history, runs[:1], named_capture=(runs[0], original))
+            stored = run_folder(history, runs[0])
+            (stored / "capture").mkdir()
+            (stored / "capture/preview.png").write_bytes(b"preview")
+            (original / "notes.txt").write_text("user file", encoding="utf-8")
+            newer = original / "subsequent-run"
+            newer.mkdir()
+            write_json(newer / "benchmark.json", runs[1])
+
+            remaining = record_history(history, runs[1:])
+            self.assertEqual(remaining, list(reversed(runs[1:])))
+            self.assertFalse(stored.exists())
+            self.assertFalse((original / "benchmark.json").exists())
+            self.assertFalse((original / "plan.json").exists())
+            self.assertFalse(output.exists())
+            self.assertTrue((original / "notes.txt").is_file())
+            self.assertEqual(load_run(newer), runs[1])
+            self.assertFalse(any((history / ".expired").iterdir()))
+            html = (history / "report.html").read_text(encoding="utf-8")
+            self.assertNotIn(runs[0]["started"], html)
+            self.assertIn(runs[-1]["started"], html)
+            self.assertEqual(record_history(history, runs[:1]), remaining)
+            self.assertFalse(stored.exists())
 
     def test_repeat_runs_and_import_a_history_without_double_counting(self):
         run = self.runner["run"]
