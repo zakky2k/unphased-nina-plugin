@@ -183,9 +183,8 @@
     movers.hidden = pages.hidden = help.hidden = true;
     pages.append(previous, range, next);
     movers.append(up, count, down);
-    details.append(heading);
-    const custom = id === 'custom' ? createCustomProgress(name, details) : undefined;
-    details.append(help, movers, note, items, pages);
+    const custom = id === 'custom' ? createCustomProgress(name, root) : undefined;
+    details.append(heading, help, movers, note, items, pages);
     root.append(details);
     if (custom) queueList.prepend(root);
     else queueList.append(root);
@@ -207,7 +206,7 @@
     return queue;
   }
 
-  function createCustomProgress(name, details) {
+  function createCustomProgress(name, container) {
     const root = document.createElement('div');
     const summary = document.createElement('p'), bytes = document.createElement('p'), detail = document.createElement('p');
     const progress = document.createElement('progress'), file = document.createElement('progress');
@@ -217,7 +216,7 @@
     progress.setAttribute('aria-label', 'Custom queue tiles downloaded');
     file.setAttribute('aria-label', 'Current file download progress');
     root.append(summary, progress, bytes, file, detail, controls.actions);
-    details.append(root);
+    container.append(root);
     return { ...controls, summary, progress, bytes, file, detail };
   }
 
