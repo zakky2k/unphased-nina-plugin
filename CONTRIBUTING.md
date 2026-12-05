@@ -2,6 +2,8 @@
 
 See [Build from source](README.md#build-from-source) for the build requirements
 and the standard test commands. Run the commands below from the repository root.
+See the [repository tools guide](tools/README.md) for the archive viewer, data
+preparation scripts, benchmarks, and diagnostics.
 
 ## Stage or deploy a local build
 

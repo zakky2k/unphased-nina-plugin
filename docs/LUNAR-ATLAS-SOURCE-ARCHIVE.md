@@ -12,6 +12,30 @@ The archive holds the project's published source files and provenance. The downl
 listed here are the public URLs for product documentation and manual retrieval. A local copy
 in the archive does not install a map for an Atlas user.
 
+## Open the archive viewer
+
+Double-click `tools/open-lunar-atlas-archive.cmd` on Windows or run the viewer
+from the repository with Python 3.11 or later.
+
+```powershell
+python tools/view-lunar-archive.py
+```
+
+The viewer opens at `http://127.0.0.1:43721/`. Its **Archive folder** field
+defaults to the Lunar Atlas source archive in Documents. Enter another folder
+and click **Apply** to save that location. **Refresh** scans the chosen folder
+again and keeps the globe orientation and selected region. The default source
+also picks up the archive on D: when that overflow folder is present. Use
+**Include installed Atlas caches** to see prepared files from the plugin's
+local cache alongside the selected archive.
+
+Toggle the coverage for Kaguya originals and viewer tiles, WAC sectors, NASA
+photo and global elevation maps, LOLA polar maps, and regional overlays. Select
+a coloured region to see the products, choose between overlapping sources, or
+inspect a photo sample. The Moon background is the NASA 2025 map used in the
+original coverage globe. Opening the HTML directly shows the photographic globe
+and a link to the live viewer. Use the launcher to scan local files.
+
 ## NASA SVS base photos and global elevation
 
 These TIFFs were published in the [NASA SVS CGI Moon Kit](https://svs.gsfc.nasa.gov/4720).

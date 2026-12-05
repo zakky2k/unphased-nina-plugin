@@ -9,9 +9,11 @@ using NINA.Core.Utility;
 namespace Zakfo.Unphased.Features.atlas;
 
 internal interface ILunarRegionalPhoto : IDisposable {
+    bool IsKaguya { get; }
     int RegionalReduction(double projectedPixelRadians);
     bool TrySample(double latitude, double longitude, out float red, out float green, out float blue,
         out float weight, int reduction = 1);
+    LunarPhotoLayer SampleLayer(double latitude, double longitude, float filterDegrees, int reduction);
 }
 
 internal readonly record struct LunarKaguyaProduct(int West, int North) {
@@ -85,16 +87,23 @@ internal sealed class LunarKaguyaPhoto : ILunarRegionalPhoto {
         }
     }
 
+    public bool IsKaguya => true;
     public int RegionalReduction(double projectedPixelRadians) => LunarPolarPhoto.KaguyaReduction(projectedPixelRadians);
 
     public bool TrySample(double latitude, double longitude, out float red, out float green, out float blue,
         out float weight, int reduction = 1) {
+        var sample = SampleLayer(latitude, longitude, 0, reduction);
+        sample.Unpack(out red, out green, out blue, out weight);
+        return weight > 0;
+    }
+
+    public LunarPhotoLayer SampleLayer(double latitude, double longitude, float filterDegrees, int reduction) {
         longitude = (longitude + 540) % 360 - 180;
         var product = LunarKaguyaProduct.At(latitude, longitude);
-        red = green = blue = weight = 0;
         var photo = product.InCopernicus && pilot != null ? pilot : OpenProduct(product);
-        if (photo == null || !photo.TrySample(latitude, longitude, out red, out green, out blue, out weight,
-                reduction, feather: false)) return false;
+        if (photo == null) return default;
+        var sample = photo.SampleLayer(latitude, longitude, filterDegrees, reduction, feather: false);
+        if (sample.Weight <= 0) return default;
 
         const double feather = .02;
         double fromWest = longitude - product.West, fromNorth = product.North - latitude;
@@ -103,8 +112,7 @@ internal sealed class LunarKaguyaPhoto : ILunarRegionalPhoto {
         if (3 - fromWest < feather && !Covered(product.West + 3, product.North)) edge = Math.Min(edge, 3 - fromWest);
         if (fromNorth < feather && !Covered(product.West, product.North + 3)) edge = Math.Min(edge, fromNorth);
         if (3 - fromNorth < feather && !Covered(product.West, product.North - 3)) edge = Math.Min(edge, 3 - fromNorth);
-        weight *= LunarShadowRelief.SmoothStep((float)(edge / feather));
-        return weight > 0;
+        return sample with { Weight = sample.Weight * LunarShadowRelief.SmoothStep((float)(edge / feather)) };
     }
 
     internal LunarPolarPhoto OpenProduct(LunarKaguyaProduct product) {

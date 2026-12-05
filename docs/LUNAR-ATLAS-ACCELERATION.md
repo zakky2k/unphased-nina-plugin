@@ -8,9 +8,12 @@ the previous Earth-facing mode and resets zoom.
 
 The global LOLA elevation grids cover both hemispheres and the polar caps add finer terrain.
 The bundled vector catalogue has 9,031 entries, including 2,376 beyond ±90° longitude.
-Named features and the optional Robbins catalogue project on either side. The globe
-currently draws both sides without dynamic lighting. Cast shadows remain in the
-Earth-facing views.
+Named features and the optional Robbins catalogue project on either side. Both globes
+use the Sun position at the Atlas's selected UTC date and time. During rotation the
+renderer projects the last completed 512-pixel terrain mask onto the new camera. A
+geometric terminator fills in newly visible ground until the settled view gets a fresh
+terrain mask with cast shadows and grazing sunlight. Pan and zoom reuse the disk mask
+while the camera and Sun stay fixed. **Shadow intensity** controls the mask on screen and in print.
 
 ## Automatic GPU acceleration and photo cache budget
 
@@ -22,6 +25,10 @@ same Direct3D shader is used across GPU vendors. The renderer uses the CPU
 while the GPU prepares, on systems without an eligible adapter, and when
 the available budget is too small for the render.
 
+Switching between a photographic and vector view releases the GPU photo and
+relief caches before rendering the new mode. Earth-facing Photo prepares fresh
+GPU resources when acceleration is enabled.
+
 In **Options → Unphased Nights → Lunar Atlas Defaults**, the photo and relief
 switches both allow CPU rendering on demand. A reported device removal, reset,
 hang or internal driver error switches off the affected option and saves it.
@@ -29,13 +36,28 @@ Re-enable the option to try the device again. New installs and upgrades from
 0.11.25.0 start with both switches on. The earlier opt-in versions wrote the
 same off value for a fresh install and for a manual opt-out.
 
-The viewport tile array and the retained tile banks share a cap of 75% of the
-local DXGI budget available after other N.I.N.A. allocations, including WPF
-and terrain. The cache grows in 64 MiB blocks as tiles are needed. It checks
+The viewport tile array and retained tile banks share the local DXGI budget
+after other N.I.N.A. allocations, including WPF and terrain. On a card with
+at least 8 GiB of dedicated memory and at least 4 GiB available for this cache,
+it can use up to 85% of that room and reserves at least 768 MiB. In tighter
+conditions it can use up to 75%. The cache grows in 64 MiB blocks and checks
 the budget while rendering and when idle. Returning to terrain can copy tiles
 from a retained bank to the viewport array on the GPU. Windows can lower this
 budget while the plugin is open. A render that falls back due to insufficient
 memory can try the GPU again after a short cooldown. [DXGI memory budgeting](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/nf-dxgi1_4-idxgiadapter3-queryvideomemoryinfo) · [Direct3D 11 resource limits](https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-resources-limits)
+
+When GPU Photo is ready, Atlas can prepare a margin of 14% or 24% per edge at
+the viewport's pixel density, depending on local memory. Full-resolution GPU
+shadows also prepare a margin. Atlas retains completed photo and shadow crops
+in separate, bounded histories and reuses them when returning to a matching
+view within the same scene. A GPU request that cannot complete the expanded
+crop retries at the visible size. The older shadow mask stays in place during
+that work.
+
+GPU Photo prepares fine imagery through the terrain twilight band. Its fade
+finishes at the same terrain-based sunlight limit used by the cast-shadow
+renderer, with an outer cap of 15° of solar depression. The shadow mask
+determines which peaks and ridges are illuminated.
 
 The desktop RTX 4090 reported 23,370 MiB of local DXGI budget. Photo frames
 had roughly 17 GiB of photo cache headroom. The two 1,400% views in the
@@ -84,6 +106,18 @@ dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=Unp
 ```
 
 ## Run the presentation benchmark
+
+The [standalone runner](LUNAR-RENDER-BENCHMARK.md#standalone-runner) collects the
+presentation, photo and shadow benchmarks in one run and compares results from
+matching inputs. Use `--only globe-motion` for the WPF presentation and CPU
+shadow reference, or `--only globe-shadows` to measure the live globe masks and the
+detailed shadow reference on a fixed camera.
+
+Atlas keeps the last completed shadow crop in lunar coordinates during a pan,
+zoom or quality change. The disk mask covers the area around the crop while
+the replacement is calculated. For a different camera or Sun, the old frame
+stays visible until the new frame and its preview mask are ready to display
+together.
 
 Run in the Windows desktop session with the monitor refresh rate fixed. Select and record
 the same Atlas photo, elevation and polar tier for repeated runs. Close N.I.N.A. while

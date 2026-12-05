@@ -28,6 +28,21 @@
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
+            <Style x:Key="PhotoPassthroughSlider" TargetType="Slider">
+                <Setter Property="Width" Value="76"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Margin" Value="4,0"/>
+                <Setter Property="Maximum" Value="1"/>
+                <Setter Property="TickFrequency" Value="0.05"/>
+                <Setter Property="IsSnapToTickEnabled" Value="True"/>
+                <Setter Property="SmallChange" Value="0.05"/>
+                <Setter Property="LargeChange" Value="0.1"/>
+                <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+            </Style>
+            <Style x:Key="PhotoPassthroughReadout" TargetType="TextBlock">
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Width" Value="34"/>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <UserControl.Tag>
@@ -94,7 +109,7 @@
                             still in LunarShadowRelief with the measurement beside it.
                         -->
                         <Button x:Name="ResetAtlasOptions" Click="OnResetOptions" Padding="0,2"
-                                ToolTip="Restore the saved Lunar Atlas defaults, standard label size and contrast, and default Atlas colours.">
+                                ToolTip="Restore the saved Lunar Atlas defaults, default photo blending, standard label size and contrast, and default Atlas colours.">
                             <TextBlock Text="Reset All" Margin="5,0"/>
                         </Button>
                     </WrapPanel>
@@ -193,6 +208,36 @@
                                 </StackPanel>
                             </WrapPanel>
                         </Border>
+                    </WrapPanel>
+                    <WrapPanel x:Name="PhotoPassthrough" Margin="0,0,0,4"
+                               TextElement.Foreground="{DynamicResource PrimaryBrush}" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                            <TextBlock Text="Colour passthrough" VerticalAlignment="Center"/>
+                            <Slider x:Name="ColourPassthrough" Style="{StaticResource PhotoPassthroughSlider}"
+                                    Value="{Binding AtlasSettings.AtlasColourPassthrough, Mode=TwoWay}"
+                                    ValueChanged="OnPhotoPassthroughChanged" AutomationProperties.Name="Colour passthrough"
+                                    ToolTip="Carry NASA colour through WAC and retain broad NASA colour over Kaguya at deep zoom."/>
+                            <TextBlock Style="{StaticResource PhotoPassthroughReadout}"
+                                       Text="{Binding AtlasSettings.AtlasColourPassthrough, StringFormat={}{0:P0}}"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                            <TextBlock Text="Luminosity passthrough" VerticalAlignment="Center"/>
+                            <Slider x:Name="LuminosityPassthrough" Style="{StaticResource PhotoPassthroughSlider}"
+                                    Value="{Binding AtlasSettings.AtlasLuminosityPassthrough, Mode=TwoWay}"
+                                    ValueChanged="OnPhotoPassthroughChanged" AutomationProperties.Name="Luminosity passthrough"
+                                    ToolTip="Trim WAC brightness toward the base photo after calibration. Kaguya keeps its own calibrated brightness and texture."/>
+                            <TextBlock Style="{StaticResource PhotoPassthroughReadout}"
+                                       Text="{Binding AtlasSettings.AtlasLuminosityPassthrough, StringFormat={}{0:P0}}"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                            <TextBlock Text="Detail passthrough" VerticalAlignment="Center"/>
+                            <Slider x:Name="DetailPassthrough" Style="{StaticResource PhotoPassthroughSlider}"
+                                    Value="{Binding AtlasSettings.AtlasDetailPassthrough, Mode=TwoWay}"
+                                    ValueChanged="OnPhotoPassthroughChanged" AutomationProperties.Name="Detail passthrough"
+                                    ToolTip="Blend fine Kaguya texture into the wider layers from 550%. At 3000%, Kaguya supplies all photo detail where covered."/>
+                            <TextBlock Style="{StaticResource PhotoPassthroughReadout}"
+                                       Text="{Binding AtlasSettings.AtlasDetailPassthrough, StringFormat={}{0:P0}}"/>
+                        </StackPanel>
                     </WrapPanel>
                     <WrapPanel Margin="0,0,0,4" TextElement.Foreground="{DynamicResource PrimaryBrush}">
                         <StackPanel Orientation="Horizontal" Margin="0,0,10,0" VerticalAlignment="Center">

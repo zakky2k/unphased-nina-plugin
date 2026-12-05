@@ -12,12 +12,13 @@ using Zakfo.Unphased.Features.atlas;
 namespace UnphasedNina.Tests.Features.atlas;
 
 [NonParallelizable, Apartment(ApartmentState.STA)]
-public sealed class LunarGpuViewportPrototype {
+public sealed class LunarGpuViewportPrototype : LunarBenchmarkFixture {
     [TestCase("copernicus", .16, 768, 512, Explicit = true)]
     [TestCase("hermite", .13, 768, 512, Explicit = true)]
     [TestCase("hermite", -.024, 768, 512, Explicit = true)]
     [TestCase("hermite", -.024, 1536, 1024, Explicit = true)]
     public void CompareNativeElevationShadowRayMarch(string scene, double sunOffset, int width, int height) {
+        RequireHardware();
         var product = LunarAtlasAssets.ElevationOptions.Single(asset => asset.Tiled);
         Assert.That(File.Exists(product.Path), Is.True, "Install the LOLA 64 ppd DEM first.");
         using var dem = new LunarRasterCache.Reader(product.Path, product.Width, product.Height, true);
@@ -41,8 +42,11 @@ public sealed class LunarGpuViewportPrototype {
         using var gpu = new LunarGpuReliefSession(product, product.Path, capsTier?.North, capsTier?.North.Path,
             capsTier?.South, capsTier?.South.Path, capsTier?.PixelMetres ?? 0);
         double setup = clock.Elapsed.TotalMilliseconds;
+        string workload = FormattableString.Invariant($"{scene} · {sunOffset:F3} · {width}×{height}");
+        Record($"{workload} · cold GPU setup", setup);
         TestContext.Progress.WriteLine($"{scene} {sunOffset:F3} {width}x{height}, {gpu.Adapter}, cold shader/DEM setup {setup:F0} ms.");
         var results = new List<(double Cpu, double Gpu, double Mean, double Pct16)>();
+        var lighting = new List<(double Cpu, double Gains, double Photo)>();
         for (int repeat = 0; repeat < 3; repeat++) {
             clock.Restart();
             var cpu = LunarShadowRelief.Render(projection, bounds, width, height, CancellationToken.None,
@@ -63,6 +67,7 @@ public sealed class LunarGpuViewportPrototype {
             var gpuPhoto = LunarAtlasRenderer.RenderPhoto(projection, bounds, width, height,
                 CancellationToken.None, false, null, null, detail: true, wacPhoto: freshWac, daySideDetail: true, lightingGains: gains);
             double gpuPhotoMs = clock.Elapsed.TotalMilliseconds;
+            lighting.Add((cpuPhotoMs, gpuGainsMs, gpuPhotoMs));
             byte[] baseline = Alpha(cpu);
             Assert.That(baseline.Any(alpha => alpha > 16), Is.True, "The crop must contain cast shadows.");
             var error = baseline.Select((alpha, i) => Math.Abs(alpha - mask[i])).ToArray();
@@ -79,6 +84,11 @@ public sealed class LunarGpuViewportPrototype {
         }
         Assert.That(results.Max(result => result.Mean), Is.LessThan(2));
         Assert.That(results.Max(result => result.Pct16), Is.LessThan(1));
+        Record($"{workload} · CPU shadow", results.Select(result => result.Cpu).ToArray());
+        Record($"{workload} · GPU shadow", results.Select(result => result.Gpu).ToArray());
+        Record($"{workload} · CPU photo and slopes", lighting.Select(result => result.Cpu).ToArray());
+        Record($"{workload} · GPU slope gains", lighting.Select(result => result.Gains).ToArray());
+        Record($"{workload} · photo with GPU gains", lighting.Select(result => result.Gains + result.Photo).ToArray());
     }
 
     private static byte[] Pixels(BitmapSource source) {

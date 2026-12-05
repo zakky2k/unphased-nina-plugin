@@ -1,0 +1,321 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+     If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lunar layer blend harness</title>
+<style>
+  :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #101518; color: #eef2f4; }
+  body { max-width: 1280px; margin: auto; padding: 28px clamp(16px, 3vw, 42px); }
+  h1 { font-size: clamp(24px, 4vw, 36px); font-weight: 650; margin: 0 0 8px; }
+  h2 { font-size: 15px; font-weight: 650; margin: 0; }
+  p { color: #aebcc4; line-height: 1.5; margin: 0 0 20px; }
+  main { display: grid; grid-template-columns: minmax(250px, 294px) minmax(0, 1fr); gap: 16px; }
+  aside, figure { background: #181f23; border: 1px solid #303c43; border-radius: 12px; }
+  aside { padding: 18px; }
+  label { display: block; font-size: 14px; font-weight: 600; }
+  select, button { font: inherit; color: inherit; background: #222c32; border: 1px solid #485961; border-radius: 6px; }
+  select { display: block; width: 100%; padding: 7px; margin: 5px 0 14px; }
+  button { padding: 5px 8px; cursor: pointer; font-size: 13px; }
+  button:hover { background: #36454d; }
+  input[type=range] { width: 100%; margin: 7px 0 3px; accent-color: #9de0c9; }
+  .slider { margin-top: 15px; }
+  .slider label { display: flex; justify-content: space-between; gap: 14px; }
+  output { color: #b0f0d8; font-variant-numeric: tabular-nums; }
+  small { display: block; color: #adbbc3; line-height: 1.4; }
+  .steps { display: flex; gap: 6px; flex-wrap: wrap; }
+  .reset { margin-top: 16px; }
+  .preview-controls { margin-bottom: 12px; }
+  .preview-controls label { display: inline-flex; gap: 6px; align-items: center; }
+  .preview-controls small { margin-top: 4px; }
+  .comparisons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  figure { margin: 0; overflow: hidden; }
+  figcaption { padding: 12px; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; background: #090c0e; }
+  #notes { margin: 14px 0; font-size: 14px; }
+  table { width: 100%; text-align: left; font-size: 13px; color: #c9d6dd; border-collapse: collapse; }
+  caption { text-align: left; font-size: 14px; margin-bottom: 5px; }
+  th, td { padding: 7px 5px; border-bottom: 1px solid #303c43; }
+  [aria-current=true] { color: #b0f0d8; background: #1b2b2b; }
+  #error { color: #ffb5a9; }
+  @media (max-width: 750px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<h1>Lunar layer blend harness</h1>
+<p>Compare the same ground with direct source switching and with independent colour, luminosity, and detail controls.</p>
+<main>
+  <aside aria-label="Blend controls">
+    <label for="scene">Scene</label>
+    <select id="scene"></select>
+    <label for="footprint">Sample footprint</label>
+    <select id="footprint"></select>
+    <label for="routine">Cache build routine</label>
+    <select id="routine">
+      <option value="raw">Source tone</option>
+      <option value="global">Scene-wide percentile match</option>
+      <option value="local" selected>Geographic percentile match</option>
+      <option value="original">16-bit geographic match</option>
+    </select>
+    <div class="slider">
+      <label for="zoom">Transition zoom <output id="zoom-value" for="zoom"></output></label>
+      <input id="zoom" type="range" min="0" max="1000" step="1">
+      <div class="steps" aria-label="Zoom presets">
+        <button type="button" data-zoom="865">865%</button>
+        <button type="button" data-zoom="1999">1999%</button>
+        <button type="button" data-zoom="2000">2000%</button>
+        <button type="button" data-zoom="3200">3200%</button>
+        <button type="button" data-zoom="19200">19200%</button>
+      </div>
+      <small>Replays the layer weights with framing held fixed.</small>
+    </div>
+    <div class="slider">
+      <label for="colour">Colour passthrough <output id="colour-value" for="colour"></output></label>
+      <input id="colour" type="range" min="0" max="100" value="100">
+      <small>Carry NASA 27k chroma through WAC and Kaguya.</small>
+    </div>
+    <div class="slider">
+      <label for="light">Luminosity passthrough <output id="light-value" for="light"></output></label>
+      <input id="light" type="range" min="0" max="100" value="35">
+      <small>Keep broad brightness from the previous layer while retaining incoming texture.</small>
+    </div>
+    <div class="slider">
+      <label for="detail">Detail passthrough <output id="detail-value" for="detail"></output></label>
+      <input id="detail" type="range" min="0" max="100" value="45">
+      <small id="detail-help">Introduce fine Kaguya contrast ahead of its luminosity transition.</small>
+    </div>
+    <button class="reset" id="reset" type="button">Reset blend</button>
+  </aside>
+  <section aria-label="Image comparison">
+    <div class="preview-controls">
+      <label><input id="show-changes" type="checkbox"> Show slider changes (16×)</label>
+      <small id="preview-help">The right image updates as you drag. The left image shows the direct-switch reference.</small>
+    </div>
+    <div class="comparisons">
+      <figure><figcaption><h2>Direct switch</h2><small id="direct-state"></small></figcaption>
+        <canvas id="direct" role="img" aria-label="Directly switched lunar photo"></canvas></figure>
+      <figure><figcaption><h2 id="blend-title">Blended layers</h2><small id="blend-state"></small></figcaption>
+        <canvas id="blend" role="img" aria-label="Lunar photo after applying the blend controls"></canvas></figure>
+    </div>
+    <p id="notes"></p>
+    <p id="error" role="alert" hidden></p>
+    <table>
+      <caption>Median display brightness of the sampled layers · 0–255 before blending and shadows</caption>
+      <thead><tr><th scope="col">Cache routine</th><th scope="col">NASA</th><th scope="col">WAC</th><th scope="col">Kaguya</th><th scope="col">Kaguya target</th></tr></thead>
+      <tbody id="metrics"></tbody>
+    </table>
+  </section>
+</main>
+<script>
+"use strict";
+const samples = /* SAMPLE_DATA */;
+const {size, scenes} = samples;
+const stride = 29;
+const element = id => document.getElementById(id);
+const sceneSelect = element("scene");
+const footprintSelect = element("footprint");
+const routine = element("routine");
+const zoom = element("zoom");
+const controls = ["colour", "light", "detail"];
+const routines = Array.from(routine.options);
+let active, revision = 0, pending = false, exactZoom, preferredRoutine = "original";
+
+function clip(value, lo = 0, hi = 1) {
+  return Math.min(hi, Math.max(lo, value));
+}
+function mix(a, b, weight) {
+  return a + (b - a) * weight;
+}
+function smooth(value, start, end) {
+  const x = clip((value - start) / (end - start));
+  return x * x * (3 - 2 * x);
+}
+function luma(r, g, b) {
+  return .2126 * r + .7152 * g + .0722 * b;
+}
+function setZoom(value) {
+  exactZoom = value;
+  zoom.value = Math.round(1000 * Math.log(value / 400) / Math.log(19200 / 400));
+}
+function zoomValue() {
+  return exactZoom ?? Math.round(400 * (19200 / 400) ** (zoom.value / 1000));
+}
+function updateLabels() {
+  element("zoom-value").value = `${zoomValue()}%`;
+  for (const id of controls) {
+    element(`${id}-value`).value = `${element(id).value}%`;
+  }
+}
+function imageContext(id) {
+  const canvas = element(id);
+  canvas.width = canvas.height = size;
+  return canvas.getContext("2d", {alpha: false});
+}
+const directContext = imageContext("direct");
+const blendContext = imageContext("blend");
+
+function writePixel(target, index, r, g, b, lighting) {
+  target[index] = r * 255 * lighting;
+  target[index + 1] = g * 255 * lighting;
+  target[index + 2] = b * 255 * lighting;
+  target[index + 3] = 255;
+}
+
+// Keep the chosen brightness and scale chroma only as needed to fit the RGB gamut.
+function chromaScale(y, r, g, b) {
+  const positive = Math.max(r, g, b, 1e-6);
+  const negative = Math.max(-r, -g, -b, 1e-6);
+  return Math.min(1, (1 - y) / positive, y / negative);
+}
+
+function render() {
+  updateLabels();
+  if (!active) return;
+  const {pixels, scene, tile} = active;
+  const selectedRoutine = routine.selectedIndex;
+  const offset = 12 + selectedRoutine * 4;
+  const residualOffset = routine.value === "original" ? 28 : 11;
+  const level = zoomValue();
+  const colour = element("colour").value / 100;
+  const light = element("light").value / 100;
+  const detail = element("detail").value / 100;
+  const showChanges = element("show-changes").checked;
+  const wacZoom = smooth(level, 865, 1200);
+  const kaguyaZoom = smooth(level, 2000, 3200);
+  const detailZoom = smooth(level, 550, 1200);
+  const direct = directContext.createImageData(size, size);
+  const blended = blendContext.createImageData(size, size);
+
+  for (let index = 0, source = 0; source < pixels.length; index += 4, source += stride) {
+    const nr = pixels[source] / 255, ng = pixels[source + 1] / 255, nb = pixels[source + 2] / 255;
+    const wr = pixels[source + 3] / 255, wg = pixels[source + 4] / 255, wb = pixels[source + 5] / 255;
+    const rawK = pixels[source + 6] / 255;
+    const wacMask = pixels[source + 7] / 255;
+    const kaguyaMask = pixels[source + 8] / 255;
+    const lighting = pixels[source + 9] / 255;
+    const directWac = level >= 865 ? wacMask : 0;
+    const directK = level >= 865 ? kaguyaMask : 0;
+    writePixel(direct.data, index, mix(mix(nr, wr, directWac), rawK, directK),
+      mix(mix(ng, wg, directWac), rawK, directK), mix(mix(nb, wb, directWac), rawK, directK), lighting);
+
+    const w = wacZoom * wacMask;
+    const k = kaguyaZoom * kaguyaMask;
+    const nasaY = luma(nr, ng, nb);
+    const rawWacY = luma(wr, wg, wb);
+    const nasaLow = pixels[source + 10] / 255;
+    const residual = (pixels[source + residualOffset] - 128) / 255;
+    const wacY = pixels[source + offset] / 255;
+    const wacLow = pixels[source + offset + 1] / 255;
+    const kaguyaY = pixels[source + offset + 2] / 255;
+    const kaguyaLow = pixels[source + offset + 3] / 255;
+    const precedingLow = mix(nasaLow, mix(wacLow, nasaLow, light), w);
+    const precedingY = mix(nasaY, wacY + light * (nasaLow - wacLow), w);
+    const earlyDetail = residual * detail * detailZoom * kaguyaMask;
+    const y = clip(mix(precedingY + earlyDetail, kaguyaY + light * (precedingLow - kaguyaLow), k));
+
+    const nativeChromaR = mix(nr - nasaY, wr - rawWacY, w) * (1 - k);
+    const nativeChromaG = mix(ng - nasaY, wg - rawWacY, w) * (1 - k);
+    const nativeChromaB = mix(nb - nasaY, wb - rawWacY, w) * (1 - k);
+    const cr = mix(nativeChromaR, nr - nasaY, colour);
+    const cg = mix(nativeChromaG, ng - nasaY, colour);
+    const cb = mix(nativeChromaB, nb - nasaY, colour);
+    const gamut = chromaScale(y, cr, cg, cb);
+    const r = y + cr * gamut, g = y + cg * gamut, b = y + cb * gamut;
+    if (showChanges) {
+      const base = clip(mix(mix(nasaY, wacY, w), kaguyaY, k));
+      const baseGamut = chromaScale(base, nativeChromaR, nativeChromaG, nativeChromaB);
+      writePixel(blended.data, index, 16 * Math.abs(r - (base + nativeChromaR * baseGamut)),
+        16 * Math.abs(g - (base + nativeChromaG * baseGamut)),
+        16 * Math.abs(b - (base + nativeChromaB * baseGamut)), lighting);
+    } else {
+      writePixel(blended.data, index, r, g, b, lighting);
+    }
+  }
+  directContext.putImageData(direct, 0, 0);
+  blendContext.putImageData(blended, 0, 0);
+  element("direct-state").textContent = level < 865 ? "NASA 27k" : tile.coverage ? "Kaguya over WAC where covered" : "WAC";
+  element("blend-state").textContent = `WAC ${Math.round(wacZoom * 100)}% · Kaguya luminosity ${tile.coverage ? Math.round(kaguyaZoom * 100) : 0}%`;
+  element("blend-title").textContent = showChanges ? "Slider changes (16×)" : "Blended layers";
+  element("blend").setAttribute("aria-label", showChanges ? "Amplified pixel changes from the three passthrough sliders"
+    : "Lunar photo after applying the blend controls");
+  element("preview-help").textContent = showChanges
+    ? "Compared with all three passthrough sliders at 0%. Brighter pixels show a larger change."
+    : "The right image updates as you drag. The left image shows the direct-switch reference.";
+  element("detail-help").textContent = !tile.coverage ? "Unavailable here because the sample has no Kaguya coverage."
+    : level >= 3200 ? "Kaguya is fully visible. Try 1600% to see what the detail slider adds before the fade."
+    : level <= 550 ? "Raise transition zoom above 550% to start revealing fine Kaguya contrast."
+    : "Introduces fine Kaguya contrast ahead of its luminosity transition.";
+  const shadows = scene.shadows ? " · Fixed grazing Sun with LOLA terrain shadows" : "";
+  const rebuilt = tile.originalCoverage ? ` · ${tile.originalCoverage}% also has original 16-bit samples` : "";
+  element("notes").textContent = `${tile.widthKm} km across · ${tile.coverage}% Kaguya coverage${rebuilt}${shadows}`;
+  element("metrics").replaceChildren(...routines.filter(option => !option.disabled).map(option => {
+    const row = document.createElement("tr");
+    row.setAttribute("aria-current", String(option === routine.selectedOptions[0]));
+    const stats = tile.stats[option.value];
+    for (const entry of [option.text, stats.nasa, stats.wac, stats.kaguya, stats.kaguyaTarget]) {
+      const cell = row.insertCell();
+      cell.textContent = entry ?? "—";
+    }
+    return row;
+  }));
+}
+
+function scheduleRender() {
+  if (pending) return;
+  pending = true;
+  requestAnimationFrame(() => { pending = false; render(); });
+}
+
+async function loadTile() {
+  const request = ++revision;
+  active = undefined;
+  element("error").hidden = true;
+  element("notes").textContent = "Loading sample…";
+  const scene = scenes[Number(sceneSelect.value)];
+  const tile = scene.tiles[footprintSelect.value];
+  try {
+    const raw = Uint8Array.from(atob(tile.data), char => char.charCodeAt(0));
+    const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate"));
+    const pixels = new Uint8Array(await new Response(stream).arrayBuffer());
+    if (pixels.length !== stride * size * size) throw new Error("Unexpected sample dimensions.");
+    if (request !== revision) return;
+    const original = routines.find(option => option.value === "original");
+    original.disabled = !tile.originalCoverage;
+    routine.value = original.disabled && preferredRoutine === "original" ? "local" : preferredRoutine;
+    active = {pixels, scene, tile};
+    scheduleRender();
+  } catch (error) {
+    if (request !== revision) return;
+    element("notes").textContent = "";
+    element("error").textContent = `Could not load sample. ${error.message}`;
+    element("error").hidden = false;
+  }
+}
+
+for (const [index, scene] of scenes.entries()) sceneSelect.add(new Option(scene.name, index));
+for (const footprint of Object.keys(scenes[0].tiles)) footprintSelect.add(new Option(footprint, footprint));
+footprintSelect.value = "Regional";
+sceneSelect.addEventListener("change", loadTile);
+footprintSelect.addEventListener("change", loadTile);
+routine.addEventListener("change", () => { preferredRoutine = routine.value; scheduleRender(); });
+for (const id of controls) element(id).addEventListener("input", scheduleRender);
+element("show-changes").addEventListener("change", scheduleRender);
+zoom.addEventListener("input", () => { exactZoom = undefined; scheduleRender(); });
+for (const button of document.querySelectorAll("[data-zoom]")) {
+  button.addEventListener("click", () => { setZoom(Number(button.dataset.zoom)); scheduleRender(); });
+}
+element("reset").addEventListener("click", () => {
+  for (const id of controls) element(id).value = element(id).defaultValue;
+  preferredRoutine = "original";
+  routine.value = routines[3].disabled ? "local" : preferredRoutine;
+  setZoom(1600);
+  scheduleRender();
+});
+setZoom(1600);
+updateLabels();
+loadTile();
+</script>
+</body>
+</html>

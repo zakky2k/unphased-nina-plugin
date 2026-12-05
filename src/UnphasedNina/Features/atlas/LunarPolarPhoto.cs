@@ -85,6 +85,7 @@ namespace Zakfo.Unphased.Features.atlas {
         internal float GainGreen { get; }
         internal float GainBlue { get; }
         internal bool IsRegional => regionPpd > 0;
+        public bool IsKaguya => nativeKaguya || Key == LunarRegionalPhoto.Kaguya.Key;
 
         /// <summary>One line naming the source, for the run report and the atlas status text.</summary>
         internal string Description {
@@ -559,13 +560,21 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal bool TrySample(double latitudeDegrees, double longitudeDegrees, out float red, out float green,
             out float blue, out float weight, int reduction = 1, bool feather = true) {
-            red = green = blue = 0;
-            weight = 0;
+            var sample = SampleLayer(latitudeDegrees, longitudeDegrees, 0, reduction, feather);
+            sample.Unpack(out red, out green, out blue, out weight);
+            return weight > 0;
+        }
+
+        LunarPhotoLayer ILunarRegionalPhoto.SampleLayer(double latitude, double longitude, float filterDegrees,
+            int reduction) => SampleLayer(latitude, longitude, filterDegrees, reduction);
+
+        internal LunarPhotoLayer SampleLayer(double latitudeDegrees, double longitudeDegrees, float filterDegrees,
+            int reduction = 1, bool feather = true) {
             if (regionPpd > 0) {
                 double east = Math.IEEERemainder(longitudeDegrees - westSampleCentre, 360);
                 double column = east * regionPpd + .5;
                 double row = (northSampleCentre - latitudeDegrees) * regionPpd + .5;
-                if (column < -.5 || column > Width + .5 || row < -.5 || row > Height + .5) return false;
+                if (column < -.5 || column > Width + .5 || row < -.5 || row > Height + .5) return default;
                 double edgeRamp = 1;
                 if (wac != null) {
                     column = Math.Clamp(column, .5, Width - .5);
@@ -574,7 +583,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     double edge = Math.Min(Math.Min(column, Width - column), Math.Min(row, Height - row));
                     edgeRamp = LunarShadowRelief.SmoothStep((float)(edge / (.02 * regionPpd)));
                 }
-                if (edgeRamp <= 0) return false;
+                if (edgeRamp <= 0) return default;
                 column /= reduction;
                 row /= reduction;
                 if (separateKaguyaProduct || !feather) {
@@ -588,25 +597,39 @@ namespace Zakfo.Unphased.Features.atlas {
                         Logger.Error($"Unphased could not read the overview for {Key}.", ex);
                         overview = default(DecodedTile);
                     }
-                    if (overview.Value.Width == 0) return false;
+                    if (overview.Value.Width == 0) return default;
                     // Coarse samples are means of the corresponding native pixel blocks.
-                    return TrySampleAt(column, row, edgeRamp,
-                        out red, out green, out blue, out weight, reduction, overview);
+                    return SampleLayerAt(column, row, edgeRamp, filterDegrees * regionPpd / reduction, reduction, overview);
                 }
-                return TrySampleAt(column, row, edgeRamp,
-                    out red, out green, out blue, out weight, reduction);
+                return SampleLayerAt(column, row, edgeRamp, filterDegrees * regionPpd / reduction, reduction);
             }
             double absolute = North ? latitudeDegrees : -latitudeDegrees;
-            if (absolute < CoverageLatitudeDegrees) return false;
-            if (absolute < BlendFromDegrees) return false;
+            if (absolute < CoverageLatitudeDegrees || absolute < BlendFromDegrees) return default;
             double rho = 2 * RadiusKm * Math.Tan((90 - absolute) * .5 * DegreesToRadians);
             double angle = longitudeDegrees * DegreesToRadians;
             double x = rho * Math.Sin(angle) / MapScaleKm;
             double y = (North ? 1 : -1) * rho * Math.Cos(angle) / MapScaleKm;
             double ramp = wac != null ? 1 : LunarShadowRelief.SmoothStep((float)((absolute - BlendFromDegrees)
                 / (BlendToDegrees - BlendFromDegrees)));
-            return TrySampleAt(CentreColumn + matrixA * x + matrixB * y,
-                CentreRow + matrixC * x + matrixD * y, ramp, out red, out green, out blue, out weight);
+            return SampleLayerAt(CentreColumn + matrixA * x + matrixB * y, CentreRow + matrixC * x + matrixD * y,
+                ramp, filterDegrees * RadiusKm * DegreesToRadians / MapScaleKm);
+        }
+
+        private LunarPhotoLayer SampleLayerAt(double column, double row, double ramp, double filterPosts,
+            int reduction = 1, DecodedTile? coarse = null) {
+            if (!TrySampleAt(column, row, ramp, out var color, out var weight, reduction, coarse)) return default;
+            if (filterPosts <= 0) return new(color, weight, 0);
+
+            // Estimate the low-frequency brightness on the same level as the centre sample.
+            // A missing tap contributes the centre brightness, so holes do not introduce a high-pass edge.
+            float light = LunarPhotoBlend.Light(color);
+            double step = Math.Max(1.5, filterPosts);
+            float delta = LightDelta(column - step, row) + LightDelta(column + step, row)
+                + LightDelta(column, row - step) + LightDelta(column, row + step);
+            return new(color, weight, light + .125f * delta);
+
+            float LightDelta(double x, double y) => TrySampleAt(x, y, 1, out var tap, out var coverage, reduction, coarse)
+                ? (LunarPhotoBlend.Light(tap) - light) * coverage : 0;
         }
 
         /// <summary>
@@ -615,10 +638,11 @@ namespace Zakfo.Unphased.Features.atlas {
         /// remaining taps keep their proportions; the surviving weight is what makes the patch fade out
         /// around holes instead of dropping to the mosaic in one step.
         /// </summary>
-        private bool TrySampleAt(double column, double row, double ramp, out float red, out float green,
-            out float blue, out float weight, int reduction = 1, DecodedTile? coarse = null) {
-            red = green = blue = 0;
+        private bool TrySampleAt(double column, double row, double ramp, out Vector3 color, out float weight,
+            int reduction, DecodedTile? coarse) {
+            color = default;
             weight = 0;
+            if (ramp <= 0) return false;
             double originColumn = column - .5, originRow = row - .5;
             int left = (int)Math.Floor(originColumn), top = (int)Math.Floor(originRow);
             double fx = originColumn - left, fy = originRow - top;
@@ -628,11 +652,11 @@ namespace Zakfo.Unphased.Features.atlas {
                 for (int offsetX = 0; offsetX <= 1; offsetX++) {
                     int sampleColumn = left + offsetX, sampleRow = top + offsetY;
                     if (sampleColumn < 0 || sampleRow < 0 || sampleColumn >= width || sampleRow >= height) continue;
+                    double tap = (offsetX == 0 ? 1 - fx : fx) * (offsetY == 0 ? 1 - fy : fy);
+                    if (tap <= 0) continue;
                     uint packed = coarse is { } preview ? preview.Pixels[sampleRow * width + sampleColumn]
                         : Pixel(sampleColumn, sampleRow, reduction);
                     if ((packed >> 24) < 128) continue;
-                    double tap = (offsetX == 0 ? 1 - fx : fx) * (offsetY == 0 ? 1 - fy : fy);
-                    if (tap <= 0) continue;
                     sum += tap;
                     channelRed += tap * (packed >> 16 & 255);
                     channelGreen += tap * (packed >> 8 & 255);
@@ -640,11 +664,10 @@ namespace Zakfo.Unphased.Features.atlas {
                 }
             }
             if (sum <= 0) return false;
-            if (ramp <= 0) return false;
             weight = (float)(Math.Min(sum, 1) * ramp);
-            red = (float)Math.Clamp(channelRed / sum * GainRed, 0, 255);
-            green = (float)Math.Clamp(channelGreen / sum * GainGreen, 0, 255);
-            blue = (float)Math.Clamp(channelBlue / sum * GainBlue, 0, 255);
+            color = new((float)Math.Clamp(channelBlue / sum * GainBlue, 0, 255),
+                (float)Math.Clamp(channelGreen / sum * GainGreen, 0, 255),
+                (float)Math.Clamp(channelRed / sum * GainRed, 0, 255));
             return weight > 0;
         }
 

@@ -18,18 +18,18 @@ from zipfile import ZIP_STORED, ZipFile
 import numpy as np
 from PIL import Image
 
+from kaguya_archive import SOURCE_BYTES, SOURCE_SIZE, complete_products
+
 SOURCE = "https://data.darts.isas.jaxa.jp/pub/pds3/sln-l-tc-5-ortho-map-v2.0/"
 DATASET = "SLN-L-TC-5-ORTHO-MAP-V2.0"
-PPD, SOURCE_SIZE, TILE = 4096, 12288, 512
+PPD, TILE = 4096, 512
 MID_REDUCTION, OVERVIEW_REDUCTION = 8, 32
 WEST, EAST, SOUTH, NORTH = -27, -15, 3, 15
 WIDTH, HEIGHT = (EAST - WEST) * PPD, (NORTH - SOUTH) * PPD
 KEY = "copernicus-kaguya-native"
 FILE_LIMIT = 3 << 30
-PRODUCT = re.compile(r"TCO_MAP_02_([NS])(\d{2})E(\d{3})[NS]\d{2}E\d{3}SC")
 PRODUCT_FORMAT = "unphased-kaguya-source-v1"
 PRODUCT_LIMIT = 256 << 20
-SOURCE_BYTES = SOURCE_SIZE * SOURCE_SIZE * 2
 RESERVE = 300_000_000_000
 
 
@@ -129,18 +129,7 @@ def display_tone(black: int, white: int, shoulder: int) -> np.ndarray:
 
 
 def downloaded(archives: list[Path]) -> set[tuple[int, int]]:
-    tiles = set()
-    for archive in archives:
-        for image in archive.glob("lon*/data/*.img"):
-            match = PRODUCT.fullmatch(image.stem)
-            if not match or image.stat().st_size != SOURCE_BYTES or not all(
-                    image.with_suffix(suffix).is_file() for suffix in (".lbl", ".sha256")):
-                continue
-            sign, lat, lon = match.groups()
-            west = (int(lon) + 180) % 360 - 180
-            north = int(lat) * (1 if sign == "N" else -1)
-            tiles.add((west, north))
-    return tiles
+    return {(product.west, product.north) for product in complete_products(archives).values()}
 
 
 def write_source_cache(source: SourceTile, destination: Path, pool: ThreadPoolExecutor, tone: np.ndarray) -> None:

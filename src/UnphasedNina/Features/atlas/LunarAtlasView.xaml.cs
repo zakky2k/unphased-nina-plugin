@@ -11,6 +11,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Zakfo.Unphased.Core;
 using Zakfo.Unphased.Features.planner;
@@ -32,6 +33,8 @@ namespace Zakfo.Unphased.Features.atlas {
         private const int MaxReliefSize = 1536;
         internal const int GlobePreviewSize = 512;
         internal const int GlobePhotoSize = 1024;
+        internal const int GlobeShadowPreviewSize = 256;
+        internal const int GlobeShadowSize = 512;
         private bool globePhoto;
         private readonly AtlasRenderCoordinator renders = new();
         private PlannerDockableVM dock;
@@ -40,17 +43,23 @@ namespace Zakfo.Unphased.Features.atlas {
         private CancellationTokenSource detailPending;
         private CancellationTokenSource shadowPending;
         private ShadowRequest? pendingShadow;
+        private LunarProjection? shadowProjection;
+        private LunarShadowRelief.GlobeShadowMask globeShadow;
+        private bool shadowPreviewCurrent;
         private ViewportRaster? refinedShadow;
-        private readonly LinkedList<(ViewportRaster Raster, System.Windows.Media.Imaging.BitmapSource Mask)> shadowHistory = new();
+        private readonly AtlasViewportHistory<(ViewportRaster Raster, BitmapSource Mask)> shadowHistory = new();
+        private readonly AtlasViewportHistory<CachedPhoto> photoHistory = new();
         private readonly DispatcherTimer detailTimer;
         private readonly DispatcherTimer reliefTimer;
         private readonly DispatcherTimer contrastTimer;
+        private readonly DispatcherTimer passthroughTimer;
         private readonly DispatcherTimer resizeTimer;
         private DispatcherOperation overlayUpdate;
         private CancellationTokenSource imagePending;
         private (DateTimeOffset Instant, Site Site, bool Horizon, bool NightVision, bool Photo, bool PolarPhoto,
             LunarRegionalPhoto RegionalPhoto, bool WacPhoto, LunarGlobeView? Globe, bool Preview)? displayed;
         private LunarProjection? projection;
+        private (Rect Bounds, double Zoom)? detailPlacement;
         private LunarGlobeView? globe;
         private Vector pan;
         private Point dragPosition;
@@ -65,8 +74,12 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private readonly record struct ViewportRaster(Rect Display, Rect Bounds, int Width, int Height);
         private readonly record struct ShadowRequest(int PreviewSize, ViewportRaster? Detail);
+        private readonly record struct PhotoInputs(double Contrast, LunarPhotoBlend Blend, bool GpuRelief, float DetailFloor);
+        private readonly record struct CachedPhoto(ViewportRaster Raster, PhotoInputs Inputs, LunarAtlasRenderer.PhotoFrame Photo);
+        private const long MiB = 1L << 20;
 
         private bool photoMode;
+        private bool clearGpuOnFrame;
         private bool IsPhoto => globe.HasValue ? globePhoto : photoMode;
         private bool GlobePreview => rotateDrag && movedDuringDrag && globe.HasValue;
 
@@ -103,6 +116,13 @@ namespace Zakfo.Unphased.Features.atlas {
                 contrastTimer.Stop();
                 RefreshImage();
             };
+            // Let the current crop finish while coalescing rapid slider changes.
+            passthroughTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+            passthroughTimer.Tick += (_, _) => {
+                if (detailPending != null || detailTimer.IsEnabled || imagePending != null || contrastTimer.IsEnabled) return;
+                passthroughTimer.Stop();
+                RequestDetail();
+            };
             resizeTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = ResizePreview.SettleDelay };
             resizeTimer.Tick += (_, _) => {
                 resizeTimer.Stop();
@@ -126,9 +146,7 @@ namespace Zakfo.Unphased.Features.atlas {
             LunarAtlasAssets.CacheSelectionChanged += OnCacheSelectionChanged;
             dock.AtlasFitRequested += OnFit;
             dock.AtlasSettings.PropertyChanged += OnSiteChanged;
-            // The panel opens the way it was left. The three sliders and the shadow smoothing are
-            // stored as they move, so reopening the dock does not quietly put the shipped numbers
-            // back; only Reset All moves them, and then to the defaults on the Options page.
+            // The panel opens with the settings the observer last used.
             FeatureDetail.Value = dock.AtlasSettings.AtlasOverlayDetail;
             ShadowLevel.Value = dock.AtlasSettings.AtlasShadowIntensity;
             ImageContrast.Value = dock.AtlasSettings.AtlasPhotoContrast;
@@ -154,7 +172,10 @@ namespace Zakfo.Unphased.Features.atlas {
             detailPending?.Cancel();
             reliefTimer?.Stop();
             shadowPending?.Cancel();
+            photoHistory.Clear();
+            shadowHistory.Clear();
             contrastTimer?.Stop();
+            passthroughTimer?.Stop();
             resizeTimer?.Stop();
             imagePending?.Cancel();
             if (Viewport.IsMouseCaptured) Viewport.ReleaseMouseCapture();
@@ -174,6 +195,7 @@ namespace Zakfo.Unphased.Features.atlas {
             cacheSelectionRevision = LunarAtlasAssets.CacheSelectionRevision;
             showRobbins = true;
             displayed = null;
+            InvalidateGlobeShadow();
             return true;
         }
 
@@ -188,8 +210,12 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnSiteChanged(object sender, PropertyChangedEventArgs e) {
             if (e.PropertyName == nameof(PluginSettings.AtlasGpuPhoto)) {
                 Dispatcher.InvokeAsync(async () => {
+                    photoHistory.Clear();
                     if (displayed is not { Photo: true, Globe: null }) return;
-                    if (dock?.AtlasSettings.AtlasGpuPhoto == true) await LunarGpuPhoto.Warm();
+                    if (dock?.AtlasSettings.AtlasGpuPhoto == true) {
+                        var preparation = await renders.RunAsync(LunarGpuPhoto.Warm, CancellationToken.None);
+                        await preparation;
+                    }
                     if (displayed is { Photo: true, Globe: null }) RequestDetail();
                 });
                 return;
@@ -197,7 +223,7 @@ namespace Zakfo.Unphased.Features.atlas {
             if (e.PropertyName == nameof(PluginSettings.AtlasGpuRelief)) {
                 Dispatcher.InvokeAsync(() => {
                     if (dock?.AtlasSettings.AtlasGpuRelief == true && displayed is { Photo: true, Globe: null })
-                        _ = Task.Run(LunarGpuRelief.Warm);
+                        _ = renders.RunAsync(LunarGpuRelief.Warm);
                     RefreshShadowQuality();
                     RequestDetail();
                 });
@@ -263,24 +289,44 @@ namespace Zakfo.Unphased.Features.atlas {
                 NightVision: dock.AtlasSettings.Scheme == ChartScheme.Night, Photo: IsPhoto,
                 PolarPhoto: IsPhoto && LunarPolarPhoto.Enabled, RegionalPhoto: IsPhoto ? LunarRegionalPhoto.Selected() : null,
                 WacPhoto: IsPhoto && LunarWacPhoto.Enabled, Globe: globe, Preview: GlobePreview);
-            if (site.HasValue && displayed == request) return;
+            bool hasBlendSource = request.WacPhoto || request.PolarPhoto || request.RegionalPhoto != null;
+            ColourPassthrough.IsEnabled = LuminosityPassthrough.IsEnabled = hasBlendSource;
+            DetailPassthrough.IsEnabled = request.RegionalPhoto?.IsKaguya == true;
+            if (site.HasValue && displayed == request && !clearGpuOnFrame) return;
             bool globeTransition = request.Globe.HasValue || projection is { IsGlobe: true };
             var previewGeometry = request.Preview && displayed is { } previous &&
                 previous.Instant == request.Instant && previous.Site == request.Site ? projection?.Geometry : null;
+            bool showShadows = ShadowLevel.Value > 0;
+            var visibleShadow = showShadows ? shadowProjection : null;
+            var previousGlobeShadow = globeShadow;
+            int shadowSize = ReliefPixels;
             pending?.Cancel();
             pending = null;
             reliefTimer.Stop();
             shadowPending?.Cancel();
             contrastTimer.Stop();
+            passthroughTimer.Stop();
             imagePending?.Cancel();
             displayed = null;
             if (!request.Preview) projection = null;
             refinedShadow = null;
             shadowHistory.Clear();
+            photoHistory.Clear();
             ClearDetail(keepImage: site.HasValue && !globeTransition);
+            if (clearGpuOnFrame) {
+                clearGpuOnFrame = false;
+                // Queue this behind canceled renders and ahead of all work in the new mode.
+                _ = renders.RunAsync(() => {
+                    LunarGpuPhoto.Clear();
+                    LunarGpuRelief.Clear();
+                });
+            }
             Status.Text = !site.HasValue ? "Set an observer location in the N.I.N.A. profile or Unphased options."
                 : request.Preview ? string.Empty : "Rendering Moon…";
             if (!site.HasValue) {
+                shadowProjection = null;
+                globeShadow = null;
+                shadowPreviewCurrent = false;
                 Map.SetShadowMask(null);
                 Map.SetFrame(null, !request.Photo, request.NightVision);
                 Surface.Source = SlopeSurface.Source = null;
@@ -290,26 +336,33 @@ namespace Zakfo.Unphased.Features.atlas {
             }
 
             double contrast = ImageContrast.Value;
-            bool warmGpu = request.Photo && !request.Globe.HasValue && !request.Preview
-                && dock?.AtlasSettings.AtlasGpuRelief == true;
-            if (request.Photo && !request.Globe.HasValue && !request.Preview && dock?.AtlasSettings.AtlasGpuPhoto == true)
-                _ = LunarGpuPhoto.Warm();
+            bool earthPhoto = request.Photo && !request.Globe.HasValue;
+            var settings = dock.AtlasSettings;
             using var job = new CancellationTokenSource();
             pending = job;
             try {
                 if (!request.Preview) await Task.Delay(90, job.Token).ConfigureAwait(false);
                 var frame = await renders.RunAsync(() => {
-                    if (warmGpu) LunarGpuRelief.Warm();
+                    if (earthPhoto && settings.AtlasGpuPhoto) _ = LunarGpuPhoto.Warm();
+                    if (earthPhoto && settings.AtlasGpuRelief) LunarGpuRelief.Warm();
                     var geometry = previewGeometry ?? LunarAtlasGeometry.Calculate(request.Instant, request.Site);
                     var projection = new LunarProjection(geometry, request.Horizon, request.Globe);
                     int size = request.Preview ? GlobePreviewSize
                         : projection.IsGlobe ? GlobePhotoSize : LunarAtlasRenderer.FrameSize;
                     var photo = request.Photo
                         ? RenderViewPhoto(projection, new Rect(-1, -1, 2, 2), size, size, job.Token,
-                            request.NightVision, request.PolarPhoto && !request.Preview,
-                            request.Preview ? null : request.RegionalPhoto, contrast)
+                            request.NightVision, request.PolarPhoto, request.RegionalPhoto, contrast, LunarPhotoBlend.AtZoom(1))
                         : default;
-                    return (Projection: projection, Photo: photo,
+                    // A mask in a different camera or with a different Sun belongs to the old frame.
+                    // Keep the entire old view on screen while the replacement preview renders.
+                    BitmapSource shadow = null;
+                    if (showShadows && !(visibleShadow is { } shown && SharesShadowProjection(shown, projection))) {
+                        if (projection.IsGlobe)
+                            shadow = RenderRotatingGlobeShadow(projection, previousGlobeShadow, job.Token);
+                        else if (visibleShadow.HasValue)
+                            shadow = RenderShadowPreview(projection, shadowSize, !request.Photo, job.Token);
+                    }
+                    return (Projection: projection, Photo: photo, Shadow: shadow,
                         Readout: request.Preview ? default : ConsoleReadouts(request.Instant, request.Site, geometry));
                 }, job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
@@ -323,7 +376,11 @@ namespace Zakfo.Unphased.Features.atlas {
                     Surface.Source = frame.Photo.Unlit;
                     SlopeSurface.Source = frame.Photo.Lit;
                     projection = frame.Projection;
-                    Map.SetShadowMask(null);
+                    shadowPreviewCurrent = frame.Shadow != null;
+                    if (frame.Shadow != null || shadowProjection is not { } shown || !SharesShadowProjection(shown, frame.Projection)) {
+                        Map.SetShadowMask(frame.Shadow);
+                        shadowProjection = frame.Shadow == null ? null : frame.Projection;
+                    }
                     Map.SetFrame(projection, !request.Photo, request.NightVision, movingGlobe: request.Preview);
                     if (!request.Preview) {
                         ShowFeature(Map.Selected);
@@ -333,6 +390,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     displayed = request;
                     DiskLayer.Visibility = request.Photo ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
                     Status.Text = string.Empty;
+                    ClearDetail();
                     UpdateViewport();
                     if (ShadowLevel.Value > 0 && !frame.Projection.IsGlobe) {
                         reliefTimer.Stop();
@@ -376,8 +434,8 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnDisplayMode(object sender, RoutedEventArgs e) {
             var menu = new ContextMenu();
-            menu.Items.Add(ModeOption("Atlas", "Draws Earth's view with surface and mare colours, feature outlines and labels.", !photoMode && !globe.HasValue, () => SetPhotoMode(false)));
-            menu.Items.Add(ModeOption("Photo", "Shows Earth's view with the selected photo and lunar overlays.", photoMode && !globe.HasValue, () => SetPhotoMode(true)));
+            menu.Items.Add(ModeOption("Atlas", "Draws Earth's view with surface and mare colours, feature outlines and labels.", !photoMode && !globe.HasValue, () => SetDisplayMode(null, photo: false)));
+            menu.Items.Add(ModeOption("Photo", "Shows Earth's view with the selected photo and lunar overlays.", photoMode && !globe.HasValue, () => SetDisplayMode(null, photo: true)));
             menu.Items.Add(ModeOption("Globe view", "Rotate the vector globe. Shift-drag to pan. Fit restores Earth's view.",
                 globe.HasValue && !globePhoto, () => OpenGlobe(false)));
             menu.Items.Add(ModeOption("Globe photo", "Rotate the photographic globe. Fine imagery returns when you release the mouse.",
@@ -398,23 +456,23 @@ namespace Zakfo.Unphased.Features.atlas {
             return item;
         }
 
-        private void SetPhotoMode(bool photo) {
-            photoMode = photo;
-            SetGlobe(null);
-        }
-
         private void OpenGlobe(bool photo) {
-            globePhoto = photo;
-            SetGlobe(globe ?? (projection is { } frame
-                ? LunarGlobeView.FromObserver(frame.Geometry.Observer) : default(LunarGlobeView)));
+            SetDisplayMode(globe ?? (projection is { } frame
+                ? LunarGlobeView.FromObserver(frame.Geometry.Observer) : default(LunarGlobeView)), photo);
         }
 
-        private void SetGlobe(LunarGlobeView? view) {
+        private void SetDisplayMode(LunarGlobeView? view, bool photo) {
+            clearGpuOnFrame |= IsPhoto != photo;
+            if (view.HasValue) globePhoto = photo;
+            else {
+                photoMode = photo;
+                globeShadow = null;
+            }
             globe = view;
             ((TextBlock)DisplayMode.Content).Text = view.HasValue ? (globePhoto ? "Globe photo ▾" : "Globe ▾") : "Display mode ▾";
             Orientation.IsEnabled = !view.HasValue;
-            ShadowLevel.IsEnabled = !view.HasValue;
-            PhotoContrast.Visibility = IsPhoto ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+            PhotoPassthrough.Visibility = PhotoContrast.Visibility =
+                IsPhoto ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
             UpdateZoomCap();
         }
 
@@ -847,7 +905,7 @@ namespace Zakfo.Unphased.Features.atlas {
             if (IsPhoto) InvalidateScene();
         }
 
-        private void CentreOnCopernicus() {
+        internal void CentreOnCopernicus() {
             if (dock == null || projection is not { } frame) return;
             if (!frame.TryProject(LunarProjection.Direction(9.62, -20.08), out var target)) {
                 Status.Text = "Copernicus is behind the lunar limb at the selected time.";
@@ -1080,8 +1138,10 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void RefreshNasaMaps(bool elevation) {
-            if (elevation) LunarElevation.Invalidate();
-            else LunarAtlasRenderer.InvalidateColor();
+            if (elevation) {
+                LunarElevation.Invalidate();
+                InvalidateGlobeShadow();
+            } else LunarAtlasRenderer.InvalidateColor();
             UpdateZoomCap();
             InvalidateScene();
         }
@@ -1198,7 +1258,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnFit(object sender, EventArgs e) {
             pan = default;
             if (globe.HasValue) {
-                SetGlobe(null);
+                SetDisplayMode(null, photoMode);
                 if (Viewport.IsMouseCaptured) Viewport.ReleaseMouseCapture();
                 RequestFrame();
             }
@@ -1222,26 +1282,37 @@ namespace Zakfo.Unphased.Features.atlas {
             Map.SetViewport(center + pan, radius, resizing);
             if (resizing) return;
             ScheduleShadowRefresh();
-            ClearDetail();
-            if (IsPhoto && !GlobePreview && projection.HasValue && radius > 0 && dock != null &&
-                (zoom > 1.05 || diameter * VisualTreeHelper.GetDpi(Viewport).DpiScaleX > LunarAtlasRenderer.FrameSize))
+            bool needsDetail = IsPhoto && !GlobePreview && projection.HasValue && radius > 0 && dock != null &&
+                (zoom > 1.05 || diameter * VisualTreeHelper.GetDpi(Viewport).DpiScaleX > LunarAtlasRenderer.FrameSize);
+            bool keepPreview = needsDetail && detailPlacement is { } preview &&
+                CanPreviewAtZoom(preview.Zoom, zoom);
+            ClearDetail(keepImage: keepPreview);
+            if (keepPreview) PlaceDetailCrop(detailPlacement.Value.Bounds);
+            if (needsDetail && VisibleRaster() is { } visible &&
+                !TryRestorePhoto(projection.Value, visible, zoom, LunarGpuPhoto.AvailableMemoryMiB))
                 detailTimer.Start();
         }
+
+        private static bool CanPreviewAtZoom(double previous, double next) =>
+            // Keep the last crop anchored to the ground during motion. Drop it when zooming out
+            // across a layer's cutoff so stale source brightness cannot linger below it.
+            !(previous > LunarPhotoBlend.KaguyaStartZoom && next <= LunarPhotoBlend.KaguyaStartZoom
+                || previous > LunarPhotoBlend.WacStartZoom && next <= LunarPhotoBlend.WacStartZoom
+                || previous > LunarPhotoBlend.DetailStartZoom && next <= LunarPhotoBlend.DetailStartZoom);
 
         private void ScheduleShadowRefresh() {
             if (reliefTimer == null) return;
             reliefTimer.Stop();
             var crop = ShadowViewport();
             if (crop.HasValue && !Covers(refinedShadow, crop.Value)) {
-                refinedShadow = null;
-                Map.SetShadowDetail(null);
-                foreach (var saved in shadowHistory) {
-                    if (!Covers(saved.Raster, crop.Value)) continue;
+                // The detail stays on the ground it covers. The disk mask fills the rest
+                // of the viewport until a new crop or a complete cached crop is available.
+                if (shadowHistory.TryGet(saved => Covers(saved.Raster, crop.Value), out var saved)) {
                     refinedShadow = saved.Raster;
                     Map.SetShadowDetail((saved.Raster.Bounds, saved.Mask));
-                    break;
                 }
-            } else if (!crop.HasValue && refinedShadow.HasValue) {
+            } else if (!crop.HasValue && shadowPreviewCurrent && Map.ShadowMask?.PixelWidth == ReliefPixels
+                && Map.ShadowDetail.HasValue) {
                 refinedShadow = null;
                 Map.SetShadowDetail(null);
             }
@@ -1251,16 +1322,39 @@ namespace Zakfo.Unphased.Features.atlas {
                 reliefTimer.Start();
         }
 
-        private ViewportRaster? ShadowViewport() => dock != null && (dock.AtlasZoom > 1.05 ||
+        private ViewportRaster? ShadowViewport() => dock != null && projection is not { IsGlobe: true } && (dock.AtlasZoom > 1.05 ||
             FitDiameter * VisualTreeHelper.GetDpi(Viewport).DpiScaleX > MaxReliefSize) ? VisibleRaster() : null;
 
         private ShadowRequest? NeededShadow() {
-            if (dock == null || projection is not { IsGlobe: false } || ShadowLevel.Value == 0) return null;
+            if (dock == null || projection is not { } frame || ShadowLevel.Value == 0) return null;
+            if (frame.IsGlobe)
+                return !GlobePreview && (Map.ShadowMask == null || Map.ShadowMask != globeShadow?.Bitmap)
+                    ? new(GlobeShadowSize, null) : null;
             var detail = ShadowViewport();
-            if (Map.ShadowMask == null || (detail == null && Map.ShadowMask.PixelWidth != ReliefPixels))
+            if (!shadowPreviewCurrent || Map.ShadowMask == null || (detail == null && Map.ShadowMask.PixelWidth != ReliefPixels))
                 return new(ReliefPixels, null);
             return detail.HasValue && !Covers(refinedShadow, detail.Value) ? new(0, detail) : null;
         }
+
+        private static bool SharesShadowProjection(LunarProjection a, LunarProjection b) =>
+            a.IsGlobe == b.IsGlobe && a.ViewDirection == b.ViewDirection && a.Up == b.Up
+            && a.Geometry.ObserverDistanceKm == b.Geometry.ObserverDistanceKm && a.Geometry.Sun == b.Geometry.Sun;
+
+        private void InvalidateGlobeShadow() {
+            globeShadow = null;
+            if (shadowProjection is { IsGlobe: true }) shadowProjection = null;
+        }
+
+        private static BitmapSource RenderRotatingGlobeShadow(LunarProjection frame, LunarShadowRelief.GlobeShadowMask previous,
+            CancellationToken token) {
+            if (previous != null && SharesShadowProjection(previous.Projection, frame)) return previous.Bitmap;
+            int size = previous?.Projection.Geometry.Sun == frame.Geometry.Sun ? GlobeShadowSize : GlobeShadowPreviewSize;
+            return LunarShadowRelief.RenderGlobe(frame, new Rect(-1, -1, 2, 2), size, size, token, preview: true, previous: previous);
+        }
+
+        private static BitmapSource RenderShadowPreview(LunarProjection frame, int size, bool includeSlope, CancellationToken token) =>
+            frame.IsGlobe ? LunarShadowRelief.RenderGlobe(frame, new Rect(-1, -1, 2, 2), size, size, token)
+                : LunarShadowRelief.Render(frame, size, token, includeSlope: includeSlope, grazingSunlight: true, daySideDetail: true);
 
         private static bool Covers(ViewportRaster? previous, ViewportRaster next) {
             if (previous is not { } raster) return false;
@@ -1275,7 +1369,6 @@ namespace Zakfo.Unphased.Features.atlas {
             refinedShadow = null;
             shadowHistory.Clear();
             shadowPending?.Cancel();
-            Map?.SetShadowDetail(null);
             ScheduleShadowRefresh();
         }
 
@@ -1290,35 +1383,32 @@ namespace Zakfo.Unphased.Features.atlas {
             try {
                 bool fullResolution = dock?.AtlasFullShadowResolution == true;
                 bool gpu = !includeSlope && dock?.AtlasSettings.AtlasGpuRelief == true;
-                var renderCrop = request.Detail is { } visible ? AtlasRenderCoordinator.ShadowCrop(visible.Bounds, visible.Width, visible.Height, fullResolution) : default;
-                var mask = await renders.RunAsync(() => request.Detail.HasValue
-                    ? (gpu ? LunarGpuRelief.TryRender(frame, renderCrop.Bounds, renderCrop.Width, renderCrop.Height, job.Token) : null)
-                        ?? LunarShadowRelief.Render(frame, renderCrop.Bounds, renderCrop.Width, renderCrop.Height, job.Token,
-                        refineEdges: true, includeSlope: includeSlope, grazingSunlight: true, daySideDetail: true)
-                    : LunarShadowRelief.Render(frame, request.PreviewSize, job.Token,
-                        includeSlope: includeSlope, grazingSunlight: true, daySideDetail: true),
+                var result = await renders.RunAsync(() => request.Detail is { } visible
+                    ? RenderShadowDetail(frame, visible, fullResolution, gpu, includeSlope, job.Token)
+                    : (Mask: RenderShadowPreview(frame, request.PreviewSize, includeSlope, job.Token), Raster: default(ViewportRaster), Gpu: false),
                     job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (shadowPending != job || job.IsCancellationRequested || NeededShadow() != request) return;
                     pendingShadow = null;
-                    if (request.Detail is { } detail) {
-                        refinedShadow = detail with { Bounds = renderCrop.Bounds,
-                            Display = new Rect(0, 0, detail.Display.Width * renderCrop.Bounds.Width / detail.Bounds.Width,
-                                detail.Display.Height * renderCrop.Bounds.Height / detail.Bounds.Height) };
-                        if (!fullResolution) {
-                            shadowHistory.AddFirst((refinedShadow.Value, mask));
-                            if (shadowHistory.Count > 3) shadowHistory.RemoveLast();
-                        }
-                        Map.SetShadowDetail((renderCrop.Bounds, mask));
+                    if (request.Detail.HasValue) {
+                        refinedShadow = result.Raster;
+                        if (result.Gpu || !fullResolution)
+                            shadowHistory.Save((result.Raster, result.Mask), BitmapBytes(result.Mask),
+                                (result.Gpu ? 144 : 6) * MiB, result.Gpu ? 12 : 3);
+                        Map.SetShadowDetail((result.Raster.Bounds, result.Mask));
                     } else {
-                        refinedShadow = null;
-                        Map.SetShadowMask(mask);
+                        bool keepDetail = ShadowViewport().HasValue;
+                        if (!keepDetail) refinedShadow = null;
+                        shadowProjection = frame;
+                        if (frame.IsGlobe) globeShadow = new(frame, result.Mask);
+                        shadowPreviewCurrent = true;
+                        Map.SetShadowMask(result.Mask, keepDetail);
                     }
                     ScheduleShadowRefresh();
                 });
             } catch (OperationCanceledException) when (job.IsCancellationRequested) {
             } catch (Exception ex) {
-                Logger.Error("Unphased could not resize the lunar shadow mask.", ex);
+                Logger.Error("Unphased could not render the lunar shadow mask.", ex);
             } finally {
                 await PublishOnUi(() => {
                     if (shadowPending == job) {
@@ -1329,6 +1419,22 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
+        private static (BitmapSource Mask, ViewportRaster Raster, bool Gpu) RenderShadowDetail(LunarProjection frame,
+            ViewportRaster visible, bool fullResolution, bool gpu, bool includeSlope, CancellationToken token) {
+            var crop = AtlasRenderCoordinator.ShadowCrop(visible.Bounds, visible.Width, visible.Height, fullResolution);
+            if (gpu && fullResolution && LunarGpuRelief.ReadyTwilightIncidence.HasValue) {
+                var padded = AtlasRenderCoordinator.GpuCrop(visible.Bounds, visible.Width, visible.Height,
+                    Math.Max(.14, GpuPadding(LunarGpuPhoto.AvailableMemoryMiB)));
+                if (padded != crop && LunarGpuRelief.TryRender(frame, padded.Bounds, padded.Width, padded.Height, token) is { } expanded)
+                    return (expanded, RenderedRaster(visible, padded), true);
+            }
+            if (gpu && LunarGpuRelief.TryRender(frame, crop.Bounds, crop.Width, crop.Height, token) is { } accelerated)
+                return (accelerated, RenderedRaster(visible, crop), true);
+            var mask = LunarShadowRelief.Render(frame, crop.Bounds, crop.Width, crop.Height, token,
+                refineEdges: true, includeSlope: includeSlope, grazingSunlight: true, daySideDetail: true);
+            return (mask, RenderedRaster(visible, crop), false);
+        }
+
         private void OnContrastChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
             if (dock != null) dock.AtlasSettings.AtlasPhotoContrast = ImageContrast.Value;
             if (dock == null || !IsPhoto || displayed is not { Photo: true } || projection == null) return;
@@ -1336,6 +1442,17 @@ namespace Zakfo.Unphased.Features.atlas {
             detailPending?.Cancel();
             contrastTimer.Stop();
             contrastTimer.Start();
+        }
+
+        private void OnPhotoPassthroughChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
+            if (dock?.AtlasZoom > LunarPhotoBlend.DetailStartZoom && displayed is { Photo: true } && projection.HasValue)
+                passthroughTimer.Start();
+        }
+
+        private LunarPhotoBlend PhotoBlendAt(double zoom) {
+            var settings = dock.AtlasSettings;
+            return LunarPhotoBlend.AtZoom(zoom, settings.AtlasColourPassthrough, settings.AtlasLuminosityPassthrough,
+                settings.AtlasDetailPassthrough);
         }
 
         // Recolor the photo layers with the current tone curve without touching the shadow mask.
@@ -1348,7 +1465,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 double contrast = ImageContrast.Value;
                 var photo = await renders.RunAsync(() => RenderViewPhoto(frame, new Rect(-1, -1, 2, 2),
                     LunarAtlasRenderer.FrameSize, LunarAtlasRenderer.FrameSize, job.Token, key.NightVision,
-                    key.PolarPhoto, key.RegionalPhoto, contrast),
+                    key.PolarPhoto, key.RegionalPhoto, contrast, LunarPhotoBlend.AtZoom(1)),
                     job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (imagePending != job || job.IsCancellationRequested || displayed != key) return;
@@ -1369,7 +1486,10 @@ namespace Zakfo.Unphased.Features.atlas {
         private void ClearDetail(bool keepImage = false) {
             detailTimer?.Stop();
             detailPending?.Cancel();
-            if (!keepImage) Detail.Source = SlopeDetail.Source = null;
+            if (!keepImage) {
+                Detail.Source = SlopeDetail.Source = null;
+                detailPlacement = null;
+            }
         }
 
         private ViewportRaster? VisibleRaster() {
@@ -1389,23 +1509,35 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private async void RequestDetail() {
-            if (projection is not { } frame || displayed is not { Photo: true } key ||
+            if (dock == null || projection is not { } frame || displayed is not { Photo: true } key ||
                 VisibleRaster() is not { } crop) return;
             detailPending?.Cancel();
+            double zoom = dock.AtlasZoom;
+            int memory = !frame.IsGlobe && dock.AtlasSettings.AtlasGpuPhoto ? LunarGpuPhoto.AvailableMemoryMiB : 0;
+            if (TryRestorePhoto(frame, crop, zoom, memory)) return;
+            var input = DetailInputs(zoom, memory > 0);
             using var job = new CancellationTokenSource();
             detailPending = job;
             try {
-                double contrast = ImageContrast.Value;
-                bool gpuRelief = dock?.AtlasSettings.AtlasGpuRelief == true;
-                bool gpuPhoto = dock?.AtlasSettings.AtlasGpuPhoto == true;
-                var photo = await renders.RunAsync(() => RenderViewPhoto(frame, crop.Bounds, crop.Width,
-                    crop.Height, job.Token, key.NightVision, key.PolarPhoto, key.RegionalPhoto, contrast, detail: true,
-                    useWacPhoto: key.WacPhoto, gpuRelief: gpuRelief, gpuPhoto: gpuPhoto),
-                    job.Token).ConfigureAwait(false);
+                var result = await renders.RunAsync(() => {
+                    var exact = (crop.Bounds, crop.Width, crop.Height);
+                    if (memory > 0) {
+                        var expanded = AtlasRenderCoordinator.GpuCrop(crop.Bounds, crop.Width, crop.Height, GpuPadding(memory));
+                        var photo = Draw(expanded, true);
+                        if (photo.UsedGpu) return (Photo: photo, Raster: RenderedRaster(crop, expanded));
+                        if (expanded != exact) {
+                            photo = Draw(exact, true);
+                            if (photo.UsedGpu) return (Photo: photo, Raster: crop);
+                        }
+                    }
+                    return (Photo: Draw(exact, false), Raster: crop);
+                }, job.Token).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (detailPending != job || job.IsCancellationRequested || displayed != key) return;
-                    PlaceDetail(Detail, photo.Unlit, crop.Display);
-                    PlaceDetail(SlopeDetail, photo.Lit, crop.Display);
+                    if (result.Photo.UsedGpu)
+                        photoHistory.Save(new(result.Raster, input, result.Photo), BitmapBytes(result.Photo.Unlit)
+                            + BitmapBytes(result.Photo.Lit), PhotoCacheBytes(LunarGpuPhoto.AvailableMemoryMiB), 16);
+                    ShowPhotoDetail(result.Photo, result.Raster.Bounds, zoom);
                 });
             } catch (OperationCanceledException) when (job.IsCancellationRequested) {
             } catch (Exception ex) {
@@ -1415,31 +1547,80 @@ namespace Zakfo.Unphased.Features.atlas {
                     if (detailPending == job) detailPending = null;
                 });
             }
+
+            LunarAtlasRenderer.PhotoFrame Draw((Rect Bounds, int Width, int Height) raster, bool gpu) =>
+                RenderViewPhoto(frame, raster.Bounds, raster.Width, raster.Height, job.Token, key.NightVision,
+                    key.PolarPhoto, key.RegionalPhoto, input.Contrast, input.Blend, detail: true, useWacPhoto: key.WacPhoto,
+                    gpuRelief: input.GpuRelief, gpuPhoto: gpu, detailFloor: gpu ? input.DetailFloor : 0, requireGpuPhoto: gpu);
         }
+
+        private PhotoInputs DetailInputs(double zoom, bool gpu) => new(ImageContrast.Value, PhotoBlendAt(zoom),
+            dock.AtlasSettings.AtlasGpuRelief, gpu ? LunarShadowRelief.PhotoTwilightFloor(
+                (dock.AtlasSettings.AtlasGpuRelief ? LunarGpuRelief.ReadyTwilightIncidence : null)
+                ?? LunarShadowRelief.HighestPossibleTwilightIncidence) : 0);
+
+        private bool TryRestorePhoto(LunarProjection frame, ViewportRaster visible, double zoom, int memory) {
+            if (frame.IsGlobe || !dock.AtlasSettings.AtlasGpuPhoto) return false;
+            photoHistory.Trim(PhotoCacheBytes(memory), 16);
+            if (memory <= 0) return false;
+            var input = DetailInputs(zoom, true);
+            if (!photoHistory.TryGet(saved => saved.Inputs == input && Covers(saved.Raster, visible)
+                && saved.Raster.Width * visible.Bounds.Width / saved.Raster.Bounds.Width + 1 >= visible.Width
+                && saved.Raster.Height * visible.Bounds.Height / saved.Raster.Bounds.Height + 1 >= visible.Height, out var cached)) return false;
+            ShowPhotoDetail(cached.Photo, cached.Raster.Bounds, zoom);
+            return true;
+        }
+
+        private void ShowPhotoDetail(LunarAtlasRenderer.PhotoFrame photo, Rect bounds, double zoom) {
+            detailPlacement = (bounds, zoom);
+            Detail.Source = photo.Unlit;
+            SlopeDetail.Source = photo.Lit;
+            PlaceDetailCrop(bounds);
+        }
+
+        private static double GpuPadding(int memoryMiB) => memoryMiB >= 8192 ? .24 : memoryMiB >= 2048 ? .14 : 0;
+        private static long PhotoCacheBytes(int memoryMiB) => memoryMiB <= 0 ? 0 : Math.Clamp(memoryMiB / 48, 48, 384) * MiB;
+        private static long BitmapBytes(BitmapSource bitmap) => bitmap == null ? 0 : (long)bitmap.PixelWidth * bitmap.PixelHeight * 4;
+
+        private static ViewportRaster RenderedRaster(ViewportRaster visible, (Rect Bounds, int Width, int Height) raster) =>
+            new(new Rect(0, 0, visible.Display.Width * raster.Bounds.Width / visible.Bounds.Width,
+                visible.Display.Height * raster.Bounds.Height / visible.Bounds.Height), raster.Bounds, raster.Width, raster.Height);
 
         private static LunarAtlasRenderer.PhotoFrame RenderViewPhoto(LunarProjection frame, Rect bounds,
             int width, int height, CancellationToken token, bool nightVision, bool usePolarPhoto,
-            LunarRegionalPhoto regionalPhoto, double contrast, bool detail = false, bool useWacPhoto = false,
-            bool slopeLighting = true, bool gpuRelief = false, bool gpuPhoto = false) {
-            bool includeDetail = frame.MayContainDaylight(bounds);
-            using var polar = includeDetail && usePolarPhoto ? LunarPolarPhoto.TryOpenInstalled() : null;
-            using var regional = includeDetail ? regionalPhoto?.OpenLayer(detail) : null;
-            using var wac = includeDetail && useWacPhoto ? LunarWacPhoto.OpenInstalled() : null;
+            LunarRegionalPhoto regionalPhoto, double contrast, LunarPhotoBlend blend, bool detail = false, bool useWacPhoto = false,
+            bool slopeLighting = true, bool gpuRelief = false, bool gpuPhoto = false,
+            float detailFloor = 0, bool requireGpuPhoto = false) {
+            bool includeDetail = frame.MayContainSunAbove(bounds, detailFloor);
+            bool wacActive = includeDetail && blend.Wac > 0;
+            using var polar = wacActive && usePolarPhoto ? LunarPolarPhoto.TryOpenInstalled() : null;
+            bool regionalActive = regionalPhoto?.IsKaguya == true ? includeDetail && blend.UsesKaguya : wacActive;
+            using var regional = regionalActive ? regionalPhoto?.OpenLayer(detail) : null;
+            using var wac = wacActive && useWacPhoto ? LunarWacPhoto.OpenInstalled() : null;
             if (frame.IsGlobe || !slopeLighting || !includeDetail)
-                return new(LunarAtlasRenderer.Render(frame, bounds, width, height, token, nightVision,
+                return LunarAtlasRenderer.RenderPhoto(frame, bounds, width, height, token, nightVision, null, null,
                     detail: detail && includeDetail, contrast: contrast, polarPhoto: polar, regionalPhoto: regional,
-                    wacPhoto: wac, daySideDetail: !frame.IsGlobe && includeDetail, gpuPhoto: gpuPhoto), null);
+                    wacPhoto: wac, daySideDetail: !frame.IsGlobe && includeDetail, gpuPhoto: gpuPhoto, blend: blend,
+                    detailFloor: detailFloor, requireGpuPhoto: requireGpuPhoto);
             return LunarAtlasRenderer.RenderWithSlopeLighting(frame, bounds, width, height, token, nightVision,
                 detail: detail, contrast: contrast, polarPhoto: polar, regionalPhoto: regional, wacPhoto: wac,
-                daySideDetail: true, gpuRelief: gpuRelief, gpuPhoto: gpuPhoto);
+                daySideDetail: true, gpuRelief: gpuRelief, gpuPhoto: gpuPhoto, blend: blend,
+                detailFloor: detailFloor, requireGpuPhoto: requireGpuPhoto);
         }
 
-        private static void PlaceDetail(Image image, System.Windows.Media.Imaging.BitmapSource source, Rect bounds) {
+        private void PlaceDetailCrop(Rect crop) {
+            double radius = FitDiameter * dock.AtlasZoom / 2;
+            var bounds = new Rect(DiskPosition.X + (crop.X + 1) * radius, DiskPosition.Y + (crop.Y + 1) * radius,
+                crop.Width * radius, crop.Height * radius);
+            PlaceDetail(Detail, bounds);
+            PlaceDetail(SlopeDetail, bounds);
+        }
+
+        private static void PlaceDetail(Image image, Rect bounds) {
             Canvas.SetLeft(image, bounds.X);
             Canvas.SetTop(image, bounds.Y);
             image.Width = bounds.Width;
             image.Height = bounds.Height;
-            image.Source = source;
         }
 
         private void OnViewportResized(object sender, SizeChangedEventArgs e) {
@@ -1488,11 +1669,7 @@ namespace Zakfo.Unphased.Features.atlas {
             dragPosition = cursor;
             if (rotateDrag && globe is { } view) {
                 globe = view.Drag(delta, FitDiameter * dock.AtlasZoom / 2);
-                if (!globePhoto && projection is { } frame) {
-                    projection = new LunarProjection(frame.Geometry, horizonUp, globe);
-                    displayed = null;
-                    Map.SetFrame(projection, atlas: true, dock.AtlasSettings.Scheme == ChartScheme.Night, movingGlobe: true);
-                } else if (pending == null) RequestFrame();
+                if (pending == null) RequestFrame();
                 return;
             }
             pan += delta;

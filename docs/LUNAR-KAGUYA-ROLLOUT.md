@@ -39,6 +39,13 @@ from transfer errors.
 The whole 3° grid has up to 7,200 tile positions, or about **1.98 TiB** of raw
 imagery before allowing for holes or generated caches. Use regional batches.
 
+### View the download archive
+
+The [Lunar Atlas archive viewer](LUNAR-ATLAS-SOURCE-ARCHIVE.md#open-the-archive-viewer)
+includes the Kaguya download globe. Select a Kaguya footprint to see its product
+ID, coordinates, and a sample from the original IMG. A source product appears
+once its full-size image, detached label, and recorded SHA-256 are on disk.
+
 ### Earth-facing bulk queue
 
 ```powershell
@@ -131,27 +138,92 @@ dotnet test tests/UnphasedNina.Tests -c Release --filter 'FullyQualifiedName=Unp
 
 ### Cache all downloaded products
 
-The 0.11.24.0 Beta extends **Base photo → Regional photos → Kaguya native ·
-7.4 m/pixel** to the prepared archive tiles. It reuses the Copernicus cache
-for those 16 products and opens additional files in the detailed viewport.
-The photo blends to the existing WAC or NASA layer where the cache ends.
-The atlas keeps the selected photo and uses the downloaded coverage on the next
-detail render. At Fit it uses the standard overview and the original Copernicus
-overview. Product files carry their own 128, 512 and 4,096 ppd levels and use
-the same grayscale curve as Copernicus.
+Run the converter from the repository after a batch of downloads completes.
+It can run while the download queue continues. The batch takes a snapshot of
+complete `.img`, `.lbl` and `.sha256` sets at launch and reuses the 16-product
+Copernicus cache. Build and import that cache first on a new installation.
+Each other product is written to its own `.tiles` package in the Atlas cache.
+Rerunning the command picks up products that finished after the snapshot and
+skips packages already present.
 
 ```powershell
 $source = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Lunar Atlas Source Archive/JAXA/Kaguya/TC-Ortho-v2.0'
 $overflow = 'D:/Lunar Atlas Source Archive/JAXA/Kaguya/TC-Ortho-v2.0'
-$cache = Join-Path $env:LOCALAPPDATA 'Unphased/lunar-atlas/kaguya-native'
+$atlas = Join-Path $env:LOCALAPPDATA 'Unphased/lunar-atlas'
+$cache = Join-Path $atlas 'kaguya-native'
 python tools/prepare-kaguya-copernicus.py --archive $source --archive $overflow --out $cache --all-downloaded
 ```
 
-The batch takes a snapshot of complete IMG/LBL/SHA-256 sets at launch, verifies
-the hashes for newly processed inputs and skips completed cache packages.
-Rerun the same command after more originals finish. File names and geometry
-follow the JAXA labels, including the zero-meridian wrap. The batch keeps a
-300 GB free-space reserve. The per-product files live in the `kaguya-native`
-subfolder of the Atlas cache root. To transfer these particular files, copy that
-subfolder to the same location on a machine with 0.11.24.0 or later.
+1. **Verify and register.** The converter validates the downloaded image's
+   SHA-256, byte length, PDS product ID and sample encoding. It checks all four
+   corners at the published 1/4,096° post spacing and uses JAXA's east-positive,
+   planetocentric coordinates and zero rotation. The first pixel centre is at
+   the upper-left coordinate in the label. Atlas wraps longitude when locating
+   neighboring products across 0°.
+2. **Convert and build the pyramid.** The converter reads the big-endian
+   16-bit samples and applies the same grayscale curve to every product,
+   with black at 204 DN, white at 1,482 DN and a logarithmic shoulder. The
+   native 4,096 ppd level uses 512 × 512 PNG tiles. The 512 ppd and 128 ppd
+   levels average valid samples and carry coverage masks. Dummy pixels are
+   masked so the renderer can use imagery underneath them.
+3. **Publish the cache.** Each package records its geometry, tone curve,
+   source URLs and source hashes in `manifest.json`. The converter writes a
+   `.part` file first, then renames it to `.tiles` after the archive closes and
+   passes the size check. It keeps a 300 GB free-space reserve. Check the
+   final `Cached … products; 0 errors` line. The separate product count
+   excludes the 16 originals packed into the Copernicus cache.
+
+### Normalize brightness to NASA 27k
+
+After the converter succeeds, refresh the brightness profile from the installed
+NASA 2025 27k, WAC_EMP and Kaguya caches. Run this again after adding or replacing
+any of those sources. The 0.11.26.3 Atlas uses this calibration with the NASA
+2025 27k base photo.
+
+```powershell
+python tools/prepare-lunar-photometry.py --cache $atlas
+```
+
+The script uses the NASA preview with the Atlas exposure curve as the master.
+On a 3° grid it compares matching lunar coordinates in the two incoming layers,
+using the highest-resolution installed WAC sector available at each sample and
+Kaguya's masked 128 ppd overviews. Each grid point takes the median difference
+from up to 25 samples with at least nine valid pairs. It reports the median
+absolute brightness error on up to 16 separate check positions per grid point before
+and after correction. The signed offsets are written to `photo-tone-27k.bin`
+in the Atlas cache root, tied to the reference file's size and modification time.
+The renderer interpolates valid offsets across grid cells and applies them to
+the broad brightness band, preserving fine terrain contrast and source shadows.
+
+### Photo blend in Atlas
+
+Select **Display mode → Photo** and the **NASA 2025 27k** base photo. Enable
+**Base photo → WAC_EMP sector photos → Use installed WAC sectors** and select
+**Base photo → Regional photos → Kaguya native · 7.4 m/pixel**.
+The next detail render discovers the installed products. CPU and
+GPU rendering use the same blend and select the Kaguya resolution for the
+projected size of the viewport pixels. Valid adjacent Kaguya products meet at
+their shared boundary. At the edge of coverage, the last 0.02° of Kaguya fades
+into WAC and NASA. Masked gaps also fall through to those layers.
+
+| Zoom | Blend in valid coverage |
+| --- | --- |
+| Up to 550% | The NASA base supplies the image. |
+| 550–1200% | The Detail slider brings in Kaguya local contrast. WAC fades in from 865% to 1200%. |
+| 1200–2000% | Kaguya progressively takes over fine detail, with calibrated WAC and NASA supplying broad brightness. |
+| 2000–3000% | Kaguya's calibrated brightness fades in as it takes over the fine detail. |
+| 3000% and deeper | Fully covered pixels use Kaguya brightness and detail. NASA supplies broad colour at the selected Colour setting. |
+
+The sliders work on the next redraw. Atlas saves the chosen values in the
+plugin settings. The table shows the initial defaults.
+
+| Slider | Default | Effect |
+| --- | ---: | --- |
+| Colour passthrough | 100% | Carries NASA colour through WAC, using broad NASA colour as Kaguya takes over. |
+| Luminosity passthrough | 35% | Trims the calibrated WAC broad brightness toward NASA. Fully covered Kaguya uses its own calibrated brightness at 3000% and deeper. |
+| Detail passthrough | 45% | Sets the strength of the early Kaguya texture at wider zooms. The automatic detail transition still reaches full strength by 3000% at every slider position. |
+
+The blend happens at render time. The prepared packages and the brightness
+profile supply the inputs for both the live viewer and print rendering.
+
 [JAXA original data](https://data.darts.isas.jaxa.jp/pub/pds3/sln-l-tc-5-ortho-map-v2.0/) · [ISAS data policy](https://www.isas.jaxa.jp/en/researchers/data-policy/)

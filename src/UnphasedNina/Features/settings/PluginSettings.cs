@@ -93,6 +93,9 @@ namespace Zakfo.Unphased.Features.settings {
         public const double MinPhotoContrast = .5, MaxPhotoContrast = 1.5;
         private double atlasOverlayDetail = DefaultOverlayDetail, atlasShadowIntensity = DefaultShadowIntensity,
             atlasPhotoContrast = DefaultPhotoContrast;
+        private double atlasColourPassthrough = LunarPhotoBlend.DefaultColour,
+            atlasLuminosityPassthrough = LunarPhotoBlend.DefaultLuminosity,
+            atlasDetailPassthrough = LunarPhotoBlend.DefaultDetail;
         private bool atlasFullShadowResolution;
         private bool atlasGpuRelief = true;
         private bool atlasGpuPhoto = true;
@@ -195,6 +198,9 @@ namespace Zakfo.Unphased.Features.settings {
                 atlasOverlayDetail = Number("atlasOverlayDetail", atlasOverlayDetail, 0, 1);
                 atlasShadowIntensity = Number("atlasShadowIntensity", atlasShadowIntensity, 0, 1);
                 atlasPhotoContrast = Number("atlasPhotoContrast", atlasPhotoContrast, MinPhotoContrast, MaxPhotoContrast);
+                atlasColourPassthrough = Number("atlasColourPassthrough", atlasColourPassthrough, 0, 1);
+                atlasLuminosityPassthrough = Number("atlasLuminosityPassthrough", atlasLuminosityPassthrough, 0, 1);
+                atlasDetailPassthrough = Number("atlasDetailPassthrough", atlasDetailPassthrough, 0, 1);
                 // Two smaller label stops were added below the ladder, so the six stops an existing
                 // profile chose move up two and draw the size they drew before. A profile that never
                 // chose a size keeps the new default, which is the smallest. The flag is written back
@@ -530,6 +536,30 @@ namespace Zakfo.Unphased.Features.settings {
             }
         }
 
+        public double AtlasColourPassthrough {
+            get => atlasColourPassthrough;
+            set => SetAtlasPassthrough(ref atlasColourPassthrough, value);
+        }
+
+        public double AtlasLuminosityPassthrough {
+            get => atlasLuminosityPassthrough;
+            set => SetAtlasPassthrough(ref atlasLuminosityPassthrough, value);
+        }
+
+        public double AtlasDetailPassthrough {
+            get => atlasDetailPassthrough;
+            set => SetAtlasPassthrough(ref atlasDetailPassthrough, value);
+        }
+
+        private void SetAtlasPassthrough(ref double current, double value, [CallerMemberName] string property = null) {
+            if (!double.IsFinite(value)) return;
+            double clamped = Math.Clamp(value, 0, 1);
+            if (Math.Abs(current - clamped) < 1e-4) return;
+            current = clamped;
+            SaveGlobal();
+            RaisePropertyChanged(property);
+        }
+
         public bool AtlasFullShadowResolution {
             get => atlasFullShadowResolution;
             set {
@@ -682,6 +712,9 @@ namespace Zakfo.Unphased.Features.settings {
             atlasOverlayDetail = atlasDefaultOverlayDetail;
             atlasShadowIntensity = atlasDefaultShadowIntensity;
             atlasPhotoContrast = atlasDefaultPhotoContrast;
+            atlasColourPassthrough = LunarPhotoBlend.DefaultColour;
+            atlasLuminosityPassthrough = LunarPhotoBlend.DefaultLuminosity;
+            atlasDetailPassthrough = LunarPhotoBlend.DefaultDetail;
             atlasLabelSize = 0;
             atlasHighContrastLabels = false;
             atlasFullShadowResolution = atlasDefaultFullShadowResolution;
@@ -689,6 +722,7 @@ namespace Zakfo.Unphased.Features.settings {
             foreach (string name in new[] {
                 nameof(AtlasNightInvert), nameof(AtlasNightLabels), nameof(AtlasGrid), nameof(AtlasLandings),
                 nameof(AtlasOverlayDetail), nameof(AtlasShadowIntensity), nameof(AtlasPhotoContrast),
+                nameof(AtlasColourPassthrough), nameof(AtlasLuminosityPassthrough), nameof(AtlasDetailPassthrough),
                 nameof(AtlasLabelSize), nameof(AtlasHighContrastLabels),
                 nameof(AtlasFullShadowResolution),
             }) RaisePropertyChanged(name);
@@ -1066,6 +1100,7 @@ namespace Zakfo.Unphased.Features.settings {
                     atlasOverlayColor, atlasGridColor, atlasSurfaceColor, atlasMareColor, atlasColoursReadout,
                     atlasNightInvert, atlasNightLabels, atlasGrid, atlasLandings,
                     atlasOverlayDetail, atlasShadowIntensity, atlasPhotoContrast,
+                    atlasColourPassthrough, atlasLuminosityPassthrough, atlasDetailPassthrough,
                     atlasLabelSize, atlasHighContrastLabels,
                     // Tells the next load that the saved stop is already counted across eight stops
                     // rather than the old six, so the shift is not applied twice.

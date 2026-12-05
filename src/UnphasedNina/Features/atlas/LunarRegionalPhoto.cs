@@ -14,15 +14,15 @@ namespace Zakfo.Unphased.Features.atlas {
             "Copernicus Kaguya photo",
             "https://trek.nasa.gov/moon/TrekWS/rest/cat/abstract?label=Kaguya_TCortho_Mosaic_Global_4096ppd",
             "ISAS/JAXA SELENE Terrain Camera Ortho mosaic via NASA/JPL Moon Trek. Cropped and contrast adjusted.",
-            "Displays grayscale imagery at about 21 m/pixel near Copernicus. "
-            + "Source shadows remain visible. Set Shadow intensity to 0% to see the source lighting alone.",
+            "Blends grayscale imagery at about 21 m/pixel near Copernicus. "
+            + "Kaguya brightness fades in after 2000%. Source shadows remain visible.",
             524288d / 360);
         internal static readonly LunarRegionalPhoto NativeKaguya = new("copernicus-kaguya-native",
             "Kaguya native · 7.4 m/pixel",
             "https://data.darts.isas.jaxa.jp/pub/pds3/sln-l-tc-5-ortho-map-v2.0/",
             "ISAS/JAXA SELENE Terrain Camera Ortho Map v2.0. Native sampling and display tone adjusted.",
-            "Displays native grayscale imagery from installed Kaguya regions, with residual source lighting. "
-            + "Set Shadow intensity to 0% to see the source photo alone.", 4096);
+            "Blends fine detail from installed Kaguya regions. "
+            + "Kaguya brightness fades in after 2000%. Source shadows remain visible.", 4096);
         internal const int NativeSize = 12 * 4096, NativeTileSize = 512;
         internal const int NativeMidReduction = 8, NativeOverviewReduction = 32;
         internal const int NativeTileColumns = NativeSize / NativeTileSize, NativeMidColumns = NativeTileColumns / NativeMidReduction;
@@ -33,6 +33,7 @@ namespace Zakfo.Unphased.Features.atlas {
         internal string InstalledPath => LunarPolarPhoto.CachePath(Key + "-installed");
         internal long InstalledBytes => LunarAtlasAssets.CacheBytes(InstalledPath);
         internal bool IsNativeKaguya => Key == NativeKaguya.Key;
+        internal bool IsKaguya => IsNativeKaguya || Key == Kaguya.Key;
         internal bool IsInstalled => InstalledBytes > 0 || (IsNativeKaguya && LunarKaguyaProduct.HasInstalled());
         internal long FileLimit => IsNativeKaguya ? NativeFileLimit : LunarPhotoArchive.RegionalFileLimit;
         internal int? EntryLimit => IsNativeKaguya ? NativeEntries : null;

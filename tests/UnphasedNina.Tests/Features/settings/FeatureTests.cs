@@ -454,6 +454,9 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                         "a size past the last stop lands on the last stop instead of being kept as it stands");
                     settings.AtlasLabelSize = 4;
                     settings.AtlasHighContrastLabels = true;
+                    settings.AtlasColourPassthrough = .8;
+                    settings.AtlasLuminosityPassthrough = .65;
+                    settings.AtlasDetailPassthrough = .9;
                     // Choosing your own landing point is a separate act on the Options page.
                     settings.AtlasDefaultOverlayDetail = .4;
                     settings.AtlasDefaultFullShadowResolution = true;
@@ -469,6 +472,9 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                         Assert.That(reopened.AtlasDefaultFullShadowResolution, Is.True);
                         Assert.That(reopened.AtlasLabelSize, Is.EqualTo(4));
                         Assert.That(reopened.AtlasHighContrastLabels, Is.True);
+                        Assert.That(reopened.AtlasColourPassthrough, Is.EqualTo(.8));
+                        Assert.That(reopened.AtlasLuminosityPassthrough, Is.EqualTo(.65));
+                        Assert.That(reopened.AtlasDetailPassthrough, Is.EqualTo(.9));
                         Assert.That(reopened.AtlasGpuPhoto, Is.False);
                         Assert.That(reopened.AtlasGpuRelief, Is.True);
                     });
@@ -481,6 +487,9 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                         Assert.That(reopened.AtlasLandings, Is.True);
                         Assert.That(reopened.AtlasLabelSize, Is.Zero);
                         Assert.That(reopened.AtlasHighContrastLabels, Is.False);
+                        Assert.That(reopened.AtlasColourPassthrough, Is.EqualTo(1));
+                        Assert.That(reopened.AtlasLuminosityPassthrough, Is.EqualTo(.35));
+                        Assert.That(reopened.AtlasDetailPassthrough, Is.EqualTo(.45));
                         Assert.That(reopened.AtlasGpuPhoto, Is.False);
                     });
                 }

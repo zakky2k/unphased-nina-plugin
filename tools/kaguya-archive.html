@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Lunar Atlas archive</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 16px/1.5 system-ui, sans-serif;
+      color: #edf4fb;
+      background: #0e1621;
+      --muted: #a7bacc;
+      --line: #2a3d50;
+      --highlight: #96ceff;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    main { max-width: 1330px; margin: auto; padding: clamp(18px, 4vw, 46px); }
+    header { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; }
+    h1 { margin: 0; font-size: clamp(1.9rem, 5vw, 3.2rem); line-height: 1.1; font-weight: 600; letter-spacing: -.035em; }
+    h2 { margin: 0; font-size: 1.06rem; font-weight: 600; }
+    p { margin: 0; }
+    header p { margin-top: 6px; }
+    .secondary, output { color: var(--muted); }
+    button, input, select { font: inherit; color: inherit; }
+    a { color: var(--highlight); }
+    button, .button { padding: 8px 13px; background: #1b2c3c; border: 1px solid #3b5f79; border-radius: 6px; cursor: pointer; }
+    .button { display: inline-block; color: inherit; text-decoration: none; }
+    button:hover, .button:hover { background: #263d52; }
+    button:disabled { opacity: .6; cursor: wait; }
+    :focus-visible { outline: 2px solid var(--highlight); outline-offset: 3px; }
+    #archive-location { margin-top: 23px; }
+    .path-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 5px 0 8px; }
+    input[type="text"], select { min-width: 0; padding: 8px 10px; background: #121e2c; border: 1px solid var(--line); border-radius: 6px; }
+    #archive-path { font-family: ui-monospace, Consolas, monospace; }
+    #locations { margin-top: 5px; font-size: .88rem; overflow-wrap: anywhere; }
+    #notice { color: #ffce99; margin-top: 7px; }
+    #file-view { margin-top: 20px; }
+    #file-view .button { margin-top: 9px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 30%); gap: clamp(18px, 4vw, 52px); margin-top: 26px; }
+    figure { min-width: 0; margin: 0; }
+    .disk { max-width: min(660px, max(320px, calc(100svh - 305px))); aspect-ratio: 1; margin: 0 auto; touch-action: none; cursor: grab; }
+    .disk:active { cursor: grabbing; }
+    canvas { display: block; width: 100%; height: 100%; }
+    figcaption { margin-top: 10px; }
+    .orientation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; margin-top: 16px; }
+    .orientation label { display: block; }
+    output { float: right; font-variant-numeric: tabular-nums; }
+    input[type="range"] { display: block; width: 100%; margin: 8px 0 0; }
+    input { accent-color: #79baff; }
+    aside { min-width: 0; }
+    fieldset { min-width: 0; margin: 0; padding: 5px 0 0; border: 0; }
+    legend { padding: 0; font-size: 1.06rem; font-weight: 600; }
+    .layer { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 0; cursor: pointer; }
+    .layer:hover .layer-name { text-decoration: underline; }
+    .layer input { margin: 0 1px 0 0; width: 16px; height: 16px; }
+    .swatch { width: 11px; height: 11px; border-radius: 2px; }
+    .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+    #inspect { margin-top: 14px; }
+    .inspection { margin-top: 21px; padding-top: 16px; border-top: 1px solid var(--line); }
+    #product-chooser { display: grid; gap: 4px; margin-top: 10px; }
+    #tile-name { margin-top: 9px; overflow-wrap: anywhere; }
+    #tile-bounds { margin-top: 3px; }
+    #tile-files { list-style: none; margin: 9px 0 0; padding: 0; }
+    #tile-files li { padding: 5px 0; overflow-wrap: anywhere; }
+    #tile-files small { display: block; color: var(--muted); }
+    #tile-preview { width: min(100%, 256px); display: block; margin-top: 12px; background: #1b2c3c; }
+    #preview-label { color: var(--muted); margin-top: 4px; }
+    @media (max-width: 760px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 380px) { .orientation { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Lunar Atlas archive</h1>
+      <p class="secondary" id="archive-summary" aria-live="polite">Scanning for completed downloads…</p>
+    </div>
+    <button id="refresh" type="button">Refresh</button>
+  </header>
+  <form id="archive-location">
+    <label for="archive-path">Archive folder</label>
+    <div class="path-entry">
+      <input id="archive-path" type="text" spellcheck="false" autocomplete="off" required>
+      <button id="apply" type="submit">Apply</button>
+    </div>
+    <label id="cache-option"><input id="include-cache" type="checkbox" checked> Include installed Atlas caches</label>
+    <p class="secondary" id="locations" hidden></p>
+    <p id="notice" role="alert" hidden></p>
+  </form>
+  <section id="file-view" hidden>
+    <p class="secondary">Start <code>tools/open-lunar-atlas-archive.cmd</code> to scan your folders and refresh the overlays.</p>
+    <a class="button" href="http://127.0.0.1:43721/">Open live viewer</a>
+  </section>
+  <div class="layout">
+    <figure>
+      <div class="disk"><canvas id="globe" role="img" aria-label="Photographic lunar globe with selectable map coverage"></canvas></div>
+      <figcaption class="secondary">Drag to rotate. Select a region to inspect its files.</figcaption>
+      <div class="orientation">
+        <label for="longitude">Centre longitude <output id="longitude-value" for="longitude"></output><input type="range" id="longitude" min="-180" max="180" value="0"></label>
+        <label for="latitude">Centre latitude <output id="latitude-value" for="latitude"></output><input type="range" id="latitude" min="-90" max="90" value="0"></label>
+      </div>
+    </figure>
+    <aside id="inventory-panel">
+      <fieldset>
+        <legend>Map coverage</legend>
+        <div id="layers"></div>
+      </fieldset>
+      <button id="inspect" type="button">Inspect centre</button>
+      <section class="inspection" aria-labelledby="tile-heading">
+        <h2 id="tile-heading">Source files</h2>
+        <label id="product-chooser" for="product" hidden>Overlapping products<select id="product"></select></label>
+        <p id="tile-name" aria-live="polite">Select a coloured region.</p>
+        <p class="secondary" id="tile-bounds"></p>
+        <ul id="tile-files"></ul>
+        <img id="tile-preview" alt="Sample of the selected photo product" hidden>
+        <p id="preview-label" hidden>Photo sample</p>
+      </section>
+    </aside>
+  </div>
+</main>
+<script src="lunar-archive-basemap.js"></script>
+<script src="lunar-archive.js"></script>
+</body>
+</html>

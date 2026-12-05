@@ -1,5 +1,20 @@
 # Handoff
 
+## NASA 27k brightness calibration and Kaguya ingest
+
+The 4 December 2026 ingest added 237 native Kaguya packages to the installed
+Atlas cache, bringing coverage to 728 JAXA products including the 16 in the
+Copernicus cache. All 237 passed the source geometry, PNG size and archive CRC
+checks. The refreshed NASA 27k brightness profile covers all 728 Kaguya cells
+and reduced the median held-out brightness mismatch from 43.7 to 5.1 on the
+0–255 display scale.
+
+The replay read all three resolutions in two new products at 37.5°E. CPU and
+GPU renders agreed when testing the Detail slider at 1000% and the shared
+equatorial edge at 5000%. Run logs and the product list are in
+`artifacts/kaguya-ingest-20261204-083456697`.
+[Ingestion commands, NASA 27k calibration and blend controls](LUNAR-KAGUYA-ROLLOUT.md#cache-all-downloaded-products)
+
 ## Automatic GPU defaults and adaptive photo VRAM
 
 The 0.11.26.0 Beta enables eligible GPU photo, slope lighting and viewport

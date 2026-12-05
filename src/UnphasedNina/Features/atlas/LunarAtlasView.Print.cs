@@ -50,13 +50,15 @@ namespace Zakfo.Unphased.Features.atlas {
             }
             var printMap = Map.CopyForPrint();
             printMap.SetLabelStyle(dock.AtlasSettings.AtlasLabelSize, dock.AtlasSettings.AtlasHighContrastLabels);
-            double shadowStrength = view.IsGlobe ? 0 : ShadowLevel.Value, contrast = ImageContrast.Value;
+            double shadowStrength = ShadowLevel.Value, contrast = ImageContrast.Value;
+            double zoom = fullDisk ? 1 : dock.AtlasZoom;
+            var blend = PhotoBlendAt(zoom);
             bool fullShadows = dock.AtlasFullShadowResolution;
             string mode = view.IsGlobe ? "Globe" : frame.Photo ? "Photo" : "Atlas";
             string orientation = frame.Horizon && !view.IsGlobe ? "Horizon up" : "Moon north up";
             var details = new List<string> {
                 $"{frame.Instant.UtcDateTime:ddd d MMM yyyy HH:mm:ss 'UTC'}  ·  " +
-                    $"{mode}  ·  {orientation}  ·  {(fullDisk ? 1 : dock.AtlasZoom):P0}",
+                    $"{mode}  ·  {orientation}  ·  {zoom:P0}",
                 ChartPrint.SiteText(frame.Site),
                 $"RA {dock.AtlasConsoleRa}  ·  Dec {dock.AtlasConsoleDec}  ·  Alt {dock.AtlasConsoleAlt}  ·  Az {dock.AtlasConsoleAz}",
                 dock.AtlasConsolePhase.Replace("\n", "  ·  ")
@@ -70,7 +72,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 var crop = ExpandPrintBounds(reference, bounds.Size);
                 double scale = Math.Min(2, 3200 / Math.Max(bounds.Width, bounds.Height));
                 var rasters = RenderPrintRasters(view, crop, bounds.Size, scale, frame.Photo, frame.NightVision,
-                    frame.PolarPhoto, frame.RegionalPhoto, frame.WacPhoto, contrast, shadowStrength, fullShadows, CancellationToken.None);
+                    frame.PolarPhoto, frame.RegionalPhoto, frame.WacPhoto, contrast, blend, shadowStrength,
+                    fullShadows, CancellationToken.None);
                 var terrain = PrintGround(printMap, crop, bounds.Size, scale, rasters, shadowStrength);
                 dc.DrawImage(ComposePrintSurface(printMap, terrain, rasters.Shadows, bounds.Size, scale,
                     shadowStrength, options), bounds);
@@ -98,7 +101,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (previewGround == null) {
                     var crop = ExpandPrintBounds(reference, mapBounds.Size);
                     var rasters = await Task.Run(() => RenderPrintRasters(view, crop, mapBounds.Size, previewScale,
-                        frame.Photo, frame.NightVision, frame.PolarPhoto, frame.RegionalPhoto, frame.WacPhoto, contrast, shadowStrength, fullShadows,
+                        frame.Photo, frame.NightVision, frame.PolarPhoto, frame.RegionalPhoto, frame.WacPhoto, contrast, blend,
+                        shadowStrength, fullShadows,
                         token), token);
                     token.ThrowIfCancellationRequested();
                     previewGround = PrintGround(printMap, crop, mapBounds.Size, previewScale, rasters, shadowStrength);
@@ -129,22 +133,26 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private static PrintRasters RenderPrintRasters(LunarProjection view, Rect crop, Size paper, double scale,
             bool photo, bool nightVision, bool usePolarPhoto, LunarRegionalPhoto regionalPhoto, bool useWacPhoto,
-            double contrast, double shadowStrength,
+            double contrast, LunarPhotoBlend blend, double shadowStrength,
             bool fullShadows, CancellationToken token) {
             int width = (int)Math.Ceiling(paper.Width * scale), height = (int)Math.Ceiling(paper.Height * scale);
             BitmapSource basePhoto = null, slopes = null, shadows = null;
             if (photo) {
                 var scene = RenderViewPhoto(view, crop, width, height, token, nightVision, usePolarPhoto,
-                    regionalPhoto, contrast, detail: true, useWacPhoto: useWacPhoto, slopeLighting: shadowStrength > 0);
+                    regionalPhoto, contrast, blend, detail: true, useWacPhoto: useWacPhoto, slopeLighting: shadowStrength > 0);
                 basePhoto = scene.Unlit;
                 slopes = scene.Lit;
             }
             if (shadowStrength > 0) {
-                double shadowScale = Math.Min(Math.Min(1, scale), fullShadows ? 3200 / Math.Max(paper.Width, paper.Height)
-                    : Math.Sqrt(AtlasRenderCoordinator.BalancedShadowPixels / (paper.Width * paper.Height)));
-                shadows = LunarShadowRelief.Render(view, crop, Math.Max(1, (int)(paper.Width * shadowScale)),
-                    Math.Max(1, (int)(paper.Height * shadowScale)), token,
-                    refineEdges: true, includeSlope: !photo, grazingSunlight: true, daySideDetail: true);
+                double shadowLimit = view.IsGlobe ? GlobeShadowSize / Math.Max(paper.Width, paper.Height)
+                    : fullShadows ? 3200 / Math.Max(paper.Width, paper.Height)
+                    : Math.Sqrt(AtlasRenderCoordinator.BalancedShadowPixels / (paper.Width * paper.Height));
+                double shadowScale = Math.Min(Math.Min(1, scale), shadowLimit);
+                int shadowWidth = Math.Max(1, (int)(paper.Width * shadowScale));
+                int shadowHeight = Math.Max(1, (int)(paper.Height * shadowScale));
+                shadows = view.IsGlobe ? LunarShadowRelief.RenderGlobe(view, crop, shadowWidth, shadowHeight, token)
+                    : LunarShadowRelief.Render(view, crop, shadowWidth, shadowHeight, token,
+                        refineEdges: true, includeSlope: !photo, grazingSunlight: true, daySideDetail: true);
             }
             return new PrintRasters(basePhoto, slopes, shadows);
         }

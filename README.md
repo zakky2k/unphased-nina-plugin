@@ -84,12 +84,18 @@ both to the current instant. Use the zoom buttons or scroll over the disk to zoo
 display mode, orientation, map menus, sliders and toggles. The night palette gives the Moon
 a red tint. The surface, lighting and relief work offline.
 
+**Globe view** and **Globe photo** rotate the Moon and follow the same selected UTC
+date and time as Photo. The terminator and existing terrain shadows follow the Moon
+during rotation. Atlas recalculates terrain shadows for the new view when it settles.
+Use **Shadow intensity** in either globe mode.
+
 For optional deep-zoom WAC_EMP colour and brightness detail, open **Base photo →
 WAC_EMP sector photos**. You can install one area or use **Full set** for all eight sectors
 and both polar caps. [WAC_EMP first-time installation](docs/LUNAR-WAC-EMP-FULL-COVERAGE.md#first-time-installation)
 
 To copy all prebuilt Atlas caches to another N.I.N.A. installation, open **Lunar Atlas
 Caches** on the plugin’s Options page. [Cache transfer instructions](docs/LUNAR-ATLAS-CACHE-TRANSFER.md)
+To inspect downloaded map coverage and overlays, open the [archive viewer](tools/README.md#archive-viewer).
 
 **Print**, beside **Copy** in the console, puts the view as displayed on paper with the console
 readouts and a legend, trimming the empty space beside the disk instead of printing it as margin.
@@ -235,7 +241,7 @@ dotnet build UnphasedNina.slnx
 dotnet test UnphasedNina.slnx
 ```
 
-[Contributor guide](CONTRIBUTING.md) · [Maintainer release guide](docs/RELEASING.md)
+[Contributor guide](CONTRIBUTING.md) · [Repository tools](tools/README.md) · [Maintainer release guide](docs/RELEASING.md)
 
 ## Maintenance and disclosure
 

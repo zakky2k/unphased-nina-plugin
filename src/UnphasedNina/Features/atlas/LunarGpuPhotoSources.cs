@@ -62,15 +62,17 @@ internal sealed record LunarGpuPhotoGrid(int Width, int Height, int TileSize, Ve
     }
 }
 
-// The shader reads one row per source, plus lookup rows for the colour table, WAC sectors
+// The shader reads one row per source, plus lookup rows for the colour tables, WAC sectors
 // and the 3-degree Kaguya cells. A zero source ID means the corresponding layer is unavailable.
 internal sealed class LunarGpuPhotoSources : IDisposable {
-    internal const int LookupWidth = 256, LookupRows = 62, MapColumns = 5;
+    internal const int LookupWidth = 256, LookupRows = CalibrationRow + LunarPhotoCalibration.Height, MapColumns = 5;
+    private const int NasaToneRow = 62, CalibrationRow = 63;
     private readonly List<LunarGpuPhotoGrid> grids = [null];
     private readonly List<int> starts = [0];
     private LunarRasterCache.Reader nasa;
     internal uint[] Lookup { get; } = new uint[LookupWidth * LookupRows];
     internal int DetailId { get; }
+    internal int BroadId { get; }
     internal int PolarId { get; }
     internal int RegionalId { get; }
     internal bool KaguyaCoverage { get; }
@@ -78,9 +80,14 @@ internal sealed class LunarGpuPhotoSources : IDisposable {
     internal int PageCount { get; private set; }
 
     internal LunarGpuPhotoSources(LunarAtlasRenderer.PhotoTexture photo, LunarAtlasAssets.NasaAsset detail,
-        byte[] tone, LunarWacPhoto wac, LunarPolarPhoto polar, ILunarRegionalPhoto regional, int reduction) {
+        byte[] tone, LunarWacPhoto wac, LunarPolarPhoto polar, ILunarRegionalPhoto regional, int reduction,
+        LunarAtlasRenderer.PhotoTexture broad = null, LunarPhotoCalibration calibration = null) {
         for (int i = 0; i < tone.Length; i++) Lookup[i] = tone[i];
+        for (int i = 0; i < LookupWidth; i++)
+            Lookup[NasaToneRow * LookupWidth + i] = photo.Tone == null ? (uint)i : photo.Tone[i];
+        calibration?.CopyTo(Lookup, CalibrationRow, LookupWidth);
         Add(LunarGpuPhotoGrid.Overview(photo));
+        if (broad != null) BroadId = ReferenceEquals(broad, photo) ? 1 : Add(LunarGpuPhotoGrid.Overview(broad));
         if (detail != null)
             DetailId = Add(LunarGpuPhotoGrid.NasaDetail(detail,
                 () => nasa ??= new LunarRasterCache.Reader(detail.Path, detail.Width, detail.Height, false)));

@@ -67,40 +67,46 @@ namespace Zakfo.Unphased.Features.atlas {
         internal static BitmapSource Render(LunarProjection projection, Rect bounds, int width, int height,
             CancellationToken token, bool nightVision = false, PhotoTexture source = null, double contrast = 1,
             bool detail = false, LunarPolarPhoto polarPhoto = null, ILunarRegionalPhoto regionalPhoto = null,
-            LunarWacPhoto wacPhoto = null, bool daySideDetail = false, bool gpuPhoto = false) =>
+            LunarWacPhoto wacPhoto = null, bool daySideDetail = false, bool gpuPhoto = false, LunarPhotoBlend? blend = null,
+            float detailFloor = 0) =>
             RenderPhoto(projection, bounds, width, height, token, nightVision, source, null, detail, contrast,
                 polarPhoto: polarPhoto, regionalPhoto: regionalPhoto, wacPhoto: wacPhoto, daySideDetail: daySideDetail,
-                gpuPhoto: gpuPhoto).Unlit;
+                gpuPhoto: gpuPhoto, blend: blend, detailFloor: detailFloor).Unlit;
 
         internal static PhotoFrame RenderWithSlopeLighting(LunarProjection projection, Rect bounds, int width,
             int height, CancellationToken token, bool nightVision, bool detail = false, double contrast = 1,
             ReliefKernel relief = ReliefKernel.Legacy, LunarPolarPhoto polarPhoto = null,
             byte[] polarContribution = null, ILunarRegionalPhoto regionalPhoto = null, LunarWacPhoto wacPhoto = null,
-            bool daySideDetail = false, bool gpuRelief = false, bool gpuPhoto = false) {
-            if (daySideDetail && !projection.MayContainDaylight(bounds))
-                return RenderPhoto(projection, bounds, width, height, token, nightVision, null, null, contrast: contrast);
+            bool daySideDetail = false, bool gpuRelief = false, bool gpuPhoto = false, LunarPhotoBlend? blend = null,
+            float detailFloor = 0, bool requireGpuPhoto = false) {
+            if (daySideDetail && !projection.MayContainSunAbove(bounds, detailFloor))
+                return requireGpuPhoto ? default
+                    : RenderPhoto(projection, bounds, width, height, token, nightVision, null, null, contrast: contrast);
             var lightingGains = gpuRelief && detail && daySideDetail && !projection.IsGlobe && relief == ReliefKernel.Legacy
                 ? LunarGpuRelief.TryRenderSlopes(projection, bounds, width, height, token) : null;
             if (lightingGains != null)
                 return RenderPhoto(projection, bounds, width, height, token, nightVision, null, null,
-                    detail, contrast, relief, polarPhoto, polarContribution, regionalPhoto, wacPhoto, daySideDetail, lightingGains, gpuPhoto);
+                    detail, contrast, relief, polarPhoto, polarContribution, regionalPhoto, wacPhoto, daySideDetail,
+                    lightingGains, gpuPhoto, blend, detailFloor, requireGpuPhoto);
             using var terrain = detail
                 ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
                 : null;
             using var caps = terrain == null ? null : LunarPolarTerrain.TryOpen(LunarAtlasAssets.SelectedPolar());
             return RenderPhoto(projection, bounds, width, height, token, nightVision, null,
                 terrain == null ? LunarElevation.Current : LunarElevation.DetailGrid(terrain, caps),
-                detail, contrast, relief, polarPhoto, polarContribution, regionalPhoto, wacPhoto, daySideDetail, gpuPhoto: gpuPhoto);
+                detail, contrast, relief, polarPhoto, polarContribution, regionalPhoto, wacPhoto, daySideDetail,
+                gpuPhoto: gpuPhoto, blend: blend, detailFloor: detailFloor, requireGpuPhoto: requireGpuPhoto);
         }
 
         internal static PhotoFrame RenderPhoto(LunarProjection projection, Rect bounds, int width, int height,
             CancellationToken token, bool nightVision, PhotoTexture source, LunarElevation.HeightGrid grid,
             bool detail = false, double contrast = 1, ReliefKernel relief = ReliefKernel.Legacy,
             LunarPolarPhoto polarPhoto = null, byte[] polarContribution = null, ILunarRegionalPhoto regionalPhoto = null,
-            LunarWacPhoto wacPhoto = null, bool daySideDetail = false, uint[] lightingGains = null, bool gpuPhoto = false) {
+            LunarWacPhoto wacPhoto = null, bool daySideDetail = false, uint[] lightingGains = null, bool gpuPhoto = false,
+            LunarPhotoBlend? blend = null, float detailFloor = 0, bool requireGpuPhoto = false) {
             token.ThrowIfCancellationRequested();
             daySideDetail &= !projection.IsGlobe;
-            if (daySideDetail && !projection.MayContainDaylight(bounds)) {
+            if (daySideDetail && !projection.MayContainSunAbove(bounds, detailFloor)) {
                 detail = false;
                 polarPhoto = null;
                 regionalPhoto = null;
@@ -108,22 +114,32 @@ namespace Zakfo.Unphased.Features.atlas {
                 daySideDetail = false;
             }
             var texture = source ?? Color();
-            var tone = Combine(ContrastLut(contrast), texture.Tone);
+            var contrastTone = ContrastLut(contrast);
+            var tone = Combine(contrastTone, texture.Tone);
             // The overview already contains enough samples until the projection can show
             // more detail than its equatorial texel spacing.
             var asset = detail && Math.Min(bounds.Width / width, bounds.Height / height) < Tau / texture.Width
                 ? texture.DetailAsset : null;
             var sun = projection.Geometry.Sun;
             float dx = (float)(bounds.Width / width), dy = (float)(bounds.Height / height);
+            float filterDegrees = LunarPhotoBlend.FilterDegrees(Math.Max(dx, dy) * RadiansToDegrees);
+            bool regionalIsKaguya = regionalPhoto?.IsKaguya == true;
+            bool needsLowLight = blend?.NeedsLowLight(regionalIsKaguya) == true;
+            float wacFilter = needsLowLight ? filterDegrees : 0;
+            var broadNasa = regionalIsKaguya && blend is { UsesBroadNasa: true } ? texture.Broad : null;
             int regionalReduction = regionalPhoto?.RegionalReduction(Math.Max(dx, dy)) ?? 1;
             // Use the base mosaic for overview renders, where reading fine tiles would dominate the frame.
-            if (!detail || Math.Max(dx, dy) * RadiansToDegrees > 2.0 / 152) wacPhoto = null;
+            if (!detail || (blend == null && Math.Max(dx, dy) * RadiansToDegrees > 2.0 / 152)) wacPhoto = null;
+            bool hasOverlays = polarPhoto != null || regionalPhoto != null || wacPhoto != null;
+            var calibration = hasOverlays && blend.HasValue ? LunarPhotoCalibration.For(texture.DetailAsset) : null;
             var projected = detail && gpuPhoto && polarContribution == null
-                ? LunarGpuPhoto.TryRender(projection, bounds, width, height, texture, asset, tone, wacPhoto,
-                    polarPhoto, regionalPhoto, regionalReduction, daySideDetail, nightVision, token)
+                ? LunarGpuPhoto.TryRender(projection, bounds, width, height, texture, asset, blend.HasValue ? contrastTone : tone,
+                    wacPhoto, polarPhoto, regionalPhoto, regionalReduction, daySideDetail, nightVision, token, blend,
+                    filterDegrees, broadNasa, calibration, detailFloor)
                 : null;
+            if (requireGpuPhoto && projected == null) return default;
             if (projected != null && grid == null)
-                return new(Freeze(projected), lightingGains == null ? null : Freeze(ApplyLighting(projected, lightingGains, width, token)));
+                return new(Freeze(projected), lightingGains == null ? null : Freeze(ApplyLighting(projected, lightingGains, width, token)), true);
 
             using var tiles = projected != null || asset == null ? null : new LunarRasterCache.Reader(asset.Path, asset.Width, asset.Height, false);
             var pixels = new byte[width * height * 4];
@@ -147,41 +163,67 @@ namespace Zakfo.Unphased.Features.atlas {
                     float u = .5f + longitude / Tau;
                     float v = .5f - latitude / MathF.PI;
                     float incidence = daySideDetail || lit != null ? Vector3.Dot(normal, sun) : 0;
-                    float dayWeight = !daySideDetail || incidence >= LunarShadowRelief.TerminatorBlendLimit ? 1
-                        : incidence <= 0 ? 0 : LunarShadowRelief.SmoothStep(incidence / LunarShadowRelief.TerminatorBlendLimit);
+                    float dayWeight = daySideDetail ? LunarShadowRelief.PhotoDetailWeight(incidence, detailFloor) : 1;
                     if (projected == null) {
                         pixels[index + 3] = (byte)Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) * pixelRadius * 255 + 128, 0, 255);
                         float alphaFactor = pixels[index + 3] / 255f;
                         if (dayWeight <= 0) {
                             SampleColor(texture, u, v, alphaFactor, pixels, index, tone);
-                        } else if (polarPhoto == null && regionalPhoto == null && wacPhoto == null) {
+                        } else if (!hasOverlays) {
                             if (tiles == null) SampleColor(texture, u, v, alphaFactor, pixels, index, tone);
                             else SampleColor(tiles, u, v, alphaFactor, pixels, index, tone);
                         } else {
                             double latitudeDegrees = latitude * RadiansToDegrees, longitudeDegrees = longitude * RadiansToDegrees;
-                            float red = 0, green = 0, blue = 0, weight = 0;
-                            bool useRegion = regionalPhoto != null && regionalPhoto.TrySample(latitudeDegrees,
-                                longitudeDegrees, out red, out green, out blue, out weight, regionalReduction);
-                            if (!useRegion && wacPhoto != null)
-                                useRegion = wacPhoto.TrySample(latitudeDegrees, longitudeDegrees, out red, out green, out blue, out weight);
-                            if (!useRegion && polarPhoto != null)
-                                polarPhoto.TrySample(latitudeDegrees, longitudeDegrees, out red, out green, out blue, out weight);
-                            if (weight >= 1) {
-                                pixels[index] = (byte)(tone[(byte)blue] * alphaFactor);
-                                pixels[index + 1] = (byte)(tone[(byte)green] * alphaFactor);
-                                pixels[index + 2] = (byte)(tone[(byte)red] * alphaFactor);
+                            float contribution;
+                            if (blend is { } weights) {
+                                LunarPhotoLayer regional = default, wac = default, kaguya = default;
+                                if (regionalIsKaguya ? weights.UsesKaguya : weights.Wac > 0) {
+                                    regional = regionalPhoto?.SampleLayer(latitudeDegrees, longitudeDegrees,
+                                        regionalIsKaguya ? filterDegrees : wacFilter, regionalReduction) ?? default;
+                                }
+                                if (regionalIsKaguya) kaguya = regional;
+                                else wac = regional;
+                                Vector3 nasa = default, broad = default;
+                                float nasaLow = 0;
+                                if (!weights.KaguyaCovered(kaguya)) {
+                                    if (weights.Wac > 0 && wac.Weight < 1 && wacPhoto != null)
+                                        wac = wac.Over(wacPhoto.SampleLayer(latitudeDegrees, longitudeDegrees, wacFilter));
+                                    if (weights.Wac > 0 && wac.Weight < 1 && polarPhoto != null)
+                                        wac = wac.Over(polarPhoto.SampleLayer(latitudeDegrees, longitudeDegrees, wacFilter));
+                                    nasa = NasaTone(BaseSample(texture, tiles, u, v), texture.Tone);
+                                    nasaLow = needsLowLight && (wac.Weight > 0 || kaguya.Weight > 0)
+                                        ? SampleNasaLowLight(texture, tiles != null, nasa, u, v, filterDegrees)
+                                        : LunarPhotoBlend.Light(nasa);
+                                }
+                                if (kaguya.Weight > 0 && broadNasa != null)
+                                    broad = NasaTone(BaseSample(broadNasa, null, u, v), texture.Tone);
+                                var match = calibration?.Sample(u, v) ?? LunarPhotoCalibration.Uncalibrated;
+                                var result = weights.Combine(nasa, nasaLow, broad, wac, kaguya, out contribution, match);
+                                WriteColor(result, alphaFactor, pixels, index, contrastTone);
                             } else {
-                                var sample = (Red: red, Green: green, Blue: blue, Weight: weight);
-                                if (tiles == null) SampleOverlayColor(texture, u, v, sample, alphaFactor, pixels, index, tone);
-                                else SampleOverlayColor(tiles, u, v, sample, alphaFactor, pixels, index, tone);
+                                float red = 0, green = 0, blue = 0, weight = 0;
+                                bool useRegion = regionalPhoto != null && regionalPhoto.TrySample(latitudeDegrees,
+                                    longitudeDegrees, out red, out green, out blue, out weight, regionalReduction);
+                                if (!useRegion && wacPhoto != null)
+                                    useRegion = wacPhoto.TrySample(latitudeDegrees, longitudeDegrees, out red, out green, out blue, out weight);
+                                if (!useRegion && polarPhoto != null)
+                                    polarPhoto.TrySample(latitudeDegrees, longitudeDegrees, out red, out green, out blue, out weight);
+                                var overlay = new Vector3(blue, green, red);
+                                if (weight < 1) {
+                                    var nasa = BaseSample(texture, tiles, u, v);
+                                    overlay = new(MixPolarColor(nasa.X, blue, weight), MixPolarColor(nasa.Y, green, weight),
+                                        MixPolarColor(nasa.Z, red, weight));
+                                }
+                                WriteColor(overlay, alphaFactor, pixels, index, tone);
+                                contribution = weight;
                             }
                             if (polarContribution != null) {
-                                byte mark = (byte)Math.Clamp((int)MathF.Ceiling(weight * dayWeight * 255), 0, 255);
+                                byte mark = (byte)Math.Clamp((int)MathF.Ceiling(contribution * dayWeight * 255), 0, 255);
                                 polarContribution[index] = polarContribution[index + 1] = polarContribution[index + 2] = mark;
                                 polarContribution[index + 3] = 255;
                             }
                         }
-                        if (dayWeight > 0 && dayWeight < 1 && (tiles != null || polarPhoto != null || regionalPhoto != null || wacPhoto != null)) {
+                        if (dayWeight > 0 && dayWeight < 1 && (tiles != null || hasOverlays)) {
                             byte b = pixels[index], g = pixels[index + 1], r = pixels[index + 2];
                             SampleColor(texture, u, v, alphaFactor, pixels, index, tone);
                             pixels[index] = Blend(pixels[index], b, dayWeight);
@@ -225,7 +267,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 bitmap.Freeze();
                 return bitmap;
             }
-            return new(Freeze(pixels), lit == null ? null : Freeze(lit));
+            return new(Freeze(pixels), lit == null ? null : Freeze(lit), projected != null);
 
             static byte Blend(byte overview, byte detail, float weight) =>
                 (byte)MathF.Round(overview + (detail - overview) * weight);
@@ -259,45 +301,6 @@ namespace Zakfo.Unphased.Features.atlas {
             return 1 + (Math.Clamp(gain, .45f, 1.40f) - 1) * Math.Clamp((emission - .06f) * 5, 0, 1);
         }
 
-        /// <summary>
-        /// The mosaic sample and the polar map sample, mixed before the display transform so one
-        /// contrast curve still applies to both. A zero weight leaves the mosaic-only arithmetic
-        /// untouched, byte for byte, which is what lets an equatorial control render prove that an
-        /// installed polar overlay costs nothing where it does not apply.
-        /// </summary>
-        private static void SampleOverlayColor(PhotoTexture texture, float u, float v,
-            (float Red, float Green, float Blue, float Weight) overlay, float light, byte[] pixels, int index,
-            byte[] tone) {
-            GetSample(u, v, texture.Width, texture.Height, out int a, out int b, out int c, out int d, out float x, out float y);
-            var values = texture.Color;
-            for (int channel = 0; channel < 3; channel++) {
-                float top = values[3 * a + channel] * (1 - x) + values[3 * b + channel] * x;
-                float bottom = values[3 * c + channel] * (1 - x) + values[3 * d + channel] * x;
-                float mosaic = top * (1 - y) + bottom * y;
-                float detail = channel == 0 ? overlay.Blue : channel == 1 ? overlay.Green : overlay.Red;
-                pixels[index + channel] = (byte)(tone[MixPolarColor(mosaic, detail, overlay.Weight)] * light);
-            }
-        }
-
-        private static void SampleOverlayColor(LunarRasterCache.Reader tiles, float u, float v,
-            (float Red, float Green, float Blue, float Weight) overlay, float light, byte[] pixels, int index,
-            byte[] tone) {
-            int width = tiles.Width;
-            GetSample(u, v, width, tiles.Height, out int a, out int b, out int c, out int d, out float x, out float y);
-            a = tiles.ColorAt(a % width, a / width);
-            b = tiles.ColorAt(b % width, b / width);
-            c = tiles.ColorAt(c % width, c / width);
-            d = tiles.ColorAt(d % width, d / width);
-            for (int channel = 0; channel < 3; channel++) {
-                int shift = channel * 8;
-                float top = (a >> shift & 255) * (1 - x) + (b >> shift & 255) * x;
-                float bottom = (c >> shift & 255) * (1 - x) + (d >> shift & 255) * x;
-                float mosaic = top * (1 - y) + bottom * y;
-                float detail = channel == 0 ? overlay.Blue : channel == 1 ? overlay.Green : overlay.Red;
-                pixels[index + channel] = (byte)(tone[MixPolarColor(mosaic, detail, overlay.Weight)] * light);
-            }
-        }
-
         private static byte MixPolarColor(float mosaic, float polar, float weight) {
             if (weight <= 0) return (byte)mosaic;
             if (weight >= 1) return (byte)polar;
@@ -310,16 +313,47 @@ namespace Zakfo.Unphased.Features.atlas {
             return (byte)Math.Clamp(srgb * 255, 0, 255);
         }
 
-        private static void SampleColor(PhotoTexture texture, float u, float v, float light, byte[] pixels, int index,
-            byte[] tone) {
-            GetSample(u, v, texture.Width, texture.Height, out int a, out int b, out int c, out int d, out float x, out float y);
-            for (int channel = 0; channel < 3; channel++) {
-                var values = texture.Color;
-                float top = values[3 * a + channel] * (1 - x) + values[3 * b + channel] * x;
-                float bottom = values[3 * c + channel] * (1 - x) + values[3 * d + channel] * x;
-                pixels[index + channel] = (byte)(tone[(byte)(top * (1 - y) + bottom * y)] * light);
-            }
+        private static Vector3 BaseSample(PhotoTexture texture, LunarRasterCache.Reader tiles, float u, float v) {
+            int width = tiles?.Width ?? texture.Width;
+            GetSample(u, v, width, tiles?.Height ?? texture.Height, out int a, out int b, out int c, out int d,
+                out float x, out float y);
+            if (tiles != null)
+                return Bilinear(Bgr(tiles.ColorAt(a % width, a / width)), Bgr(tiles.ColorAt(b % width, b / width)),
+                    Bgr(tiles.ColorAt(c % width, c / width)), Bgr(tiles.ColorAt(d % width, d / width)), x, y);
+            var data = texture.Color;
+            return Bilinear(Texel(data, a), Texel(data, b), Texel(data, c), Texel(data, d), x, y);
+
+            static Vector3 Texel(byte[] data, int sample) => new(data[3 * sample], data[3 * sample + 1], data[3 * sample + 2]);
+            static Vector3 Bgr(int packed) => new(packed & 255, packed >> 8 & 255, packed >> 16 & 255);
+            static Vector3 Bilinear(Vector3 a, Vector3 b, Vector3 c, Vector3 d, float x, float y) =>
+                (a * (1 - x) + b * x) * (1 - y) + (c * (1 - x) + d * x) * y;
         }
+
+        private static Vector3 NasaTone(Vector3 nasa, byte[] tone) =>
+            tone == null ? nasa : new(tone[(byte)nasa.X], tone[(byte)nasa.Y], tone[(byte)nasa.Z]);
+
+        private static float SampleNasaLowLight(PhotoTexture texture, bool hasDetail, Vector3 nasa,
+            float u, float v, float filterDegrees) {
+            float step = Math.Max(filterDegrees / 360, 1.5f / texture.Width);
+            float center = hasDetail ? At(u, v) : LunarPhotoBlend.Light(nasa);
+            return .5f * center + .125f * (At(u - step, v) + At(u + step, v)
+                + At(u, v - 2 * step) + At(u, v + 2 * step));
+
+            float At(float longitude, float latitude) => LunarPhotoBlend.Light(
+                NasaTone(BaseSample(texture, null, longitude - MathF.Floor(longitude), latitude), texture.Tone));
+        }
+
+        private static void WriteColor(Vector3 color, float light, byte[] pixels, int index, byte[] tone) {
+            pixels[index] = (byte)(tone[(byte)color.X] * light);
+            pixels[index + 1] = (byte)(tone[(byte)color.Y] * light);
+            pixels[index + 2] = (byte)(tone[(byte)color.Z] * light);
+        }
+
+        private static void SampleColor(PhotoTexture texture, float u, float v, float light, byte[] pixels, int index,
+            byte[] tone) => WriteColor(BaseSample(texture, null, u, v), light, pixels, index, tone);
+
+        private static void SampleColor(LunarRasterCache.Reader tiles, float u, float v, float light, byte[] pixels, int index,
+            byte[] tone) => WriteColor(BaseSample(null, tiles, u, v), light, pixels, index, tone);
 
         private static void GetSample(float u, float v, int width, int height,
             out int a, out int b, out int c, out int d, out float x, out float y) {
@@ -338,22 +372,6 @@ namespace Zakfo.Unphased.Features.atlas {
             d = next + right;
         }
 
-        private static void SampleColor(LunarRasterCache.Reader tiles, float u, float v, float light, byte[] pixels,
-            int index, byte[] tone) {
-            int width = tiles.Width;
-            GetSample(u, v, width, tiles.Height, out int a, out int b, out int c, out int d, out float x, out float y);
-            a = tiles.ColorAt(a % width, a / width);
-            b = tiles.ColorAt(b % width, b / width);
-            c = tiles.ColorAt(c % width, c / width);
-            d = tiles.ColorAt(d % width, d / width);
-            for (int channel = 0; channel < 3; channel++) {
-                int shift = channel * 8;
-                float top = (a >> shift & 255) * (1 - x) + (b >> shift & 255) * x;
-                float bottom = (c >> shift & 255) * (1 - x) + (d >> shift & 255) * x;
-                pixels[index + channel] = (byte)(tone[(byte)(top * (1 - y) + bottom * y)] * light);
-            }
-        }
-
         internal static PhotoTexture LoadColor(Stream stream, int expectedWidth = 8192) {
             var source = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             if (source.PixelWidth != expectedWidth || source.PixelHeight != expectedWidth / 2)
@@ -370,10 +388,42 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal sealed record PhotoTexture(byte[] Color, int Width, int Height) {
             private static long nextGpuId;
+            private PhotoTexture broad;
             internal long GpuId { get; } = Interlocked.Increment(ref nextGpuId);
             internal LunarAtlasAssets.NasaAsset? DetailAsset { get; init; }
             internal byte[]? Tone { get; init; }
+
+            internal PhotoTexture Broad => LazyInitializer.EnsureInitialized(ref broad, BuildBroad);
+
+            private PhotoTexture BuildBroad() {
+                // At about 10 km/post, the area average retains albedo and chroma on regional scales.
+                const int width = 1024;
+                if (Width <= width) return this;
+                int height = Math.Max(1, Height * width / Width);
+                var reduced = new byte[width * height * 3];
+                for (int y = 0; y < height; y++) {
+                    int top = y * Height / height, bottom = (y + 1) * Height / height;
+                    for (int x = 0; x < width; x++) {
+                        int left = x * Width / width, right = (x + 1) * Width / width;
+                        int blue = 0, green = 0, red = 0;
+                        for (int row = top; row < bottom; row++) {
+                            int last = (row * Width + right) * 3;
+                            for (int i = (row * Width + left) * 3; i < last; i += 3) {
+                                blue += Color[i];
+                                green += Color[i + 1];
+                                red += Color[i + 2];
+                            }
+                        }
+                        int count = (right - left) * (bottom - top);
+                        int at = (y * width + x) * 3;
+                        reduced[at] = (byte)((blue + count / 2) / count);
+                        reduced[at + 1] = (byte)((green + count / 2) / count);
+                        reduced[at + 2] = (byte)((red + count / 2) / count);
+                    }
+                }
+                return new PhotoTexture(reduced, width, height);
+            }
         }
-        internal readonly record struct PhotoFrame(BitmapSource Unlit, BitmapSource Lit);
+        internal readonly record struct PhotoFrame(BitmapSource Unlit, BitmapSource Lit, bool UsedGpu = false);
     }
 }

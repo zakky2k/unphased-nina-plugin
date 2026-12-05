@@ -12,12 +12,21 @@ cbuffer Scene : register(b0) {
     float4 observer, right, up, sun;
     float4 crop;       // left, top, dx, dy
     float4 camera;     // distance, tangent, day-side-only detail, night vision
-    float4 shape;      // width, height, terminator blend threshold, Kaguya product coverage enabled
+    float4 shape;      // width, height, minimum incidence for full-size photo data, Kaguya coverage enabled
     float4 layers;     // NASA detail, regional photo, polar preview, lunar radius in km
+    float4 passthrough; // blend enabled, colour, luminosity, filter radius in degrees
+    float4 weights;    // WAC, Kaguya luminosity, early Kaguya detail, regional source is Kaguya
+    float4 detailBand; // automatic Kaguya detail, broad NASA source, minimum NASA filter radius in u, 27k calibration enabled
 };
 
 static const float Pi = 3.14159265358979323846;
 static const float Degrees = 180 / Pi;
+static const float3 LightWeights = float3(.0722, .7152, .2126);
+
+struct PhotoLayer {
+    float4 rgba;      // BGR and coverage weight
+    float lowLight;
+};
 
 // Use the same reduced-argument evaluation as the terrain compute shader.
 float PreciseAtan2(float y, float x) {
@@ -79,38 +88,7 @@ float3 Base(int source, float2 uv, bool discover) {
         + (bl * (1 - f.x) + br * f.x) * f.y;
 }
 
-float4 Overlay(int source, float2 lonlat, bool discover) {
-    if (source == 0) return 0;
-    int4 grid = (int4)maps.Load(int3(0, source, 0));
-    float4 geometry = maps.Load(int3(1, source, 0));
-    float4 options = maps.Load(int3(2, source, 0));
-    float4 gains = maps.Load(int3(3, source, 0));
-    float2 pos;
-    float weight = 1;
-    if (options.x == 1) {
-        float delta = lonlat.x - geometry.x;
-        delta -= 360 * round(delta / 360);
-        pos = float2(delta, geometry.y - lonlat.y) * geometry.z + .5;
-        float2 nativeSize = grid.xy * geometry.w;
-        if (any(pos < -.5) || any(pos > nativeSize + .5)) return 0;
-        if (options.y == 2) {
-            float2 edge = min(pos, nativeSize - pos);
-            weight = smoothstep(0, .02 * geometry.z, min(edge.x, edge.y));
-        }
-        pos /= geometry.w;
-        if (options.y == 1) pos = clamp(pos, .5, grid.xy - .5);
-    } else {
-        float absolute = lonlat.y * geometry.w;
-        if (absolute < max(options.z, gains.w)) return 0;
-        float rho = 2 * layers.w * tan((90 - absolute) * .5 / Degrees) / geometry.z;
-        float s, c;
-        sincos(lonlat.x / Degrees, s, c);
-        float2 plane = rho * float2(s, c * geometry.w);
-        float4 transform = maps.Load(int3(4, source, 0));
-        pos = geometry.xy + float2(dot(transform.xy, plane), dot(transform.zw, plane));
-        if (options.y != 1) weight = smoothstep(options.z, options.w, absolute);
-    }
-    if (weight <= 0) return 0;
+float4 ReadOverlay(int4 grid, float3 gains, float2 pos, bool discover) {
     pos -= .5;
     int2 p = (int2)floor(pos);
     float2 f = frac(pos);
@@ -127,25 +105,81 @@ float4 Overlay(int source, float2 lonlat, bool discover) {
         }
     }
     if (blended.a <= 0) return 0;
-    return float4(clamp(blended.rgb / blended.a * gains.rgb, 0, 255), saturate(blended.a) * weight);
+    return float4(clamp(blended.rgb / blended.a * gains, 0, 255), saturate(blended.a));
+}
+
+float LightDelta(float4 tap, float centre) {
+    return tap.a * (dot(tap.rgb, LightWeights) - centre);
+}
+
+PhotoLayer Overlay(int source, float2 lonlat, float filterDegrees, bool discover) {
+    PhotoLayer result = (PhotoLayer)0;
+    if (source == 0) return result;
+    int4 grid = (int4)maps.Load(int3(0, source, 0));
+    float4 geometry = maps.Load(int3(1, source, 0));
+    float4 options = maps.Load(int3(2, source, 0));
+    float4 gains = maps.Load(int3(3, source, 0));
+    float2 pos;
+    float spread;
+    float weight = 1;
+    if (options.x == 1) {
+        float delta = lonlat.x - geometry.x;
+        delta -= 360 * round(delta / 360);
+        pos = float2(delta, geometry.y - lonlat.y) * geometry.z + .5;
+        float2 nativeSize = grid.xy * geometry.w;
+        if (any(pos < -.5) || any(pos > nativeSize + .5)) return result;
+        if (options.y == 2) {
+            float2 edge = min(pos, nativeSize - pos);
+            weight = smoothstep(0, .02 * geometry.z, min(edge.x, edge.y));
+        }
+        pos /= geometry.w;
+        if (options.y == 1) pos = clamp(pos, .5, grid.xy - .5);
+        spread = filterDegrees * geometry.z / geometry.w;
+    } else {
+        float absolute = lonlat.y * geometry.w;
+        if (absolute < max(options.z, gains.w)) return result;
+        float rho = 2 * layers.w * tan((90 - absolute) * .5 / Degrees) / geometry.z;
+        float s, c;
+        sincos(lonlat.x / Degrees, s, c);
+        float2 plane = rho * float2(s, c * geometry.w);
+        float4 transform = maps.Load(int3(4, source, 0));
+        pos = geometry.xy + float2(dot(transform.xy, plane), dot(transform.zw, plane));
+        if (options.y != 1) weight = smoothstep(options.z, options.w, absolute);
+        spread = filterDegrees * layers.w / (Degrees * geometry.z);
+    }
+    if (weight <= 0) return result;
+    result.rgba = ReadOverlay(grid, gains.rgb, pos, discover);
+    result.rgba.a *= weight;
+    if (spread > 0 && (discover || result.rgba.a > 0)) {
+        float2 step = float2(max(1.5, spread), 0);
+        float light = dot(result.rgba.rgb, LightWeights);
+        float delta = 0;
+        [loop] for (int tap = 0; tap < 4; tap++) {
+            float2 offset = tap < 2 ? step : step.yx;
+            delta += LightDelta(ReadOverlay(grid, gains.rgb, pos + ((tap & 1) == 0 ? -offset : offset), discover), light);
+        }
+        result.lowLight = light + .125 * delta;
+    }
+    return result;
 }
 
 uint WacId(int sector, int level) { return lookup.Load(int3(sector * 2 + level, 1, 0)); }
 bool HasWac(int sector) { return WacId(sector, 0) + WacId(sector, 1) != 0; }
 
-float4 WacSector(int sector, float2 lonlat, bool discover) {
-    float4 colour = Overlay(WacId(sector, 0), lonlat, discover);
-    return colour.a > 0 ? colour : Overlay(WacId(sector, 1), lonlat, discover);
+PhotoLayer WacSector(int sector, float2 lonlat, float filterDegrees, bool discover) {
+    PhotoLayer layer = Overlay(WacId(sector, 0), lonlat, filterDegrees, discover);
+    if (layer.rgba.a > 0) return layer;
+    return Overlay(WacId(sector, 1), lonlat, filterDegrees, discover);
 }
 
-float4 Wac(float2 lonlat, bool discover) {
+PhotoLayer Wac(float2 lonlat, float filterDegrees, bool discover) {
     float east = lonlat.x < 0 ? lonlat.x + 360 : lonlat.x;
     float absolute = abs(lonlat.y);
     int quarter = min(3, (int)(east / 90));
     int hemisphere = lonlat.y >= 0 ? 0 : 5;
     bool polar = absolute >= 60;
-    float4 colour = WacSector(hemisphere + (polar ? 4 : quarter), lonlat, discover);
-    if (!discover && colour.a <= 0) return 0;
+    PhotoLayer layer = WacSector(hemisphere + (polar ? 4 : quarter), lonlat, filterDegrees, discover);
+    if (!discover && layer.rgba.a <= 0) return layer;
     const float boundary = .08;
     float edge = boundary;
     if (polar) {
@@ -157,12 +191,12 @@ float4 Wac(float2 lonlat, bool discover) {
         if (!HasWac(5 - hemisphere + quarter)) edge = min(edge, absolute);
         if (absolute > 60 - boundary) {
             float polarEdge = hemisphere == 0 ? 60.001 : -60.001;
-            float cap = WacSector(hemisphere + 4, float2(lonlat.x, polarEdge), discover).a;
+            float cap = WacSector(hemisphere + 4, float2(lonlat.x, polarEdge), 0, discover).rgba.a;
             if (cap < 1) edge = min(edge, 60 - absolute + boundary * cap);
         }
     }
-    colour.a *= smoothstep(0, boundary, edge);
-    return colour;
+    layer.rgba.a *= smoothstep(0, boundary, edge);
+    return layer;
 }
 
 uint KaguyaId(int2 cell) {
@@ -174,12 +208,12 @@ uint KaguyaId(int2 cell) {
     return lookup.Load(int3(cell.x, cell.y + 2, 0));
 }
 
-float4 Regional(float2 lonlat, bool discover) {
-    if (shape.w == 0) return Overlay((int)layers.y, lonlat, discover);
+PhotoLayer Regional(float2 lonlat, float filterDegrees, bool discover) {
+    if (shape.w == 0) return Overlay((int)layers.y, lonlat, filterDegrees, discover);
     float longitude = lonlat.x >= 180 ? lonlat.x - 360 : lonlat.x;
     int2 cell = int2((int)floor((longitude + 180) / 3), (int)floor((90 - lonlat.y) / 3));
-    float4 colour = Overlay(KaguyaId(cell), lonlat, discover);
-    if (!discover && colour.a <= 0) return 0;
+    PhotoLayer layer = Overlay(KaguyaId(cell), lonlat, filterDegrees, discover);
+    if (!discover && layer.rgba.a <= 0) return layer;
     const float feather = .02;
     float2 fromEdge = float2(longitude + 180 - cell.x * 3, 90 - cell.y * 3 - lonlat.y);
     float edge = feather;
@@ -187,8 +221,8 @@ float4 Regional(float2 lonlat, bool discover) {
     if (3 - fromEdge.x < feather && KaguyaId(cell + int2(1, 0)) == 0) edge = min(edge, 3 - fromEdge.x);
     if (fromEdge.y < feather && KaguyaId(cell + int2(0, -1)) == 0) edge = min(edge, fromEdge.y);
     if (3 - fromEdge.y < feather && KaguyaId(cell + int2(0, 1)) == 0) edge = min(edge, 3 - fromEdge.y);
-    colour.a *= smoothstep(0, feather, edge);
-    return colour;
+    layer.rgba.a *= smoothstep(0, feather, edge);
+    return layer;
 }
 
 float3 Linear(float3 x) {
@@ -210,6 +244,119 @@ uint3 DisplayChannels(float3 colours, float alpha) {
     return (uint3)(channels * alpha);
 }
 
+float3 NasaTone(float3 colours) {
+    int3 at = (int3)clamp(colours, 0, 255);
+    return float3(lookup.Load(int3(at.x, 62, 0)), lookup.Load(int3(at.y, 62, 0)), lookup.Load(int3(at.z, 62, 0)));
+}
+
+PhotoLayer Over(PhotoLayer foreground, PhotoLayer background) {
+    float underneath = (1 - foreground.rgba.a) * background.rgba.a;
+    if (underneath <= 0) return foreground;
+    if (foreground.rgba.a <= 0) return background;
+    float combined = foreground.rgba.a + underneath;
+    float blend = underneath / combined;
+    foreground.rgba = float4(lerp(foreground.rgba.rgb, background.rgba.rgb, blend), combined);
+    foreground.lowLight = lerp(foreground.lowLight, background.lowLight, blend);
+    return foreground;
+}
+
+float4 CalibrationTap(int2 at) {
+    uint packed = lookup.Load(int3(at.x, 63 + at.y, 0));
+    int2 offsets = int2((int)(packed << 16) >> 16, (int)packed >> 16);
+    float2 valid = offsets != -32768;
+    return float4(offsets * valid / 8, valid);
+}
+
+float4 Calibration(float2 uv) {
+    if (detailBand.w == 0) return float4(0, 0, 1, 0);
+    const int2 size = int2(120, 60);
+    float2 pos = uv * size - .5;
+    pos.y = clamp(pos.y, 0, size.y - 1);
+    int2 p = (int2)floor(pos);
+    float2 f = frac(pos);
+    int x0 = (p.x + size.x) % size.x, x1 = (p.x + 1) % size.x;
+    int y1 = min(p.y + 1, size.y - 1);
+    float4 top = lerp(CalibrationTap(int2(x0, p.y)), CalibrationTap(int2(x1, p.y)), f.x);
+    float4 bottom = lerp(CalibrationTap(int2(x0, y1)), CalibrationTap(int2(x1, y1)), f.x);
+    float4 sum = lerp(top, bottom, f.y);
+    return float4(sum.xy / max(sum.zw, 1e-6), sum.zw);
+}
+
+// Keep this in step with LunarPhotoBlend.Combine.
+float3 BlendLayers(float3 nasa, float nasaLow, float3 broadNasa, PhotoLayer wac, PhotoLayer kaguya, float4 match) {
+    float w = weights.x * wac.rgba.a, k = weights.y * kaguya.rgba.a;
+    float detailWeight = (detailBand.x + weights.z) * kaguya.rgba.a;
+    if (max(max(w, k), detailWeight) <= 0) return nasa;
+
+    float nasaLight = dot(nasa, LightWeights), wacLight = dot(wac.rgba.rgb, LightWeights);
+    float upperLow = nasaLow + w * match.z * (1 - passthrough.z) * (wac.lowLight + match.x - nasaLow);
+    float upperDetail = lerp(nasaLight - nasaLow, wacLight - wac.lowLight, w);
+    float residual = dot(kaguya.rgba.rgb, LightWeights) - kaguya.lowLight;
+    float fine = lerp(clamp(residual, -19, 19), residual, detailBand.x);
+    float detail = lerp(upperDetail, fine, detailWeight);
+
+    float darkness = 1 - kaguya.lowLight / 255;
+    float fallback = 70 * darkness * darkness;
+    float incomingLow = kaguya.lowLight + lerp(fallback, match.y, match.w);
+    float broadLight = dot(broadNasa, LightWeights);
+    float brightness = clamp(lerp(upperLow, incomingLow, k) + detail, 0, 255);
+    float3 nasaChroma = nasa - nasaLight;
+    float3 wacChroma = wac.rgba.rgb - wacLight;
+    float3 inheritedChroma = lerp(nasaChroma, broadNasa - broadLight, k);
+    float3 chroma = lerp(lerp(nasaChroma, wacChroma, w) * (1 - k), inheritedChroma, passthrough.y);
+    float brightest = max(1e-6, max(chroma.x, max(chroma.y, chroma.z)));
+    float darkest = max(1e-6, -min(chroma.x, min(chroma.y, chroma.z)));
+    float gamut = min(1, min((255 - brightness) / brightest, brightness / darkest));
+    return brightness + gamut * chroma;
+}
+
+float NasaOverviewLight(float2 uv, bool discover) {
+    return dot(NasaTone(Base(1, float2(frac(uv.x), uv.y), discover)), LightWeights);
+}
+
+float NasaLowLight(float2 uv, float3 nasa, bool discover) {
+    float step = max(passthrough.w / 360, detailBand.z);
+    float center = layers.x != 0 ? NasaOverviewLight(uv, discover) : dot(nasa, LightWeights);
+    float sum = 0;
+    [loop] for (int tap = 0; tap < 4; tap++) {
+        float2 offset = tap < 2 ? float2(step, 0) : float2(0, 2 * step);
+        sum += NasaOverviewLight(uv + ((tap & 1) == 0 ? -offset : offset), discover);
+    }
+    return .5 * center + .125 * sum;
+}
+
+float3 PhotoColour(float2 uv, float2 lonlat, bool discover) {
+    bool blending = passthrough.x != 0;
+    bool isKaguya = blending && weights.w != 0;
+    bool usesKaguya = isKaguya && (detailBand.x > 0 || weights.z > 0);
+    bool needsLowLight = blending && (weights.x > 0 || usesKaguya);
+    float wacFilter = needsLowLight ? passthrough.w : 0;
+    PhotoLayer regional = (PhotoLayer)0, wac = (PhotoLayer)0, kaguya = (PhotoLayer)0;
+    if (!blending || (isKaguya ? usesKaguya : weights.x > 0))
+        regional = Regional(lonlat, isKaguya ? passthrough.w : wacFilter, discover);
+    if (isKaguya) kaguya = regional;
+    else wac = regional;
+    float3 broad = 0;
+    if (detailBand.y != 0 && (discover || kaguya.rgba.a > 0))
+        broad = NasaTone(Base((int)detailBand.y, uv, discover));
+    if (blending && weights.y >= 1 && kaguya.rgba.a >= 1)
+        return BlendLayers(0, 0, broad, wac, kaguya, Calibration(uv));
+    if (blending ? weights.x > 0 && wac.rgba.a < 1 : wac.rgba.a <= 0)
+        wac = Over(wac, Wac(lonlat, wacFilter, discover));
+    if (blending ? weights.x > 0 && wac.rgba.a < 1 : wac.rgba.a <= 0)
+        wac = Over(wac, Overlay((int)layers.z, lonlat, wacFilter, discover));
+    int nasaId = layers.x == 0 ? 1 : (int)layers.x;
+    if (!blending && wac.rgba.a >= 1) return wac.rgba.rgb;
+    float3 nasa = Base(nasaId, uv, discover);
+    if (blending) {
+        nasa = NasaTone(nasa);
+        float nasaLow = needsLowLight && (discover || max(wac.rgba.a, kaguya.rgba.a) > 0)
+            ? NasaLowLight(uv, nasa, discover) : dot(nasa, LightWeights);
+        return BlendLayers(nasa, nasaLow, broad, wac, kaguya, Calibration(uv));
+    }
+    return Mix(nasa, wac.rgba);
+}
+
 uint Pixel(uint2 id, bool discover) {
     float2 p = crop.xy + (float2(id) + .5) * crop.zw;
     float r2 = p.x * p.x + p.y * p.y;
@@ -220,19 +367,16 @@ uint Pixel(uint2 id, bool discover) {
     float latitude = PreciseAtan2(z, sqrt(max(0, 1 - z * z)));
     float2 uv = float2(.5 + longitude / (2 * Pi), .5 - latitude / Pi);
     float2 lonlat = float2(longitude, latitude) * Degrees;
-    float day = camera.z == 0 ? 1 : smoothstep(0, shape.z, dot(normal, sun.xyz));
+    const float feather = .0093; // The same solar-disc feather as LunarShadowRelief.TerminatorBlendLimit.
+    float fullDetail = shape.z < 0 ? min(0, shape.z + feather) : feather;
+    float day = camera.z == 0 ? 1 : smoothstep(shape.z, fullDetail, dot(normal, sun.xyz));
     uint alpha = (uint)clamp((1 - sqrt(r2)) / max(crop.z, crop.w) * 255 + 128, 0, 255);
     float opacity = (float)alpha / 255;
     uint3 colour = 0;
-    if (day > 0) {
-        float4 over = Regional(lonlat, discover);
-        if (over.a <= 0) over = Wac(lonlat, discover);
-        if (over.a <= 0) over = Overlay((int)layers.z, lonlat, discover);
-        float3 rgb = over.a >= 1 ? over.rgb : Mix(Base(layers.x == 0 ? 1 : (int)layers.x, uv, discover), over);
-        colour = DisplayChannels(rgb, opacity);
-    }
+    if (day > 0) colour = DisplayChannels(PhotoColour(uv, lonlat, discover), opacity);
     if (day < 1) {
-        uint3 overview = DisplayChannels(Base(1, uv, discover), opacity);
+        float3 baseColour = Base(1, uv, discover);
+        uint3 overview = DisplayChannels(passthrough.x != 0 ? NasaTone(baseColour) : baseColour, opacity);
         colour = (uint3)round(lerp((float3)overview, (float3)colour, day));
     }
     if (camera.w != 0) colour = uint3(0, 0, (uint)(.7 * dot((float3)colour, float3(.0722, .7152, .2126))));

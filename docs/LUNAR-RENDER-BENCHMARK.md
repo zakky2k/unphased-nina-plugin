@@ -1,5 +1,134 @@
 # Lunar render benchmark
 
+## Standalone runner
+
+From a Windows checkout with Python 3.11 or later, the SDK in
+[global.json](../global.json), and the .NET 8 Desktop Runtime, run:
+
+```powershell
+python tools/lunar-atlas-benchmark.py run --output artifacts/atlas-baseline
+python tools/lunar-atlas-benchmark.py run --output artifacts/atlas-candidate
+python tools/lunar-atlas-benchmark.py compare artifacts/atlas-baseline artifacts/atlas-candidate
+```
+
+The default `portable` profile uses the bundled Moon data for the fixed photo
+and shadow matrix, globe presentation, the globe shadow probe, and elevation
+sampling. The `installed` profile adds the display-mode matrix, detailed photo and
+WAC passes, daylight gating, GPU relief and photo rendering, and tile reuse. It uses the local Atlas
+cache by default. `--cache` selects a different cache root, `--plan` takes any
+render plan below, and `--only` selects one workload at a time and can be
+repeated. `--wac-source` adds an offline WAC cache-build measurement.
+
+For a shadow change, the `globe-shadows` workload times the live globe terminator
+preview, terrain shadow reprojection during rotation, and the settled terrain mask.
+It also times the globe photo, detailed
+shadow reference, and their combined cost on the same fixed camera. The
+`globe-motion` workload measures the WPF presentation baseline and the Earth-facing
+CPU shadow reference.
+
+```powershell
+python tools/lunar-atlas-benchmark.py run --only globe-shadows --output artifacts/atlas-shadow-before
+```
+
+Each run saves `report.html`, `benchmark.json`, detailed logs, and the images
+from the render and motion harnesses. Open the HTML report locally. To compare
+machines, copy either `benchmark.json` or the whole run folder to the same
+computer and run `compare`. The comparison matches workloads by plan and input
+digests. It reports cache differences and unsupported GPU workloads alongside
+the matched results. Lower milliseconds and higher frames per second indicate
+better performance. For comparable presentation results, use the same refresh
+rate and run in an interactive Windows session with N.I.N.A. closed.
+
+## Full display-mode sweep
+
+```powershell
+python tools/lunar-atlas-benchmark.py run --profile installed --only display-modes --output artifacts/atlas-display-comparison
+```
+
+The sweep opens the Atlas control in a test window and measures three warm redraws
+for each combination of **Atlas**, **Photo**, **Globe view** and **Globe photo**, with
+**Full-resolution shadows** off and on, at full disk and each mode's maximum zoom.
+The viewport is 1,280 × 1,024 pixels. Maximum-zoom views are centred on Copernicus.
+Both acceleration profiles replay the
+same UTC times and installed data. CPU-only uses software presentation and disables
+both Atlas GPU renderers. GPU-enabled allows WPF hardware presentation and records
+which photo, shadow, and slope calculations completed on the GPU.
+
+The overview time ends when the replacement disk and its initial mask are ready.
+The settled time includes viewport refinement and the normal delay before it runs.
+Warm-up draws and initial GPU preparation precede measurement. The globe modes
+use a 512-pixel terrain mask for both shadow settings. Their rotation throughput is
+in the separate `globe-motion` workload.
+
+`display-modes/report.html` pairs CPU and GPU settled medians. `display-modes/display-modes.json`
+contains the individual samples, viewport and mask sizes, and completed GPU work.
+
+## Major-release baseline
+
+Use the full installed profile for each major release. Set the release version
+and the saved run folder for the previous major release in the example.
+
+```powershell
+$releaseVersion = '0.12.0.0'
+$previousRun = 'artifacts/previous-major-benchmark'
+$output = "artifacts/release-benchmarks/$releaseVersion"
+python tools/lunar-atlas-benchmark.py run --profile installed --output "$output/run"
+python tools/lunar-atlas-benchmark.py compare $previousRun "$output/run" --output "$output/comparison"
+```
+
+- Record the version, source revision, assembly SHA-256, machine, GPU driver,
+  refresh rate, and selected photo and terrain caches. Keep the fixture views
+  and cache inputs fixed for the comparison.
+- Retain the [full display-mode sweep](#full-display-mode-sweep). Report the
+  median overview and settled times, actual GPU compute use, and shadow raster
+  sizes alongside the stage timings and globe presentation measurements.
+- Use matching workload input hashes, measurement names, and units for
+  release-to-release deltas. Report changes in inputs and any skipped or failed
+  workloads alongside the matching results.
+- Record installed and completed Kaguya product counts at benchmark time and at
+  report time. Map the installed footprints and label the scenes and zooms that
+  use Kaguya. Include the latest brightness calibration and tile-seam checks
+  when coverage has expanded. [Kaguya registration and calibration](LUNAR-KAGUYA-ROLLOUT.md#cache-all-downloaded-products)
+- Save one versioned report with the display-mode results, stage timings, previous
+  run comparison, and coverage snapshot. Keep the run and comparison folders with
+  their JSON, raw samples, logs, and replay plan for the next major release.
+
+### Desktop and MeLE comparison
+
+Run the portable display sweep on the MeLE Quieter from the same source
+snapshot as the desktop run, including any uncommitted benchmark changes.
+Use the [standalone runner prerequisites](#standalone-runner) and an interactive
+Windows session. The sweep uses bundled Moon data and software rendering. It
+times all four modes at full disk and each mode's maximum for the bundled
+assets, with low and high shadow detail.
+
+```powershell
+python tools/lunar-atlas-benchmark.py run --profile portable --only display-modes --display-cpu-only --output artifacts/cpu-display
+```
+
+Copy the MeLE's `benchmark.json` back to the desktop as
+`artifacts/mele-benchmark.json`. The 0.11.26.7 report includes a portable
+desktop reference built from the source checkout. N.I.N.A. was open during
+that run. For another release, run the same sweep on the desktop and set
+`$desktopRun` and `$releaseReport` to that release's files.
+
+```powershell
+$releaseFolder = 'artifacts/lunar-atlas-0.11.26.7-report-20261205'
+$desktopRun = "$releaseFolder/desktop-portable"
+$releaseReport = "$releaseFolder/report.html"
+python tools/lunar-atlas-benchmark.py compare $desktopRun artifacts/mele-benchmark.json --update-report $releaseReport
+```
+
+The report pairs the median settled CPU time for each case and shows how long
+the MeLE took relative to the desktop. It also shows the desktop's GPU-enabled
+times if the matched desktop run includes them. Omit `--display-cpu-only` on the
+desktop to measure both profiles. The comparison requires the full set of 16
+CPU cases and a matching workload input hash. For a comparison with installed
+imagery, give both runs the same prepared cache via `--cache` and retain the
+corresponding CPU-only reference.
+
+## Render matrix and custom plans
+
 The explicit test runs the Atlas's photo, slope and shadow renderers without launching N.I.N.A. It uses
 the normal lunar ephemeris and perspective projection. The exported composites use the selected contrast
 and shadow strength with the Atlas layer order. Labels, the render queue, and display scaling are outside
