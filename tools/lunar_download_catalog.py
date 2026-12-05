@@ -10,7 +10,8 @@ import math
 from pathlib import Path
 
 from kaguya_archive import SOURCE_BYTES
-from lunar_archive import GLOBAL_FILES, wac_bounds
+from lunar_archive import GLOBAL, GLOBAL_FILES, LAYERS, kaguya_bounds, polar_bounds, wac_bounds, wac_dimensions
+from lunar_preview import COPERNICUS_BOUNDS, COPERNICUS_LAYER, WAC_CROPS, WacCrop
 
 TOOLS = Path(__file__).resolve().parent
 KAGUYA_PATH = Path("JAXA/Kaguya/TC-Ortho-v2.0")
@@ -27,6 +28,9 @@ REGIONS = {
     "far": "Far side",
 }
 GLOBAL_REGION = "global"
+CUSTOM_LAYER = "custom"
+EARTH_FACING_LONGITUDES = (-90, 90)
+POLAR_BAND_MIN_LATITUDE = 51
 
 
 @dataclass(frozen=True)
@@ -35,6 +39,7 @@ class SourceFile:
     url: str
     size: int | None
     sha256: str | None = None
+    crop: WacCrop | None = None
 
 
 @dataclass(frozen=True)
@@ -46,17 +51,41 @@ class Product:
     priority: float = 0
     north: int | None = None
     west: int | None = None
+    bounds: tuple[float, float, float, float] = GLOBAL
+
+    @property
+    def key(self):
+        identifier = self.id.lower() if self.layer.startswith("wac-") else self.id
+        return f"{self.layer}:{identifier}"
+
+    @property
+    def name(self):
+        if self.layer == COPERNICUS_LAYER:
+            return f"WAC · {self.files[0].crop.pitch} ppd window"
+        if self.layer.startswith("lola-"):
+            return "North cap" if self.id == "n" else "South cap"
+        return LAYERS.get(self.layer, (self.layer,))[0] if self.id == "global" else self.id
 
     @property
     def bytes(self):
         return sum(item.size or 0 for item in self.files)
+
+    @property
+    def original_count(self):
+        return len(self.files) if self.layer.startswith("wac-") or self.layer == COPERNICUS_LAYER else 1
 
 
 def region_at(latitude, longitude):
     if abs(latitude) >= 60:
         return "polar"
     longitude = (longitude + 180) % 360 - 180
-    return "near" if abs(longitude) < 90 else "far"
+    west, east = EARTH_FACING_LONGITUDES
+    return "near" if west < longitude < east else "far"
+
+
+def on_earth_facing_side(product):
+    west, east = EARTH_FACING_LONGITUDES
+    return west <= product.bounds[0] and product.bounds[2] <= east
 
 
 def latitude_token(latitude):
@@ -77,7 +106,7 @@ def kaguya_products(west=-180, east=180, south=-90, north=90, prefix=KAGUYA_PATH
                      SourceFile(prefix / volume / f"{key}.img", url + ".img", SOURCE_BYTES))
             score = math.cos(math.radians(column + 1.5)) * math.cos(math.radians(latitude + 1.5))
             yield Product(key, KAGUYA_LAYER, region_at(latitude + 1.5, column + 1.5), files, score,
-                          latitude + 3, longitude)
+                          latitude + 3, longitude, kaguya_bounds(longitude, latitude + 3))
 
 
 def wac_recipes_path():
@@ -92,18 +121,17 @@ def wac_products():
         region = region_at((south + north) / 2, (west + east) / 2)
         polar = code.startswith("P")
         for pitch, bands in ((152, (643, 566, 415)), (304, (643,))):
+            width, height = wac_dimensions(code.lower(), pitch)
             if polar:
-                width = height = 9312 if pitch == 152 else 18669
                 sector = f"{'north' if code == 'P900N0000' else 'south'}-{pitch}"
             else:
-                width, height = 90 * pitch, 60 * pitch
                 sector = f"equatorial/{code}"
             files = []
             for index, band in enumerate(bands):
                 name = f"WAC_EMP_{band}NM_{code}_{pitch}P.IMG"
                 files.append(SourceFile(Path("LROC/WAC_EMP") / sector / name, WAC_URL + name,
                                         width * (height + 1) * 4, recipe["hashes"][3 if pitch == 304 else index]))
-            yield Product(code, f"wac-{pitch}", region, tuple(files))
+            yield Product(code, f"wac-{pitch}", region, tuple(files), bounds=(west, south, east, north))
 
 
 def global_products():
@@ -144,7 +172,8 @@ def lola_products():
         image_bytes = 116_250_752 if metres == "120" else 465_003_008
         yield Product(hemisphere, f"lola-{metres}", "polar", tuple(
             SourceFile(folder / (name + suffix), LOLA_URL + name + suffix, size, digest)
-            for suffix, size, digest in ((".lbl", label_bytes, label_hash), (".img", image_bytes, image_hash))))
+            for suffix, size, digest in ((".lbl", label_bytes, label_hash), (".img", image_bytes, image_hash))),
+            bounds=polar_bounds(hemisphere == "n", 75))
 
 
 def download_catalog():
@@ -152,4 +181,14 @@ def download_catalog():
     for products in (kaguya_products(), wac_products(), global_products(), lola_products()):
         for product in products:
             catalog[product.layer].append(product)
+    west, south, east, north = COPERNICUS_BOUNDS
+    for pitch in (152, 304):
+        files = tuple(SourceFile(crop.path, WAC_URL + crop.source_path.name, crop.size, crop.sha256, crop)
+                      for crop in WAC_CROPS if crop.pitch == pitch)
+        catalog[COPERNICUS_LAYER].append(Product(f"wac-{pitch}", COPERNICUS_LAYER, GLOBAL_REGION, files,
+                                                bounds=COPERNICUS_BOUNDS))
+    for product in catalog[KAGUYA_LAYER]:
+        left, bottom, right, top = product.bounds
+        if left < east and right > west and bottom < north and top > south:
+            catalog[COPERNICUS_LAYER].append(product)
     return dict(catalog)

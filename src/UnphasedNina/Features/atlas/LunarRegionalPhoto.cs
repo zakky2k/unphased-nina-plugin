@@ -28,7 +28,9 @@ namespace Zakfo.Unphased.Features.atlas {
         internal const int NativeTileColumns = NativeSize / NativeTileSize, NativeMidColumns = NativeTileColumns / NativeMidReduction;
         internal const int NativeEntries = NativeTileColumns * NativeTileColumns + NativeMidColumns * NativeMidColumns + 2;
         internal const long NativeFileLimit = 3L << 30;
-        internal static readonly LunarRegionalPhoto[] Options = [Wac, Kaguya, NativeKaguya];
+        internal static readonly LunarRegionalPhoto[] Options = [NativeKaguya];
+        internal static bool IsRetiredCache(string name) =>
+            name == Wac.Key + "-installed.tiles" || name == Kaguya.Key + "-installed.tiles";
         private static string SelectionPath => Path.Combine(LunarAtlasAssets.FolderPath, "regional-photo-selected.txt");
         internal string InstalledPath => LunarPolarPhoto.CachePath(Key + "-installed");
         internal long InstalledBytes => LunarAtlasAssets.CacheBytes(InstalledPath);
@@ -52,6 +54,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (File.Exists(SelectionPath)) File.Delete(SelectionPath);
                 return;
             }
+            if (option != NativeKaguya) throw new ArgumentException("Only native Kaguya is available in the Atlas.", nameof(option));
             if (!option.IsInstalled) throw new FileNotFoundException("The selected regional photo cache is missing.");
             string staging = SelectionPath + "." + Guid.NewGuid().ToString("N") + ".part";
             try {

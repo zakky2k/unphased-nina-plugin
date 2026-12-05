@@ -1,5 +1,9 @@
 # Copernicus mid-latitude photo pilot
 
+This records the historical plug-in comparison. The current Atlas uses the
+normal WAC and Kaguya sources. The archive's [Copernicus Preview](LUNAR-ATLAS-SOURCE-ARCHIVE.md#copernicus-preview)
+provides a current source crop, and **Centre on Copernicus** remains available in the plug-in.
+
 North-polar WAC_EMP is the first broad-coverage imagery upgrade. South polar colour and 304 ppd
 polar detail are separate validation work. The 0.11.13.0 Beta adds an opt-in Copernicus test
 window in the same plugin. Wider mid-latitude coverage remains a separate decision.

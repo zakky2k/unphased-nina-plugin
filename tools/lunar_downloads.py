@@ -13,17 +13,22 @@ from threading import Event, Lock, Thread
 import time
 from urllib.error import HTTPError
 
-from lunar_archive import LAYERS
-from lunar_download_catalog import GLOBAL_REGION, KAGUYA_LAYER, REGIONS, download_catalog
+from lunar_archive import CACHE_LOCATION, LAYERS
+from lunar_download_catalog import (CUSTOM_LAYER, EARTH_FACING_LONGITUDES, GLOBAL_REGION, KAGUYA_LAYER,
+                                    POLAR_BAND_MIN_LATITUDE, REGIONS, download_catalog, on_earth_facing_side)
+from lunar_preview import COPERNICUS_BOUNDS, COPERNICUS_LAYER
 from lunar_transfer import (Busy, Stopped, archive_destination, archive_lock, atomic_json, check_stop,
                             completed, download_product, read_json, state_folder)
 
 ACTIVE = {"scanning", "running", "stopping"}
+QUEUED = ACTIVE | {"paused"}
+DIRECT_QUEUES = {CUSTOM_LAYER, COPERNICUS_LAYER}
 GB = 1_000_000_000
 
 
 def default_preferences():
-    return {"regions": [{"id": region, "enabled": True} for region in REGIONS], "reserveGB": 0}
+    return {"regions": [{"id": region, "enabled": True} for region in REGIONS],
+            "reserveGB": 0, "polarSide": "all"}
 
 
 def validate_preferences(value):
@@ -37,7 +42,11 @@ def validate_preferences(value):
         raise ValueError("List each download region once and choose which regions to enable.")
     if type(reserve) is not int or not 0 <= reserve <= 10000:
         raise ValueError("Enter a whole number between 0 and 10,000 GB for the free space reserve.")
-    return {"regions": [{"id": item["id"], "enabled": item["enabled"]} for item in order], "reserveGB": reserve}
+    polar_side = value.get("polarSide", "all")
+    if polar_side not in ("all", "earth-facing"):
+        raise ValueError("Choose both polar caps or their Earth-facing side.")
+    return {"regions": [{"id": item["id"], "enabled": item["enabled"]} for item in order],
+            "reserveGB": reserve, "polarSide": polar_side}
 
 
 def legacy_downloads(exclude=0):
@@ -69,13 +78,17 @@ def marker(root, layer):
 @dataclass
 class Job:
     roots: tuple
+    products: list
+    source_layers: set
+    source_roots: tuple
     phase: str = "scanning"
     detail: str = "Checking archived products…"
-    complete: set = field(default_factory=set)
     unavailable: set = field(default_factory=set)
     current: dict | None = None
+    current_product: str | None = None
     region: str | None = None
     stop: Event = field(default_factory=Event)
+    clear_requested: bool = False
     thread: Thread | None = None
 
 
@@ -83,6 +96,8 @@ class Downloads:
     def __init__(self, settings, catalog=None, transfer=download_product, probe=legacy_downloads):
         self.settings = settings
         self.catalog = catalog if catalog is not None else download_catalog()
+        self.products = {item.key: item for products in self.catalog.values() for item in products}
+        self.selection_file = settings.with_name("lunar-archive-custom.json")
         self.transfer = transfer
         self.probe = probe
         self.lock = Lock()
@@ -90,6 +105,7 @@ class Downloads:
         self.external = set()
         self.probed_at = -10
         self.jobs = {}
+        self.archived = defaultdict(set)
         self.reserved = defaultdict(int)
         self.revision = 0
         try:
@@ -110,75 +126,259 @@ class Downloads:
             atomic_json(self.settings, settings)
             self.preferences = settings
 
+    def archived_keys(self, archive):
+        with self.lock:
+            return self.archived[archive].copy()
+
+    def record_inventory(self, archive, layers, before):
+        saved = set()
+        for layer in layers:
+            for entry in layer["products"]:
+                product = self.products.get(entry["id"])
+                if product is None:
+                    continue
+                originals = {file["name"].lower() for file in entry["files"]
+                             if not file["cache"] and file["location"] != CACHE_LOCATION}
+                if product.layer.startswith("wac-") or product.layer == COPERNICUS_LAYER:
+                    downloaded = all(file.path.name.lower() in originals for file in product.files)
+                else:
+                    downloaded = bool(originals)
+                entry["downloaded"] = downloaded
+                if downloaded:
+                    saved.add(product.key)
+        with self.lock:
+            # Keep transfers that finished while the filesystem scan was in progress.
+            self.archived[archive] = saved | (self.archived[archive] - before)
+
+    def read_selections(self):
+        previous = read_json(self.selection_file, {})
+        return {
+            path: list(dict.fromkeys(key for key in keys if isinstance(key, str) and key in self.products))
+            for path, keys in previous.items() if isinstance(keys, list)
+        } if isinstance(previous, dict) else {}
+
+    def update_selection(self, archive, key, selected, band_south=None, band_side="all"):
+        if type(selected) is not bool:
+            raise ValueError("Choose a published tile and whether to include it in custom downloads.")
+        if band_side not in ("all", "earth-facing") or (band_south is None and band_side != "all"):
+            raise ValueError("Choose the full polar ring or its Earth-facing side.")
+        if band_south is not None:
+            if (key is not None or type(band_south) is not int or band_south % 3
+                    or not (-90 <= band_south <= -POLAR_BAND_MIN_LATITUDE - 3
+                            or POLAR_BAND_MIN_LATITUDE <= band_south <= 87)):
+                raise ValueError(f"Choose a 3-degree Kaguya latitude band between {POLAR_BAND_MIN_LATITUDE} and 90 degrees.")
+            west, east = EARTH_FACING_LONGITUDES if band_side == "earth-facing" else (-180, 180)
+            targets = [item.key for item in self.catalog.get(KAGUYA_LAYER, ())
+                       if item.bounds[1] == band_south and item.bounds[3] == band_south + 3
+                       and west <= item.bounds[0] and item.bounds[2] <= east]
+        elif isinstance(key, str) and key in self.products:
+            targets = [key]
+        else:
+            raise ValueError("Choose a published tile to include in custom downloads.")
+        with self.lock, archive_lock(self.settings.parent, "custom-selections"):
+            job = self.jobs.get(CUSTOM_LAYER)
+            if job and job.phase in ACTIVE:
+                raise Busy("Stop custom downloads before changing the selection.")
+            path = str(archive)
+            selections = self.read_selections()
+            keys = selections.get(path, [])
+            if selected:
+                blocked = self.blocked_products(read_json(marker(archive, CUSTOM_LAYER), {}))
+                additions = [target for target in targets if target not in self.archived[archive] and target not in blocked]
+                selection = list(dict.fromkeys([*keys, *additions]))
+            else:
+                dismissed = set(targets)
+                selection = [item for item in keys if item not in dismissed]
+            if selection == keys:
+                return
+            selections[path] = selection
+            atomic_json(self.selection_file, selections)
+
+    def footprints(self):
+        def footprint(item, layer):
+            bounds = item.bounds
+            if layer == COPERNICUS_LAYER:
+                west, south, east, north = COPERNICUS_BOUNDS
+                bounds = (max(west, bounds[0]), max(south, bounds[1]), min(east, bounds[2]), min(north, bounds[3]))
+            return {"id": item.key, "name": item.name, "bounds": bounds, "sourceLayer": item.layer,
+                    "region": item.region,
+                    "originals": item.original_count}
+
+        return [
+            {"id": layer, "name": LAYERS.get(layer, (layer,))[0],
+             "color": LAYERS.get(layer, ("", "#478de4"))[1],
+             "products": [footprint(item, layer) for item in products]}
+            for layer, products in self.catalog.items()
+        ]
+
+    @staticmethod
+    def checkpoint_key(layer, product):
+        return product.key if layer in DIRECT_QUEUES else product.id
+
     def get_state(self, archive):
         external = self.external_layers()
         with self.lock:
             enabled = {item["id"] for item in self.preferences["regions"] if item["enabled"]} | {GLOBAL_REGION}
-            layers = []
-            for layer, products in self.catalog.items():
-                selected = [item for item in products if item.region in enabled]
-                job = self.jobs.get(layer)
-                if job and job.roots[0] != archive and job.phase not in ACTIVE:
-                    job = None
+            saved = self.archived[archive]
+            layers, chosen, queued, downloading = [], set(), set(), set()
+            custom = [self.products[key] for key in self.read_selections().get(str(archive), ())]
+            for layer, products in (*self.catalog.items(), (CUSTOM_LAYER, custom)):
+                selected = products if layer in DIRECT_QUEUES else [
+                    item for item in products if item.region in enabled
+                    and (item.region != "polar" or self.preferences["polarSide"] == "all" or on_earth_facing_side(item))]
+                running = self.jobs.get(layer)
+                job = running if running and running.roots[0] == archive else None
+                cleared = False
                 if job:
-                    complete = sum(item.id in job.complete for item in selected)
-                    unavailable = sum(item.id in job.unavailable for item in selected)
-                    phase = job.phase
-                    detail = job.detail
-                    if phase == "complete" and complete + unavailable < len(selected):
-                        phase, detail = "paused", "More products are enabled. Resume to add them."
+                    blocked = job.unavailable
+                    phase, detail = job.phase, job.detail
                 else:
                     checkpoint = read_json(marker(archive, layer), {}) if archive.is_dir() else {}
-                    phase = "paused" if isinstance(checkpoint, dict) and checkpoint else "idle"
-                    detail, complete, unavailable = "", None, None
-                if layer in external and phase not in ACTIVE:
+                    cleared = isinstance(checkpoint, dict) and checkpoint.get("queued") is False
+                    phase = "paused" if isinstance(checkpoint, dict) and checkpoint and not cleared else "idle"
+                    blocked = self.blocked_products(checkpoint)
+                    detail = ""
+                tile_keys = {item.key for item in products}
+                selected_keys = {item.key for item in selected}
+                downloaded = len(tile_keys & saved)
+                unavailable = ({item.key for item in products if self.checkpoint_key(layer, item) in blocked}
+                               if layer != CUSTOM_LAYER
+                               else blocked & self.products.keys()) - saved
+                remaining = selected_keys - saved - unavailable
+                current = job.current_product if job and job.phase in ACTIVE else None
+                transferring = current is not None and current not in saved and current not in unavailable
+                if transferring:
+                    downloading.add(current)
+                waiting = remaining - {current}
+                if phase not in ACTIVE:
+                    all_saved = bool(products) and downloaded == len(products)
+                    if all_saved or (not remaining and selected_keys and not job):
+                        phase, detail = "complete", ""
+                    elif remaining and phase == "complete":
+                        phase, detail = "paused", "More products are selected. Resume to add them."
+                if cleared and layer != CUSTOM_LAYER:
+                    waiting.clear()
+                waiting_is_queued = phase in QUEUED
+                (queued if waiting_is_queued else chosen).update(waiting)
+                own_counts = None
+                if layer in DIRECT_QUEUES:
+                    own_counts = (0, len(waiting), int(transferring)) if waiting_is_queued else (
+                        len(waiting), 0, int(transferring))
+                other_archive = running and running is not job and running.phase in ACTIVE
+                if other_archive:
+                    job, phase, detail = running, running.phase, running.detail
+                clearable = not other_archive and (phase in QUEUED or
+                    (bool(products) if layer == CUSTOM_LAYER else bool(waiting) and not cleared))
+                if cleared and layer != CUSTOM_LAYER and remaining:
+                    detail = "Queue cleared. Use Start to add eligible downloads."
+                if phase not in ACTIVE and (layer in external or layer in DIRECT_QUEUES
+                                            and any(item.key in remaining and item.layer in external for item in selected)):
                     phase, detail = "external", "A PowerShell transfer is using this layer."
-                layers.append({"id": layer, "name": LAYERS.get(layer, (layer,))[0], "phase": phase, "detail": detail,
-                               "total": len(selected), "bytes": sum(item.bytes for item in selected),
-                               "completed": complete, "unavailable": unavailable,
-                               "archivePath": str(job.roots[0]) if job else str(archive),
-                               "current": job.current if job else None, "region": job.region if job else None})
-            return {"preferences": self.preferences, "regions": REGIONS, "layers": layers, "revision": self.revision}
+                name = "Custom downloads" if layer == CUSTOM_LAYER else LAYERS.get(layer, (layer,))[0]
+                layers.append((tile_keys, own_counts, {"id": layer, "name": name, "phase": phase, "detail": detail,
+                                         "catalogTotal": len(products), "downloaded": downloaded,
+                                         "total": len(selected), "remaining": len(remaining),
+                                         "bytes": sum(self.products[key].bytes for key in remaining),
+                                         "clearable": clearable, "clearing": bool(job and job.clear_requested),
+                                         "completed": len(selected_keys & saved),
+                                         "unavailableKeys": sorted(unavailable),
+                                         "archivePath": str(job.roots[0]) if job else str(archive),
+                                         "currentProduct": job.current_product if job else None,
+                                         "current": job.current if job else None, "region": job.region if job else None}))
+            queued -= downloading
+            chosen -= queued | downloading
+            pending = chosen | queued | downloading
+            for tile_keys, own_counts, layer in layers:
+                counts = own_counts if own_counts is not None else (len(tile_keys & chosen), len(tile_keys & queued),
+                                                                  len(tile_keys & downloading))
+                layer.update(chosen=counts[0], queued=counts[1], downloading=counts[2],
+                             unavailable=sum(key in tile_keys and key not in pending for key in layer["unavailableKeys"]))
+            return {"preferences": self.preferences, "regions": REGIONS, "layers": [layer for _, _, layer in layers],
+                    "revision": self.revision, "polarBands": KAGUYA_LAYER in self.catalog,
+                    "polarBandEarthFacing": EARTH_FACING_LONGITUDES,
+                    "polarBandMinLatitude": POLAR_BAND_MIN_LATITUDE,
+                    "archivePath": str(archive),
+                    "selection": [{"id": item.key, "name": item.name, "layer": LAYERS.get(item.layer, (item.layer,))[0]}
+                                  for item in custom]}
 
-    def action(self, layer, action, archive, overflow=()):
-        if layer not in self.catalog or not isinstance(action, str) or action not in {"start", "resume", "stop"}:
-            raise ValueError("Choose a downloadable layer and Start, Stop, or Resume.")
-        external = self.external_layers(refresh=True) if action != "stop" else set()
+    def action(self, layer, action, archive, overflow=(), source_roots=()):
+        if (layer not in self.catalog and layer != CUSTOM_LAYER) or action not in ("start", "resume", "stop", "clear"):
+            raise ValueError("Choose a downloadable layer and Start, Stop, Resume, or Clear queue.")
+        external = self.external_layers(refresh=True) if action in ("start", "resume") else set()
         with self.lock:
             active = self.jobs.get(layer)
-            if action == "stop":
+            if action == "clear":
                 if active and active.phase in ACTIVE:
+                    if active.roots[0] != archive:
+                        raise Busy("Open the archive with the active queue before clearing it.")
+                    active.clear_requested = True
+                    active.stop.set()
+                    active.phase, active.detail = "stopping", "Clearing the queue and saving the partial file…"
+                else:
+                    with archive_lock(archive, f"queue-{layer}"):
+                        self.clear_queue(layer, archive)
+                return
+            if action == "stop":
+                if active and active.phase in ACTIVE and not active.clear_requested:
                     active.stop.set()
                     active.phase, active.detail = "stopping", "Saving the current partial file…"
                 return
-            if layer in external:
+            products = ([self.products[key] for key in self.read_selections().get(str(archive), ())]
+                        if layer == CUSTOM_LAYER else self.catalog[layer])
+            if not products:
+                raise ValueError("Select at least one tile on the globe.")
+            source_layers = {item.layer for item in products if item.key not in self.archived[archive]}
+            if source_layers & external:
                 raise Busy("This layer is currently downloading in PowerShell. Resume here after that batch stops.")
-            if active and active.phase in ACTIVE:
-                raise Busy("This layer already has an active download.")
+            if any(job.phase in ACTIVE and (name == layer or job.source_layers & source_layers)
+                   for name, job in self.jobs.items()):
+                raise Busy("Stop the active download that shares this source layer before starting this queue.")
             roots = tuple(dict.fromkeys((archive, *overflow)))
-            job = Job(roots)
+            job = Job(roots, products, source_layers, tuple(dict.fromkeys((*roots, *source_roots))))
             self.jobs[layer] = job
             job.thread = Thread(target=self.run, args=(layer, job), daemon=True, name=f"download-{layer}")
             job.thread.start()
 
     def checkpoint(self, layer, job):
-        atomic_json(marker(job.roots[0], layer), {"unavailable": sorted(job.unavailable)})
+        atomic_json(marker(job.roots[0], layer), {"queued": True, "unavailable": sorted(job.unavailable)})
+
+    def clear_queue(self, layer, archive):
+        path = marker(archive, layer)
+        unavailable = self.blocked_products(read_json(path, {}))
+        atomic_json(path, {"queued": False, "unavailable": sorted(unavailable)})
+        if layer == CUSTOM_LAYER:
+            with archive_lock(self.settings.parent, "custom-selections"):
+                selections = self.read_selections()
+                if selections.pop(str(archive), None):
+                    atomic_json(self.selection_file, selections)
+        if (job := self.jobs.get(layer)) and job.roots[0] == archive:
+            del self.jobs[layer]
+
+    @staticmethod
+    def blocked_products(checkpoint):
+        names = checkpoint.get("unavailable", []) if isinstance(checkpoint, dict) else []
+        return {name for name in names if isinstance(name, str)} if isinstance(names, list) else set()
 
     def scan(self, layer, job):
-        path = marker(job.roots[0], layer)
-        old = read_json(path, {})
-        unavailable = old.get("unavailable", []) if isinstance(old, dict) else []
-        missing = {item for item in unavailable if isinstance(item, str)} if isinstance(unavailable, list) else set()
+        archive = job.roots[0]
+        path = marker(archive, layer)
+        missing = self.blocked_products(read_json(path, {}))
+        archived = self.archived_keys(archive)
         queues = defaultdict(deque)
-        done = set()
-        for item in sorted(self.catalog[layer], key=lambda value: (-value.priority, value.id)):
+        done, verified = set(), set()
+        products = (job.products if layer in DIRECT_QUEUES
+                    else sorted(job.products, key=lambda value: (-value.priority, value.id)))
+        for item in products:
             check_stop(job.stop)
-            if any(completed(item, root) for root in job.roots):
-                done.add(item.id)
-            elif item.id not in missing:
-                queues[item.region].append(item)
+            key = self.checkpoint_key(layer, item)
+            if item.key in archived or any(completed(item, root) for root in job.roots):
+                done.add(key)
+                verified.add(item.key)
+            elif key not in missing:
+                queues[GLOBAL_REGION if layer in DIRECT_QUEUES else item.region].append(item)
         with self.lock:
-            job.complete, job.unavailable = done, missing - done
+            self.archived[archive].update(verified)
+            job.unavailable = missing - done
         self.checkpoint(layer, job)
         return queues
 
@@ -196,32 +396,43 @@ class Downloads:
 
     def run(self, layer, job):
         phase, detail = "paused", "Download stopped. Resume to continue from saved files."
-        try:
-            with ExitStack() as locks:
+        with ExitStack() as locks:
+            owns_queue = False
+            try:
+                locks.enter_context(archive_lock(job.roots[0], f"queue-{layer}"))
+                owns_queue = True
                 for root in sorted(job.roots, key=str):
-                    locks.enter_context(archive_lock(root, layer))
+                    for source in sorted(job.source_layers):
+                        locks.enter_context(archive_lock(root, source))
                 queues = self.scan(layer, job)
                 phase, detail = self.run_queue(layer, job, queues)
-        except Stopped:
-            pass
-        except (OSError, ValueError, HTTPException) as error:
-            phase, detail = "paused", str(error)
-        finally:
-            with self.lock:
-                job.phase, job.detail, job.current, job.region = phase, detail, None, None
+            except Stopped:
+                pass
+            except (OSError, ValueError, HTTPException) as error:
+                phase, detail = "paused", str(error)
+            finally:
+                with self.lock:
+                    if job.clear_requested and owns_queue:
+                        try:
+                            self.clear_queue(layer, job.roots[0])
+                        except OSError as error:
+                            phase, detail = "paused", f"The queue could not be cleared. {error}"
+                    locks.close()
+                    job.phase, job.detail, job.current, job.region = phase, detail, None, None
+                    job.current_product, job.clear_requested = None, False
 
     def run_queue(self, layer, job, queues):
         while True:
             with self.lock:
                 check_stop(job.stop)
-                order = [GLOBAL_REGION] + [item["id"] for item in self.preferences["regions"] if item["enabled"]]
-                product = next((queues[region].popleft() for region in order if queues[region]), None)
+                product = self.next_product(queues)
                 if product is None:
                     if any(queues.values()):
-                        return "paused", "Remaining products are in disabled regions. Enable a region and resume."
+                        return "paused", "Remaining products are outside the enabled coverage. Expand coverage and resume."
                     return "complete", "Selected downloads finished."
                 job.phase, job.region, job.detail = "running", product.region, product.id
                 job.current = None
+                job.current_product = product.key
 
             def progress(name, size, total, note):
                 with self.lock:
@@ -229,18 +440,36 @@ class Downloads:
 
             try:
                 with self.destination(product, job.roots) as root:
-                    self.transfer(product, root, job.stop, progress)
+                    if product.layer == COPERNICUS_LAYER:
+                        self.transfer(product, root, job.stop, progress, source_roots=job.source_roots)
+                    else:
+                        self.transfer(product, root, job.stop, progress)
             except HTTPError as error:
                 error.close()
-                if layer != KAGUYA_LAYER or error.code != 404:
+                if product.layer != KAGUYA_LAYER or error.code != 404:
                     raise
                 with self.lock:
-                    job.unavailable.add(product.id)
+                    job.unavailable.add(self.checkpoint_key(layer, product))
+                    job.current_product = job.current = None
                 self.checkpoint(layer, job)
             else:
                 with self.lock:
-                    job.complete.add(product.id)
+                    self.archived[job.roots[0]].add(product.key)
+                    job.current_product = job.current = None
                     self.revision += 1
+
+    def next_product(self, queues):
+        order = [GLOBAL_REGION] + [item["id"] for item in self.preferences["regions"] if item["enabled"]]
+        for region in order:
+            queue = queues[region]
+            if region == "polar" and self.preferences["polarSide"] == "earth-facing":
+                product = next((item for item in queue if on_earth_facing_side(item)), None)
+                if product is not None:
+                    queue.remove(product)
+                    return product
+            elif queue:
+                return queue.popleft()
+        return None
 
     def close(self):
         with self.lock:

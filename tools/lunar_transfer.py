@@ -78,7 +78,8 @@ def completed(product, root):
     if product.layer == KAGUYA_LAYER:
         image = root / product.files[-1].path
         return has_complete_source(image, file_size(image))
-    return all(file_size(root / item.path) == item.size for item in product.files)
+    return all(file_size(root / item.path) == item.size and
+               (item.crop is None or (root / item.path).with_suffix(".json").is_file()) for item in product.files)
 
 
 def stored_bytes(product, root):
@@ -153,7 +154,8 @@ def validate_kaguya_label(product, data):
 
 
 def open_source(url, opener=SOURCE_OPENER, method="GET", **headers):
-    request = Request(url, headers={"Accept-Encoding": "identity", **headers}, method=method)
+    request = Request(url, headers={"Accept-Encoding": "identity", "User-Agent": "Unphased-Lunar-Atlas-Archive/1.0",
+                                    **headers}, method=method)
     response = opener(request, timeout=15)
     if url.startswith("https:") and not response.geturl().startswith("https:"):
         response.close()
@@ -210,21 +212,63 @@ def receive(item, path, stop, progress, opener):
             raise OSError(f"Transfer ended at {received:,} of {item.size:,} bytes for {item.path.name}.")
 
 
-def download_file(item, path, stop, progress, opener, validate=None, verify_existing=False):
+def receive_wac_crop(item, path, stop, progress, opener, source_roots):
+    crop = item.crop
+    written = file_size(path)
+    if written > crop.size:
+        raise ValueError(f"The partial WAC window is larger than expected: {path.name}.")
+    first_row = written // crop.row_bytes
+    if first_row == crop.height:
+        return
+    original = next((candidate for root in source_roots
+                     if file_size(candidate := root / crop.source_path) == crop.source_bytes), None)
+    start = crop.row_offset(first_row)
+    end = crop.row_offset(crop.height - 1) + crop.row_bytes - 1
+    note = "Extracting from the archived WAC sector" if original else None
+    incoming = original.open("rb") if original else open_source(item.url, opener, Range=f"bytes={start}-{end}")
+    with incoming, path.open("a+b") as output:
+        if not original and (incoming.status != 206 or incoming.headers.get("Content-Range") !=
+                             f"bytes {start}-{end}/{crop.source_bytes}"):
+            raise ValueError(f"The publisher did not return the requested WAC sector window: {item.path.name}.")
+        output.truncate(first_row * crop.row_bytes)
+        progress(item.path.name, first_row * crop.row_bytes, crop.size, note)
+        for row in range(first_row, crop.height):
+            check_stop(stop)
+            if original:
+                incoming.seek(crop.row_offset(row))
+            strip = incoming.read(crop.row_bytes)
+            if len(strip) != crop.row_bytes:
+                raise OSError(f"The WAC window ended early: {item.path.name}.")
+            output.write(strip)
+            progress(item.path.name, (row + 1) * crop.row_bytes, crop.size, note)
+            if not original and row + 1 < crop.height:
+                gap = crop.stride - crop.row_bytes
+                if len(incoming.read(gap)) != gap:
+                    raise OSError(f"The WAC sector range ended between rows: {item.path.name}.")
+
+
+def download_file(item, path, stop, progress, opener, validate=None, verify_existing=False, source_roots=()):
+    metadata = path.with_suffix(".json") if item.crop else None
     if path.exists():
         size = file_size(path)
         if item.size is not None and size != item.size or item.size is None and not 0 < size <= LABEL_LIMIT:
             raise ValueError(f"Unexpected size for existing file {path.name}. Inspect it before resuming.")
         if validate is not None:
             validate(path.read_bytes())
-        if verify_existing and item.sha256 and checksum(path, stop) != item.sha256.lower():
+        missing_metadata = metadata is not None and not metadata.is_file()
+        if (verify_existing or missing_metadata) and item.sha256 and checksum(path, stop) != item.sha256.lower():
             raise ValueError(f"SHA-256 mismatch for existing file {path.name}.")
+        if missing_metadata:
+            atomic_json(metadata, item.crop.metadata(item.url))
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     staged = partial_path(path)
     for attempt in range(3):
         try:
-            receive(item, staged, stop, progress, opener)
+            if item.crop:
+                receive_wac_crop(item, staged, stop, progress, opener, source_roots)
+            else:
+                receive(item, staged, stop, progress, opener)
             break
         except HTTPError as error:
             error.close()
@@ -242,15 +286,17 @@ def download_file(item, path, stop, progress, opener, validate=None, verify_exis
         raise ValueError(f"SHA-256 mismatch for {item.path.name}. Inspect its partial file before resuming.")
     if path.exists():
         raise Busy(f"Another download created {path.name} while this transfer was running.")
+    if metadata is not None:
+        atomic_json(metadata, item.crop.metadata(item.url))
     staged.replace(path)
 
 
-def download_product(product, root, stop, progress, opener=SOURCE_OPENER, verify_existing=False):
+def download_product(product, root, stop, progress, opener=SOURCE_OPENER, verify_existing=False, source_roots=()):
     check_stop(stop)
     kaguya = product.layer == KAGUYA_LAYER
     for item in product.files:
         validator = (lambda data: validate_kaguya_label(product, data)) if kaguya and item.path.suffix == ".lbl" else None
-        download_file(item, root / item.path, stop, progress, opener, validator, verify_existing)
+        download_file(item, root / item.path, stop, progress, opener, validator, verify_existing, source_roots or (root,))
     if kaguya:
         image = root / product.files[-1].path
         digest_file = image.with_suffix(".sha256")

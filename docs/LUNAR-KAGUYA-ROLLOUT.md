@@ -80,13 +80,13 @@ uses the local internet connection and can run while Codex is closed.
 
 ### Copernicus native cache
 
-The local 0.11.23.0 Beta adds **Copernicus Kaguya native · 7.4 m/pixel** under
-**Base photo → Copernicus regional photos (test)**. Choose **Import local cache…**
+The native Kaguya option is available under **Base photo → Regional photos**.
+Choose **Import local cache…**
 and select the prepared `.tiles` if another installation needs the cache. Use
 **Centre on Copernicus** and set the Atlas to **2026-01-29 10:00 UTC** for the
 comparison. Set **Shadow intensity** to **0%** to inspect the source photo.
 The source keeps residual lighting. WAC or NASA covers ground outside the
-regional photo. The existing 21 m Moon Trek pilot is another selectable photo.
+regional photo.
 
 The 16 PDS originals cover 3–15°N, 27–15°W, joined into a 49,152 × 49,152
 grid at 4,096 ppd. The source post is at the reported upper-left coordinate.

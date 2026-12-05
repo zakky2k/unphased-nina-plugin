@@ -5,19 +5,18 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
-import json
 import os
 from pathlib import Path
 import re
 from urllib.parse import quote
-from zipfile import BadZipFile, ZipFile
 
 from kaguya_archive import has_complete_source, product_location
+from lunar_preview import COPERNICUS_BOUNDS, COPERNICUS_LAYER, WAC_CROPS_BY_NAME
 
 GLOBAL = (-180, -90, 180, 90)
+CACHE_LOCATION = "Installed cache"
 LAYERS = {
     "kaguya-source": ("Kaguya originals", "#478de4"),
-    "kaguya-cache": ("Kaguya viewer tiles", "#52bcca"),
     "wac-152": ("LROC WAC · 152 ppd", "#eca35c"),
     "wac-304": ("LROC WAC · 304 ppd", "#e87c6b"),
     "nasa-2025": ("NASA 2025 photo · 27K", "#8ecdf8"),
@@ -28,8 +27,7 @@ LAYERS = {
     "elevation-16": ("Global elevation · 16 ppd", "#a4cd77"),
     "lola-60": ("LOLA polar elevation · 60 m", "#f0ca6c"),
     "lola-120": ("LOLA polar elevation · 120 m", "#c2bb79"),
-    "copernicus-kaguya": ("Copernicus · Moon Trek Kaguya", "#c18deb"),
-    "copernicus-wac-304": ("Copernicus · WAC pilot", "#f48aa5"),
+    COPERNICUS_LAYER: ("Copernicus Preview", "#c18deb"),
     "robbins": ("Robbins crater catalogue", "#c2cfdb"),
 }
 GLOBAL_FILES = {
@@ -54,7 +52,6 @@ WAC_SOURCE = re.compile(rf"wac_emp_\d{{3}}nm_({WAC_CODE})_(152|304)p\.img")
 WAC_CACHE = re.compile(rf"wac-emp-({WAC_CODE})-(152|304)(?:-installed)?\.tiles")
 LOLA_SOURCE = re.compile(r"ldem_75([ns])_(60|120)m\.img")
 LOLA_CACHE = re.compile(r"polar-(60|120)([ns])\.tiles")
-REGIONAL_CACHE = re.compile(r"(copernicus-kaguya(?:-native)?|copernicus-wac-304)(?:-installed)?\.tiles")
 IMAGE_EXTENSIONS = {".img", ".tif", ".jpg", ".tiles", ".zlib", ".gz", ".zip"}
 
 
@@ -72,30 +69,24 @@ def polar_bounds(north, latitude):
     return (-180, latitude, 180, 90) if north else (-180, -90, 180, -latitude)
 
 
+def kaguya_bounds(west, north):
+    west = (west + 180) % 360 - 180
+    return west, north - 3, west + 3, north
+
+
+def wac_dimensions(code, pitch):
+    if code.startswith("p900"):
+        size = 9312 if pitch == 152 else 18669
+        return size, size
+    return 90 * pitch, 60 * pitch
+
+
 def wac_bounds(code):
     north = code[4] == "n"
     if code.startswith("p900"):
         return polar_bounds(north, 60)
     west = (int(code[5:]) // 10 - 45 + 180) % 360 - 180
     return (west, 0, west + 90, 60) if north else (west, -60, west + 90, 0)
-
-
-def regional_bounds(path):
-    try:
-        with ZipFile(path) as archive:
-            if archive.getinfo("manifest.json").file_size > 65536:
-                return None
-            manifest = json.loads(archive.read("manifest.json"))
-        sample = manifest["geometry"]
-        pitch = float(sample["pixelsPerDegree"])
-        west = float(sample["westSampleCentre"]) - .5 / pitch
-        north = float(sample["northSampleCentre"]) + .5 / pitch
-        east = west + float(manifest["width"]) / pitch
-        south = north - float(manifest["height"]) / pitch
-        if -90 <= south < north <= 90 and 0 < east - west <= 360 and -181 <= west <= 180:
-            return west, south, east, north
-    except (OSError, BadZipFile, KeyError, TypeError, ValueError, ZeroDivisionError):
-        return None
 
 
 def classify(path, size):
@@ -107,12 +98,17 @@ def classify(path, size):
         preview = {".jpg": "jpeg", ".tiles": "preview"}.get(path.suffix.lower()) if layer.startswith("nasa-") else None
         return Coverage(layer, "global", LAYERS[layer][0], GLOBAL, expected is None, preview)
 
-    location = product_location(path.stem) if path.suffix.lower() in {".img", ".tiles"} else None
+    if crop := WAC_CROPS_BY_NAME.get(name):
+        if size == crop.size and path.with_suffix(".json").is_file():
+            return Coverage(COPERNICUS_LAYER, f"wac-{crop.pitch}", f"WAC · {crop.pitch} ppd window",
+                            COPERNICUS_BOUNDS,
+                            preview=f"wac-crop:{crop.width}:{crop.height}" if crop.wave == 643 else None)
+        return None
+
+    location = product_location(path.stem) if path.suffix.lower() == ".img" else None
     if location:
         west, north = location
-        bounds = (west, north - 3, west + 3, north)
-        if path.suffix.lower() == ".tiles":
-            return Coverage("kaguya-cache", path.stem, path.stem, bounds, True, "overview")
+        bounds = kaguya_bounds(west, north)
         if has_complete_source(path, size):
             return Coverage("kaguya-source", path.stem, path.stem, bounds, False, "kaguya")
         return None
@@ -122,35 +118,27 @@ def classify(path, size):
     if source or cached or name in {"wac-emp-north-152.tiles", "wac-emp-north-152-installed.tiles"}:
         code, pitch = (source or cached).groups() if source or cached else ("p900n0000", "152")
         if source:
-            if code.startswith("p900"):
-                width = height = 9312 if pitch == "152" else 18669
-            else:
-                width, height = 90 * int(pitch), 60 * int(pitch)
+            width, height = wac_dimensions(code, int(pitch))
             if size != width * (height + 1) * 4:
                 return None
         return Coverage(f"wac-{pitch}", code, code.upper(), wac_bounds(code), source is None,
-                        None if source else "tile")
+                        f"wac:{width}:{height}" if source else "tile")
 
     if original := LOLA_SOURCE.fullmatch(name):
         hemisphere, metres = original.groups()
         expected = 116_250_752 if metres == "120" else 465_003_008
         if size == expected and path.with_suffix(".lbl").is_file():
+            samples = 7624 if metres == "120" else 15248
             return Coverage(f"lola-{metres}", hemisphere, f"LOLA {'north' if hemisphere == 'n' else 'south'} cap",
-                            polar_bounds(hemisphere == "n", 75))
+                            polar_bounds(hemisphere == "n", 75), preview=f"lola:{samples}:{samples}")
     if converted := LOLA_CACHE.fullmatch(name):
         metres, hemisphere = converted.groups()
         return Coverage(f"lola-{metres}", hemisphere, f"LOLA {'north' if hemisphere == 'n' else 'south'} cap",
                         polar_bounds(hemisphere == "n", 75), True)
-    if regional := REGIONAL_CACHE.fullmatch(name):
-        layer = regional[1]
-        if layer == "copernicus-kaguya-native":
-            return Coverage("kaguya-cache", layer, "Copernicus · 16 products", (-27, 3, -15, 15), True, "overview")
-        if bounds := regional_bounds(path):
-            return Coverage(layer, layer, LAYERS[layer][0], bounds, True, "tile")
     return None
 
 
-def scan(roots):
+def scan(roots, originals=None):
     footprints = defaultdict(dict)
     previews = {}
     visited = set()
@@ -173,12 +161,14 @@ def scan(roots):
                 if coverage is None:
                     continue
                 product_id = f"{coverage.layer}:{coverage.key}"
+                if originals is not None and not coverage.cache and location != CACHE_LOCATION:
+                    originals.setdefault(product_id, []).append(path)
                 preview_url = f"/preview/{quote(product_id, safe='')}"
                 item = footprints[coverage.layer].setdefault(coverage.key, {
                     "id": product_id, "name": coverage.name, "bounds": coverage.bounds, "files": []})
                 item["files"].append({"name": name, "location": location, "path": str(path.relative_to(root)),
                                       "bytes": size, "cache": coverage.cache})
-                if coverage.preview and product_id not in previews:
+                if coverage.preview and (product_id not in previews or not coverage.cache):
                     item["preview"] = preview_url
                     previews[product_id] = (path, coverage.preview)
     layers = [{"id": key, "name": name, "color": color,

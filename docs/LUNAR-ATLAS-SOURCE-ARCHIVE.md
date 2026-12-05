@@ -31,17 +31,50 @@ also picks up the archive on D: when that overflow folder is present. Use
 **Include installed Atlas caches** to see prepared files from the plugin's
 local cache alongside the selected archive.
 
-Toggle the coverage for Kaguya originals and viewer tiles, WAC sectors, NASA
+Open **Atlas Cache** separately to compare per-product coverage and build
+missing NINA caches using the selected archive. The view accounts for
+shared WAC and native Kaguya packages and shows the cache destination.
+[Cache build guide](../tools/ARCHIVE-DOWNLOADER.md#build-the-atlas-cache)
+
+Toggle the coverage for Kaguya originals, WAC sectors, NASA
 photo and global elevation maps, LOLA polar maps, and regional overlays. Select
-a coloured region to see the products, choose between overlapping sources, or
+a footprint to see the products, choose between overlapping sources, or
 inspect a photo sample. The Moon background is the NASA 2025 map used in the
 original coverage globe. Opening the HTML directly shows the photographic globe
 and a link to the live viewer. Use the launcher to scan local files and manage
 downloads.
 
-Select **Downloads** to start, stop, or resume each original map layer. Change
-the region order or turn regions off to choose the next products. Completed
-downloads refresh the coverage.
+Select **Downloads** to start, stop, resume, or clear each queue. Clearing
+keeps completed and partial files. Change the region order or turn regions
+off to choose the next products. Each row
+shows how many of the full catalogue are downloaded, chosen, queued, or
+downloading. Fully archived rows have a disabled **Downloaded** button.
+
+Empty blue outlines show available footprints. Light amber fill shows tiles
+selected by a regional queue or the **Custom downloads** list. Darker fill in
+the layer colour shows complete source products. Use **Preview enabled regions**
+to check the regional selections before starting a queue. To select a full
+polar band, open **Select tiles to download** for **Kaguya originals**, enable
+**Select polar latitude bands (51°–90°)**, and click the band on either pole.
+**Band coverage** offers the full 120-tile ring or the 60 tiles on the
+**Earth-facing side**, between 90° W and 90° E. The details show how many
+tiles in that coverage are chosen and downloaded.
+[Archive tool guide](../tools/ARCHIVE-DOWNLOADER.md#inspect-tiles-and-build-a-custom-queue)
+
+For a batch of both near-side caps, set **Polar preset coverage** to
+**Earth-facing side of both poles** with the polar region enabled. The preset
+covers 60°–90° north and south. Kaguya prepared tiles are managed separately
+from the source coverage shown here.
+
+## Copernicus Preview
+
+The archive preview covers 23.83° W to 16.33° W and 7.27° N to 11.97° N,
+centred on Copernicus. It uses verified 152 ppd RGB and 304 ppd red WAC_EMP
+windows from sector E300N3150, and references the six original Kaguya
+products that overlap the footprint. The WAC windows and their JSON sidecars
+live under `Previews/Copernicus`. The two retired WAC and Moon Trek pilot
+packages are separate from the native Kaguya rendering cache.
+[IAU Gazetteer](https://planetarynames.wr.usgs.gov/Feature/1296)
 
 ## NASA SVS base photos and global elevation
 

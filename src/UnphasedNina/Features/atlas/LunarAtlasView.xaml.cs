@@ -710,17 +710,16 @@ namespace Zakfo.Unphased.Features.atlas {
                     row.Items.Add(MenuAction("Use this regional photo", "The Atlas remembers which regional photo you select.",
                         () => ApplyRegionalPhoto(option)));
                 if (bytes > 0)
-                    row.Items.Add(MenuAction(option.IsNativeKaguya
-                            ? $"Remove Copernicus package ({FormatBytes(bytes)})" : $"Remove cache ({FormatBytes(bytes)})",
+                    row.Items.Add(MenuAction($"Remove Copernicus native package ({FormatBytes(bytes)})",
                         "Remove the installed copy.",
                         () => RemoveRegionalPhoto(option, bytes)));
                 section.Items.Add(row);
             }
+            var centre = MenuAction("Centre on Copernicus", "Centre the current view at 9.62°N, 20.08°W.",
+                CentreOnCopernicus);
+            centre.IsEnabled = IsPhoto && projection.HasValue;
+            section.Items.Add(centre);
             if (selected != null) {
-                var centre = MenuAction("Centre on Copernicus", "Centre the current view at 9.62°N, 20.08°W.",
-                    CentreOnCopernicus);
-                centre.IsEnabled = IsPhoto && projection.HasValue;
-                section.Items.Add(centre);
                 section.Items.Add(MenuAction("Turn off regional photo", "Keep the regional caches for later use.",
                     () => ApplyRegionalPhoto(null)));
             }
@@ -839,7 +838,6 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void ActivateFullWacSet() {
             LunarWacPhoto.Select(true);
-            LunarAtlasAssets.PreferWacAtCopernicus();
             RefreshRegionalPhoto();
         }
 

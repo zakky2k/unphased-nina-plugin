@@ -18,7 +18,7 @@ from zipfile import ZIP_STORED, ZipFile
 import numpy as np
 from PIL import Image
 
-from kaguya_archive import SOURCE_BYTES, SOURCE_SIZE, complete_products
+from kaguya_archive import SOURCE_BYTES, SOURCE_SIZE, complete_products, product_location
 
 SOURCE = "https://data.darts.isas.jaxa.jp/pub/pds3/sln-l-tc-5-ortho-map-v2.0/"
 DATASET = "SLN-L-TC-5-ORTHO-MAP-V2.0"
@@ -58,7 +58,17 @@ def load_source(archives: list[Path], west: int, north: int) -> SourceTile:
                  if all((archive / folder / (key + suffix)).is_file() for suffix in (".img", ".lbl", ".sha256"))), None)
     if stem is None:
         raise FileNotFoundError(f"Original is missing: {folder}/{key}.img")
-    image, label = stem.with_suffix(".img"), stem.with_suffix(".lbl")
+    return read_source(stem.with_suffix(".img"))
+
+
+def read_source(image: Path) -> SourceTile:
+    if not (location := product_location(image.stem)):
+        raise ValueError(f"{image.name}: invalid Kaguya product name")
+    west, north = location
+    lon = west % 360
+    key = image.stem
+    folder = f"lon{lon:03d}/data"
+    label = image.with_suffix(".lbl")
     fields = dict(re.findall(r"^\s*([A-Z^][A-Z_0-9]*)\s*=\s*(.+?)\s*$", label.read_text(), re.M))
     expected = {
         "DATA_SET_ID": f'"{DATASET}"', "PRODUCT_ID": f'"{key}"', "^IMAGE": f'("{key}.img", 1 <BYTES>)',
@@ -85,7 +95,7 @@ def load_source(archives: list[Path], west: int, north: int) -> SourceTile:
     if image.stat().st_size != SOURCE_BYTES:
         raise ValueError(f"{image.name}: unexpected source file size")
     sha = digest(image)
-    if sha != stem.with_suffix(".sha256").read_text().strip().upper():
+    if sha != image.with_suffix(".sha256").read_text().strip().upper():
         raise ValueError(f"{image.name}: SHA-256 mismatch")
     sample = np.memmap(image, mode="r", dtype=">u2", shape=(SOURCE_SIZE, SOURCE_SIZE))
     with image.open("rb") as stream:
@@ -132,7 +142,8 @@ def downloaded(archives: list[Path]) -> set[tuple[int, int]]:
     return {(product.west, product.north) for product in complete_products(archives).values()}
 
 
-def write_source_cache(source: SourceTile, destination: Path, pool: ThreadPoolExecutor, tone: np.ndarray) -> None:
+def write_source_cache(source: SourceTile, destination: Path, pool: ThreadPoolExecutor, tone: np.ndarray,
+                       report=None) -> None:
     raw = np.memmap(source.image, mode="r", dtype=">u2", shape=(SOURCE_SIZE, SOURCE_SIZE))
     medium = np.empty((SOURCE_SIZE // MID_REDUCTION, SOURCE_SIZE // MID_REDUCTION, 2), dtype=np.uint8)
     overview = np.empty((SOURCE_SIZE // OVERVIEW_REDUCTION, SOURCE_SIZE // OVERVIEW_REDUCTION, 2), dtype=np.uint8)
@@ -140,6 +151,8 @@ def write_source_cache(source: SourceTile, destination: Path, pool: ThreadPoolEx
     valid_count = 0
     with ZipFile(staging, "x", ZIP_STORED, allowZip64=False) as archive:
         for y in range(0, SOURCE_SIZE, TILE):
+            if report and y % (TILE * 4) == 0:
+                report(f"Tiling native Kaguya rows {y:,} of {SOURCE_SIZE:,}")
             strips = (raw[y:y + TILE, x:x + TILE] for x in range(0, SOURCE_SIZE, TILE))
             for col, (encoded, mid, coarse, valid) in enumerate(pool.map(lambda block: render_tile(block, tone), strips)):
                 archive.writestr(f"{col}-{y // TILE}", encoded)
@@ -275,12 +288,24 @@ def build(archives: list[Path], output: Path, workers: int) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--archive", required=True, action="append", type=Path)
+    original = parser.add_mutually_exclusive_group(required=True)
+    original.add_argument("--archive", action="append", type=Path)
+    original.add_argument("--image", type=Path, help="Build one original with its adjacent PDS label and SHA-256.")
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--workers", type=int, default=8, choices=range(1, 17), metavar="1–16")
     parser.add_argument("--all-downloaded", action="store_true", help="Build one package per downloaded product outside Copernicus.")
     args = parser.parse_args()
-    if args.all_downloaded:
+    if args.image:
+        if args.all_downloaded:
+            parser.error("--all-downloaded requires --archive")
+        if args.out.exists():
+            raise FileExistsError("Choose a fresh output name.")
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        source = read_source(args.image)
+        tone = display_tone(204, 1482, 171)
+        with ThreadPoolExecutor(max_workers=args.workers) as pool:
+            write_source_cache(source, args.out, pool, tone, lambda message: print(message, flush=True))
+    elif args.all_downloaded:
         build_downloaded(args.archive, args.out, args.workers)
     else:
         build(args.archive, args.out, args.workers)

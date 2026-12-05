@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Lunar Atlas cache</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 16px/1.5 system-ui, sans-serif;
+      color: #edf4fb;
+      background: #0e1621;
+      --muted: #a7bacc;
+      --line: #2a3d50;
+      --highlight: #96ceff;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    main { max-width: 1330px; margin: auto; padding: clamp(18px, 4vw, 46px); }
+    h1 { margin: 0; font-size: clamp(1.9rem, 5vw, 3.2rem); line-height: 1.1; font-weight: 600; letter-spacing: -.035em; }
+    h2 { margin: 0; font-size: 1.15rem; }
+    p { margin: 0; }
+    header, .section-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .secondary { color: var(--muted); }
+    header p { margin-top: 6px; }
+    a { color: var(--highlight); }
+    button, select, .button { font: inherit; color: inherit; padding: 8px 12px; background: #1b2c3c; border: 1px solid #3b5f79; border-radius: 6px; cursor: pointer; }
+    .button { text-decoration: none; }
+    button:hover:enabled, .button:hover { background: #263d52; }
+    button:disabled { opacity: .52; cursor: default; }
+    .primary { background: #234866; border-color: #527d9d; }
+    :focus-visible { outline: 2px solid var(--highlight); outline-offset: 3px; }
+    dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 16px; margin: 22px 0; font-size: .9rem; }
+    dt { color: var(--muted); }
+    dd { margin: 0; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 22px; align-items: start; margin-top: 24px; }
+    .panel, #cache-job { min-width: 0; border: 1px solid var(--line); border-radius: 9px; background: #111d2a; padding: 16px; }
+    #cache-job { margin-top: 14px; }
+    #cache-job p, #status-detail { overflow-wrap: anywhere; }
+    #job-current { margin-top: 6px; }
+    progress { width: 100%; margin-top: 14px; accent-color: var(--highlight); }
+    #errors { max-height: 170px; overflow: auto; color: #f0c484; margin-bottom: 0; padding-left: 1.1rem; }
+    #notice { color: #ffce99; margin-top: 10px; }
+    .coverage { margin-top: 13px; overflow: hidden; border: 1px solid var(--line); border-radius: 5px; background: #222c33; }
+    canvas { display: block; width: 100%; height: auto; cursor: crosshair; }
+    .legend { display: flex; flex-wrap: wrap; gap: 4px 13px; margin-top: 8px; font-size: .85rem; }
+    .legend span { display: flex; align-items: center; gap: 6px; }
+    .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px; background: var(--tone); }
+    .cached { --tone: #75c4f6; color: var(--tone); }
+    .ready { --tone: #f3c878; color: var(--tone); }
+    .needs-source, .conflict { --tone: #ef9b8a; color: var(--tone); }
+    .missing { --tone: #9eabba; color: var(--tone); }
+    #tile-details { display: grid; gap: 5px; margin-top: 12px; overflow-wrap: anywhere; }
+    #tile-details button { justify-self: start; }
+    table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+    th { text-align: left; color: var(--muted); font-weight: 500; }
+    th, td { padding: 6px 6px; border-bottom: 1px solid var(--line); }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td:first-child, th:first-child { padding-left: 0; }
+    tr:last-child td { border-bottom: 0; }
+    tr.selected td { background: #1c344b; }
+    .row-action { display: block; width: 100%; text-align: left; background: transparent; padding: 4px 5px; border-color: transparent; }
+    .row-action:hover:enabled { background: #25415a; }
+    .listing { margin-top: 22px; }
+    #product-rows td { overflow-wrap: anywhere; }
+    #product-pages { justify-content: end; margin-top: 12px; }
+    @media (max-width: 850px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 450px) { header, .section-top { flex-wrap: wrap; } dl { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Lunar Atlas cache</h1>
+      <p class="secondary" id="cache-summary" aria-live="polite">Checking the archive and Atlas cache…</p>
+    </div>
+    <div class="actions">
+      <a class="button" href="/">Source archive</a>
+      <button id="refresh-cache" type="button">Refresh</button>
+    </div>
+  </header>
+  <dl>
+    <dt>Archive folder</dt><dd id="cache-archive-path"></dd>
+    <dt>Atlas cache folder</dt><dd id="cache-path"></dd>
+  </dl>
+  <div class="actions">
+    <button class="primary" id="build-all" type="button" disabled>Build all ready caches</button>
+    <button id="build-layer" type="button" disabled>Build selected catalogue</button>
+  </div>
+  <p id="notice" role="status" hidden></p>
+  <section id="cache-job" aria-labelledby="job-heading" hidden>
+    <div class="section-top">
+      <div>
+        <h2 id="job-heading">Cache build</h2>
+        <p id="job-counts" class="secondary" aria-live="polite"></p>
+      </div>
+      <button id="pause-cache" type="button" hidden>Pause after current cache</button>
+    </div>
+    <progress id="job-progress" aria-label="Atlas cache build progress"></progress>
+    <p id="job-current"></p>
+    <p id="status-detail" class="secondary"></p>
+    <ul id="errors" hidden></ul>
+  </section>
+  <div class="workspace">
+    <section class="panel" aria-labelledby="coverage-title">
+      <h2 id="coverage-title">Cache coverage</h2>
+      <div class="coverage"><canvas id="cache-map" width="900" height="450" role="img"
+        aria-label="Lunar map showing cached and buildable products for the selected catalogue"></canvas></div>
+      <p class="legend">
+        <span class="cached"><i class="swatch" aria-hidden="true"></i> Cached</span>
+        <span class="ready"><i class="swatch" aria-hidden="true"></i> Ready to build</span>
+        <span class="needs-source"><i class="swatch" aria-hidden="true"></i> Needs attention</span>
+        <span class="missing"><i class="swatch" aria-hidden="true"></i> Original missing</span>
+      </p>
+      <div id="tile-details" hidden>
+        <strong id="tile-name"></strong>
+        <p id="tile-description" class="secondary" aria-live="polite"></p>
+        <button id="build-tile" type="button" disabled>Build this cache</button>
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="catalogue-title">
+      <h2 id="catalogue-title">Catalogues</h2>
+      <table>
+        <thead><tr><th>Catalogue</th><th class="num">Archived</th><th class="num">Cached</th><th class="num">Ready</th></tr></thead>
+        <tbody id="cache-layers"></tbody>
+      </table>
+    </section>
+  </div>
+  <section class="panel listing" aria-labelledby="products-title">
+    <div class="section-top">
+      <h2 id="products-title">Products</h2>
+      <label>Show <select id="product-filter">
+        <option value="local">Archived or cached</option>
+        <option value="ready">Ready to build</option>
+        <option value="cached">Cached</option>
+        <option value="attention">Needs attention</option>
+        <option value="all">All products</option>
+      </select></label>
+    </div>
+    <table>
+      <thead><tr><th>Product</th><th>Status</th></tr></thead>
+      <tbody id="product-rows"></tbody>
+    </table>
+    <div class="actions" id="product-pages">
+      <button id="previous-page" type="button" disabled>Previous</button>
+      <span class="secondary" id="page-count"></span>
+      <button id="next-page" type="button" disabled>Next</button>
+    </div>
+  </section>
+</main>
+<script src="/lunar-archive-basemap.js"></script>
+<script src="/lunar-cache-controls.js"></script>
+</body>
+</html>

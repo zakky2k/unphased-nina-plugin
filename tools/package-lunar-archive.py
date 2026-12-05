@@ -4,10 +4,14 @@
 """Package the local archive dashboard, optionally with its own Windows Python."""
 
 import argparse
+from importlib.metadata import distribution, PackageNotFoundError
+import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from lunar_download_catalog import wac_recipes_path
@@ -19,6 +23,8 @@ FILES = (
     "Get-KaguyaSources.ps1", "download-kaguya.py", "kaguya-archive.html",
     "lunar-archive.js", "lunar-archive-basemap.js", "lunar-download-controls.js",
     "lunar_archive.py", "kaguya_archive.py", "lunar_download_catalog.py", "lunar_downloads.py", "lunar_transfer.py",
+    "lunar_preview.py", "lunar_cache.py", "lunar-cache.html", "lunar-cache-controls.js",
+    "prepare-kaguya-copernicus.py", "prepare-lunar-photometry.py",
 )
 
 
@@ -35,6 +41,45 @@ def windows_python():
             for name in sorted(names):
                 path = Path(folder) / name
                 yield path, "python/" + path.relative_to(root).as_posix()
+    for package in ("numpy", "Pillow"):
+        installed = distribution(package)
+        for name in installed.files or ():
+            folder = name.parts[0].lower()
+            if (not folder.startswith(("numpy", "pillow")) and folder != "pil"
+                    or any(part in {"__pycache__", "tests"} for part in name.parts)
+                    or name.suffix == ".pyc"):
+                continue
+            path = Path(installed.locate_file(name))
+            if path.is_file():
+                yield path, "python/Lib/site-packages/" + name.as_posix()
+
+
+def windows_cache_builder(folder, standalone):
+    plugin = REPO / "src/UnphasedNina/UnphasedNina.csproj"
+    host = TOOLS / "AtlasCacheBuilder/AtlasCacheBuilder.csproj"
+    dotnet = shutil.which("dotnet")
+    if not dotnet:
+        raise ValueError("Install the .NET SDK on the machine that packages the Atlas cache builder.")
+    subprocess.run([dotnet, "build", str(plugin), "-c", "Release", "-v", "quiet"], cwd=REPO, check=True)
+    subprocess.run([dotnet, "publish", str(host), "-c", "Release", "-r", "win-x64",
+                    "--self-contained", str(standalone).lower(), "-o", str(folder), "-v", "quiet"],
+                   cwd=REPO, check=True)
+    for name in ("UnphasedNina.dll", "UnphasedCore.dll", "astronomy.dll"):
+        shutil.copy2(plugin.parent / "bin/Release/net8.0-windows" / name, folder / name)
+    files = [(path, "cache-builder/" + path.relative_to(folder).as_posix()) for path in folder.rglob("*")
+             if path.is_file() and path.suffix != ".pdb"]
+    assets = json.loads((host.parent / "obj/project.assets.json").read_text(encoding="utf-8-sig"))
+    libraries = json.loads((folder / "AtlasCacheBuilder.deps.json").read_text(encoding="utf-8-sig"))["libraries"]
+    for key, details in libraries.items():
+        if not key.startswith("runtimepack.") and details.get("type") != "package":
+            continue
+        package = key.removeprefix("runtimepack.").lower()
+        source = next((Path(root) / package for root in assets["packageFolders"]
+                       if (Path(root) / package).is_dir()), None)
+        if source:
+            files.extend((path, f"cache-builder/notices/{package}/{path.name}") for path in source.iterdir()
+                         if path.is_file() and path.name.upper().startswith(("LICENSE", "THIRD-PARTY-NOTICES")))
+    return files
 
 
 def package(path, bundle):
@@ -44,15 +89,15 @@ def package(path, bundle):
     if bundle:
         files.extend(windows_python())
     path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=path.parent, suffix=".zip", delete=False) as staged:
-        temporary = Path(staged.name)
-    try:
+    with TemporaryDirectory(prefix="lunar-archive-package-", dir=path.parent) as staged:
+        staging = Path(staged)
+        if sys.platform == "win32":
+            files.extend(windows_cache_builder(staging / "cache-builder", bundle))
+        temporary = staging / path.name
         with ZipFile(temporary, "w", ZIP_DEFLATED, compresslevel=5) as archive:
             for source, name in files:
                 archive.write(source, arcname=name)
         temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
 
 
 def main():
@@ -62,7 +107,10 @@ def main():
     args = parser.parse_args()
     try:
         package(args.output.resolve(), args.bundle_python)
-    except (OSError, ValueError) as error:
+    except PackageNotFoundError as error:
+        print(f"Install NumPy and Pillow in the Python used to package the archive: {error}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)
         return 1
     print(args.output.resolve())

@@ -150,17 +150,10 @@ namespace Zakfo.Unphased.Features.atlas {
             SelectPolar(PolarTiers.LastOrDefault(tier => tier.Installed));
             LunarPolarPhoto.SelectInstalled(LunarPolarPhoto.InstalledBytes > 0);
             LunarWacPhoto.Select(LunarWacPhoto.HasInstalled);
-            PreferWacAtCopernicus();
             LunarElevation.Invalidate();
             LunarAtlasRenderer.InvalidateColor();
             CacheSelectionRevision++;
             CacheSelectionChanged?.Invoke();
-        }
-
-        internal static void PreferWacAtCopernicus() {
-            if (LunarWacPhoto.Enabled && LunarWacPhoto.Products.Any(product =>
-                    product.Code == "E300N3150" && product.InstalledBytes > 0))
-                LunarRegionalPhoto.Select(null);
         }
 
         // Named rather than indexed: the menu now runs smallest to largest, so the first entry is no

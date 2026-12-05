@@ -36,10 +36,10 @@ python tools/view-lunar-archive.py --archive $archive --archive 'D:/Lunar Atlas 
 ~~~
 
 - **Archive folder** shows the scan path. Enter a different root and click **Apply** to save it. The default is `Documents/Lunar Atlas Source Archive` and includes the D: overflow archive when present. Repeat `--archive` to specify several roots for a launch.
-- **Refresh** rescans the archive. Toggle the coverage for each map or overlay, rotate the NASA 2025 photographic globe, and click a region to inspect its products. **Include installed Atlas caches** adds the plugin's prepared tiles to the inventory.
-- **Downloads** opens the per-layer queues for original maps. Start, stop, or resume a layer and change which regions are downloaded first. The default order is Earth-facing mid-latitudes, both poles, then the far side.
+- **Refresh** rescans the archive. Toggle the coverage for each map or overlay, rotate the NASA 2025 photographic globe, and click a region to inspect its products. **Atlas Cache** opens the separate prepared coverage view with build controls.
+- **Downloads** opens the per-layer queues for original maps. Start, stop, resume, or clear a queue and change which regions are downloaded first. The default order is Earth-facing mid-latitudes, both poles, then the far side.
 - Use `--no-browser` to print the local address or `--port 0` to select an available loopback port. Viewer and download settings are saved in `%LOCALAPPDATA%/Unphased/`.
-- Run `python tools/package-lunar-archive.py --bundle-python` to build the Windows ZIP in `artifacts/` from an x64 Python installation. The extracted tool includes its own runtime.
+- Run `python tools/package-lunar-archive.py --bundle-python` with NumPy, Pillow and the .NET SDK to build the Windows ZIP in `artifacts/`. The extracted x64 tool includes the Python and Windows cache conversion runtimes.
 
 [view-kaguya-archive.py](view-kaguya-archive.py) is the compatibility launcher and accepts the same options. [kaguya-archive.html](kaguya-archive.html) supplies the page, [lunar-archive.js](lunar-archive.js) supplies the globe controls, and [lunar-archive-basemap.js](lunar-archive-basemap.js) carries the bundled NASA texture. Opening the HTML directly shows the globe and a link to the live viewer. Use the launcher for local archive scanning.
 
@@ -135,7 +135,7 @@ Pass the `overlays/` folder to the render benchmark alongside the [pilot plan](.
 
 ### Compact transfer bundle
 
-[build-lunar-compact-bundle.py](build-lunar-compact-bundle.py) packages already installed caches. It takes the NASA 27k photo, high-resolution global elevation, both polar elevation caches and all ten WAC_EMP 304 ppd caches. It also includes `copernicus-kaguya-installed.tiles` when present. It repacks eligible WAC PNG tiles and keeps source tiles that exceed the compression error limits.
+[build-lunar-compact-bundle.py](build-lunar-compact-bundle.py) packages already installed caches. It takes the NASA 27k photo, high-resolution global elevation, both polar elevation caches and all ten WAC_EMP 304 ppd caches. It repacks eligible WAC PNG tiles and keeps source tiles that exceed the compression error limits.
 
 ~~~powershell
 python tools/build-lunar-compact-bundle.py $atlas artifacts/lunar-compact/Atlas-Compact-WAC-304

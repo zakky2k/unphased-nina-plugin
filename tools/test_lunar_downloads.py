@@ -3,6 +3,7 @@
 
 from collections import Counter
 from contextlib import contextmanager
+from dataclasses import replace
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -14,10 +15,12 @@ import unittest
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from kaguya_archive import product_location
-from lunar_download_catalog import KAGUYA_LAYER, Product, SourceFile, download_catalog, kaguya_products
-from lunar_downloads import Downloads, default_preferences
-from lunar_transfer import Busy, CHUNK, Stopped, archive_lock, download_file, partial_path, validate_kaguya_label
+from kaguya_archive import SOURCE_BYTES, product_location
+from lunar_archive import classify
+from lunar_download_catalog import CUSTOM_LAYER, KAGUYA_LAYER, Product, SourceFile, download_catalog, kaguya_products
+from lunar_downloads import Downloads, default_preferences, marker
+from lunar_preview import COPERNICUS_BOUNDS, COPERNICUS_LAYER, WacCrop
+from lunar_transfer import Busy, CHUNK, Stopped, archive_lock, atomic_json, download_file, partial_path, validate_kaguya_label
 
 
 @contextmanager
@@ -41,16 +44,21 @@ def source(data, supports_range):
             pass
 
         def do_GET(self):
+            if self.headers.get("User-Agent") != "Unphased-Lunar-Atlas-Archive/1.0":
+                self.send_error(403)
+                return
             header = self.headers.get("Range")
             ranges.append(header)
-            offset = int(header[6:-1]) if header and supports_range else 0
-            self.send_response(206 if offset else 200)
-            self.send_header("Content-Length", str(len(data) - offset))
-            if offset:
-                self.send_header("Content-Range", f"bytes {offset}-{len(data) - 1}/{len(data)}")
+            partial = bool(header) and supports_range
+            start, end = header[6:].split("-", 1) if partial else ("0", "")
+            offset, last = int(start), int(end) if end else len(data) - 1
+            self.send_response(206 if partial else 200)
+            self.send_header("Content-Length", str(last + 1 - offset))
+            if partial:
+                self.send_header("Content-Range", f"bytes {offset}-{last}/{len(data)}")
             self.end_headers()
             try:
-                self.wfile.write(data[offset:])
+                self.wfile.write(data[offset:last + 1])
             except ConnectionError:
                 pass  # The client requested Stop.
 
@@ -66,7 +74,7 @@ def small_product(name, region, layer="test-layer"):
 class DownloadCatalogTests(unittest.TestCase):
     def test_regions_and_archive_naming(self):
         catalog = download_catalog()
-        self.assertEqual(len(catalog), 12)
+        self.assertEqual(len(catalog), 13)
         products = catalog[KAGUYA_LAYER]
         self.assertEqual(Counter(item.region for item in products), {"near": 2400, "polar": 2400, "far": 2400})
         self.assertEqual(len({item.id for item in products}), 7200)
@@ -74,6 +82,27 @@ class DownloadCatalogTests(unittest.TestCase):
         for layer in ("wac-152", "wac-304"):
             self.assertEqual(Counter(item.region for item in catalog[layer]), {"near": 4, "polar": 2, "far": 4})
         self.assertEqual(Counter(item.region for item in catalog["lola-60"]), {"polar": 2})
+
+    def test_published_tiles_match_archive_footprints(self):
+        catalog = download_catalog()
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            for layer, products in catalog.items():
+                chosen = products if layer != KAGUYA_LAYER else [
+                    item for item in products if item.west in (0, 180, 357) and item.north in (-87, 0, 63, 90)]
+                for item in chosen:
+                    with self.subTest(tile=item.key):
+                        source = root / item.files[-1].path
+                        source.parent.mkdir(parents=True, exist_ok=True)
+                        if item.layer == KAGUYA_LAYER or layer.startswith("lola-"):
+                            source.with_suffix(".lbl").touch()
+                        if item.layer == KAGUYA_LAYER:
+                            source.with_suffix(".sha256").touch()
+                            self.assertEqual(item.files[-1].size, SOURCE_BYTES)
+                        if item.layer == COPERNICUS_LAYER:
+                            source.with_suffix(".json").touch()
+                        coverage = classify(source, item.files[-1].size)
+                        self.assertEqual((coverage.bounds, f"{coverage.layer}:{coverage.key}"), (item.bounds, item.key))
 
     def test_copernicus_area_and_label_geometry(self):
         products = list(kaguya_products(-27, -15, 3, 15))
@@ -95,7 +124,54 @@ UPPER_LEFT_LONGITUDE = {product.west}.0 <deg>
             validate_kaguya_label(product, label.replace(b"12288", b"12280"))
 
 
+    def test_copernicus_group_reuses_six_originals_and_clips_coverage(self):
+        catalog = download_catalog()
+        group = catalog[COPERNICUS_LAYER]
+        self.assertEqual(Counter(item.layer for item in group), {COPERNICUS_LAYER: 2, KAGUYA_LAYER: 6})
+        self.assertTrue(all(item in catalog[KAGUYA_LAYER] for item in group if item.layer == KAGUYA_LAYER))
+        with TemporaryDirectory() as folder:
+            manager = Downloads(Path(folder) / "preferences.json", catalog, probe=set)
+            footprint = next(layer for layer in manager.footprints() if layer["id"] == COPERNICUS_LAYER)
+        west, south, east, north = COPERNICUS_BOUNDS
+        self.assertTrue(all(west <= left < right <= east and south <= bottom < top <= north
+                            for left, bottom, right, top in (item["bounds"] for item in footprint["products"])))
+
+
 class TransferTests(unittest.TestCase):
+    def test_wac_window_resumes_by_row_and_can_use_an_archived_sector(self):
+        crop = WacCrop(1, 643, 5, 11, 4, 3, 10, -20, "")
+        payload = bytes(index % 251 for index in range(crop.source_bytes))
+        expected = b"".join(payload[crop.row_offset(row):crop.row_offset(row) + crop.row_bytes]
+                            for row in range(crop.height))
+        crop = replace(crop, sha256=hashlib.sha256(expected).hexdigest())
+        with TemporaryDirectory() as folder, source(payload, True) as (url, requests):
+            root = Path(folder)
+            item = SourceFile(crop.path, url, crop.size, crop.sha256, crop)
+            remote = root / "remote.img"
+            stop = Event()
+
+            def pause(name, received, size, note):
+                if received:
+                    stop.set()
+
+            with self.assertRaises(Stopped):
+                download_file(item, remote, stop, pause, urlopen)
+            self.assertEqual(partial_path(remote).stat().st_size, crop.row_bytes)
+            stop.clear()
+            download_file(item, remote, stop, lambda *args: None, urlopen)
+            last = crop.row_offset(crop.height - 1) + crop.row_bytes - 1
+            self.assertEqual(requests, [f"bytes={crop.row_offset(0)}-{last}", f"bytes={crop.row_offset(1)}-{last}"])
+            self.assertEqual(remote.read_bytes(), expected)
+            self.assertEqual(json.loads(remote.with_suffix(".json").read_text())["sha256"], crop.sha256)
+
+            original = root / crop.source_path
+            original.parent.mkdir(parents=True)
+            original.write_bytes(payload)
+            local = root / "local.img"
+            download_file(item, local, stop, lambda *args: None, urlopen, source_roots=(root,))
+            self.assertEqual(local.read_bytes(), expected)
+            self.assertEqual(len(requests), 2)
+
     def test_stop_and_resume_with_or_without_range(self):
         payload = bytes(range(251)) * (3 * CHUNK // 251 + 1)
         for supports_range in (True, False):
@@ -145,6 +221,300 @@ class TransferTests(unittest.TestCase):
 
 
 class QueueTests(unittest.TestCase):
+    def test_polar_band_selection_is_persisted_and_skips_downloaded_tiles(self):
+        bands = list(kaguya_products(-180, 180, 84, 90)) + list(kaguya_products(-180, 180, -90, -87))
+        catalog = {KAGUYA_LAYER: bands}
+        north = [item for item in bands if item.bounds[1] == 87]
+        south = [item for item in bands if item.bounds[1] == -90]
+        north_earth = [item for item in north if -90 <= item.bounds[0] and item.bounds[2] <= 90]
+        south_earth = [item for item in south if -90 <= item.bounds[0] and item.bounds[2] <= 90]
+        self.assertEqual((len(north_earth), len(south_earth)), (60, 60))
+        existing = next(item for item in north_earth if item.bounds[0] == 0)
+        archive_server = runpy.run_path(str(Path(__file__).with_name("view-lunar-archive.py")))["ArchiveServer"]
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            settings = root / "preferences.json"
+            stored = root / existing.files[-1].path
+            stored.parent.mkdir(parents=True)
+            with stored.open("wb") as stream:
+                stream.truncate(SOURCE_BYTES)
+            for suffix in (".lbl", ".sha256"):
+                stored.with_suffix(suffix).touch()
+            manager = Downloads(settings, catalog, probe=set)
+            prefs = default_preferences()
+            for region in prefs["regions"]:
+                region["enabled"] = False
+            manager.update_preferences(prefs)
+            with serving(archive_server(0, root, cache=root / "cache", downloads=manager)) as address:
+                def select(band, chosen, side=None):
+                    options = {"bandSouth": band, "selected": chosen, "archivePath": str(root)}
+                    if side is not None:
+                        options["bandSide"] = side
+                    body = json.dumps(options).encode()
+                    request = Request(address + "/api/downloads/selection", data=body,
+                                      headers={"Content-Type": "application/json", "Origin": address})
+                    with urlopen(request, timeout=5) as response:
+                        return json.load(response)
+
+                with self.assertRaises(HTTPError) as outside:
+                    select(48, True)
+                self.assertEqual(outside.exception.code, 400)
+                with self.assertRaises(HTTPError) as invalid_side:
+                    select(87, True, "far")
+                self.assertEqual(invalid_side.exception.code, 400)
+                state = select(87, True)
+                self.assertEqual([item["id"] for item in state["selection"]], [item.key for item in north if item != existing])
+                layer = state["layers"][0]
+                self.assertEqual((layer["catalogTotal"], layer["downloaded"], layer["chosen"], layer["queued"]),
+                                 (360, 1, 119, 0))
+                self.assertEqual(select(87, True)["selection"], state["selection"])
+                far = [item.key for item in north if item not in north_earth]
+                self.assertEqual([item["id"] for item in select(87, False, "earth-facing")["selection"]], far)
+                near = [item.key for item in north_earth if item != existing]
+                self.assertEqual([item["id"] for item in select(87, True, "earth-facing")["selection"]], far + near)
+                self.assertEqual([item["id"] for item in select(-90, True, "earth-facing")["selection"]],
+                                 far + near + [item.key for item in south_earth])
+                self.assertEqual(len(select(-90, True)["selection"]), 239)
+                actual = [item["id"] for item in select(87, False)["selection"]]
+                self.assertEqual(actual, [item.key for item in south_earth] + [item.key for item in south if item not in south_earth])
+                reopened = Downloads(settings, catalog, probe=set)
+                self.assertEqual(len(reopened.get_state(root)["selection"]), 120)
+
+    def test_polar_preset_selects_one_hemisphere_without_narrowing_the_ring_picker(self):
+        catalog = download_catalog()
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            manager = Downloads(root / "preferences.json", catalog, probe=set)
+            preferences = default_preferences()
+            for entry in preferences["regions"]:
+                entry["enabled"] = entry["id"] == "polar"
+            manager.update_preferences(preferences | {"polarSide": "earth-facing"})
+            state = manager.get_state(root)
+            layers = {layer["id"]: layer for layer in state["layers"]}
+            self.assertEqual(layers[KAGUYA_LAYER]["total"], 1200)
+            self.assertEqual((layers["wac-152"]["total"], layers["lola-60"]["total"]), (0, 0))
+            self.assertEqual(layers[COPERNICUS_LAYER]["total"], 8)
+            self.assertEqual(state["polarBandMinLatitude"], 51)
+            manager.update_selection(root, None, True, 51, "earth-facing")
+            manager.update_selection(root, None, True, -54)
+            self.assertEqual(len(manager.get_state(root)["selection"]), 180)
+
+            near = next(item for item in catalog[KAGUYA_LAYER] if item.bounds[0] == 0 and item.bounds[1] == 87)
+            far = next(item for item in catalog[KAGUYA_LAYER] if item.bounds[0] == 120 and item.bounds[1] == 87)
+            executed = []
+            runner = Downloads(root / "preferences.json", {KAGUYA_LAYER: [far, near]}, probe=set,
+                               transfer=lambda item, *_: executed.append(item.key))
+            try:
+                runner.action(KAGUYA_LAYER, "start", root)
+                runner.jobs[KAGUYA_LAYER].thread.join(5)
+                self.assertEqual(executed, [near.key])
+                self.assertEqual(runner.get_state(root)["layers"][0]["phase"], "paused")
+                runner.update_preferences(preferences)
+                runner.action(KAGUYA_LAYER, "resume", root)
+                runner.jobs[KAGUYA_LAYER].thread.join(5)
+                self.assertEqual(executed, [near.key, far.key])
+            finally:
+                runner.close()
+
+    def test_download_state_sees_existing_originals_and_refresh(self):
+        published = download_catalog()
+        catalog = {layer: published[layer] for layer in ("nasa-2019-8k", "elevation-16")}
+        archive_server = runpy.run_path(str(Path(__file__).with_name("view-lunar-archive.py")))["ArchiveServer"]
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            archive, extra, cache = (root / name for name in ("sources", "old-sources", "cache"))
+            for path in (archive, extra, cache):
+                path.mkdir()
+            photo = catalog["nasa-2019-8k"][0].files[0]
+            elevation = catalog["elevation-16"][0].files[0]
+            with (extra / photo.path.name).open("wb") as stream:
+                stream.truncate(photo.size)
+            (cache / "elevation-16.zlib").write_bytes(b"prepared")
+            manager = Downloads(root / "preferences.json", catalog, probe=set)
+            with serving(archive_server(0, archive, extras=(extra,), cache=cache, downloads=manager)) as address:
+                def layer_counts():
+                    with urlopen(address + "/api/downloads", timeout=5) as response:
+                        return {row["id"]: (row["downloaded"], row["catalogTotal"], row["remaining"], row["phase"])
+                                for row in json.load(response)["layers"]}
+
+                counts = layer_counts()
+                self.assertEqual(counts["nasa-2019-8k"], (1, 1, 0, "complete"))
+                self.assertEqual(counts["elevation-16"], (0, 1, 1, "idle"))
+                self.assertFalse(manager.jobs)
+                with (archive / elevation.path.name).open("wb") as stream:
+                    stream.truncate(elevation.size)
+                with urlopen(address + "/api/archive", timeout=5) as response:
+                    self.assertTrue(response.read())
+                self.assertEqual(layer_counts()["elevation-16"], (1, 1, 0, "complete"))
+
+    def test_unavailable_footprint_stays_marked_after_restart(self):
+        tile = small_product("missing", "polar", KAGUYA_LAYER)
+        catalog = {KAGUYA_LAYER: [tile]}
+
+        def transfer(product, root, stop, progress):
+            raise HTTPError(product.files[0].url, 404, "Missing", None, None)
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            settings = root / "preferences.json"
+            manager = Downloads(settings, catalog, transfer=transfer, probe=set)
+            try:
+                manager.action(KAGUYA_LAYER, "start", root)
+                manager.jobs[KAGUYA_LAYER].thread.join(5)
+                layer = manager.get_state(root)["layers"][0]
+                self.assertEqual((layer["phase"], layer["unavailable"], layer["unavailableKeys"]),
+                                 ("complete", 1, [tile.key]))
+                reopened = Downloads(settings, catalog, probe=set)
+                self.assertEqual(reopened.get_state(root)["layers"][0]["unavailableKeys"], [tile.key])
+            finally:
+                manager.close()
+
+    def test_custom_queue_persists_order_and_locks_shared_layers(self):
+        first = Product("same", "other", "polar",
+                        (SourceFile(Path("other/same.img"), "https://example.test/other", 1),))
+        second = Product("same", "tiles", "far",
+                         (SourceFile(Path("tiles/same.img"), "https://example.test/tiles", 1),))
+        other = small_product("ignored", "near", "tiles")
+        catalog = {"tiles": [second, other], "other": [first]}
+        begin, ready = Event(), Event()
+        order = []
+
+        def transfer(product, root, stop, progress):
+            order.append(product.key)
+            if product == first:
+                begin.set()
+                if not ready.wait(5):
+                    raise OSError("Test did not resume the transfer")
+            output = root / product.files[0].path
+            output.parent.mkdir(exist_ok=True)
+            output.write_bytes(b"x")
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            settings = root / "preferences.json"
+            manager = Downloads(settings, catalog, transfer=transfer, probe=set)
+            try:
+                for item in (first, second, first):
+                    manager.update_selection(root, item.key, True)
+                manager = Downloads(settings, catalog, transfer=transfer, probe=set)
+                archive_two = root / "other-archive"
+                self.assertEqual(manager.get_state(archive_two)["selection"], [])
+                self.assertEqual([item["id"] for item in manager.get_state(root)["selection"]], [first.key, second.key])
+                prefs = default_preferences()
+                for region in prefs["regions"]:
+                    region["enabled"] = False
+                manager.update_preferences(prefs)
+                manager.action(CUSTOM_LAYER, "start", root)
+                self.assertTrue(begin.wait(5))
+                running = {layer["id"]: layer for layer in manager.get_state(root)["layers"]}
+                self.assertEqual((running["other"]["downloading"], running["tiles"]["queued"]), (1, 1))
+                with self.assertRaises(Busy):
+                    manager.action("tiles", "start", root)
+                with self.assertRaises(Busy):
+                    manager.update_selection(root, other.key, True)
+                ready.set()
+                manager.jobs[CUSTOM_LAYER].thread.join(5)
+                finished = {layer["id"]: layer for layer in manager.get_state(root)["layers"]}
+                group = finished[CUSTOM_LAYER]
+                self.assertEqual((order, group["phase"], group["completed"]), ([first.key, second.key], "complete", 2))
+                for layer, total in (("other", 1), ("tiles", 2)):
+                    source = finished[layer]
+                    self.assertEqual((source["downloaded"], source["catalogTotal"], source["queued"], source["downloading"]),
+                                     (1, total, 0, 0))
+                manager.update_selection(root, first.key, False)
+                self.assertEqual([item["id"] for item in manager.get_state(root)["selection"]], [second.key])
+            finally:
+                ready.set()
+                manager.close()
+
+    def test_clear_active_custom_queue_preserves_files_and_other_archives(self):
+        first, current, last = [small_product(name, "near") for name in ("saved", "partial", "next")]
+        catalog = {"test-layer": [first, current, last]}
+        transferring = Event()
+        attempts = []
+
+        def transfer(product, root, stop, progress):
+            attempts.append(product.key)
+            path = root / product.files[0].path
+            if product == first:
+                path.write_bytes(b"x")
+                return
+            partial_path(path).write_bytes(b"resume data")
+            transferring.set()
+            if stop.wait(5):
+                raise Stopped
+            raise OSError("Test did not clear the queue")
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            settings = root / "preferences.json"
+            other_archive = root / "other-archive"
+            manager = Downloads(settings, catalog, transfer=transfer, probe=set)
+            try:
+                for product in catalog["test-layer"]:
+                    manager.update_selection(root, product.key, True)
+                manager.update_selection(other_archive, last.key, True)
+                manager.action(CUSTOM_LAYER, "start", root)
+                self.assertTrue(transferring.wait(5))
+                thread = manager.jobs[CUSTOM_LAYER].thread
+                with self.assertRaises(Busy):
+                    manager.action(CUSTOM_LAYER, "clear", other_archive)
+                second_viewer = Downloads(settings, catalog, probe=set)
+                with self.assertRaises(Busy):
+                    second_viewer.action(CUSTOM_LAYER, "clear", root)
+                manager.action(CUSTOM_LAYER, "clear", root)
+                thread.join(5)
+                self.assertFalse(thread.is_alive())
+                state = manager.get_state(root)
+                custom = state["layers"][-1]
+                self.assertEqual((state["selection"], custom["phase"], custom["queued"], custom["clearable"]),
+                                 ([], "idle", 0, False))
+                self.assertEqual(state["layers"][0]["downloaded"], 1)
+                self.assertEqual(second_viewer.get_state(root)["selection"], [])
+                self.assertEqual([item["id"] for item in second_viewer.get_state(other_archive)["selection"]], [last.key])
+                self.assertEqual((root / first.files[0].path).read_bytes(), b"x")
+                self.assertEqual(partial_path(root / current.files[0].path).read_bytes(), b"resume data")
+                self.assertEqual(attempts, [first.key, current.key])
+            finally:
+                manager.close()
+
+    def test_clear_regional_queue_resets_to_start_and_preserves_known_unavailable_tiles(self):
+        available, missing = [small_product(name, "polar", KAGUYA_LAYER) for name in ("eligible", "missing")]
+        catalog = {KAGUYA_LAYER: [available, missing]}
+        attempted = []
+
+        def transfer(product, root, stop, progress):
+            attempted.append(product.key)
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            settings = root / "preferences.json"
+            atomic_json(marker(root, KAGUYA_LAYER), {"unavailable": [missing.id]})
+            manager = Downloads(settings, catalog, transfer=transfer, probe=set)
+            before = manager.get_state(root)["layers"][0]
+            self.assertEqual((before["phase"], before["queued"], before["clearable"]), ("paused", 1, True))
+            manager.action(KAGUYA_LAYER, "clear", root)
+            reopened = Downloads(settings, catalog, transfer=transfer, probe=set)
+            after = reopened.get_state(root)["layers"][0]
+            self.assertEqual((after["phase"], after["chosen"], after["queued"], after["remaining"], after["clearable"]),
+                             ("idle", 0, 0, 1, False))
+            self.assertEqual(after["unavailableKeys"], [missing.key])
+            self.assertEqual(reopened.preferences, manager.preferences)
+            reopened.action(KAGUYA_LAYER, "start", root)
+            reopened.jobs[KAGUYA_LAYER].thread.join(5)
+            self.assertEqual(attempted, [available.key])
+
+    def test_clear_copernicus_preview_keeps_source_catalogue_selection(self):
+        product = small_product("shared", "near", KAGUYA_LAYER)
+        catalog = {KAGUYA_LAYER: [product], COPERNICUS_LAYER: [product]}
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            manager = Downloads(root / "preferences.json", catalog, probe=set)
+            manager.action(COPERNICUS_LAYER, "clear", root)
+            source, preview, _ = manager.get_state(root)["layers"]
+            self.assertEqual(source["chosen"], 1)
+            self.assertEqual((preview["chosen"], preview["queued"], preview["clearable"]), (0, 0, False))
+
     def test_reorder_disable_resume_and_save_preferences(self):
         layer = "test-layer"
         products = [small_product(name, region) for name, region in (
@@ -167,6 +537,8 @@ class QueueTests(unittest.TestCase):
             try:
                 manager.action(layer, "start", root)
                 self.assertTrue(first_transfer.wait(5))
+                running = manager.get_state(root)["layers"][0]
+                self.assertEqual((running["chosen"], running["queued"], running["downloading"]), (0, 3, 1))
                 manager.update_preferences({"regions": [{"id": name, "enabled": name != "far"}
                                                         for name in ("polar", "near", "far")], "reserveGB": 0})
                 proceed.set()
@@ -218,18 +590,34 @@ class QueueTests(unittest.TestCase):
                         return json.load(response)
 
                 self.assertEqual(request()["preferences"], default_preferences())
+                with urlopen(address + "/api/download-catalog", timeout=5) as response:
+                    footprint = json.load(response)[0]["products"][0]
+                    self.assertEqual((footprint["id"], footprint["region"]), (product.key, product.region))
+                with self.assertRaises(HTTPError) as changed:
+                    request("/selection", {"id": product.key, "selected": True, "archivePath": str(root / "other")})
+                self.assertEqual(changed.exception.code, 409)
+                state = request("/selection", {"id": product.key, "selected": True, "archivePath": str(root)})
+                self.assertEqual([item["id"] for item in state["selection"]], [product.key])
                 with self.assertRaises(HTTPError) as denied:
                     request(f"/{layer}", {"action": "start"}, "https://example.test")
                 self.assertEqual(denied.exception.code, 403)
                 request(f"/{layer}", {"action": "start"})
                 self.assertTrue(transferring.wait(5))
-                self.assertEqual(request()["layers"][0]["current"]["file"], "test.img")
+                running = request()["layers"][0]
+                self.assertEqual((running["current"]["file"], running["currentProduct"]), ("test.img", product.key))
                 request(f"/{layer}", {"action": "stop"})
                 manager.jobs[layer].thread.join(5)
                 self.assertEqual(request()["layers"][0]["phase"], "paused")
                 request(f"/{layer}", {"action": "resume"})
                 manager.jobs[layer].thread.join(5)
-                self.assertEqual(request()["layers"][0]["phase"], "complete")
+                finished = request()["layers"][0]
+                self.assertEqual((finished["phase"], finished["currentProduct"]), ("complete", None))
+                with self.assertRaises(HTTPError) as changed:
+                    request("/custom", {"action": "clear", "archivePath": str(root / "other")})
+                self.assertEqual(changed.exception.code, 409)
+                cleared = request("/custom", {"action": "clear", "archivePath": str(root)})
+                self.assertEqual(cleared["selection"], [])
+                self.assertEqual(cleared["layers"][-1]["clearable"], False)
                 self.assertEqual((root / "test.img").read_bytes(), b"x")
 
 

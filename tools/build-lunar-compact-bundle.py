@@ -118,9 +118,6 @@ def digest(path: Path) -> str:
 
 def build(source: Path, bundle: Path, workers: int) -> None:
     inputs = BASE_FILES + WAC_FILES
-    optional = "copernicus-kaguya-installed.tiles"
-    if (source / optional).is_file():
-        inputs += (optional,)
     missing = [name for name in inputs if not (source / name).is_file()]
     if missing:
         raise FileNotFoundError("Install the source cache files first: " + ", ".join(missing))
