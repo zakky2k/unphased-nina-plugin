@@ -2365,8 +2365,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var status = Visual<TextBlock>(root).Single(t => TextSource(t) == "Planner.StatusText");
             var chipStrip = (FrameworkElement)chipBoxes.Select(b => b.Parent).Distinct().Single();
             Assert.Multiple(() => {
-                Assert.That(((Grid)root.FindName("PlannerView")).RowDefinitions, Has.Count.EqualTo(3),
-                    "clusters, figures, chart - the header is one band now, not three rows of loose controls");
+                Assert.That(Grid.GetRow((UIElement)((WrapPanel)root.FindName("HeaderGroups")).Parent), Is.Zero,
+                    "the default groups share the dock above the night summary and chart");
                 Assert.That(Grid.GetRow(Only<NightChartControl>(root)), Is.EqualTo(2),
                     "and the chart still gets the rest of the panel");
                 Assert.That(chipBoxes, Has.Count.EqualTo(3), "Sun times, total dark and moonless dark each have a chip");
