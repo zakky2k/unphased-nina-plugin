@@ -2,13 +2,16 @@
 
 ## Standalone runner
 
+The [benchmark folder](../benchmarks/README.md) includes the Windows launcher,
+repeat controls, and the averaged run history.
+
 From a Windows checkout with Python 3.11 or later, the SDK in
 [global.json](../global.json), and the .NET 8 Desktop Runtime, run:
 
 ```powershell
-python tools/lunar-atlas-benchmark.py run --output artifacts/atlas-baseline
-python tools/lunar-atlas-benchmark.py run --output artifacts/atlas-candidate
-python tools/lunar-atlas-benchmark.py compare artifacts/atlas-baseline artifacts/atlas-candidate
+python benchmarks/lunar-atlas-benchmark.py run --output artifacts/atlas-baseline
+python benchmarks/lunar-atlas-benchmark.py run --output artifacts/atlas-candidate
+python benchmarks/lunar-atlas-benchmark.py compare artifacts/atlas-baseline artifacts/atlas-candidate
 ```
 
 The default `portable` profile uses the bundled Moon data for the fixed photo
@@ -27,22 +30,21 @@ shadow reference, and their combined cost on the same fixed camera. The
 CPU shadow reference.
 
 ```powershell
-python tools/lunar-atlas-benchmark.py run --only globe-shadows --output artifacts/atlas-shadow-before
+python benchmarks/lunar-atlas-benchmark.py run --only globe-shadows --output artifacts/atlas-shadow-before
 ```
 
 Each run saves `report.html`, `benchmark.json`, detailed logs, and the images
 from the render and motion harnesses. Open the HTML report locally. To compare
-machines, copy either `benchmark.json` or the whole run folder to the same
-computer and run `compare`. The comparison matches workloads by plan and input
-digests. It reports cache differences and unsupported GPU workloads alongside
-the matched results. Lower milliseconds and higher frames per second indicate
-better performance. For comparable presentation results, use the same refresh
-rate and run in an interactive Windows session with N.I.N.A. closed.
+machines, import each completed `benchmark.json` on the same computer. `compare`
+selects one reference run per machine and uses the matching conditions and input
+digests to select runs from the history. Lower milliseconds and higher frames per
+second indicate better performance. For comparable presentation results, use the
+same refresh rate and run in an interactive Windows session with N.I.N.A. closed.
 
 ## Full display-mode sweep
 
 ```powershell
-python tools/lunar-atlas-benchmark.py run --profile installed --only display-modes --output artifacts/atlas-display-comparison
+python benchmarks/lunar-atlas-benchmark.py run --profile installed --only display-modes --output artifacts/atlas-display-comparison
 ```
 
 The sweep opens the Atlas control in a test window and measures three warm redraws
@@ -72,8 +74,8 @@ and the saved run folder for the previous major release in the example.
 $releaseVersion = '0.12.0.0'
 $previousRun = 'artifacts/previous-major-benchmark'
 $output = "artifacts/release-benchmarks/$releaseVersion"
-python tools/lunar-atlas-benchmark.py run --profile installed --output "$output/run"
-python tools/lunar-atlas-benchmark.py compare $previousRun "$output/run" --output "$output/comparison"
+python benchmarks/lunar-atlas-benchmark.py run --profile installed --output "$output/run"
+python benchmarks/lunar-atlas-benchmark.py compare $previousRun "$output/run" --output "$output/comparison"
 ```
 
 - Record the version, source revision, assembly SHA-256, machine, GPU driver,
@@ -103,25 +105,24 @@ times all four modes at full disk and each mode's maximum for the bundled
 assets, with low and high shadow detail.
 
 ```powershell
-python tools/lunar-atlas-benchmark.py run --profile portable --only display-modes --display-cpu-only --output artifacts/cpu-display
+python benchmarks/lunar-atlas-benchmark.py run --profile portable --only display-modes --display-cpu-only --repeat 3 --wait-for-idle 120 --conditions 'Quiet desktop'
 ```
 
-Copy the MeLE's `benchmark.json` back to the desktop as
-`artifacts/mele-benchmark.json`. The 0.11.26.7 report includes a portable
-desktop reference built from the source checkout. N.I.N.A. was open during
-that run. For another release, run the same sweep on the desktop and set
-`$desktopRun` and `$releaseReport` to that release's files.
+Transfer the completed `benchmark.json` from each run and import it into the
+desktop history. Choose a run from each machine to select the conditions to
+compare. The example uses the captures already saved for the 0.11.26.7 report.
 
 ```powershell
 $releaseFolder = 'artifacts/lunar-atlas-0.11.26.7-report-20261205'
 $desktopRun = "$releaseFolder/desktop-portable"
+$miniPcRun = "$releaseFolder/mele-portable-20261205-141822"
 $releaseReport = "$releaseFolder/report.html"
-python tools/lunar-atlas-benchmark.py compare $desktopRun artifacts/mele-benchmark.json --update-report $releaseReport
+python benchmarks/lunar-atlas-benchmark.py compare $desktopRun $miniPcRun --update-report $releaseReport
 ```
 
-The report pairs the median settled CPU time for each case and shows how long
-the MeLE took relative to the desktop. It also shows the desktop's GPU-enabled
-times if the matched desktop run includes them. Omit `--display-cpu-only` on the
+The report pairs the average of the settled CPU medians for each case and shows
+how long the MeLE took relative to the desktop. It also shows the desktop's
+GPU-enabled times if the matched desktop runs include them. Omit `--display-cpu-only` on the
 desktop to measure both profiles. The comparison requires the full set of 16
 CPU cases and a matching workload input hash. For a comparison with installed
 imagery, give both runs the same prepared cache via `--cache` and retain the

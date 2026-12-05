@@ -168,22 +168,12 @@ Open the generated `artifacts/lunar-layer-blend/index.html` or the path supplied
 
 ## Render benchmark
 
-[lunar-atlas-benchmark.py](lunar-atlas-benchmark.py) builds and runs the same workloads on each machine. It records the machine, software, workload, inputs and timings so saved runs can be compared later.
+The [benchmark folder](../benchmarks/README.md) contains the Windows launcher,
+repeat controls, run archive, and averaged reports. It supports portable and
+installed data, and imports saved `benchmark.json` files from another machine.
+The original [tool command](lunar-atlas-benchmark.py) is also supported.
 
-~~~powershell
-python tools/lunar-atlas-benchmark.py run --output artifacts/atlas-baseline
-python tools/lunar-atlas-benchmark.py run --output artifacts/atlas-candidate
-python tools/lunar-atlas-benchmark.py compare artifacts/atlas-baseline artifacts/atlas-candidate --output artifacts/atlas-comparison
-~~~
-
-- The default `portable` profile uses bundled Moon data for `render`, `globe-motion`, `globe-shadows`, and `elevation`. Use `--only globe-shadows` to time the fixed-view shadow stages after a change. `--only` accepts multiple occurrences.
-- `--profile installed` also runs `display-modes`, `zoom-photo`, `daylight-detail`, `gpu-photo`, `gpu-relief`, and `gpu-residency` against the installed Atlas cache. `--cache` overrides that location. `--wac-source` supplies the original WAC archive for `wac-build`.
-- Use `--profile installed --only display-modes` for a 32-case sweep of all four display modes, full disk and maximum zoom, both shadow settings, and CPU-only or GPU-enabled rendering. The output includes a paired HTML report and per-sample timing and GPU data. [Display-mode sweep](../docs/LUNAR-RENDER-BENCHMARK.md#full-display-mode-sweep)
-- Use `--only display-modes --display-cpu-only` for a 16-case software CPU sweep. Run it with the portable profile on both machines to use the same bundled imagery and terrain. Add `--update-report` to the comparison command to refresh the desktop and mini PC table in an existing release report. [Desktop and MeLE comparison](../docs/LUNAR-RENDER-BENCHMARK.md#desktop-and-mele-comparison)
-- `--plan` accepts a custom render matrix, `--overlays` supplies its photo packages, and `--shadow-candidate` supplies a folder containing a candidate Hermite A mask and timings for the `globe-motion` comparison.
-- A run writes `report.html`, `benchmark.json`, workload logs, and applicable image outputs. `compare` accepts two run folders or JSON reports and writes `report.html` and `comparison.json`. It compares timings for matching inputs. Use an empty `--output` folder for each attempt. Without `--output`, the tool chooses a local timestamped folder under `artifacts/`.
-
-[Benchmark controls and results](../docs/LUNAR-RENDER-BENCHMARK.md#standalone-runner)
+[Workloads and benchmark methodology](../docs/LUNAR-RENDER-BENCHMARK.md#standalone-runner)
 
 ## Bundled assets
 
