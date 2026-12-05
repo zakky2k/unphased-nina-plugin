@@ -221,6 +221,110 @@ class TransferTests(unittest.TestCase):
 
 
 class QueueTests(unittest.TestCase):
+    def test_batch_selection_is_ordered_and_rejects_unknown_tiles_as_one_edit(self):
+        products = [small_product(name, "near") for name in ("first", "second", "saved", "unavailable")]
+        first, second, saved, unavailable = products
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            manager = Downloads(root / "preferences.json", {first.layer: products}, probe=set)
+            manager.archived[root].add(saved.key)
+            atomic_json(marker(root, CUSTOM_LAYER), {"unavailable": [unavailable.key]})
+
+            manager.update_selection(root, None, True, ids=[second.key, saved.key, first.key, unavailable.key])
+            self.assertEqual(manager.read_selections()[str(root)], [second.key, first.key])
+            with self.assertRaises(ValueError):
+                manager.update_selection(root, None, False, ids=[first.key, "unknown"])
+            self.assertEqual(manager.read_selections()[str(root)], [second.key, first.key])
+            manager.update_selection(root, None, False, ids=[first.key, second.key])
+            self.assertEqual(manager.read_selections()[str(root)], [])
+
+    def test_queue_pages_use_region_priority_and_exclude_saved_or_unavailable_products(self):
+        near = [small_product(f"near{index:02}", "near") for index in range(32)]
+        polar = small_product("polar", "polar")
+        far = small_product("far", "far")
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            layer = polar.layer
+            manager = Downloads(root / "preferences.json", {layer: [*reversed(near), far, polar]}, probe=set)
+            self.assertEqual(manager.get_queue(root, layer)["items"], [])
+            atomic_json(marker(root, layer), {"queued": True, "unavailable": [near[1].id]})
+            manager.archived[root].add(near[0].key)
+            manager.update_preferences({"regions": [{"id": name, "enabled": name != "far"}
+                                                     for name in ("polar", "near", "far")], "reserveGB": 0})
+
+            page = manager.get_queue(root, layer, size=20, view="queued")
+            self.assertEqual(page["total"], 31)
+            self.assertEqual([item["id"] for item in page["items"]], [polar.key, *(item.key for item in near[2:21])])
+            self.assertEqual({item["status"] for item in page["items"]}, {"Queued"})
+            self.assertEqual(manager.get_state(root)["layers"][0]["queueCount"], 31)
+            tail = manager.get_queue(root, layer, 90, size=20, view="queued")
+            self.assertEqual((tail["offset"], [item["id"] for item in tail["items"]]),
+                             (20, [item.key for item in near[21:]]))
+            self.assertEqual(manager.get_queue(root, layer, view="downloaded")["items"],
+                             [manager.queue_item(near[0], "Downloaded")])
+            self.assertEqual(manager.get_queue(root / "other", layer)["items"], [])
+
+    def test_move_waiting_tiles_as_block_during_transfer_and_resume_the_same_file(self):
+        first, second, third, fourth, fifth = [small_product(name, "near") for name in "abcde"]
+        products = [first, second, third, fourth, fifth]
+        layer = first.layer
+        entered = Event()
+        starts = []
+
+        def wait_for_stop(product, root, stop, progress):
+            starts.append(product.key)
+            progress(product.files[0].path.name, 1, 2, None)
+            entered.set()
+            if stop.wait(5):
+                raise Stopped
+            raise OSError("The test did not pause the active transfer.")
+
+        def finish(product, root, stop, progress):
+            starts.append(product.key)
+            (root / product.files[0].path).write_bytes(b"x")
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            settings = root / "preferences.json"
+            manager = Downloads(settings, {layer: products}, transfer=wait_for_stop, probe=set)
+            try:
+                manager.action(layer, "start", root)
+                self.assertTrue(entered.wait(5))
+                manager.reorder(layer, root, [fifth.key, fourth.key], "before", second.key)
+                running = manager.get_state(root)["layers"][0]
+                self.assertEqual(running["currentTile"], manager.queue_item(first, "Downloading"))
+                self.assertEqual([item["id"] for item in manager.get_queue(root, layer, view="queued")["items"]],
+                                 [fourth.key, fifth.key, second.key, third.key])
+                with self.assertRaises(Busy):
+                    manager.reorder(layer, root, [first.key], "down", None)
+                self.assertEqual(starts, [first.key])
+                manager.action(layer, "stop", root)
+                manager.jobs[layer].thread.join(5)
+            finally:
+                manager.close()
+            fresh = Downloads(settings, {layer: products}, transfer=finish, probe=set)
+            try:
+                fresh.action(layer, "resume", root)
+                fresh.jobs[layer].thread.join(5)
+                self.assertEqual(starts, [first.key, first.key, fourth.key, fifth.key, second.key, third.key])
+            finally:
+                fresh.close()
+
+    def test_custom_queue_moves_chosen_tiles_before_start(self):
+        products = [small_product(name, "near") for name in "abcde"]
+        ids = [item.key for item in products]
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            manager = Downloads(root / "preferences.json", {products[0].layer: products}, probe=set)
+            manager.update_selection(root, None, True, ids=ids)
+            manager.reorder(CUSTOM_LAYER, root, [ids[1], ids[3]], "down", None)
+            page = manager.get_queue(root, CUSTOM_LAYER, view="queued")
+            self.assertEqual([item["id"] for item in page["items"]], [ids[index] for index in (0, 2, 4, 1, 3)])
+            self.assertEqual({item["status"] for item in page["items"]}, {"Chosen"})
+            manager.reorder(CUSTOM_LAYER, root, [ids[1], ids[3]], "up", None)
+            self.assertEqual([item["id"] for item in manager.get_queue(root, CUSTOM_LAYER)["items"]],
+                             [ids[index] for index in (0, 2, 1, 3, 4)])
+
     def test_polar_band_selection_is_persisted_and_skips_downloaded_tiles(self):
         bands = list(kaguya_products(-180, 180, 84, 90)) + list(kaguya_products(-180, 180, -90, -87))
         catalog = {KAGUYA_LAYER: bands}
@@ -596,8 +700,12 @@ class QueueTests(unittest.TestCase):
                 with self.assertRaises(HTTPError) as changed:
                     request("/selection", {"id": product.key, "selected": True, "archivePath": str(root / "other")})
                 self.assertEqual(changed.exception.code, 409)
-                state = request("/selection", {"id": product.key, "selected": True, "archivePath": str(root)})
+                state = request("/selection", {"ids": [product.key], "selected": True, "archivePath": str(root)})
                 self.assertEqual([item["id"] for item in state["selection"]], [product.key])
+                self.assertEqual(request("/queue/custom?view=queued&size=5")["items"], [
+                    {"id": product.key, "name": product.name, "bounds": list(product.bounds), "status": "Chosen"}])
+                reordered = request("/queue/custom", {"archivePath": str(root), "ids": [product.key], "placement": "up"})
+                self.assertEqual(reordered["selection"], state["selection"])
                 with self.assertRaises(HTTPError) as denied:
                     request(f"/{layer}", {"action": "start"}, "https://example.test")
                 self.assertEqual(denied.exception.code, 403)
@@ -605,6 +713,9 @@ class QueueTests(unittest.TestCase):
                 self.assertTrue(transferring.wait(5))
                 running = request()["layers"][0]
                 self.assertEqual((running["current"]["file"], running["currentProduct"]), ("test.img", product.key))
+                self.assertEqual(running["currentTile"],
+                                 {"id": product.key, "name": product.name, "bounds": list(product.bounds), "status": "Downloading"})
+                self.assertEqual(request(f"/queue/{layer}?view=downloaded")["items"], [])
                 request(f"/{layer}", {"action": "stop"})
                 manager.jobs[layer].thread.join(5)
                 self.assertEqual(request()["layers"][0]["phase"], "paused")

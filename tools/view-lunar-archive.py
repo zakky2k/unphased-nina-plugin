@@ -14,7 +14,7 @@ import re
 import struct
 from tempfile import NamedTemporaryFile
 from threading import Lock
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote
 from urllib.request import urlopen
 import webbrowser
 from zipfile import BadZipFile, ZipFile
@@ -23,7 +23,7 @@ import zlib
 from kaguya_archive import SOURCE_SIZE
 from lunar_archive import CACHE_LOCATION, scan
 from lunar_cache import CacheBuilds
-from lunar_downloads import Downloads
+from lunar_downloads import Downloads, QUEUE_PAGE_SIZE
 from lunar_transfer import Busy
 
 TOOLS = Path(__file__).resolve().parent
@@ -35,7 +35,7 @@ ATLAS_CACHE = LOCAL / "lunar-atlas"
 SETTINGS = LOCAL / "lunar-archive-viewer.json"
 PORT = 43721
 VIEWER = "lunar-atlas-archive"
-DOWNLOAD_PROTOCOL = 7
+DOWNLOAD_PROTOCOL = 9
 
 STATIC = {
     "/": ("kaguya-archive.html", "text/html; charset=utf-8"),
@@ -257,6 +257,8 @@ class ArchiveHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.local_host():
             return
+        path, _, query = self.path.partition("?")
+        queue = re.fullmatch(r"/api/downloads/queue/([a-z0-9-]+)", path)
         if self.path in STATIC:
             filename, content_type = STATIC[self.path]
             self.reply(content_type, (TOOLS / filename).read_bytes())
@@ -270,6 +272,18 @@ class ArchiveHandler(BaseHTTPRequestHandler):
                 self.json_reply({"error": "The download state could not be read."}, 503)
         elif self.path == "/api/download-catalog":
             self.json_reply(self.server.downloads.footprints())
+        elif queue:
+            try:
+                options = parse_qs(query, max_num_fields=3)
+                offset, = options.get("offset", ["0"])
+                size, = options.get("size", [str(QUEUE_PAGE_SIZE)])
+                view, = options.get("view", ["all"])
+                self.server.rescan(reuse=True)
+                self.json_reply(self.server.downloads.get_queue(self.server.archive, queue[1], int(offset), int(size), view))
+            except ValueError as error:
+                self.json_reply({"error": str(error)}, 400)
+            except OSError:
+                self.json_reply({"error": "The download queue could not be read."}, 503)
         elif self.path == "/api/archive":
             try:
                 self.json_reply(self.server.rescan())
@@ -302,12 +316,14 @@ class ArchiveHandler(BaseHTTPRequestHandler):
         if not host:
             return
         download = re.fullmatch(r"/api/downloads/([a-z0-9-]+)", self.path)
-        if self.path not in ("/api/archive", "/api/cache") and download is None:
+        queue = re.fullmatch(r"/api/downloads/queue/([a-z0-9-]+)", self.path)
+        if self.path not in ("/api/archive", "/api/cache") and download is None and queue is None:
             self.send_error(404)
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= 16384:
+            limit = 512 * 1024 if queue or self.path == "/api/downloads/selection" else 16384
+            if not 0 < length <= limit:
                 raise ValueError("The request is missing or too long.")
             self.connection.settimeout(5)
             data = self.rfile.read(length)
@@ -328,6 +344,13 @@ class ArchiveHandler(BaseHTTPRequestHandler):
                 else:
                     raise ValueError("Choose Build or Pause.")
                 snapshot = self.cache_progress()
+            elif queue:
+                self.server.rescan(reuse=True)
+                archive = self.server.archive
+                if body.get("archivePath") != str(archive):
+                    raise Busy("The archive folder changed. Reorder the queue in the current archive.")
+                self.server.downloads.reorder(queue[1], archive, body.get("ids"), body.get("placement"), body.get("anchor"))
+                snapshot = self.server.downloads.get_state(archive)
             elif download:
                 layer = download[1]
                 # Check for source files added outside the viewer before starting a transfer.
@@ -341,7 +364,7 @@ class ArchiveHandler(BaseHTTPRequestHandler):
                         raise Busy("The archive folder changed. Make the selection in the current archive.")
                     self.server.downloads.update_selection(archive, body.get("id"), body.get("selected"),
                                                            band_south=body.get("bandSouth"),
-                                                           band_side=body.get("bandSide", "all"))
+                                                           band_side=body.get("bandSide", "all"), ids=body.get("ids"))
                 else:
                     if body.get("action") == "clear" and body.get("archivePath") != str(archive):
                         raise Busy("The archive folder changed. Clear the queue in the current archive.")

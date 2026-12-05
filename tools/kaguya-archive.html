@@ -18,7 +18,7 @@
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     body { margin: 0; }
-    main { max-width: 1330px; margin: auto; padding: clamp(18px, 4vw, 46px); }
+    main { margin: auto; padding: clamp(14px, 2.5vw, 42px); }
     header { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; }
     h1 { margin: 0; font-size: clamp(1.9rem, 5vw, 3.2rem); line-height: 1.1; font-weight: 600; letter-spacing: -.035em; }
     h2 { margin: 0; font-size: 1.06rem; font-weight: 600; }
@@ -41,11 +41,12 @@
     #notice { color: #ffce99; margin-top: 7px; }
     #file-view { margin-top: 20px; }
     #file-view .button { margin-top: 9px; }
-    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 30%); gap: clamp(18px, 4vw, 52px); margin-top: 26px; }
-    figure { min-width: 0; margin: 0; }
-    .disk { max-width: min(660px, max(320px, calc(100svh - 305px))); aspect-ratio: 1; margin: 0 auto; touch-action: none; cursor: grab; }
-    .disk.band-picking { cursor: crosshair; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(315px, 28vw, 470px); gap: clamp(14px, 2.5vw, 34px); align-items: start; margin-top: 18px; }
+    .panel { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; }
+    figure { min-width: 0; margin: 10px 0 0; }
+    .disk { width: 100%; aspect-ratio: 1; touch-action: none; cursor: grab; }
     .disk:active { cursor: grabbing; }
+    .disk.painting { cursor: crosshair; }
     canvas { display: block; width: 100%; height: 100%; }
     figcaption { margin-top: 10px; }
     .globe-views { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -56,20 +57,23 @@
     input { accent-color: #79baff; }
     aside { min-width: 0; }
     fieldset { min-width: 0; margin: 0; padding: 5px 0 0; border: 0; }
-    legend { padding: 0; font-size: 1.06rem; font-weight: 600; }
+    summary { cursor: pointer; }
+    summary h2 { display: inline; }
     .layer { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 0; cursor: pointer; }
     .layer:hover .layer-name { text-decoration: underline; }
     .layer input { margin: 0 1px 0 0; width: 16px; height: 16px; }
     .swatch { width: 11px; height: 11px; border-radius: 2px; }
     .count { color: var(--muted); font-variant-numeric: tabular-nums; }
-    #availability-key { display: flex; flex-wrap: wrap; gap: 5px 16px; margin: 8px 0 0; font-size: .85rem; }
-    #availability-key span { display: inline-flex; gap: 6px; align-items: center; }
+    #availability-key, #globe-highlights { display: flex; flex-wrap: wrap; gap: 5px 16px; margin: 8px 0 0; font-size: .85rem; }
+    #availability-key span, #globe-highlights span { display: inline-flex; gap: 6px; align-items: center; }
     .available-key .swatch { border: 1px solid #7ecaf4; }
     .queued-key .swatch { background: #ffdc96ab; border: 1px solid #ffdc96; }
     .saved-key .swatch { background: #3974ac57; border: 1px solid #3974ac; }
     .unavailable-key .swatch { border: 1px solid #aeb8c2; }
-    #queue-view-control { display: grid; gap: 4px; margin-top: 12px; font-size: .9rem; }
-    #inspect { margin-top: 14px; }
+    .transfer-key .swatch { border: 2px solid #7dffe3; }
+    .queue-focus-key .swatch { border: 2px solid #e6b9ff; }
+    #region-preview-control { display: block; margin-top: 10px; font-size: .9rem; }
+    #inspect { margin-top: 10px; }
     #picker { margin-top: 16px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
     #picker label { display: grid; gap: 4px; }
     #picker #band-picker-option { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
@@ -77,18 +81,38 @@
     #picker p { margin-top: 8px; font-size: .88rem; }
     #pick-mode { margin-top: 10px; }
     #pick-mode[aria-pressed="true"] { border-color: var(--highlight); background: #25415a; }
-    #queue-tile { margin-top: 9px; }
-    #tile-status { margin-top: 3px; }
-    .inspection { margin-top: 21px; padding-top: 16px; border-top: 1px solid var(--line); }
-    #product-chooser { display: grid; gap: 4px; margin-top: 10px; }
-    #tile-name { margin-top: 9px; overflow-wrap: anywhere; }
-    #tile-bounds { margin-top: 3px; }
-    #tile-files { list-style: none; margin: 9px 0 0; padding: 0; }
-    #tile-files li { padding: 5px 0; overflow-wrap: anywhere; }
-    #tile-files small { display: block; color: var(--muted); }
-    #tile-preview { width: min(100%, 256px); display: block; margin-top: 12px; background: #1b2c3c; }
-    #preview-label { color: var(--muted); margin-top: 4px; }
-    .downloads { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 22px; scroll-margin-top: 12px; }
+    .queue-heading, .queue-pages, .queue-move { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
+    .queue-heading label { font-size: .84rem; }
+    #queue-filter { padding: 4px 7px; }
+    #globe-selection { margin: 9px 0; padding: 8px 10px; border: 1px solid #9a7cb0; border-radius: 6px; font-size: .86rem; }
+    #product-chooser { display: grid; gap: 3px; margin-bottom: 8px; }
+    #tile-name { font-weight: 600; overflow-wrap: anywhere; }
+    #queue-tile { margin-top: 6px; padding: 4px 7px; }
+    .globe-queue { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .87rem; }
+    .globe-queue summary { font-weight: 600; overflow-wrap: anywhere; }
+    .queue-items { list-style: none; padding: 0; margin: 6px 0; }
+    .queue-items li { display: flex; position: relative; align-items: center; gap: 5px; margin: 3px 0; }
+    .queue-items .drop-before::before, .queue-items .drop-after::after { content: ''; position: absolute; inset: -2px 0 auto; border-top: 2px solid var(--highlight); pointer-events: none; }
+    .queue-items .drop-after::after { inset: auto 0 -2px; }
+    .queue-entry { flex: 1; min-width: 0; max-width: 100%; text-align: left; }
+    .queue-entry[draggable="true"] { cursor: grab; }
+    .queue-entry b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+    .queue-entry small { display: block; color: var(--muted); }
+    .queue-items button, .queue-current, .queue-pages button, .queue-move button { padding: 4px 8px; }
+    .queue-entry[aria-pressed="true"] { border-color: var(--highlight); background: #284660; }
+    .queue-entry.is-inspected { outline: 1px solid #e6b9ff; outline-offset: -2px; }
+    .queue-current { display: block; width: 100%; margin-top: 6px; }
+    .queue-current b, .queue-current small { color: #7dffe3; }
+    .queue-progress { margin: 7px 0; }
+    .queue-progress p, .queue-note, #queue-notice { margin: 4px 0; overflow-wrap: anywhere; }
+    .queue-progress progress { display: block; margin: 5px 0; width: 100%; height: 8px; accent-color: var(--highlight); }
+    .queue-progress .download-actions { justify-content: start; flex-wrap: wrap; flex-direction: row; margin-top: 7px; }
+    .queue-progress button { padding: 5px 9px; }
+    #queue-divider { display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 34px; margin: 6px 0 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .8rem; cursor: ns-resize; touch-action: none; user-select: none; }
+    #queue-divider::before { content: ''; width: 22px; height: 6px; border-top: 2px solid currentColor; border-bottom: 2px solid currentColor; }
+    #queue-divider:hover, #queue-divider:focus-visible { color: var(--highlight); }
+    .downloads { margin-top: 25px; scroll-margin-top: 12px; }
+    #download-summary { margin: 6px 0 0; }
     .download-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(265px, 30%); gap: clamp(18px, 4vw, 52px); margin-top: 16px; }
     .download-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 3px 14px; padding: 11px 0; border-top: 1px solid var(--line); }
     .download-row:first-child { border-top: 0; }
@@ -98,7 +122,6 @@
     .download-actions .clear-queue { background: transparent; }
     .download-row small { display: block; color: var(--muted); overflow-wrap: anywhere; }
     .download-row progress { width: min(100%, 340px); height: 7px; display: block; margin: 5px 0; accent-color: var(--highlight); }
-    .download-row details { grid-column: 1 / -1; font-size: .88rem; }
     .priorities h3 { margin: 0 0 3px; font-size: 1rem; }
     .priorities p { font-size: .88rem; }
     #regions { padding-left: 1.45rem; margin: 10px 0 16px; }
@@ -111,12 +134,8 @@
     #reserve-form { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; }
     #reserve-form label { font-size: .9rem; }
     #reserve { display: block; width: 7ch; padding: 5px; background: #121e2c; border: 1px solid var(--line); border-radius: 6px; }
-    #download-notice { color: #ffce99; margin-top: 8px; }
-    #custom-items { list-style: none; padding: 0; margin: 8px 0; max-height: 235px; overflow: auto; }
-    #custom-items li { display: flex; padding: 5px 0; align-items: center; justify-content: space-between; gap: 8px; }
-    #custom-items span { overflow-wrap: anywhere; }
-    #custom-items button { padding: 3px 8px; min-width: 0; }
-    @media (max-width: 760px) { .layout, .download-grid { grid-template-columns: minmax(0, 1fr); } .priorities { grid-row: 1; } }
+    #download-notice, #queue-notice { color: #ffce99; margin-top: 8px; }
+    @media (max-width: 820px) { .layout, .download-grid { grid-template-columns: minmax(0, 1fr); } .priorities { grid-row: 1; } }
     @media (max-width: 500px) { .download-actions { flex-direction: column; } }
     @media (max-width: 380px) { .orientation { grid-template-columns: minmax(0, 1fr); } }
   </style>
@@ -130,7 +149,7 @@
     </div>
     <div class="header-actions">
       <a id="cache-link" class="button" href="/cache" hidden>Atlas Cache</a>
-      <a id="downloads-link" class="button" href="#downloads" hidden>Downloads</a>
+      <a id="downloads-link" class="button" href="#downloads" hidden>Layer Status</a>
       <button id="refresh" type="button">Refresh</button>
     </div>
   </header>
@@ -149,75 +168,93 @@
     <a class="button" href="http://127.0.0.1:43721/">Open live viewer</a>
   </section>
   <div class="layout">
-    <figure>
-      <div class="disk"><canvas id="globe" role="img" aria-label="Photographic lunar globe with selectable map coverage"></canvas></div>
-      <figcaption class="secondary">Drag to rotate. Select a region to inspect its files.</figcaption>
-      <div class="globe-views" role="group" aria-label="Globe views">
-        <button id="north-pole" type="button">North pole</button>
-        <button id="south-pole" type="button">South pole</button>
-        <button id="fit-globe" type="button">Fit globe</button>
-        <button id="copernicus-view" type="button" hidden>Copernicus Preview</button>
-      </div>
-      <div class="orientation">
-        <label for="longitude">Centre longitude <output id="longitude-value" for="longitude"></output><input type="range" id="longitude" min="-180" max="180" step=".01" value="0"></label>
-        <label for="latitude">Centre latitude <output id="latitude-value" for="latitude"></output><input type="range" id="latitude" min="-90" max="90" step=".01" value="0"></label>
-        <label for="globe-zoom">Globe zoom <output id="zoom-value" for="globe-zoom">100%</output><input type="range" id="globe-zoom" min="100" max="4800" step="25" value="100"></label>
-      </div>
-    </figure>
-    <aside id="inventory-panel">
-      <fieldset>
-        <legend>Map coverage</legend>
-        <div id="layers"></div>
-        <p id="availability-key" class="secondary" hidden>
-          <span class="available-key"><i class="swatch" aria-hidden="true"></i> Available to download</span>
-          <span class="queued-key" id="queued-key"><i class="swatch" aria-hidden="true"></i> Selected for download</span>
-          <span class="saved-key"><i class="swatch" aria-hidden="true"></i> Downloaded</span>
-          <span class="unavailable-key" id="unavailable-key" hidden><i class="swatch" aria-hidden="true"></i> Source unavailable</span>
+    <details id="globe-view" class="globe-view panel" aria-labelledby="globe-title" open>
+      <summary><h2 id="globe-title">Globe View</h2></summary>
+      <figure>
+        <div class="disk"><canvas id="globe" role="img" aria-label="Photographic lunar globe with selectable map coverage"></canvas></div>
+        <figcaption id="globe-hint" class="secondary">Drag to rotate. Select a tile to see it in Download queues.</figcaption>
+        <p class="secondary" id="globe-highlights" hidden>
+          <span class="transfer-key" id="transfer-key" hidden><i class="swatch" aria-hidden="true"></i> Downloading now</span>
+          <span class="queue-focus-key" id="queue-focus-key" hidden><i class="swatch" aria-hidden="true"></i> Selected tile</span>
         </p>
-        <label id="queue-view-control" for="queue-view" hidden>Download selection
-          <select id="queue-view">
-            <option value="queued">Queued and custom</option>
-            <option value="preview">Preview enabled regions</option>
-            <option value="hidden">Hide selection shading</option>
-          </select>
-        </label>
-      </fieldset>
-      <button id="pick-mode" type="button" aria-pressed="false" aria-controls="picker">Select tiles to download</button>
-      <div id="picker" hidden>
-        <label for="catalog-layer">Download layer<select id="catalog-layer"></select></label>
-        <label id="band-picker-option" hidden><input id="band-picker" type="checkbox"> <span id="band-picker-label">Select polar latitude bands</span></label>
-        <label id="band-coverage-option" for="band-coverage" hidden>Band coverage
-          <select id="band-coverage">
-            <option value="all">Full ring</option>
-            <option value="earth-facing">Earth-facing side</option>
-          </select>
-        </label>
-        <p id="picker-hint" class="secondary" role="status">Click a footprint to add it. Click it again to remove it.</p>
-        <p><a id="selection-link" href="#downloads">Custom downloads · 0</a></p>
-      </div>
-      <button id="inspect" type="button">Inspect centre</button>
-      <section class="inspection" aria-labelledby="tile-heading">
-        <h2 id="tile-heading">Source files</h2>
-        <label id="product-chooser" for="product" hidden>Overlapping products<select id="product"></select></label>
-        <p id="tile-name" aria-live="polite">Select a tile on the globe.</p>
-        <p class="secondary" id="tile-bounds"></p>
-        <p class="secondary" id="tile-status" role="status" hidden></p>
-        <button id="queue-tile" type="button" hidden>Add to custom downloads</button>
-        <ul id="tile-files"></ul>
-        <img id="tile-preview" alt="Preview of the selected raster product" hidden>
-        <p id="preview-label" hidden>Raster preview</p>
+        <div class="globe-views" role="group" aria-label="Globe views">
+          <button id="north-pole" type="button">North pole</button>
+          <button id="south-pole" type="button">South pole</button>
+          <button id="fit-globe" type="button">Fit globe</button>
+          <button id="copernicus-view" type="button" hidden>Copernicus Preview</button>
+        </div>
+        <div class="orientation">
+          <label for="longitude">Centre longitude <output id="longitude-value" for="longitude"></output><input type="range" id="longitude" min="-180" max="180" step=".01" value="0"></label>
+          <label for="latitude">Centre latitude <output id="latitude-value" for="latitude"></output><input type="range" id="latitude" min="-90" max="90" step=".01" value="0"></label>
+          <label for="globe-zoom">Globe zoom <output id="zoom-value" for="globe-zoom">100%</output><input type="range" id="globe-zoom" min="100" max="4800" step="25" value="100"></label>
+        </div>
+      </figure>
+    </details>
+    <aside id="inventory-panel">
+      <section id="globe-queues" aria-labelledby="queues-heading" hidden>
+        <div class="queue-heading">
+          <h2 id="queues-heading">Download queues</h2>
+          <label>Show
+            <select id="queue-filter" aria-label="Filter download queues">
+              <option value="all">All tiles</option>
+              <option value="queued">Queued</option>
+              <option value="downloaded">Downloaded</option>
+            </select>
+          </label>
+        </div>
+        <div id="globe-selection" hidden>
+          <label id="product-chooser" for="product" hidden>Overlapping products<select id="product"></select></label>
+          <p id="tile-name" aria-live="polite"></p>
+          <p class="secondary" id="tile-bounds"></p>
+          <p class="secondary" id="tile-status" role="status" hidden></p>
+          <button id="queue-tile" type="button" hidden>Add to custom downloads</button>
+        </div>
+        <p id="queue-notice" role="alert" hidden></p>
+        <div id="queue-current-list"></div>
+        <div id="queue-list"></div>
       </section>
+      <div id="queue-divider" role="separator" aria-label="Queue list size" aria-controls="queue-list"
+        aria-orientation="horizontal" aria-valuemin="5" aria-valuemax="20" aria-valuenow="8" tabindex="0" hidden>
+        <span id="queue-size">8 rows per page</span>
+      </div>
+      <details id="coverage-panel" class="panel" open>
+        <summary><h2 id="coverage-title">Map Coverage</h2></summary>
+        <fieldset aria-labelledby="coverage-title">
+          <div id="layers"></div>
+          <p id="availability-key" class="secondary" hidden>
+            <span class="available-key"><i class="swatch" aria-hidden="true"></i> Available to download</span>
+            <span class="queued-key"><i class="swatch" aria-hidden="true"></i> Selected for download</span>
+            <span class="saved-key"><i class="swatch" aria-hidden="true"></i> Downloaded</span>
+            <span class="unavailable-key" id="unavailable-key" hidden><i class="swatch" aria-hidden="true"></i> Source unavailable</span>
+          </p>
+          <label id="region-preview-control" hidden><input id="region-preview" type="checkbox"> Preview region priorities</label>
+        </fieldset>
+        <button id="pick-mode" type="button" aria-pressed="false" aria-controls="picker">Select tiles to download</button>
+        <div id="picker" hidden>
+          <label for="catalog-layer">Download layer<select id="catalog-layer"></select></label>
+          <label id="band-picker-option" hidden><input id="band-picker" type="checkbox"> <span id="band-picker-label">Select polar latitude bands</span></label>
+          <label id="band-coverage-option" for="band-coverage" hidden>Band coverage
+            <select id="band-coverage">
+              <option value="all">Full ring</option>
+              <option value="earth-facing">Earth-facing side</option>
+            </select>
+          </label>
+          <p id="picker-hint" class="secondary" role="status"></p>
+          <p><a id="selection-link" href="#globe-queues">Custom downloads · 0</a></p>
+        </div>
+        <button id="inspect" type="button">Inspect centre</button>
+      </details>
     </aside>
   </div>
-  <section id="downloads" class="downloads" aria-labelledby="downloads-heading" hidden>
-    <h2 id="downloads-heading">Downloads</h2>
+  <details id="downloads" class="downloads panel" aria-labelledby="downloads-heading" open hidden>
+    <summary><h2 id="downloads-heading">Layer Status</h2></summary>
     <p id="download-summary" class="secondary" aria-live="polite"></p>
     <p id="download-notice" role="alert" hidden></p>
     <div class="download-grid">
       <div id="download-list"></div>
       <section class="priorities" aria-labelledby="priority-heading">
         <h3 id="priority-heading">Region priority</h3>
-        <p class="secondary">The next product comes from the first enabled region. Global maps download as whole files.</p>
+        <p class="secondary">These settings control the default order and eligible regions. Global maps download as whole files.</p>
         <ol id="regions"></ol>
         <label id="polar-preset" for="polar-side" hidden>Polar preset coverage
           <select id="polar-side">
@@ -231,7 +268,7 @@
         </form>
       </section>
     </div>
-  </section>
+  </details>
 </main>
 <script src="lunar-archive-basemap.js"></script>
 <script src="lunar-archive.js"></script>

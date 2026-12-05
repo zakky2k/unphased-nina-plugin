@@ -3,7 +3,7 @@
 
 """Manage archive download jobs independently of the browser session."""
 
-from collections import defaultdict, deque
+from collections import defaultdict
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from http.client import HTTPException
@@ -23,6 +23,7 @@ from lunar_transfer import (Busy, Stopped, archive_destination, archive_lock, at
 ACTIVE = {"scanning", "running", "stopping"}
 QUEUED = ACTIVE | {"paused"}
 DIRECT_QUEUES = {CUSTOM_LAYER, COPERNICUS_LAYER}
+QUEUE_PAGE_SIZE = 8
 GB = 1_000_000_000
 
 
@@ -84,6 +85,7 @@ class Job:
     phase: str = "scanning"
     detail: str = "Checking archived products…"
     unavailable: set = field(default_factory=set)
+    order: list = field(default_factory=list)
     current: dict | None = None
     current_product: str | None = None
     region: str | None = None
@@ -106,8 +108,10 @@ class Downloads:
         self.probed_at = -10
         self.jobs = {}
         self.archived = defaultdict(set)
+        self.saved_sizes = defaultdict(dict)
         self.reserved = defaultdict(int)
         self.revision = 0
+        self.order_revision = 0
         try:
             self.preferences = validate_preferences(read_json(settings, default_preferences()))
         except ValueError:
@@ -131,13 +135,13 @@ class Downloads:
             return self.archived[archive].copy()
 
     def record_inventory(self, archive, layers, before):
-        saved = set()
+        saved = {}
         for layer in layers:
             for entry in layer["products"]:
                 product = self.products.get(entry["id"])
                 if product is None:
                     continue
-                originals = {file["name"].lower() for file in entry["files"]
+                originals = {file["name"].lower(): file["bytes"] for file in entry["files"]
                              if not file["cache"] and file["location"] != CACHE_LOCATION}
                 if product.layer.startswith("wac-") or product.layer == COPERNICUS_LAYER:
                     downloaded = all(file.path.name.lower() in originals for file in product.files)
@@ -145,10 +149,12 @@ class Downloads:
                     downloaded = bool(originals)
                 entry["downloaded"] = downloaded
                 if downloaded:
-                    saved.add(product.key)
+                    size = sum(originals.get(file.path.name.lower(), 0) for file in product.files)
+                    saved[product.key] = size or sum(originals.values())
         with self.lock:
             # Keep transfers that finished while the filesystem scan was in progress.
-            self.archived[archive] = saved | (self.archived[archive] - before)
+            self.archived[archive] = saved.keys() | (self.archived[archive] - before)
+            self.saved_sizes[archive] = saved
 
     def read_selections(self):
         previous = read_json(self.selection_file, {})
@@ -157,13 +163,13 @@ class Downloads:
             for path, keys in previous.items() if isinstance(keys, list)
         } if isinstance(previous, dict) else {}
 
-    def update_selection(self, archive, key, selected, band_south=None, band_side="all"):
+    def update_selection(self, archive, key, selected, band_south=None, band_side="all", ids=None):
         if type(selected) is not bool:
             raise ValueError("Choose a published tile and whether to include it in custom downloads.")
         if band_side not in ("all", "earth-facing") or (band_south is None and band_side != "all"):
             raise ValueError("Choose the full polar ring or its Earth-facing side.")
         if band_south is not None:
-            if (key is not None or type(band_south) is not int or band_south % 3
+            if (key is not None or ids is not None or type(band_south) is not int or band_south % 3
                     or not (-90 <= band_south <= -POLAR_BAND_MIN_LATITUDE - 3
                             or POLAR_BAND_MIN_LATITUDE <= band_south <= 87)):
                 raise ValueError(f"Choose a 3-degree Kaguya latitude band between {POLAR_BAND_MIN_LATITUDE} and 90 degrees.")
@@ -171,6 +177,11 @@ class Downloads:
             targets = [item.key for item in self.catalog.get(KAGUYA_LAYER, ())
                        if item.bounds[1] == band_south and item.bounds[3] == band_south + 3
                        and west <= item.bounds[0] and item.bounds[2] <= east]
+        elif ids is not None:
+            if (key is not None or not isinstance(ids, list) or not 0 < len(ids) <= len(self.products)
+                    or any(not isinstance(item, str) or item not in self.products for item in ids)):
+                raise ValueError("Choose published tiles to include in custom downloads.")
+            targets = ids
         elif isinstance(key, str) and key in self.products:
             targets = [key]
         else:
@@ -215,29 +226,133 @@ class Downloads:
     def checkpoint_key(layer, product):
         return product.key if layer in DIRECT_QUEUES else product.id
 
+    def region_order(self):
+        return [GLOBAL_REGION, *(item["id"] for item in self.preferences["regions"] if item["enabled"])]
+
+    def in_region_scope(self, product, enabled):
+        return product.region in enabled and (product.region != "polar"
+               or self.preferences["polarSide"] == "all" or on_earth_facing_side(product))
+
+    def ordered_products(self, layer, products, manual):
+        if layer in DIRECT_QUEUES:
+            ordered = list(products)
+        else:
+            ranks = {region: rank for rank, region in enumerate(self.region_order())}
+            ordered = sorted((item for item in products if self.in_region_scope(item, ranks)),
+                             key=lambda item: (ranks[item.region], -item.priority, item.id))
+        if manual:
+            pending = {item.key: item for item in ordered}
+            ordered = [pending.pop(key) for key in manual if key in pending] + list(pending.values())
+        return ordered
+
+    def queue_status(self, layer, archive):
+        job = self.jobs.get(layer)
+        if job and job.roots[0] == archive:
+            return job, job.phase, job.unavailable, False, job.order
+        checkpoint = read_json(marker(archive, layer), {}) if archive.is_dir() else {}
+        cleared = isinstance(checkpoint, dict) and checkpoint.get("queued") is False
+        phase = "paused" if isinstance(checkpoint, dict) and checkpoint and not cleared else "idle"
+        return None, phase, self.blocked_products(checkpoint), cleared, self.stored_order(checkpoint)
+
+    def queue_products(self, layer, archive):
+        if layer == CUSTOM_LAYER:
+            return [self.products[key] for key in self.read_selections().get(str(archive), ())]
+        return self.catalog[layer]
+
+    def waiting_products(self, layer, archive, products, phase, blocked, current, order):
+        if layer != CUSTOM_LAYER and phase not in QUEUED and phase != "complete":
+            return []
+        saved = self.archived[archive]
+        pending = (item for item in products if item.key != current and item.key not in saved
+                   and self.checkpoint_key(layer, item) not in blocked)
+        return self.ordered_products(layer, pending, order)
+
+    @staticmethod
+    def queue_item(product, status):
+        return {"id": product.key, "name": product.name, "bounds": product.bounds, "status": status}
+
+    def get_queue(self, archive, layer, offset=0, size=QUEUE_PAGE_SIZE, view="all"):
+        if layer not in self.catalog and layer != CUSTOM_LAYER:
+            raise ValueError("Choose a downloadable layer.")
+        if view not in ("all", "queued", "downloaded") or not 5 <= size <= 20 or offset < 0:
+            raise ValueError("Choose a queue filter and page size from 5 to 20.")
+        with self.lock:
+            job, phase, blocked, _, order = self.queue_status(layer, archive)
+            current = job.current_product if job and phase in ACTIVE else None
+            products = self.queue_products(layer, archive)
+            entries = []
+            if view != "downloaded":
+                waiting = self.waiting_products(layer, archive, products, phase, blocked, current, order)
+                status = "Queued" if phase in QUEUED or phase == "complete" else "Chosen"
+                entries.extend((item, status) for item in waiting)
+            if view != "queued":
+                saved = self.archived[archive]
+                entries.extend((item, "Downloaded") for item in products if item.key in saved and item.key != current)
+                if view == "all" and layer == CUSTOM_LAYER:
+                    entries.extend((item, "Unavailable") for item in products if item.key not in saved
+                                   and item.key != current and item.key in blocked)
+            total = len(entries)
+            offset = min(offset, max(0, (total - 1) // size) * size)
+            return {"archivePath": str(archive), "offset": offset, "total": total, "pageSize": size,
+                    "items": [self.queue_item(*entry) for entry in entries[offset:offset + size]]}
+
+    def reorder(self, layer, archive, ids, placement, anchor):
+        if layer not in self.catalog and layer != CUSTOM_LAYER:
+            raise ValueError("Choose a downloadable layer.")
+        if (placement not in ("before", "after", "up", "down") or not isinstance(ids, list)
+                or not 0 < len(ids) <= len(self.products)
+                or any(not isinstance(key, str) or key not in self.products for key in ids)
+                or (placement in ("before", "after") and (not isinstance(anchor, str) or anchor in ids))):
+            raise ValueError("Choose waiting tiles and where to move them.")
+        with self.lock:
+            job, phase, blocked, _, manual = self.queue_status(layer, archive)
+            if phase in ("scanning", "stopping"):
+                raise Busy("Wait for the queue to finish scanning or stopping before reordering it.")
+            current = job.current_product if job and phase in ACTIVE else None
+            products = self.queue_products(layer, archive)
+            waiting = self.waiting_products(layer, archive, products, phase, blocked, current, manual)
+            order = [item.key for item in waiting]
+            moving = set(ids)
+            if not moving.issubset(order) or placement in ("before", "after") and anchor not in order:
+                raise Busy("The waiting tiles changed. Select them again before moving them.")
+
+            rest = [key for key in order if key not in moving]
+            block = [key for key in order if key in moving]
+            if placement in ("before", "after"):
+                insert = rest.index(anchor) + (placement == "after")
+            elif placement == "up":
+                insert = max(0, order.index(block[0]) - 1)
+            else:
+                insert = min(len(rest), order.index(block[-1]) + 2 - len(block))
+            reordered = rest[:insert] + block + rest[insert:]
+            if reordered == order:
+                return
+            saved_order = [current, *reordered] if current else reordered
+            path = marker(archive, layer)
+            data = {"queued": phase in QUEUED or phase == "complete", "unavailable": sorted(blocked),
+                    "order": saved_order}
+            if job and phase in ACTIVE:
+                atomic_json(path, data)
+            else:
+                with archive_lock(archive, f"queue-{layer}"):
+                    atomic_json(path, data)
+            if job:
+                job.order = saved_order
+            self.order_revision += 1
+
     def get_state(self, archive):
         external = self.external_layers()
         with self.lock:
-            enabled = {item["id"] for item in self.preferences["regions"] if item["enabled"]} | {GLOBAL_REGION}
+            enabled = set(self.region_order())
             saved = self.archived[archive]
             layers, chosen, queued, downloading = [], set(), set(), set()
             custom = [self.products[key] for key in self.read_selections().get(str(archive), ())]
             for layer, products in (*self.catalog.items(), (CUSTOM_LAYER, custom)):
                 selected = products if layer in DIRECT_QUEUES else [
-                    item for item in products if item.region in enabled
-                    and (item.region != "polar" or self.preferences["polarSide"] == "all" or on_earth_facing_side(item))]
+                    item for item in products if self.in_region_scope(item, enabled)]
                 running = self.jobs.get(layer)
-                job = running if running and running.roots[0] == archive else None
-                cleared = False
-                if job:
-                    blocked = job.unavailable
-                    phase, detail = job.phase, job.detail
-                else:
-                    checkpoint = read_json(marker(archive, layer), {}) if archive.is_dir() else {}
-                    cleared = isinstance(checkpoint, dict) and checkpoint.get("queued") is False
-                    phase = "paused" if isinstance(checkpoint, dict) and checkpoint and not cleared else "idle"
-                    blocked = self.blocked_products(checkpoint)
-                    detail = ""
+                job, phase, blocked, cleared, _ = self.queue_status(layer, archive)
+                detail = job.detail if job else ""
                 tile_keys = {item.key for item in products}
                 selected_keys = {item.key for item in selected}
                 downloaded = len(tile_keys & saved)
@@ -260,6 +375,17 @@ class Downloads:
                     waiting.clear()
                 waiting_is_queued = phase in QUEUED
                 (queued if waiting_is_queued else chosen).update(waiting)
+                queue_count = len(waiting) + int(transferring) if waiting_is_queued else 0
+                if layer == CUSTOM_LAYER:
+                    queue_count = len(products)
+                bytes_remaining = sum(self.products[key].bytes for key in remaining)
+                bytes_saved = 0
+                if layer == CUSTOM_LAYER:
+                    sizes = self.saved_sizes[archive]
+                    bytes_saved = sum(sizes.get(key, self.products[key].bytes) for key in tile_keys & saved)
+                    if transferring and job.current:
+                        bytes_saved += job.current["bytes"]
+                        bytes_remaining = max(0, bytes_remaining - job.current["bytes"])
                 own_counts = None
                 if layer in DIRECT_QUEUES:
                     own_counts = (0, len(waiting), int(transferring)) if waiting_is_queued else (
@@ -278,12 +404,16 @@ class Downloads:
                 layers.append((tile_keys, own_counts, {"id": layer, "name": name, "phase": phase, "detail": detail,
                                          "catalogTotal": len(products), "downloaded": downloaded,
                                          "total": len(selected), "remaining": len(remaining),
-                                         "bytes": sum(self.products[key].bytes for key in remaining),
+                                         "queueCount": queue_count,
+                                         "viewCount": queue_count + (downloaded if layer != CUSTOM_LAYER else 0),
+                                         "bytes": bytes_remaining, "downloadedBytes": bytes_saved,
                                          "clearable": clearable, "clearing": bool(job and job.clear_requested),
                                          "completed": len(selected_keys & saved),
                                          "unavailableKeys": sorted(unavailable),
                                          "archivePath": str(job.roots[0]) if job else str(archive),
                                          "currentProduct": job.current_product if job else None,
+                                         "currentTile": self.queue_item(self.products[job.current_product], "Downloading")
+                                                        if job and job.current_product else None,
                                          "current": job.current if job else None, "region": job.region if job else None}))
             queued -= downloading
             chosen -= queued | downloading
@@ -294,7 +424,7 @@ class Downloads:
                 layer.update(chosen=counts[0], queued=counts[1], downloading=counts[2],
                              unavailable=sum(key in tile_keys and key not in pending for key in layer["unavailableKeys"]))
             return {"preferences": self.preferences, "regions": REGIONS, "layers": [layer for _, _, layer in layers],
-                    "revision": self.revision, "polarBands": KAGUYA_LAYER in self.catalog,
+                    "revision": self.revision, "orderRevision": self.order_revision, "polarBands": KAGUYA_LAYER in self.catalog,
                     "polarBandEarthFacing": EARTH_FACING_LONGITUDES,
                     "polarBandMinLatitude": POLAR_BAND_MIN_LATITUDE,
                     "archivePath": str(archive),
@@ -340,7 +470,8 @@ class Downloads:
             job.thread.start()
 
     def checkpoint(self, layer, job):
-        atomic_json(marker(job.roots[0], layer), {"queued": True, "unavailable": sorted(job.unavailable)})
+        atomic_json(marker(job.roots[0], layer), {"queued": True, "unavailable": sorted(job.unavailable),
+                                                 "order": job.order})
 
     def clear_queue(self, layer, archive):
         path = marker(archive, layer)
@@ -359,28 +490,32 @@ class Downloads:
         names = checkpoint.get("unavailable", []) if isinstance(checkpoint, dict) else []
         return {name for name in names if isinstance(name, str)} if isinstance(names, list) else set()
 
+    @staticmethod
+    def stored_order(checkpoint):
+        order = checkpoint.get("order") if isinstance(checkpoint, dict) else None
+        return list(dict.fromkeys(key for key in order if isinstance(key, str))) if isinstance(order, list) else []
+
     def scan(self, layer, job):
         archive = job.roots[0]
-        path = marker(archive, layer)
-        missing = self.blocked_products(read_json(path, {}))
+        checkpoint = read_json(marker(archive, layer), {})
+        missing = self.blocked_products(checkpoint)
         archived = self.archived_keys(archive)
-        queues = defaultdict(deque)
+        pending = {}
         done, verified = set(), set()
-        products = (job.products if layer in DIRECT_QUEUES
-                    else sorted(job.products, key=lambda value: (-value.priority, value.id)))
-        for item in products:
+        for item in job.products:
             check_stop(job.stop)
             key = self.checkpoint_key(layer, item)
             if item.key in archived or any(completed(item, root) for root in job.roots):
                 done.add(key)
                 verified.add(item.key)
             elif key not in missing:
-                queues[GLOBAL_REGION if layer in DIRECT_QUEUES else item.region].append(item)
+                pending[item.key] = item
         with self.lock:
             self.archived[archive].update(verified)
             job.unavailable = missing - done
-        self.checkpoint(layer, job)
-        return queues
+            job.order = self.stored_order(checkpoint)
+            self.checkpoint(layer, job)
+        return pending
 
     @contextmanager
     def destination(self, product, roots):
@@ -404,8 +539,8 @@ class Downloads:
                 for root in sorted(job.roots, key=str):
                     for source in sorted(job.source_layers):
                         locks.enter_context(archive_lock(root, source))
-                queues = self.scan(layer, job)
-                phase, detail = self.run_queue(layer, job, queues)
+                pending = self.scan(layer, job)
+                phase, detail = self.run_queue(layer, job, pending)
             except Stopped:
                 pass
             except (OSError, ValueError, HTTPException) as error:
@@ -421,15 +556,17 @@ class Downloads:
                     job.phase, job.detail, job.current, job.region = phase, detail, None, None
                     job.current_product, job.clear_requested = None, False
 
-    def run_queue(self, layer, job, queues):
+    def run_queue(self, layer, job, pending):
         while True:
             with self.lock:
                 check_stop(job.stop)
-                product = self.next_product(queues)
-                if product is None:
-                    if any(queues.values()):
+                ordered = self.ordered_products(layer, pending.values(), job.order)
+                if not ordered:
+                    if pending:
                         return "paused", "Remaining products are outside the enabled coverage. Expand coverage and resume."
                     return "complete", "Selected downloads finished."
+                product = ordered[0]
+                del pending[product.key]
                 job.phase, job.region, job.detail = "running", product.region, product.id
                 job.current = None
                 job.current_product = product.key
@@ -451,25 +588,12 @@ class Downloads:
                 with self.lock:
                     job.unavailable.add(self.checkpoint_key(layer, product))
                     job.current_product = job.current = None
-                self.checkpoint(layer, job)
+                    self.checkpoint(layer, job)
             else:
                 with self.lock:
                     self.archived[job.roots[0]].add(product.key)
                     job.current_product = job.current = None
                     self.revision += 1
-
-    def next_product(self, queues):
-        order = [GLOBAL_REGION] + [item["id"] for item in self.preferences["regions"] if item["enabled"]]
-        for region in order:
-            queue = queues[region]
-            if region == "polar" and self.preferences["polarSide"] == "earth-facing":
-                product = next((item for item in queue if on_earth_facing_side(item)), None)
-                if product is not None:
-                    queue.remove(product)
-                    return product
-            elif queue:
-                return queue.popleft()
-        return None
 
     def close(self):
         with self.lock:

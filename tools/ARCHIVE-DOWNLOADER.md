@@ -1,6 +1,6 @@
 # Lunar Atlas Archive
 
-The archive tool shows the maps and overlays on disk on the NASA 2025 photographic globe. Its **Downloads** section manages original source files for Kaguya, LROC WAC_EMP, NASA SVS, LOLA, and the Robbins crater catalogue.
+The archive tool shows the maps and overlays on disk on the NASA 2025 photographic globe. Use **Layer Status** to manage Kaguya, LROC WAC_EMP, NASA SVS, LOLA, and Robbins catalogue downloads. Manage custom selections in **Download queues** beside the globe.
 
 ## Open on Windows
 
@@ -12,11 +12,11 @@ The default location also reads the archive at `D:\Lunar Atlas Source Archive` w
 
 ## Manage downloads
 
-- Select **Downloads** at the top of the globe page. Each original map layer has its own queue. **Start** scans for saved products and begins fetching the missing ones.
+- Select **Layer Status** at the top of the archive page. Each original map layer has its own queue. **Start** scans for saved products and begins fetching the missing ones. **View queue** opens that layer's list beside the globe.
 - Each source row shows downloaded tiles out of the full catalogue, including tiles completed through **Custom downloads**. **Chosen** tiles are selected and awaiting a start, **Queued** tiles are waiting in a started or paused queue, and **Downloading** counts current transfers. A tile shared by a regional queue and the custom list counts once on its source row. Fully saved catalogues show a disabled **Downloaded** button.
 - **Stop** pauses that layer and saves the incomplete file. **Resume** uses the saved files even after the tool is reopened. If a publisher supports resuming at a byte offset, the current file continues from that point. A publisher that sends the complete file again restarts just that file.
 - **Clear queue** is available for each catalogue, Copernicus Preview, and Custom downloads. It stops that queue, removes its pending work, and keeps completed and partial files. Clearing a catalogue keeps its region preferences for the next **Start**. Clearing Custom downloads removes its tile selections for the current archive, so choose tiles again before restarting it.
-- Completed products appear in **Map coverage**, where each layer can be toggled. **Refresh** also picks up products added outside the tool. Kaguya originals appear after the image, label, and recorded SHA-256 are on disk. A Kaguya product that returns HTTP 404 is shown as unavailable.
+- Completed products appear in **Map Coverage**, where each layer can be toggled. **Refresh** also picks up products added outside the tool. Kaguya originals appear after the image, label, and recorded SHA-256 are on disk. A Kaguya product that returns HTTP 404 is shown as unavailable.
 - A PowerShell batch already running appears as **PowerShell**. Once it stops, the viewer can pick up the products it saved. Keep the launcher window running for downloads to continue when the browser is closed. Use **Stop** before closing the launcher if you want to pause and reopen it later.
 
 **Include installed Atlas caches** adds supported prepared global and polar maps. Kaguya coverage in the archive represents the source products. Atlas cache building uses the existing preparation tools in the repository.
@@ -31,13 +31,16 @@ The tool builds native Kaguya, WAC_EMP, NASA colour and elevation, LOLA polar el
 
 ## Inspect tiles and build a custom queue
 
+- **Globe View**, **Map Coverage**, and **Layer Status** can be collapsed from their headings. Globe View opens expanded.
 - For each enabled download layer, empty blue outlines show available tiles. Light amber fill at 33% transparency shows tiles selected for download. Darker fill in the layer colour at 66% transparency shows complete source products. A grey outline marks a source that returned unavailable. Layer counts show downloaded products out of the catalogue total.
-- **Queued and custom** shows the selections in running or paused regional queues and the custom list. Choose **Preview enabled regions** under **Download selection** to check the region settings on the visible layers before starting a queue. **Hide selection shading** leaves the available outlines and downloaded fills visible.
+- The globe shades queued and custom tiles by default. Turn on **Preview region priorities** under **Map Coverage** to see which visible tiles match the enabled regions before starting a queue.
+- Click a tile on the globe to display its coordinates in **Download queues**. Click a queue entry to centre the globe on that tile. A lavender outline marks the selected tile and a mint outline marks each active transfer. If layers overlap, choose the product from **Overlapping products** in the selected tile card.
+- Use **Show** to filter the list to queued or downloaded tiles. Active transfers appear above the filtered list. Drag the divider above **Map Coverage** to show 5–20 rows per page. The Up and Down arrow keys also resize a focused divider.
+- Drag a waiting tile above or below another waiting tile from the same queue. Ctrl-click adds or removes individual tiles from the move. Shift-click selects a range on the current page. Drag the group or use **Move up** and **Move down** to place it together. The active transfer finishes normally and a manual order carries over through Pause and Resume.
 - Use **North pole** or **South pole** to centre the globe just off the pole at 2,400% so the narrow Kaguya tiles can be picked separately. **Globe zoom** goes up to 4,800%, and **Fit globe** returns to 100%.
-- Click a footprint to highlight it and inspect its files and available raster preview. If layers overlap, choose the product from **Overlapping products**.
-- Select **Select tiles to download**, choose a **Download layer**, and click the tiles you want. The picker shows source footprints that are available to download as well as products already saved. Click a selected tile again to remove it. Choose another layer to add products to the same queue.
-- With **Kaguya originals** selected, enable **Select polar latitude bands (51°–90°)** and choose **North pole** or **South pole**. Under **Band coverage**, choose **Full ring** for all 120 tiles or **Earth-facing side** for the 60 tiles between 90° W and 90° E. Click an outlined 3° band to add its missing tiles. The **Latitude band** details show the chosen and downloaded counts for that coverage. Click the band again to remove its custom selections within the chosen coverage.
-- Open **Custom downloads** and select **Start** when the selection is ready. This queue follows selection order and skips complete products. The selection is saved for the chosen archive. Use **Stop** before editing an active queue and **Resume** to continue.
+- Select **Select tiles to download** and choose a **Download layer**. Click to toggle one tile or drag across the globe to add a series of tiles in one stroke. Alt+drag removes tiles from the custom selection. Shift+drag rotates the globe in selection mode. Choose another layer to add products to the same queue.
+- With **Kaguya originals** selected, enable **Select polar latitude bands (51°–90°)** and choose **North pole** or **South pole**. Under **Band coverage**, choose **Full ring** for all 120 tiles or **Earth-facing side** for the 60 tiles between 90° W and 90° E. Click an outlined 3° band to add its missing tiles or drag to select several bands. The **Latitude band** details show the chosen and downloaded counts for that coverage. Click a filled band again to remove its custom selections within the chosen coverage.
+- Open **Custom downloads** beside the globe to start, stop, resume, or clear the selection. Its progress shows completed tiles, downloaded bytes and estimated remaining bytes. The queue skips completed products and saves its selections for the chosen archive. To add or remove custom tiles during a transfer, stop the queue, edit the selection, and resume it.
 
 Each footprint follows the corresponding source product. Kaguya uses individual 3° tiles, WAC uses its longitude sectors and polar caps, and LOLA has one cap per pole at each resolution. WAC colour bands for the same sector share a footprint. Global originals have one footprint per source layer.
 
@@ -49,7 +52,7 @@ Each footprint follows the corresponding source product. Kaguya uses individual 
 | 2 | North and south poles | At or beyond 60° north or south |
 | 3 | Far side | Between 60°S and 60°N on the opposite hemisphere |
 
-Use the arrows to change the order and the checkboxes to enable or disable each region. The settings are saved per Windows user. Active queues use changes when choosing the next product. The region order applies to Kaguya, WAC sectors, and LOLA polar products. Global layers always download as whole originals.
+Use the arrows to change the default order and the checkboxes to enable or disable each region. The settings are saved per Windows user. Manual moves are applied within the enabled regions. **Clear queue** resets that queue's manual order. The region order applies to Kaguya, WAC sectors, and LOLA polar products. Global layers always download as whole originals.
 
 Set **Polar preset coverage** to **Earth-facing side of both poles** to select the 1,200 Kaguya footprints at 60°–90° north and south between 90° W and 90° E. Use **Full polar caps** for whole-cap WAC and LOLA downloads. The independent ring picker covers 51°–90°.
 

@@ -1,6 +1,18 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+function formatLunarCoordinate(value, negative, positive) {
+  const n = Math.round(value * 100) / 100;
+  return n === 0 || Math.abs(n) === 180 ? `${Math.abs(n)}°` : `${Math.abs(n)}° ${n < 0 ? negative : positive}`;
+}
+
+function formatLunarBounds([west, south, east, north]) {
+  const lat = n => formatLunarCoordinate(n, 'S', 'N');
+  const lon = n => formatLunarCoordinate(((n + 180) % 360 + 360) % 360 - 180, 'W', 'E');
+  if (north === 90 && south === -90 && east - west === 360) return 'Global coverage';
+  return `${lat(south)} to ${lat(north)} · ${east - west === 360 ? 'all longitudes' : `${lon(west)} to ${lon(east)}`}`;
+}
+
 (() => {
   const element = id => document.getElementById(id);
   const canvas = element('globe'), context = canvas.getContext('2d');
@@ -8,7 +20,9 @@
   const folder = element('archive-path'), includeCache = element('include-cache');
   const form = element('archive-location'), layerList = element('layers');
   const availabilityKey = element('availability-key');
-  const queueView = element('queue-view'), unavailableKey = element('unavailable-key');
+  const regionPreview = element('region-preview'), unavailableKey = element('unavailable-key');
+  const transferKey = element('transfer-key'), queueFocusKey = element('queue-focus-key');
+  const globeHint = element('globe-hint');
   const lonInput = element('longitude'), latInput = element('latitude');
   const lonValue = element('longitude-value'), latValue = element('latitude-value');
   const zoomInput = element('globe-zoom'), zoomValue = element('zoom-value');
@@ -16,12 +30,11 @@
   const bandPicker = element('band-picker'), bandOption = element('band-picker-option');
   const bandCoverage = element('band-coverage'), bandCoverageOption = element('band-coverage-option');
   const copernicusView = element('copernicus-view');
-  const disk = canvas.closest('.disk'), inspectButton = element('inspect'), tileHeading = element('tile-heading');
+  const disk = canvas.closest('.disk'), inspectButton = element('inspect'), globeSelection = element('globe-selection');
   const pickerHint = element('picker-hint'), selectionLink = element('selection-link'), queueTile = element('queue-tile');
   const chooser = element('product-chooser'), productSelect = element('product');
   const tileName = element('tile-name'), tileBounds = element('tile-bounds');
   const tileStatus = element('tile-status');
-  const fileList = element('tile-files'), preview = element('tile-preview'), previewLabel = element('preview-label');
   const degrees = 180 / Math.PI;
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
   const wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180;
@@ -29,6 +42,8 @@
   const cellIndex = (lat, lon) => clamp(Math.floor((90 - lat) / 3), 0, 59) * 120 + wrapColumn(Math.floor((lon + 180) / 3));
   const channelScale = [.94, .99, 1.05];
   const selectedColor = [250, 199, 110];
+  const transferColor = [125, 255, 227];
+  const queueFocusColor = [230, 185, 255];
   const queuedColor = [255, 220, 150];
   const unavailableColor = [174, 184, 194];
   const kaguyaLayer = 'kaguya-source';
@@ -36,17 +51,16 @@
   const outlineColor = [126, 202, 244];
   const fileMode = location.protocol === 'file:';
   let layers = [], archiveLayers = [], products = new Map(), archiveProducts = new Map(), enabled = new Set(), indexed = [];
+  let sourceProducts = new Map(), queueFocus;
   let polarBands = new Map(), selectedBand;
   let copernicusKeys = new Set();
   let catalog, catalogRequest, picking = false, selectionState, queued, selectionEditable = false, queueCoverage;
   let picked, selected, firstScan = true, archivePath, downloadScanPending = false;
+  let pickerError = '';
   let longitude = 0, latitude = 0, sine = 0, cosine = 1, zoom = 1;
   let texture, surface, geometry, animation, drag, rasterRadius, rasterZoom;
-
-  function coordinate(n, negative, positive) {
-    n = Math.round(n * 100) / 100;
-    return n === 0 || Math.abs(n) === 180 ? `${Math.abs(n)}°` : `${Math.abs(n)}° ${n < 0 ? negative : positive}`;
-  }
+  const paintStrokes = new Set();
+  const paintOverrides = new Map();
 
   function rescale(side) {
     canvas.width = canvas.height = side;
@@ -97,31 +111,40 @@
     const bandEdge = selectionState?.polarBandMinLatitude ?? 60;
     element('band-picker-label').textContent = `Select polar latitude bands (${bandEdge}°–90°)`;
     bandCoverageOption.hidden = !bandMode() || !selectionState?.polarBandEarthFacing;
-    disk.classList.toggle('band-picking', bandMode());
     inspectButton.textContent = bandMode() ? 'Inspect centre band' : 'Inspect centre';
     const activeLayers = layers.filter(layer => picking ? layer.id === catalogSelect.value : enabled.has(layer.id));
     availabilityKey.hidden = !activeLayers.some(layer => layer.downloadable);
-    element('queue-view-control').hidden = availabilityKey.hidden;
-    const visible = activeLayers.flatMap(layer => layer.products);
-    for (const product of visible) {
-      products.set(product.identity, product);
-      const [west, south, east, north] = product.bounds;
-      if (!bandOption.hidden && product.downloadable && (south >= bandEdge || north <= -bandEdge)) {
-        if (!polarBands.has(south)) polarBands.set(south, []);
-        polarBands.get(south).push(product);
-      }
-      const firstColumn = Math.floor((west + 180) / 3), endColumn = Math.ceil((east + 180) / 3);
-      const firstRow = Math.max(0, Math.floor((90 - north) / 3)), endRow = Math.min(60, Math.ceil((90 - south) / 3));
-      for (let row = firstRow; row < endRow; row++) {
-        for (let col = firstColumn; col < endColumn; col++) {
-          const cell = row * 120 + wrapColumn(col);
-          const entries = indexed[cell] ?? (indexed[cell] = []);
-          if (entries.at(-1) !== product) entries.push(product);
-        }
-      }
+    element('region-preview-control').hidden = availabilityKey.hidden;
+    const coverage = queueCoverage?.archivePath === archivePath ? queueCoverage : undefined;
+    const marked = new Set([...(coverage?.transfers ?? []), queueFocus]);
+    for (const layer of activeLayers) {
+      for (const product of layer.products) indexProduct(product, bandEdge, false);
+    }
+    for (const id of marked) {
+      const product = sourceProducts.get(id);
+      if (product && !products.has(product.identity)) indexProduct(product, bandEdge, true);
     }
     updateQueueOverlay();
-    inspect(picked, selected?.identity);
+    inspect(picked, selected?.identity, Boolean(queueFocus && selected?.id === queueFocus));
+  }
+
+  function indexProduct(product, bandEdge, highlightOnly) {
+    product.highlightOnly = highlightOnly;
+    products.set(product.identity, product);
+    const [west, south, east, north] = product.bounds;
+    if (!bandOption.hidden && !product.highlightOnly && product.downloadable && (south >= bandEdge || north <= -bandEdge)) {
+      if (!polarBands.has(south)) polarBands.set(south, []);
+      polarBands.get(south).push(product);
+    }
+    const firstColumn = Math.floor((west + 180) / 3), endColumn = Math.ceil((east + 180) / 3);
+    const firstRow = Math.max(0, Math.floor((90 - north) / 3)), endRow = Math.min(60, Math.ceil((90 - south) / 3));
+    for (let row = firstRow; row < endRow; row++) {
+      for (let col = firstColumn; col < endColumn; col++) {
+        const cell = row * 120 + wrapColumn(col);
+        const entries = indexed[cell] ?? (indexed[cell] = []);
+        if (entries.at(-1) !== product) entries.push(product);
+      }
+    }
   }
 
   function updateQueueOverlay() {
@@ -130,11 +153,13 @@
     queued = selection?.keys ?? new Set();
     selectionEditable = selection?.editable ?? false;
     selectionLink.textContent = `Custom downloads · ${queued.size.toLocaleString()}`;
-    const pickHint = bandMode() ? 'Click an outlined polar band to add its missing tiles. Click again to remove them.' :
-      'Click a footprint to add it. Click it again to remove it.';
-    pickerHint.textContent = selectionEditable ? pickHint :
-      selection ? 'Stop custom downloads before changing the selection.' : 'Waiting for the download controls…';
-    const mode = queueView.value;
+    disk.classList.toggle('painting', picking && selectionEditable);
+    const pickHint = bandMode() ? 'Click a band to select its missing tiles. Drag to select several bands.' :
+      'Click a tile to add or remove it. Drag across tiles to add them.';
+    pickerHint.textContent = pickerError || (selectionEditable ? pickHint :
+      selection ? 'Stop custom downloads before changing the selection.' : 'Waiting for the download controls…');
+    globeHint.textContent = picking && selectionEditable ? 'Drag to add. Alt+drag erases. Shift+drag rotates.' :
+      'Drag to rotate. Select a tile to see it in Download queues.';
     const [west, east] = selectionState?.polarBandEarthFacing ?? [-90, 90];
     const copernicusUnavailable = coverage?.unavailable.get(copernicusLayer);
     const copernicusQueued = coverage?.groups.has(copernicusLayer);
@@ -147,24 +172,29 @@
       const polarIncluded = coverage?.polarSide !== 'earth-facing' || tile.region !== 'polar'
         || (west <= tile.bounds[0] && tile.bounds[2] <= east);
       const regionEnabled = coverage?.regions.has(tile.region) && polarIncluded;
-      const groupShown = coverage?.groups.has(sourceLayer) || mode === 'preview';
-      const transferring = coverage?.transfers.get(sourceLayer) === tile.id;
-      const mainQueue = !sourceBlocked && (transferring || (sourceLayer !== copernicusLayer && regionEnabled && groupShown));
-      const previewQueue = copernicusKeys.has(tile.id) && !copernicusUnavailable?.has(tile.id) &&
-        (copernicusQueued || (tile.layerId === copernicusLayer && mode === 'preview'));
-      tile.regional = tile.outlined && Boolean(mainQueue || previewQueue);
+      const regionQueued = coverage?.groups.has(sourceLayer);
+      const transferring = coverage?.transfers.has(tile.id);
+      const marked = sourceProducts.get(tile.id) === tile;
+      tile.transferring = transferring && marked;
+      tile.queueFocused = queueFocus === tile.id && marked;
+      const eligible = !sourceBlocked && regionEnabled && sourceLayer !== copernicusLayer;
+      const copernicusPending = copernicusQueued && copernicusKeys.has(tile.id) && !copernicusUnavailable?.has(tile.id);
+      tile.regional = tile.outlined && Boolean(transferring || copernicusPending || eligible && (regionQueued || regionPreview.checked));
+      tile.queueLabel = copernicusPending ? 'Queued for Copernicus Preview' :
+        regionQueued ? 'Queued by region priority' : 'Matches previewed regions';
       tile.customUsable = tile.outlined && !customBlocked;
-      const custom = queued.has(tile.id) && !customBlocked;
+      const custom = (paintOverrides.get(tile.id) ?? queued.has(tile.id)) && !customBlocked;
       const pending = tile.outlined && (custom || tile.regional);
       tile.unavailable = tile.outlined && !pending &&
         (sourceBlocked || customBlocked || (tile.layerId === copernicusLayer && copernicusUnavailable?.has(tile.id)));
-      hasUnavailable ||= tile.unavailable;
-      tile.shaded = pending && mode !== 'hidden';
+      hasUnavailable ||= tile.unavailable && !tile.highlightOnly;
+      tile.shaded = pending && !tile.highlightOnly;
       tile.fillColor = tile.shaded ? queuedColor : tile.color;
-      tile.alpha = tile.shaded ? .67 : tile.outlined ? 0 : .34;
+      tile.alpha = tile.highlightOnly ? 0 : tile.shaded ? .67 : tile.outlined ? 0 : .34;
     }
-    element('queued-key').hidden = mode === 'hidden';
     unavailableKey.hidden = !hasUnavailable;
+    transferKey.hidden = !coverage?.transfers.size;
+    showHighlightKey();
     showQueueStatus();
     requestDraw();
   }
@@ -185,7 +215,7 @@
 
   function draw() {
     animation = undefined;
-    const side = Math.max(100, Math.min(775, Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 1.6))));
+    const side = Math.max(100, Math.min(1440, Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 1.5))));
     if (!surface || side !== surface.width || rasterZoom !== zoom) rescale(side);
     const point = {}, pixels = surface.data, tones = [0, 0, 0];
     const showBands = bandMode();
@@ -205,21 +235,22 @@
       }
       const matches = indexed[cellIndex(lat, lon)];
       let red = 0, green = 0, blue = 0, weight = 0, edge = 0, outline = 0, unavailable = 0, gold = 0;
+      let transferInk = 0, focusInk = 0;
       if (matches) for (const product of matches) {
         if (!contains(product, lat, lon)) continue;
         const [west, south, east, north] = product.bounds;
-        const active = selected === product;
+        const focused = product.queueFocused || selected === product;
+        const marked = product.transferring || focused;
         const color = product.fillColor ?? product.color;
         const alpha = product.alpha;
         red += color[0] * alpha;
         green += color[1] * alpha;
         blue += color[2] * alpha;
         weight += alpha;
-        if (band !== undefined) continue;
-        if (product.global && !product.outlined && !active) continue;
-        let boundary;
+        if (!marked && (band !== undefined || product.highlightOnly || product.global && !product.outlined)) continue;
+        let distance;
         if (product.global) {
-          boundary = clamp(1 - (1 - Math.hypot(x, y)) * rasterRadius / 2, 0, 1);
+          distance = (1 - Math.hypot(x, y)) * rasterRadius / 2;
         } else {
           const dx = longitudeOffset(lon, west);
           const span = east - west;
@@ -228,10 +259,17 @@
             Math.min(span * .4, pixel / Math.max(.01, Math.cos(lat / degrees))) : Infinity;
           const horizontal = Math.min(north < 90 ? north - lat : Infinity, south > -90 ? lat - south : Infinity) /
             Math.min((north - south) * .4, pixel);
-          boundary = clamp(1 - Math.min(vertical, horizontal), 0, 1);
+          distance = Math.min(vertical, horizontal);
         }
-        if (active) gold = Math.max(gold, boundary);
-        else if (product.unavailable) unavailable = Math.max(unavailable, boundary);
+        if (product.transferring) {
+          transferInk = Math.max(transferInk, clamp(1.7 - distance / (focused ? 1.05 : 1.7), 0, 1));
+        }
+        if (focused) {
+          focusInk = Math.max(focusInk, clamp(1.7 - distance / (product.transferring ? 3.7 : 1.7), 0, 1));
+        }
+        if (marked || product.highlightOnly || band !== undefined) continue;
+        const boundary = clamp(1 - distance, 0, 1);
+        if (product.unavailable) unavailable = Math.max(unavailable, boundary);
         else if (product.outlined && !product.shaded) outline = Math.max(outline, boundary);
         else if (!product.global || product.shaded) edge = Math.max(edge, boundary);
       }
@@ -257,12 +295,15 @@
       const selectedLine = .9 * gold, availableLine = .72 * outline * (1 - selectedLine);
       const unavailableLine = .55 * unavailable * (1 - selectedLine - availableLine);
       const scene = 1 - selectedLine - availableLine - unavailableLine;
+      const focusLine = focusInk * (1 - transferInk);
+      const unmarked = 1 - transferInk - focusLine;
       tones[0] = red;
       tones[1] = green;
       tones[2] = blue;
       for (let channel = 0; channel < 3; channel++) {
-        pixels[i + channel] = ((base * channelScale[channel] + tones[channel] * scale) * ink + neutral) * scene +
+        const covered = ((base * channelScale[channel] + tones[channel] * scale) * ink + neutral) * scene +
           outlineColor[channel] * availableLine + selectedColor[channel] * selectedLine + unavailableColor[channel] * unavailableLine;
+        pixels[i + channel] = covered * unmarked + transferColor[channel] * transferInk + queueFocusColor[channel] * focusLine;
       }
       pixels[i + 3] = 255 * opacity;
     }
@@ -276,8 +317,8 @@
     cosine = Math.cos(latitude / degrees);
     lonInput.value = String(longitude);
     latInput.value = String(latitude);
-    lonValue.value = coordinate(Number(lonInput.value), 'W', 'E');
-    latValue.value = coordinate(Number(latInput.value), 'S', 'N');
+    lonValue.value = formatLunarCoordinate(Number(lonInput.value), 'W', 'E');
+    latValue.value = formatLunarCoordinate(Number(latInput.value), 'S', 'N');
     lonInput.setAttribute('aria-valuetext', lonValue.value);
     latInput.setAttribute('aria-valuetext', latValue.value);
     requestDraw();
@@ -295,7 +336,7 @@
     if (bandMode()) {
       setView(bandLongitudes() ? 0 : longitude, Math.sign(lat) * 90);
       setZoom(selectionState?.polarBandMinLatitude ? 150 : 175);
-      inspect(undefined);
+      selectOnGlobe(undefined);
     } else {
       setView(longitude, lat);
       setZoom(Math.max(2400, Number(zoomInput.value)));
@@ -312,46 +353,56 @@
     setView(lon, lat);
     setZoom(1300);
     showLayers(archiveLayers);
-    inspect({ lat, lon });
+    selectOnGlobe({ lat, lon });
   }
 
-  function formatBounds([west, south, east, north]) {
-    const lat = n => coordinate(n, 'S', 'N'), lon = n => coordinate(wrap(n), 'W', 'E');
-    if (north === 90 && south === -90 && east - west === 360) return 'Global coverage';
-    return `${lat(south)} to ${lat(north)} · ${east - west === 360 ? 'all longitudes' : `${lon(west)} to ${lon(east)}`}`;
+  function focusQueueTile({ archivePath: path, id }) {
+    const tile = sourceProducts.get(id);
+    if (path !== archivePath || !tile) return;
+    element('globe-view').open = true;
+    queueFocus = id;
+    const [west, south, east, north] = tile.bounds;
+    const span = east - west;
+    let lon = longitude, lat = latitude;
+    if (tile.global) {
+      setZoom(100);
+    } else {
+      lat = span === 360 ? north === 90 ? 90 : -90 : (south + north) / 2;
+      lon = span === 360 ? longitude : wrap((west + east) / 2);
+      const height = north - south;
+      const width = span === 360 ? height * 2 : Math.min(180, span) * Math.cos(lat / degrees);
+      const measure = Math.max(1, canvas.clientWidth / 2);
+      const maxZoom = clamp(100 * degrees * 1.65 / Math.max(width, height), 100, Number(zoomInput.max));
+      const minZoom = Math.min(maxZoom, 1000 * degrees / (measure * Math.min(width, height)));
+      setView(lon, lat);
+      setZoom(clamp(Number(zoomInput.value), minZoom, maxZoom));
+    }
+    indexCoverage();
+    inspect({ lat, lon }, tile.identity, true);
+    const bounds = canvas.getBoundingClientRect();
+    const centre = bounds.top + bounds.height / 2;
+    if (centre < 0 || centre >= window.innerHeight) canvas.scrollIntoView({ block: 'center' });
   }
 
-  function formatBytes(n) {
-    if (n >= 1000000000) return `${(n / 1000000000).toFixed(2)} GB`;
-    if (n >= 1000000) return `${(n / 1000000).toFixed(1)} MB`;
-    return `${Math.max(1, Math.round(n / 1000)).toLocaleString()} KB`;
+  function showHighlightKey() {
+    queueFocusKey.hidden = !selected;
+    element('globe-highlights').hidden = transferKey.hidden && queueFocusKey.hidden;
   }
 
   function displayProduct(product) {
     selected = product;
-    tileHeading.textContent = bandMode() ? 'Latitude band' : 'Source files';
-    if (bandMode()) {
+    globeSelection.hidden = !product && selectedBand === undefined;
+    if (selectedBand !== undefined) {
       const [west, east] = bandLongitudes() ?? [-180, 180];
-      tileName.textContent = selectedBand === undefined ? 'Select a polar band on the globe.' : 'Kaguya originals';
-      tileBounds.textContent = selectedBand === undefined ? '' : formatBounds([west, selectedBand, east, selectedBand + 3]);
+      tileName.textContent = 'Kaguya latitude band';
+      tileBounds.textContent = formatLunarBounds([west, selectedBand, east, selectedBand + 3]);
     } else {
-      tileName.textContent = product?.name ?? (picked ? 'No visible tile at this location.' : 'Select a tile on the globe.');
-      tileBounds.textContent = product ? formatBounds(product.bounds) : '';
+      tileName.textContent = product?.name ?? '';
+      tileBounds.textContent = product ? formatLunarBounds(product.bounds) : '';
     }
     if (product) productSelect.value = product.identity;
-    fileList.replaceChildren(...(product?.files ?? []).map(file => {
-      const item = document.createElement('li'), location = document.createElement('small');
-      item.textContent = file.name;
-      item.title = file.path;
-      location.textContent = `${file.location} · ${file.cache ? 'Prepared' : 'Original'} · ${formatBytes(file.bytes)}`;
-      item.append(location);
-      return item;
-    }));
-    if (preview.getAttribute('src') !== (product?.preview ?? null)) {
-      preview.hidden = previewLabel.hidden = true;
-      if (product?.preview) preview.src = product.preview;
-      else preview.removeAttribute('src');
-    }
+    window.dispatchEvent(new CustomEvent('lunar-archive:globe-selection', { detail: { archivePath, id: product?.id } }));
+    showHighlightKey();
     showQueueStatus();
     requestDraw();
   }
@@ -376,7 +427,7 @@
   }
 
   function showQueueStatus() {
-    if (bandMode()) {
+    if (bandMode() && !selected) {
       const band = bandSelection();
       queueTile.hidden = tileStatus.hidden = !band;
       if (!band) return;
@@ -388,21 +439,22 @@
     }
     const tile = selected;
     queueTile.hidden = !tile?.downloadable;
-    tileStatus.hidden = !tile?.availability;
+    tileStatus.hidden = !tile;
     if (!tile) return;
     const included = queued.has(tile.id);
-    const availability = tile.unavailable ? 'Source reported unavailable' : tile.availability;
-    tileStatus.textContent = [availability, tile.regional ?
-      (tile.layerId === copernicusLayer ? 'Selected for download' : 'Selected by region priority') : '',
+    const availability = tile.unavailable ? 'Source reported unavailable' : tile.availability ?? 'In archive';
+    const downloading = queueCoverage?.archivePath === archivePath && queueCoverage?.transfers.has(tile.id);
+    tileStatus.textContent = [downloading ? 'Downloading now' : availability,
+      tile.regional && !downloading ? tile.queueLabel : '',
       included ? 'In custom downloads' : ''].filter(Boolean).join(' · ');
     queueTile.textContent = included ? 'Remove from custom downloads' :
       tile.customUsable ? 'Add to custom downloads' : tile.outlined ? 'Unavailable' : 'Downloaded';
     queueTile.disabled = !selectionEditable || (!included && !tile.customUsable);
   }
 
-  function inspect(point, preferredId) {
+  function inspect(point, preferredId, inspectTile = false) {
     picked = point;
-    if (bandMode()) {
+    if (bandMode() && !inspectTile) {
       const [west, east] = bandLongitudes() ?? [-180, 180];
       const south = point && west <= point.lon && point.lon < east ? polarBandAt(point.lat) : undefined;
       selectedBand = polarBands.has(south) ? south : undefined;
@@ -412,12 +464,23 @@
     }
     selectedBand = undefined;
     const atCell = point ? indexed[cellIndex(point.lat, point.lon)] ?? [] : [];
-    const matches = atCell.filter(product => contains(product, point.lat, point.lon))
+    const matches = atCell.filter(product => (!picking || inspectTile || !product.highlightOnly) && contains(product, point.lat, point.lon))
       .sort((a, b) => a.area - b.area);
     productSelect.replaceChildren(...matches.map(product => new Option(`${product.layerName} · ${product.name}`, product.identity)));
     chooser.hidden = matches.length < 2;
     displayProduct(matches.find(product => product.identity === preferredId) ?? matches[0]);
     return selected;
+  }
+
+  function selectOnGlobe(point) {
+    if (queueFocus) {
+      queueFocus = undefined;
+      picked = point;
+      selected = undefined;
+      indexCoverage();
+      return selected;
+    }
+    return inspect(point);
   }
 
   function decorate(item, layer) {
@@ -435,7 +498,7 @@
       const saved = archiveProducts.get(item.id);
       const count = new Set((saved?.files ?? []).filter(file => !file.cache).map(file => file.name.toLowerCase())).size;
       const outlined = !(saved?.downloaded ?? (count >= item.originals));
-      const result = decorate({ ...item, files: saved?.files, preview: saved?.preview, downloadable: true, outlined }, source);
+      const result = decorate({ ...item, downloadable: true, outlined }, source);
       result.availability = !outlined ? 'Downloaded' :
         count ? 'Some source files saved' : 'Available to download';
       return result;
@@ -475,6 +538,7 @@
       }
     }
     picking = !picking;
+    pickerError = '';
     picker.hidden = !picking;
     pickButton.setAttribute('aria-pressed', String(picking));
     indexCoverage();
@@ -483,7 +547,7 @@
   function toggleQueued(product) {
     if (!selectionEditable) return;
     let target;
-    if (bandMode()) {
+    if (bandMode() && !product) {
       const band = bandSelection();
       if (band?.ready || band?.selected) {
         target = { bandSouth: selectedBand, bandSide: bandLongitudes() ? 'earth-facing' : 'all', selected: band.ready > 0 };
@@ -491,7 +555,79 @@
     } else if (product?.downloadable && (product.customUsable || queued.has(product.id))) {
       target = product.id;
     }
-    if (target) window.dispatchEvent(new CustomEvent('lunar-archive:selection-toggle', { detail: target }));
+    if (target) editSelection(target);
+  }
+
+  function editSelection(detail) {
+    pickerError = '';
+    updateQueueOverlay();
+    window.dispatchEvent(new CustomEvent('lunar-archive:selection-toggle', { detail }));
+  }
+
+  function pointAt(clientX, clientY, bounds) {
+    const radius = bounds.width * (.5 - 2 / canvas.width) * zoom;
+    if (radius <= 0) return;
+    const x = (clientX - bounds.left - bounds.width / 2) / radius;
+    const y = (bounds.top + bounds.height / 2 - clientY) / radius;
+    const squared = x * x + y * y;
+    if (squared > 1) return;
+    const point = {};
+    project(x, y, Math.sqrt(1 - squared), point);
+    return point;
+  }
+
+  function brushTargets(stroke, point) {
+    if (!point) return [];
+    if (stroke.bands) {
+      const south = polarBandAt(point.lat);
+      if (stroke.bands.has(south)) return [];
+      const [west, east] = bandLongitudes() ?? [-180, 180];
+      if (!polarBands.has(south) || point.lon < west || point.lon >= east) return [];
+      stroke.bands.add(south);
+      return polarBands.get(south).filter(tile => west <= tile.bounds[0] && tile.bounds[2] <= east);
+    }
+    const matches = indexed[cellIndex(point.lat, point.lon)] ?? [];
+    let best;
+    for (const tile of matches) {
+      if (tile.downloadable && !tile.highlightOnly && (!best || tile.area < best.area) &&
+          contains(tile, point.lat, point.lon)) best = tile;
+    }
+    return best ? [best] : [];
+  }
+
+  function paintTo(stroke, clientX, clientY) {
+    const bounds = canvas.getBoundingClientRect();
+    const dx = clientX - stroke.lastX, dy = clientY - stroke.lastY;
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 1.5));
+    let changed = false;
+    for (let i = 0; i <= steps; i++) {
+      const point = pointAt(stroke.lastX + i * dx / steps, stroke.lastY + i * dy / steps, bounds);
+      for (const tile of brushTargets(stroke, point)) {
+        const included = paintOverrides.get(tile.id) ?? queued.has(tile.id);
+        if (included === stroke.selected || (stroke.selected && !tile.customUsable)) continue;
+        stroke.ids.add(tile.id);
+        paintOverrides.set(tile.id, stroke.selected);
+        changed = true;
+      }
+    }
+    stroke.lastX = clientX;
+    stroke.lastY = clientY;
+    if (changed) updateQueueOverlay();
+  }
+
+  function finishPaint(stroke) {
+    paintStrokes.delete(stroke);
+    paintOverrides.clear();
+    for (const stroke of paintStrokes) {
+      if (stroke.archivePath !== archivePath) continue;
+      for (const id of stroke.ids) paintOverrides.set(id, stroke.selected);
+    }
+    updateQueueOverlay();
+  }
+
+  function canPaint(stroke) {
+    return picking && selectionEditable && stroke.archivePath === archivePath && stroke.layer === catalogSelect.value
+      && Boolean(stroke.bands) === bandMode() && stroke.bandCoverage === bandCoverage.value;
   }
 
   function showLayers(available) {
@@ -511,6 +647,12 @@
       combined.set(source.id, { ...source, products: [...products, ...local], downloaded, downloadable: true });
     }
     layers = [...combined.values()];
+    sourceProducts = new Map();
+    for (const layer of layers) {
+      for (const product of layer.products) {
+        if (product.downloadable && product.sourceLayer === layer.id) sourceProducts.set(product.id, product);
+      }
+    }
     layerList.replaceChildren();
     for (const layer of layers) {
       const label = document.createElement('label'), checked = document.createElement('input');
@@ -563,6 +705,11 @@
           ? kaguyaLayer : result.layers[0].id);
         firstScan = false;
       }
+      if (archivePath !== result.archivePath) {
+        queueFocus = undefined;
+        paintOverrides.clear();
+        pickerError = '';
+      }
       archivePath = folder.value = result.archivePath;
       showLayers(result.layers);
       includeCache.checked = result.includeCache;
@@ -604,7 +751,7 @@
   element('south-pole').addEventListener('click', () => focusPole(-88.5));
   element('fit-globe').addEventListener('click', () => setZoom(100));
   copernicusView.addEventListener('click', focusCopernicus);
-  queueView.addEventListener('change', updateQueueOverlay);
+  regionPreview.addEventListener('change', updateQueueOverlay);
   pickButton.addEventListener('click', togglePicker);
   catalogSelect.addEventListener('change', indexCoverage);
   bandPicker.addEventListener('change', () => {
@@ -614,9 +761,9 @@
   bandCoverage.addEventListener('change', () => {
     if (bandLongitudes()) {
       setView(0, latitude);
-      inspect(picked && { ...picked, lon: 0 });
+      selectOnGlobe(picked && { ...picked, lon: 0 });
     } else {
-      inspect(picked);
+      selectOnGlobe(picked);
     }
   });
   queueTile.addEventListener('click', () => toggleQueued(selected));
@@ -634,12 +781,16 @@
       polarSide: detail.polarSide,
       regions: new Set(detail.regions),
       groups: new Set(detail.groups),
-      transfers: new Map(detail.transfers),
+      transfers: new Set(detail.transfers.map(([, id]) => id)),
       unavailable: new Map(detail.unavailable.map(([layer, keys]) => [layer, new Set(keys)]))
     };
+    indexCoverage();
+  });
+  window.addEventListener('lunar-archive:inspect-queue-tile', ({ detail }) => focusQueueTile(detail));
+  window.addEventListener('lunar-archive:selection-error', ({ detail }) => {
+    pickerError = detail;
     updateQueueOverlay();
   });
-  window.addEventListener('lunar-archive:selection-error', ({ detail }) => { pickerHint.textContent = detail; });
   refresh.addEventListener('click', () => rescan(false));
   window.addEventListener('lunar-archive:download', () => {
     downloadScanPending = true;
@@ -647,42 +798,70 @@
   });
   folder.addEventListener('blur', syncDownloadedCoverage);
   form.addEventListener('submit', event => { event.preventDefault(); rescan(true); });
-  inspectButton.addEventListener('click', () => inspect({ lat: latitude, lon: longitude }));
-  productSelect.addEventListener('change', () => displayProduct(products.get(productSelect.value)));
-  preview.addEventListener('load', () => { preview.hidden = previewLabel.hidden = false; });
-  preview.addEventListener('error', () => { preview.hidden = previewLabel.hidden = true; });
+  inspectButton.addEventListener('click', () => selectOnGlobe({ lat: latitude, lon: longitude }));
+  productSelect.addEventListener('change', () => {
+    const tile = products.get(productSelect.value);
+    if (queueFocus && queueFocus !== tile?.id) {
+      queueFocus = undefined;
+      updateQueueOverlay();
+    }
+    displayProduct(tile);
+  });
 
   canvas.addEventListener('pointerdown', event => {
     if (event.button !== 0 || drag) return;
     canvas.setPointerCapture(event.pointerId);
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, longitude, latitude, moved: false };
+    const { clientX: x, clientY: y } = event;
+    drag = { id: event.pointerId, x, y, longitude, latitude, moved: false, rotateOnly: event.shiftKey };
+    if (picking && selectionEditable && !event.shiftKey) {
+      drag.stroke = { ids: new Set(), selected: !event.altKey, lastX: x, lastY: y, archivePath,
+        layer: catalogSelect.value, bands: bandMode() ? new Set() : undefined, bandCoverage: bandCoverage.value };
+      paintStrokes.add(drag.stroke);
+    }
   });
   canvas.addEventListener('pointermove', event => {
     if (drag?.id !== event.pointerId) return;
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
     if (Math.hypot(dx, dy) > 4) drag.moved = true;
     if (!drag.moved) return;
+    if (drag.stroke) {
+      if (canPaint(drag.stroke)) paintTo(drag.stroke, event.clientX, event.clientY);
+      return;
+    }
     const scale = 165 / (canvas.clientWidth * zoom);
     const longitudeScale = scale / Math.max(1 / zoom, Math.cos(drag.latitude / degrees));
     setView(drag.longitude - dx * longitudeScale, drag.latitude + dy * scale);
   });
   canvas.addEventListener('pointerup', event => {
     if (drag?.id !== event.pointerId) return;
-    const moved = drag.moved;
+    const { moved, stroke, rotateOnly, x, y } = drag;
     drag = undefined;
-    if (moved || fileMode) return;
-    const bounds = canvas.getBoundingClientRect();
-    const radius = bounds.width * (.5 - 2 / canvas.width) * zoom;
-    const x = (event.clientX - bounds.left - bounds.width / 2) / radius;
-    const y = (bounds.top + bounds.height / 2 - event.clientY) / radius;
-    const squared = x * x + y * y;
-    if (squared > 1) return;
-    const point = {};
-    project(x, y, Math.sqrt(1 - squared), point);
-    const tile = inspect(point);
-    if (picking) toggleQueued(tile);
+    if (fileMode) return;
+    const point = pointAt(event.clientX, event.clientY, canvas.getBoundingClientRect());
+    if (moved || Math.hypot(event.clientX - x, event.clientY - y) > 4) {
+      if (!stroke) return;
+      if (canPaint(stroke)) {
+        paintTo(stroke, event.clientX, event.clientY);
+        if (point) selectOnGlobe(point);
+        if (stroke.ids.size) {
+          editSelection({ ids: [...stroke.ids], selected: stroke.selected, archivePath: stroke.archivePath,
+            settled: () => finishPaint(stroke) });
+          return;
+        }
+      }
+      finishPaint(stroke);
+      return;
+    }
+    if (stroke) finishPaint(stroke);
+    if (!point) return;
+    const tile = selectOnGlobe(point);
+    if (picking && !rotateOnly) toggleQueued(tile);
   });
-  canvas.addEventListener('lostpointercapture', () => { drag = undefined; });
+  canvas.addEventListener('lostpointercapture', event => {
+    if (drag?.id !== event.pointerId) return;
+    if (drag.stroke) finishPaint(drag.stroke);
+    drag = undefined;
+  });
   new ResizeObserver(requestDraw).observe(canvas);
 
   const moon = new Image();

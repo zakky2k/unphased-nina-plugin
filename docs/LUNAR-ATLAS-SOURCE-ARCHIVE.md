@@ -44,7 +44,8 @@ original coverage globe. Opening the HTML directly shows the photographic globe
 and a link to the live viewer. Use the launcher to scan local files and manage
 downloads.
 
-Select **Downloads** to start, stop, resume, or clear each queue. Clearing
+Use **Layer Status** to start, stop, resume, or clear a catalogue queue. Manage
+the custom queue in **Download queues** beside the globe. Clearing
 keeps completed and partial files. Change the region order or turn regions
 off to choose the next products. Each row
 shows how many of the full catalogue are downloaded, chosen, queued, or
@@ -52,8 +53,13 @@ downloading. Fully archived rows have a disabled **Downloaded** button.
 
 Empty blue outlines show available footprints. Light amber fill shows tiles
 selected by a regional queue or the **Custom downloads** list. Darker fill in
-the layer colour shows complete source products. Use **Preview enabled regions**
-to check the regional selections before starting a queue. To select a full
+the layer colour shows complete source products. Use **Preview region priorities**
+to check the regional selections before starting a queue. Mint outlines show
+active transfers. Select a globe tile to see its coordinates in **Download
+queues**, or choose a queue entry to centre and outline it in lavender. Filter
+the queue to see downloaded or waiting tiles, and drag waiting entries to set
+their order. In tile selection mode, drag across footprints to add
+them to the custom queue. To select a full
 polar band, open **Select tiles to download** for **Kaguya originals**, enable
 **Select polar latitude bands (51°–90°)**, and click the band on either pole.
 **Band coverage** offers the full 120-tile ring or the 60 tiles on the
