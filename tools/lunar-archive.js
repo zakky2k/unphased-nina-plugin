@@ -33,7 +33,7 @@ function formatLunarBounds([west, south, east, north]) {
   const disk = canvas.closest('.disk'), inspectButton = element('inspect'), globeSelection = element('globe-selection');
   const pickerHint = element('picker-hint'), selectionLink = element('selection-link'), queueTile = element('queue-tile');
   const chooser = element('product-chooser'), productSelect = element('product');
-  const tileName = element('tile-name'), tileBounds = element('tile-bounds');
+  const tileDetails = element('tile-details'), tileName = element('tile-name'), tileBounds = element('tile-bounds');
   const tileStatus = element('tile-status');
   const degrees = 180 / Math.PI;
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -50,11 +50,14 @@ function formatLunarBounds([west, south, east, north]) {
   const copernicusLayer = 'copernicus-preview';
   const outlineColor = [126, 202, 244];
   const fileMode = location.protocol === 'file:';
+  const labelStyle = getComputedStyle(canvas);
+  const numberInk = labelStyle.getPropertyValue('--queue-number-ink').trim();
+  const numberFont = labelStyle.getPropertyValue('--queue-number-font').trim();
   let layers = [], archiveLayers = [], products = new Map(), archiveProducts = new Map(), enabled = new Set(), indexed = [];
   let sourceProducts = new Map(), queueFocus;
   let polarBands = new Map(), selectedBand;
   let copernicusKeys = new Set();
-  let catalog, catalogRequest, picking = false, selectionState, queued, selectionEditable = false, queueCoverage;
+  let catalog, catalogRequest, picking = false, selectionState, queued, selectionEditable = false, queueCoverage, queueOrder;
   let picked, selected, firstScan = true, archivePath, downloadScanPending = false;
   let pickerError = '';
   let longitude = 0, latitude = 0, sine = 0, cosine = 1, zoom = 1;
@@ -159,7 +162,7 @@ function formatLunarBounds([west, south, east, north]) {
     pickerHint.textContent = pickerError || (selectionEditable ? pickHint :
       selection ? 'Stop custom downloads before changing the selection.' : 'Waiting for the download controls…');
     globeHint.textContent = picking && selectionEditable ? 'Drag to add. Alt+drag erases. Shift+drag rotates.' :
-      'Drag to rotate. Select a tile to see it in Download queues.';
+      'Drag to rotate. Select a tile to see its details.';
     const [west, east] = selectionState?.polarBandEarthFacing ?? [-90, 90];
     const copernicusUnavailable = coverage?.unavailable.get(copernicusLayer);
     const copernicusQueued = coverage?.groups.has(copernicusLayer);
@@ -308,6 +311,40 @@ function formatLunarBounds([west, south, east, north]) {
       pixels[i + 3] = 255 * opacity;
     }
     context.putImageData(surface, 0, 0);
+    drawQueueNumbers();
+  }
+
+  function drawQueueNumbers() {
+    if (queueOrder?.archivePath !== archivePath || !queueOrder?.positions.size || !canvas.clientWidth) return;
+    const side = canvas.width, centre = side / 2, scale = side / canvas.clientWidth;
+    const transfers = queueCoverage?.archivePath === archivePath ? queueCoverage.transfers : undefined;
+    context.fillStyle = numberInk;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    for (const tile of products.values()) {
+      const number = queueOrder.positions.get(tile.id);
+      if (!number || !tile.shaded || transfers?.has(tile.id)) continue;
+      const original = sourceProducts.get(tile.id);
+      if (original !== tile && original?.shaded && products.has(original.identity)) continue;
+      const [west, south, east, north] = tile.bounds;
+      const allLongitudes = east - west === 360;
+      const lon = allLongitudes ? longitude : (west + east) / 2;
+      const lat = tile.global ? latitude : allLongitudes ? (north === 90 ? 90 : -90) : (south + north) / 2;
+      const phi = lat / degrees, offset = (lon - longitude) / degrees;
+      const sinLat = Math.sin(phi), cosLat = Math.cos(phi), cosLon = Math.cos(offset);
+      const depth = sinLat * sine + cosLat * cosLon * cosine;
+      if (depth <= 0) continue;
+      const x = centre + rasterRadius * cosLat * Math.sin(offset);
+      const y = centre - rasterRadius * (sinLat * cosine - cosLat * cosLon * sine);
+      const pixelsPerDegree = rasterRadius * depth / degrees;
+      const width = (allLongitudes ? 2 * (north - south) : (east - west) * cosLat) * pixelsPerDegree;
+      const height = (north - south) * pixelsPerDegree;
+      const size = Math.floor(Math.min(14 * scale, height * .8, width / (number.length * .7 + .25)));
+      const halfWidth = number.length * size * .35;
+      if (size < 8 * scale || x < halfWidth || x > side - halfWidth || y < size / 2 || y > side - size / 2) continue;
+      context.font = `600 ${size}px ${numberFont}`;
+      context.fillText(number, x, y);
+    }
   }
 
   function setView(lon, lat) {
@@ -391,7 +428,6 @@ function formatLunarBounds([west, south, east, north]) {
 
   function displayProduct(product) {
     selected = product;
-    globeSelection.hidden = !product && selectedBand === undefined;
     if (selectedBand !== undefined) {
       const [west, east] = bandLongitudes() ?? [-180, 180];
       tileName.textContent = 'Kaguya latitude band';
@@ -427,25 +463,25 @@ function formatLunarBounds([west, south, east, north]) {
   }
 
   function showQueueStatus() {
-    if (bandMode() && !selected) {
-      const band = bandSelection();
-      queueTile.hidden = tileStatus.hidden = !band;
-      if (!band) return;
+    const tile = selected;
+    const band = bandMode() && !tile ? bandSelection() : undefined;
+    const downloading = tile && queueCoverage?.archivePath === archivePath && queueCoverage?.transfers.has(tile.id);
+    tileDetails.hidden = Boolean(downloading || (!tile && !band));
+    globeSelection.hidden = tileDetails.hidden && chooser.hidden;
+    if (band) {
+      queueTile.hidden = tileStatus.hidden = false;
       tileStatus.textContent = `${band.chosen} of ${band.total} tiles chosen · ${band.downloaded} downloaded`;
       queueTile.textContent = band.ready ? `Add ${band.ready} tiles to custom downloads` :
         band.selected ? 'Remove band from custom downloads' : band.downloaded === band.total ? 'Band downloaded' : 'No available tiles';
       queueTile.disabled = !selectionEditable || (!band.ready && !band.selected);
       return;
     }
-    const tile = selected;
-    queueTile.hidden = !tile?.downloadable;
-    tileStatus.hidden = !tile;
-    if (!tile) return;
+    queueTile.hidden = Boolean(downloading || !tile?.downloadable);
+    tileStatus.hidden = tileDetails.hidden;
+    if (tileDetails.hidden) return;
     const included = queued.has(tile.id);
     const availability = tile.unavailable ? 'Source reported unavailable' : tile.availability ?? 'In archive';
-    const downloading = queueCoverage?.archivePath === archivePath && queueCoverage?.transfers.has(tile.id);
-    tileStatus.textContent = [downloading ? 'Downloading now' : availability,
-      tile.regional && !downloading ? tile.queueLabel : '',
+    tileStatus.textContent = [availability, tile.regional ? tile.queueLabel : '',
       included ? 'In custom downloads' : ''].filter(Boolean).join(' · ');
     queueTile.textContent = included ? 'Remove from custom downloads' :
       tile.customUsable ? 'Add to custom downloads' : tile.outlined ? 'Unavailable' : 'Downloaded';
@@ -743,6 +779,67 @@ function formatLunarBounds([west, south, east, north]) {
     rescan(false);
   }
 
+  function configureColumnDivider() {
+    const layout = element('archive-layout'), divider = element('column-divider');
+    const sidebar = element('inventory-panel'), globe = element('globe-view');
+    const style = getComputedStyle(layout);
+    const globeMin = Number.parseInt(style.getPropertyValue('--globe-min'), 10);
+    const queueMin = Number.parseInt(style.getPropertyValue('--queue-min'), 10);
+    const storageKey = 'atlas-queue-width';
+    const availableWidth = () => Math.floor(layout.getBoundingClientRect().width - divider.getBoundingClientRect().width);
+    const queueWidth = () => Math.round(sidebar.getBoundingClientRect().width);
+    let resizing;
+
+    function updateWidthLabel() {
+      if (!divider.clientWidth) return;
+      const width = Math.round(globe.getBoundingClientRect().width);
+      divider.setAttribute('aria-valuemin', globeMin);
+      divider.setAttribute('aria-valuemax', availableWidth() - queueMin);
+      divider.setAttribute('aria-valuenow', width);
+      divider.setAttribute('aria-valuetext', `${width} pixels wide`);
+    }
+
+    function resize(width) {
+      if (!divider.clientWidth) return;
+      const value = clamp(Math.round(width), queueMin, availableWidth() - globeMin);
+      layout.style.setProperty('--queue-width', `${value}px`);
+      updateWidthLabel();
+    }
+
+    const savedWidth = Number(localStorage.getItem(storageKey));
+    if (savedWidth >= queueMin && Number.isFinite(savedWidth)) {
+      layout.style.setProperty('--queue-width', `${savedWidth}px`);
+    }
+    new ResizeObserver(updateWidthLabel).observe(layout);
+
+    divider.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || resizing) return;
+      event.preventDefault();
+      resizing = { id: event.pointerId, x: event.clientX, width: queueWidth() };
+      divider.focus({ preventScroll: true });
+      divider.setPointerCapture(event.pointerId);
+    });
+    window.addEventListener('pointermove', event => {
+      if (resizing?.id === event.pointerId) resize(resizing.width + resizing.x - event.clientX);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      window.addEventListener(type, event => {
+        if (resizing?.id !== event.pointerId) return;
+        const width = queueWidth();
+        if (divider.clientWidth && width !== resizing.width) localStorage.setItem(storageKey, String(width));
+        resizing = undefined;
+      });
+    }
+    divider.addEventListener('keydown', event => {
+      const width = queueWidth();
+      const steps = { ArrowLeft: width + 24, ArrowRight: width - 24, Home: availableWidth() - globeMin, End: queueMin };
+      if (!Object.hasOwn(steps, event.key)) return;
+      event.preventDefault();
+      resize(steps[event.key]);
+      localStorage.setItem(storageKey, String(queueWidth()));
+    });
+  }
+
   for (const control of [lonInput, latInput]) {
     control.addEventListener('input', () => setView(Number(lonInput.value), Number(latInput.value)));
   }
@@ -767,6 +864,10 @@ function formatLunarBounds([west, south, east, north]) {
     }
   });
   queueTile.addEventListener('click', () => toggleQueued(selected));
+  element('clear-selection').addEventListener('click', () => {
+    selectOnGlobe(undefined);
+    element('globe-view').querySelector('summary').focus({ preventScroll: true });
+  });
   window.addEventListener('lunar-archive:selection-state', ({ detail }) => {
     const availableChanged = selectionState?.polarBands !== detail.polarBands ||
       Boolean(selectionState?.polarBandEarthFacing) !== Boolean(detail.polarBandEarthFacing) ||
@@ -785,6 +886,17 @@ function formatLunarBounds([west, south, east, north]) {
       unavailable: new Map(detail.unavailable.map(([layer, keys]) => [layer, new Set(keys)]))
     };
     indexCoverage();
+  });
+  window.addEventListener('lunar-archive:queue-order', ({ detail }) => {
+    const positions = new Map();
+    const order = [detail.preferred, ...Object.keys(detail.queues).filter(id => id !== detail.preferred)];
+    for (const layer of order) {
+      detail.queues[layer]?.forEach((id, index) => {
+        if (!positions.has(id)) positions.set(id, String(index + 1));
+      });
+    }
+    queueOrder = { archivePath: detail.archivePath, positions };
+    requestDraw();
   });
   window.addEventListener('lunar-archive:inspect-queue-tile', ({ detail }) => focusQueueTile(detail));
   window.addEventListener('lunar-archive:selection-error', ({ detail }) => {
@@ -853,9 +965,8 @@ function formatLunarBounds([west, south, east, north]) {
       return;
     }
     if (stroke) finishPaint(stroke);
-    if (!point) return;
     const tile = selectOnGlobe(point);
-    if (picking && !rotateOnly) toggleQueued(tile);
+    if (point && picking && !rotateOnly) toggleQueued(tile);
   });
   canvas.addEventListener('lostpointercapture', event => {
     if (drag?.id !== event.pointerId) return;
@@ -880,9 +991,12 @@ function formatLunarBounds([west, south, east, north]) {
   if (fileMode) {
     status.textContent = 'Photographic globe';
     refresh.hidden = form.hidden = element('inventory-panel').hidden = true;
+    element('column-divider').hidden = true;
+    element('archive-layout').classList.add('photographic-only');
     element('file-view').hidden = false;
     canvas.closest('figure').querySelector('figcaption').textContent = 'Drag to rotate.';
   } else {
+    configureColumnDivider();
     rescan(false);
   }
 })();

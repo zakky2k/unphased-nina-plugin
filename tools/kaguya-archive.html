@@ -14,6 +14,9 @@
       --muted: #a7bacc;
       --line: #2a3d50;
       --highlight: #96ceff;
+      --queue-number-ink: #002369;
+      --queue-number-fill: #ffdc96;
+      --queue-number-font: system-ui, sans-serif;
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
@@ -41,8 +44,25 @@
     #notice { color: #ffce99; margin-top: 7px; }
     #file-view { margin-top: 20px; }
     #file-view .button { margin-top: 9px; }
-    .layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(315px, 28vw, 470px); gap: clamp(14px, 2.5vw, 34px); align-items: start; margin-top: 18px; }
+    .layout {
+      --globe-min: 350px;
+      --queue-min: 315px;
+      --column-handle: clamp(18px, 2.5vw, 34px);
+      --queue-width: clamp(var(--queue-min), 28vw, 470px);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) var(--column-handle)
+        clamp(var(--queue-min), var(--queue-width), calc(100% - var(--column-handle) - var(--globe-min)));
+      align-items: start;
+      margin-top: 18px;
+    }
+    .layout.photographic-only { grid-template-columns: minmax(0, 1fr); }
     .panel { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; }
+    .resize-divider { color: var(--muted); touch-action: none; user-select: none; }
+    .resize-divider:hover, .resize-divider:focus-visible { color: var(--highlight); }
+    #column-divider { position: relative; align-self: stretch; cursor: col-resize; }
+    #column-divider::before, #column-divider::after { content: ''; position: absolute; left: 50%; transform: translateX(-50%); }
+    #column-divider::before { inset-block: 0; border-left: 1px solid var(--line); }
+    #column-divider::after { top: 24px; width: 7px; height: 24px; border-inline: 2px solid currentColor; background: #0e1621; }
     figure { min-width: 0; margin: 10px 0 0; }
     .disk { width: 100%; aspect-ratio: 1; touch-action: none; cursor: grab; }
     .disk:active { cursor: grabbing; }
@@ -84,10 +104,12 @@
     .queue-heading, .queue-pages, .queue-move { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
     .queue-heading label { font-size: .84rem; }
     #queue-filter { padding: 4px 7px; }
-    #globe-selection { margin: 9px 0; padding: 8px 10px; border: 1px solid #9a7cb0; border-radius: 6px; font-size: .86rem; }
-    #product-chooser { display: grid; gap: 3px; margin-bottom: 8px; }
+    #globe-selection { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 18px; padding-block: 8px; font-size: .86rem; }
+    #tile-details, #product-chooser { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+    #product { max-width: min(100%, 38ch); padding: 4px 7px; }
     #tile-name { font-weight: 600; overflow-wrap: anywhere; }
-    #queue-tile { margin-top: 6px; padding: 4px 7px; }
+    #clear-selection { margin-inline-start: auto; }
+    #clear-selection, #queue-tile { padding: 4px 8px; }
     .globe-queue { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .87rem; }
     .globe-queue summary { font-weight: 600; overflow-wrap: anywhere; }
     .queue-items { list-style: none; padding: 0; margin: 6px 0; }
@@ -98,6 +120,11 @@
     .queue-entry[draggable="true"] { cursor: grab; }
     .queue-entry b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
     .queue-entry small { display: block; color: var(--muted); }
+    .queue-number {
+      display: inline-block; min-width: 1.6em; padding: 0 4px; border-radius: 3px; text-align: center;
+      color: var(--queue-number-ink); background: var(--queue-number-fill);
+      font: 600 .8rem/1.35 var(--queue-number-font); font-variant-numeric: tabular-nums;
+    }
     .queue-items button, .queue-current, .queue-pages button, .queue-move button { padding: 4px 8px; }
     .queue-entry[aria-pressed="true"] { border-color: var(--highlight); background: #284660; }
     .queue-entry.is-inspected { outline: 1px solid #e6b9ff; outline-offset: -2px; }
@@ -108,9 +135,8 @@
     .queue-progress progress { display: block; margin: 5px 0; width: 100%; height: 8px; accent-color: var(--highlight); }
     .queue-progress .download-actions { justify-content: start; flex-wrap: wrap; flex-direction: row; margin-top: 7px; }
     .queue-progress button { padding: 5px 9px; }
-    #queue-divider { display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 34px; margin: 6px 0 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .8rem; cursor: ns-resize; touch-action: none; user-select: none; }
+    #queue-divider { display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 34px; margin: 6px 0 10px; border-bottom: 1px solid var(--line); font-size: .8rem; cursor: ns-resize; }
     #queue-divider::before { content: ''; width: 22px; height: 6px; border-top: 2px solid currentColor; border-bottom: 2px solid currentColor; }
-    #queue-divider:hover, #queue-divider:focus-visible { color: var(--highlight); }
     .downloads { margin-top: 25px; scroll-margin-top: 12px; }
     #download-summary { margin: 6px 0 0; }
     .download-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(265px, 30%); gap: clamp(18px, 4vw, 52px); margin-top: 16px; }
@@ -135,7 +161,12 @@
     #reserve-form label { font-size: .9rem; }
     #reserve { display: block; width: 7ch; padding: 5px; background: #121e2c; border: 1px solid var(--line); border-radius: 6px; }
     #download-notice, #queue-notice { color: #ffce99; margin-top: 8px; }
-    @media (max-width: 820px) { .layout, .download-grid { grid-template-columns: minmax(0, 1fr); } .priorities { grid-row: 1; } }
+    @media (max-width: 820px) {
+      .layout, .download-grid { grid-template-columns: minmax(0, 1fr); }
+      .layout { gap: 14px; }
+      #column-divider { display: none; }
+      .priorities { grid-row: 1; }
+    }
     @media (max-width: 500px) { .download-actions { flex-direction: column; } }
     @media (max-width: 380px) { .orientation { grid-template-columns: minmax(0, 1fr); } }
   </style>
@@ -167,12 +198,23 @@
     <p class="secondary">Run <code>open-lunar-atlas-archive.cmd</code> to scan your archive and manage downloads.</p>
     <a class="button" href="http://127.0.0.1:43721/">Open live viewer</a>
   </section>
-  <div class="layout">
+  <section id="globe-selection" class="panel" aria-labelledby="selected-heading" hidden>
+    <h2 id="selected-heading">Tile selection</h2>
+    <div id="tile-details">
+      <p id="tile-name" aria-live="polite"></p>
+      <p class="secondary" id="tile-bounds"></p>
+      <p class="secondary" id="tile-status" role="status" hidden></p>
+    </div>
+    <label id="product-chooser" for="product" hidden>Overlapping products<select id="product"></select></label>
+    <button id="queue-tile" type="button" hidden>Add to custom downloads</button>
+    <button id="clear-selection" type="button">Clear selection</button>
+  </section>
+  <div id="archive-layout" class="layout">
     <details id="globe-view" class="globe-view panel" aria-labelledby="globe-title" open>
       <summary><h2 id="globe-title">Globe View</h2></summary>
       <figure>
         <div class="disk"><canvas id="globe" role="img" aria-label="Photographic lunar globe with selectable map coverage"></canvas></div>
-        <figcaption id="globe-hint" class="secondary">Drag to rotate. Select a tile to see it in Download queues.</figcaption>
+        <figcaption id="globe-hint" class="secondary">Drag to rotate. Select a tile to see its details.</figcaption>
         <p class="secondary" id="globe-highlights" hidden>
           <span class="transfer-key" id="transfer-key" hidden><i class="swatch" aria-hidden="true"></i> Downloading now</span>
           <span class="queue-focus-key" id="queue-focus-key" hidden><i class="swatch" aria-hidden="true"></i> Selected tile</span>
@@ -190,6 +232,8 @@
         </div>
       </figure>
     </details>
+    <div id="column-divider" class="resize-divider" role="separator" aria-label="Globe View width"
+      aria-controls="globe-view" aria-orientation="vertical" tabindex="0"></div>
     <aside id="inventory-panel">
       <section id="globe-queues" class="panel" aria-labelledby="queues-heading" hidden>
         <div class="queue-heading">
@@ -202,18 +246,11 @@
             </select>
           </label>
         </div>
-        <div id="globe-selection" hidden>
-          <label id="product-chooser" for="product" hidden>Overlapping products<select id="product"></select></label>
-          <p id="tile-name" aria-live="polite"></p>
-          <p class="secondary" id="tile-bounds"></p>
-          <p class="secondary" id="tile-status" role="status" hidden></p>
-          <button id="queue-tile" type="button" hidden>Add to custom downloads</button>
-        </div>
         <p id="queue-notice" role="alert" hidden></p>
         <div id="queue-current-list"></div>
         <div id="queue-list"></div>
       </section>
-      <div id="queue-divider" role="separator" aria-label="Queue list size" aria-controls="queue-list"
+      <div id="queue-divider" class="resize-divider" role="separator" aria-label="Queue list size" aria-controls="queue-list"
         aria-orientation="horizontal" aria-valuemin="5" aria-valuemax="20" aria-valuenow="8" tabindex="0" hidden>
         <span id="queue-size">8 rows per page</span>
       </div>

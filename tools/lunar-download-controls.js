@@ -16,6 +16,7 @@
   const activePhases = new Set(['scanning', 'running', 'stopping']);
   let state, revision, requestId = 0, priorityVersion = '', timer;
   let selectionVersion = '', coverageVersion = '', selectionEdits = Promise.resolve();
+  let orderVersion, orderSnapshot, displayedOrder, displayedQueue;
   let lastCoverageUpdate = performance.now();
   const minRows = Number(divider.getAttribute('aria-valuemin'));
   const maxRows = Number(divider.getAttribute('aria-valuemax'));
@@ -194,7 +195,10 @@
     current.addEventListener('click', () => inspectTile(current.dataset.tile));
     details.addEventListener('toggle', () => {
       if (details.open && state) showQueues();
-      else if (state) refreshQueueVisibility(queue, state.layers.find(layer => layer.id === id));
+      else if (state) {
+        refreshQueueVisibility(queue, state.layers.find(layer => layer.id === id));
+        publishQueueOrder();
+      }
     });
     previous.addEventListener('click', () => readQueue(queue, queue.back));
     next.addEventListener('click', () => readQueue(queue, queue.forward));
@@ -247,7 +251,14 @@
     button.title = entry.name;
     name.textContent = entry.name;
     location.textContent = formatLunarBounds(entry.bounds);
-    status.textContent = entry.status;
+    if (entry.position) {
+      const position = document.createElement('span');
+      position.className = 'queue-number';
+      position.textContent = String(entry.position);
+      status.append(position, ` ${entry.status}`);
+    } else {
+      status.textContent = entry.status;
+    }
     button.replaceChildren(name, location, status);
     button.classList.toggle('is-inspected', inspectedTile === entry.id);
     button.setAttribute('aria-current', String(inspectedTile === entry.id));
@@ -448,6 +459,7 @@
       }
     }
     queuePanel.hidden = divider.hidden = false;
+    publishQueueOrder();
   }
 
   function resizeQueueList(value) {
@@ -476,6 +488,32 @@
     if (version === coverageVersion) return;
     coverageVersion = version;
     window.dispatchEvent(new CustomEvent('lunar-archive:queue-coverage', { detail }));
+  }
+
+  function publishQueueOrder() {
+    if (orderSnapshot?.archivePath !== state.archivePath) return;
+    const preferred = [...queues.values()].find(queue => queue.details.open && !queue.root.hidden)?.id;
+    if (displayedOrder === orderSnapshot && displayedQueue === preferred) return;
+    displayedOrder = orderSnapshot;
+    displayedQueue = preferred;
+    window.dispatchEvent(new CustomEvent('lunar-archive:queue-order', { detail: { ...orderSnapshot, preferred } }));
+  }
+
+  async function refreshQueueOrders() {
+    const { archivePath, revision, orderRevision, layers } = state;
+    const version = JSON.stringify([archivePath, revision, orderRevision, coverageVersion, selectionVersion, priorityVersion]);
+    if (version === orderVersion) return;
+    orderVersion = version;
+    const hasQueue = layers.some(layer => layer.id === 'custom' ? state.selection.length :
+      layer.archivePath === archivePath && layer.queueCount);
+    try {
+      const snapshot = hasQueue ? await request('/order') : { archivePath, queues: {} };
+      if (version !== orderVersion || snapshot.archivePath !== state.archivePath) return;
+      orderSnapshot = snapshot;
+      publishQueueOrder();
+    } catch (error) {
+      if (version === orderVersion) orderVersion = undefined;
+    }
   }
 
   function changeSelection(target, selected) {
@@ -551,6 +589,7 @@
     showSelection(result.layers.find(layer => layer.id === 'custom'));
     showQueues();
     showQueueCoverage();
+    refreshQueueOrders();
     if ((revision !== undefined && result.revision !== revision) || (external && performance.now() - lastCoverageUpdate >= 30000)) {
       lastCoverageUpdate = performance.now();
       window.dispatchEvent(new Event('lunar-archive:download'));

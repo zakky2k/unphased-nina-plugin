@@ -268,8 +268,11 @@ class Downloads:
         return self.ordered_products(layer, pending, order)
 
     @staticmethod
-    def queue_item(product, status):
-        return {"id": product.key, "name": product.name, "bounds": product.bounds, "status": status}
+    def queue_item(product, status, position=None):
+        tile = {"id": product.key, "name": product.name, "bounds": product.bounds, "status": status}
+        if position is not None:
+            tile["position"] = position
+        return tile
 
     def get_queue(self, archive, layer, offset=0, size=QUEUE_PAGE_SIZE, view="all"):
         if layer not in self.catalog and layer != CUSTOM_LAYER:
@@ -284,7 +287,7 @@ class Downloads:
             if view != "downloaded":
                 waiting = self.waiting_products(layer, archive, products, phase, blocked, current, order)
                 status = "Queued" if phase in QUEUED or phase == "complete" else "Chosen"
-                entries.extend((item, status) for item in waiting)
+                entries.extend((item, status, position) for position, item in enumerate(waiting, 1))
             if view != "queued":
                 saved = self.archived[archive]
                 entries.extend((item, "Downloaded") for item in products if item.key in saved and item.key != current)
@@ -295,6 +298,18 @@ class Downloads:
             offset = min(offset, max(0, (total - 1) // size) * size)
             return {"archivePath": str(archive), "offset": offset, "total": total, "pageSize": size,
                     "items": [self.queue_item(*entry) for entry in entries[offset:offset + size]]}
+
+    def queue_orders(self, archive):
+        with self.lock:
+            queues = {}
+            for layer in (CUSTOM_LAYER, *self.catalog):
+                job, phase, blocked, _, order = self.queue_status(layer, archive)
+                current = job.current_product if job and phase in ACTIVE else None
+                products = self.queue_products(layer, archive)
+                waiting = self.waiting_products(layer, archive, products, phase, blocked, current, order)
+                if waiting:
+                    queues[layer] = [item.key for item in waiting]
+            return {"archivePath": str(archive), "queues": queues}
 
     def reorder(self, layer, archive, ids, placement, anchor):
         if layer not in self.catalog and layer != CUSTOM_LAYER:

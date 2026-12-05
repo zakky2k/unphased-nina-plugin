@@ -35,7 +35,7 @@ ATLAS_CACHE = LOCAL / "lunar-atlas"
 SETTINGS = LOCAL / "lunar-archive-viewer.json"
 PORT = 43721
 VIEWER = "lunar-atlas-archive"
-DOWNLOAD_PROTOCOL = 9
+DOWNLOAD_PROTOCOL = 10
 
 STATIC = {
     "/": ("kaguya-archive.html", "text/html; charset=utf-8"),
@@ -272,6 +272,12 @@ class ArchiveHandler(BaseHTTPRequestHandler):
                 self.json_reply({"error": "The download state could not be read."}, 503)
         elif self.path == "/api/download-catalog":
             self.json_reply(self.server.downloads.footprints())
+        elif self.path == "/api/downloads/order":
+            try:
+                self.server.rescan(reuse=True)
+                self.json_reply(self.server.downloads.queue_orders(self.server.archive))
+            except OSError:
+                self.json_reply({"error": "The download order could not be read."}, 503)
         elif queue:
             try:
                 options = parse_qs(query, max_num_fields=3)

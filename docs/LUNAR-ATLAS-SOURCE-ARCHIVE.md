@@ -55,8 +55,9 @@ Empty blue outlines show available footprints. Light amber fill shows tiles
 selected by a regional queue or the **Custom downloads** list. Darker fill in
 the layer colour shows complete source products. Use **Preview region priorities**
 to check the regional selections before starting a queue. Mint outlines show
-active transfers. Select a globe tile to see its coordinates in **Download
-queues**, or choose a queue entry to centre and outline it in lavender. Filter
+active transfers. Select a globe tile to see its coordinates in **Tile
+selection** above the globe, or choose a queue entry to centre and outline it in
+lavender. Drag the divider to adjust the space between the globe and queues. Filter
 the queue to see downloaded or waiting tiles, and drag waiting entries to set
 their order. In tile selection mode, drag across footprints to add
 them to the custom queue. To select a full
