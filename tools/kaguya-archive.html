@@ -24,6 +24,7 @@
     h2 { margin: 0; font-size: 1.06rem; font-weight: 600; }
     p { margin: 0; }
     header p { margin-top: 6px; }
+    .header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
     .secondary, output { color: var(--muted); }
     button, input, select { font: inherit; color: inherit; }
     a { color: var(--highlight); }
@@ -69,7 +70,27 @@
     #tile-files small { display: block; color: var(--muted); }
     #tile-preview { width: min(100%, 256px); display: block; margin-top: 12px; background: #1b2c3c; }
     #preview-label { color: var(--muted); margin-top: 4px; }
-    @media (max-width: 760px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+    .downloads { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 22px; scroll-margin-top: 12px; }
+    .download-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(265px, 30%); gap: clamp(18px, 4vw, 52px); margin-top: 16px; }
+    .download-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 3px 14px; padding: 11px 0; border-top: 1px solid var(--line); }
+    .download-row:first-child { border-top: 0; }
+    .download-row strong { display: block; font-size: .96rem; font-weight: 600; }
+    .download-row button { min-width: 86px; }
+    .download-row small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+    .download-row progress { width: min(100%, 340px); height: 7px; display: block; margin: 5px 0; accent-color: var(--highlight); }
+    .priorities h3 { margin: 0 0 3px; font-size: 1rem; }
+    .priorities p { font-size: .88rem; }
+    #regions { padding-left: 1.45rem; margin: 10px 0 16px; }
+    #regions li { padding: 5px 0; }
+    .region { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .region label { font-size: .9rem; }
+    .region-buttons { display: flex; gap: 4px; }
+    .region-buttons button { padding: 2px 6px; }
+    #reserve-form { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; }
+    #reserve-form label { font-size: .9rem; }
+    #reserve { display: block; width: 7ch; padding: 5px; background: #121e2c; border: 1px solid var(--line); border-radius: 6px; }
+    #download-notice { color: #ffce99; margin-top: 8px; }
+    @media (max-width: 760px) { .layout, .download-grid { grid-template-columns: minmax(0, 1fr); } .priorities { grid-row: 1; } }
     @media (max-width: 380px) { .orientation { grid-template-columns: minmax(0, 1fr); } }
   </style>
 </head>
@@ -80,7 +101,10 @@
       <h1>Lunar Atlas archive</h1>
       <p class="secondary" id="archive-summary" aria-live="polite">Scanning for completed downloads…</p>
     </div>
-    <button id="refresh" type="button">Refresh</button>
+    <div class="header-actions">
+      <a id="downloads-link" class="button" href="#downloads" hidden>Downloads</a>
+      <button id="refresh" type="button">Refresh</button>
+    </div>
   </header>
   <form id="archive-location">
     <label for="archive-path">Archive folder</label>
@@ -93,7 +117,7 @@
     <p id="notice" role="alert" hidden></p>
   </form>
   <section id="file-view" hidden>
-    <p class="secondary">Start <code>tools/open-lunar-atlas-archive.cmd</code> to scan your folders and refresh the overlays.</p>
+    <p class="secondary">Run <code>open-lunar-atlas-archive.cmd</code> to scan your archive and manage downloads.</p>
     <a class="button" href="http://127.0.0.1:43721/">Open live viewer</a>
   </section>
   <div class="layout">
@@ -122,8 +146,26 @@
       </section>
     </aside>
   </div>
+  <section id="downloads" class="downloads" aria-labelledby="downloads-heading" hidden>
+    <h2 id="downloads-heading">Downloads</h2>
+    <p id="download-summary" class="secondary" aria-live="polite"></p>
+    <p id="download-notice" role="alert" hidden></p>
+    <div class="download-grid">
+      <div id="download-list"></div>
+      <section class="priorities" aria-labelledby="priority-heading">
+        <h3 id="priority-heading">Region priority</h3>
+        <p class="secondary">The next product comes from the first enabled region. Global maps download as whole files.</p>
+        <ol id="regions"></ol>
+        <form id="reserve-form">
+          <label for="reserve">Free space reserve (GB)<input id="reserve" type="number" min="0" max="10000" step="1" required></label>
+          <button type="submit">Save reserve</button>
+        </form>
+      </section>
+    </div>
+  </section>
 </main>
 <script src="lunar-archive-basemap.js"></script>
 <script src="lunar-archive.js"></script>
+<script src="lunar-download-controls.js"></script>
 </body>
 </html>

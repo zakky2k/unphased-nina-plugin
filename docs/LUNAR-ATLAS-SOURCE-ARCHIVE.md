@@ -14,14 +14,16 @@ in the archive does not install a map for an Atlas user.
 
 ## Open the archive viewer
 
-Double-click `tools/open-lunar-atlas-archive.cmd` on Windows or run the viewer
-from the repository with Python 3.11 or later.
+Extract the standalone Windows ZIP and double-click `open-lunar-atlas-archive.cmd`.
+The [archive tool guide](../tools/ARCHIVE-DOWNLOADER.md) covers packaging and the
+download controls. You can also run the viewer from the repository with Python
+3.11 or later.
 
 ```powershell
 python tools/view-lunar-archive.py
 ```
 
-The viewer opens at `http://127.0.0.1:43721/`. Its **Archive folder** field
+The viewer usually opens at `http://127.0.0.1:43721/`. Its **Archive folder** field
 defaults to the Lunar Atlas source archive in Documents. Enter another folder
 and click **Apply** to save that location. **Refresh** scans the chosen folder
 again and keeps the globe orientation and selected region. The default source
@@ -34,7 +36,12 @@ photo and global elevation maps, LOLA polar maps, and regional overlays. Select
 a coloured region to see the products, choose between overlapping sources, or
 inspect a photo sample. The Moon background is the NASA 2025 map used in the
 original coverage globe. Opening the HTML directly shows the photographic globe
-and a link to the live viewer. Use the launcher to scan local files.
+and a link to the live viewer. Use the launcher to scan local files and manage
+downloads.
+
+Select **Downloads** to start, stop, or resume each original map layer. Change
+the region order or turn regions off to choose the next products. Completed
+downloads refresh the coverage.
 
 ## NASA SVS base photos and global elevation
 

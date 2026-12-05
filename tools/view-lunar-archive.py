@@ -22,6 +22,8 @@ import zlib
 
 from kaguya_archive import SOURCE_SIZE
 from lunar_archive import scan
+from lunar_downloads import Downloads
+from lunar_transfer import Busy
 
 TOOLS = Path(__file__).resolve().parent
 LOCAL = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")) / "Unphased"
@@ -32,12 +34,14 @@ ATLAS_CACHE = LOCAL / "lunar-atlas"
 SETTINGS = LOCAL / "lunar-archive-viewer.json"
 PORT = 43721
 VIEWER = "lunar-atlas-archive"
+DOWNLOAD_PROTOCOL = 1
 
 STATIC = {
     "/": ("kaguya-archive.html", "text/html; charset=utf-8"),
     "/kaguya-archive.html": ("kaguya-archive.html", "text/html; charset=utf-8"),
     "/lunar-archive.js": ("lunar-archive.js", "text/javascript; charset=utf-8"),
     "/lunar-archive-basemap.js": ("lunar-archive-basemap.js", "text/javascript; charset=utf-8"),
+    "/lunar-download-controls.js": ("lunar-download-controls.js", "text/javascript; charset=utf-8"),
 }
 PREVIEW_WIDTH = 192
 PREVIEW_STRIDE = SOURCE_SIZE // PREVIEW_WIDTH
@@ -121,7 +125,7 @@ def load_settings(path):
 
 
 class ArchiveServer(ThreadingHTTPServer):
-    def __init__(self, port, archive, extras=(), cache=ATLAS_CACHE, settings=SETTINGS, include_cache=True):
+    def __init__(self, port, archive, extras=(), cache=ATLAS_CACHE, settings=SETTINGS, include_cache=True, downloads=None):
         self.archive = archive
         self.extras = extras
         self.cache = cache
@@ -130,14 +134,22 @@ class ArchiveServer(ThreadingHTTPServer):
         self.inventory_lock = Lock()
         self.previews = {}
         super().__init__(("127.0.0.1", port), ArchiveHandler)
+        self.downloads = downloads if downloads is not None else Downloads(settings.with_name("lunar-archive-downloads.json"))
+
+    def server_close(self):
+        if hasattr(self, "downloads"):
+            self.downloads.close()
+        super().server_close()
+
+    def overflow(self, archive):
+        return (OVERFLOW_ARCHIVE,) if archive == DEFAULT_ARCHIVE and OVERFLOW_ARCHIVE.is_dir() else ()
 
     def rescan(self, change=None):
         with self.inventory_lock:
             archive, include_cache = change or (self.archive, self.include_cache)
             extras = self.extras if archive == self.archive else ()
             roots = [("Archive", archive)]
-            if archive == DEFAULT_ARCHIVE and OVERFLOW_ARCHIVE.is_dir():
-                roots.append(("Archive overflow", OVERFLOW_ARCHIVE))
+            roots.extend(("Archive overflow", root) for root in self.overflow(archive))
             roots.extend(("Additional archive", root) for root in extras)
             cache_available = self.cache.is_dir()
             if include_cache and cache_available:
@@ -193,7 +205,12 @@ class ArchiveHandler(BaseHTTPRequestHandler):
             filename, content_type = STATIC[self.path]
             self.reply(content_type, (TOOLS / filename).read_bytes())
         elif self.path == "/api/health":
-            self.json_reply({"viewer": VIEWER})
+            self.json_reply({"viewer": VIEWER, "downloads": DOWNLOAD_PROTOCOL})
+        elif self.path == "/api/downloads":
+            try:
+                self.json_reply(self.server.downloads.get_state(self.server.archive))
+            except OSError:
+                self.json_reply({"error": "The download state could not be read."}, 503)
         elif self.path == "/api/archive":
             try:
                 self.json_reply(self.server.rescan())
@@ -216,21 +233,37 @@ class ArchiveHandler(BaseHTTPRequestHandler):
         host = self.local_host()
         if not host:
             return
-        if self.path != "/api/archive":
+        download = re.fullmatch(r"/api/downloads/([a-z0-9-]+)", self.path)
+        if self.path != "/api/archive" and download is None:
             self.send_error(404)
-            return
-        if self.headers.get("Origin") not in (None, f"http://{host}") or self.headers.get_content_type() != "application/json":
-            self.send_error(403)
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 16384:
-                raise ValueError("The archive path is missing or too long.")
-            body = json.loads(self.rfile.read(length))
-            if not isinstance(body, dict) or not isinstance(body.get("includeCache"), bool):
-                raise ValueError("Choose a folder and whether to include installed Atlas caches.")
-            archive = absolute_folder(body.get("archivePath"))
-            snapshot = self.server.rescan((archive, body["includeCache"]))
+                raise ValueError("The request is missing or too long.")
+            self.connection.settimeout(5)
+            data = self.rfile.read(length)
+            if self.headers.get("Origin") not in (None, f"http://{host}") or self.headers.get_content_type() != "application/json":
+                self.send_error(403)
+                return
+            body = json.loads(data)
+            if not isinstance(body, dict):
+                raise ValueError("Send a JSON object.")
+            if download:
+                layer = download[1]
+                archive = self.server.archive
+                if layer == "preferences":
+                    self.server.downloads.update_preferences(body)
+                else:
+                    self.server.downloads.action(layer, body.get("action"), archive, self.server.overflow(archive))
+                snapshot = self.server.downloads.get_state(archive)
+            else:
+                if not isinstance(body.get("includeCache"), bool):
+                    raise ValueError("Choose a folder and whether to include installed Atlas caches.")
+                archive = absolute_folder(body.get("archivePath"))
+                snapshot = self.server.rescan((archive, body["includeCache"]))
+        except Busy as error:
+            self.json_reply({"error": str(error)}, 409)
         except ValueError as error:
             self.json_reply({"error": str(error)}, 400)
         except OSError:
@@ -242,9 +275,10 @@ class ArchiveHandler(BaseHTTPRequestHandler):
 def running(address):
     try:
         with urlopen(address + "api/health", timeout=1) as response:
-            return json.loads(response.read(4096)).get("viewer") == VIEWER
+            data = json.loads(response.read(4096))
+            return data if data.get("viewer") == VIEWER else None
     except (OSError, ValueError, AttributeError):
-        return False
+        return None
 
 
 def main():
@@ -261,12 +295,15 @@ def main():
         server = ArchiveServer(args.port, archive, specified[1:], include_cache=include_cache)
     except OSError:
         address = f"http://127.0.0.1:{args.port}/"
-        if not args.port or not running(address):
+        running_viewer = running(address) if args.port else None
+        if running_viewer is None:
             raise
-        print(f"Lunar Atlas archive viewer is already running at {address}", flush=True)
-        if not args.no_browser:
-            webbrowser.open(address)
-        return
+        if running_viewer.get("downloads") == DOWNLOAD_PROTOCOL:
+            print(f"Lunar Atlas archive viewer is already running at {address}", flush=True)
+            if not args.no_browser:
+                webbrowser.open(address)
+            return
+        server = ArchiveServer(0, archive, specified[1:], include_cache=include_cache)
     with server:
         address = f"http://127.0.0.1:{server.server_port}/"
         print(f"Lunar Atlas archive viewer at {address}  (Ctrl+C to stop)", flush=True)

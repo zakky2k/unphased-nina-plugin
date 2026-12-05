@@ -7,7 +7,10 @@ images with source lighting. [Pilot results](LUNAR-MIDLATITUDE-PHOTO-PILOT.md) �
 
 ## Download or continue a batch
 
-From the repository in PowerShell, run:
+Open the [archive viewer](../tools/ARCHIVE-DOWNLOADER.md) and choose
+**Downloads → Kaguya originals** to manage Kaguya with the rest of the archive.
+The viewer starts with Earth-facing mid-latitudes, both poles, then the far side.
+For bounds or a fixed batch size, use the PowerShell command from the repository.
 
 ```powershell
 pwsh -NoProfile -File tools/Get-KaguyaSources.ps1
@@ -19,19 +22,18 @@ files in `Documents\Lunar Atlas Source Archive\JAXA\Kaguya\TC-Ortho-v2.0` with t
 original `lonNNN/data` hierarchy. SHA-256 files record the bytes received. Use
 `-Archive 'D:\Lunar Sources\Kaguya'` to direct the download to another drive.
 
-The process skips complete, validated images and checks their recorded SHA-256
-on a rerun. JAXA’s endpoint returned `Accept-Ranges: none` for the tested IMG.
-An interrupted image restarts from byte zero. Keep the computer awake and run
-one download process per archive. Missing JAXA tiles are reported separately
-from transfer errors.
+The command and viewer share the same transfer engine. Saved products remain
+available when a download stops. A rerun of the command checks the recorded
+SHA-256 of complete files. The engine requests the remainder of an interrupted
+image using an HTTP byte range. JAXA returned `Accept-Ranges: none` for the tested
+image, so an interrupted image can restart from byte zero. Missing JAXA tiles
+have a separate count.
 
 - Use `-ListOnly` to print the URLs and estimate the remaining size without a
   network transfer.
 - Use `-CheckOnly` to fetch the small detached labels and verify the image lengths
   from HTTP headers.
-- Use `-ShowProgress` in an open PowerShell window to see each image's transfer
-  speed, percentage and ETA. The Earth-facing queue also prints its total
-  completed images and downloaded GB before each transfer.
+- Use `-ShowProgress` in PowerShell to see the file name and bytes transferred.
 - To queue another area, specify `-West -15 -East -3 -South -48 -North -36`, for
   example. That covers the Tycho region. Use east-positive longitude values and
   increased west-to-east bounds. The script rounds outward to the 3° source grid.
@@ -44,7 +46,8 @@ imagery before allowing for holes or generated caches. Use regional batches.
 The [Lunar Atlas archive viewer](LUNAR-ATLAS-SOURCE-ARCHIVE.md#open-the-archive-viewer)
 includes the Kaguya download globe. Select a Kaguya footprint to see its product
 ID, coordinates, and a sample from the original IMG. A source product appears
-once its full-size image, detached label, and recorded SHA-256 are on disk.
+once its full-size image, detached label, and recorded SHA-256 are on disk. The
+viewer shows existing PowerShell transfers as active until they exit.
 
 ### Earth-facing bulk queue
 

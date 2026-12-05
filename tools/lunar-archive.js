@@ -21,7 +21,7 @@
   const selectedColor = [250, 199, 110];
   const fileMode = location.protocol === 'file:';
   let layers = [], products = new Map(), enabled = new Set(), indexed = [];
-  let picked, selected, firstScan = true;
+  let picked, selected, firstScan = true, archivePath, downloadScanPending = false;
   let longitude = 0, latitude = 0, sine = 0, cosine = 1;
   let texture, surface, geometry, animation, drag;
 
@@ -259,7 +259,7 @@
         firstScan = false;
       }
       showLayers(result.layers);
-      folder.value = result.archivePath;
+      archivePath = folder.value = result.archivePath;
       includeCache.checked = result.includeCache;
       element('cache-option').hidden = !result.cachePath;
       const timestamp = new Date(result.scannedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -274,18 +274,31 @@
         notice.textContent = 'The archive folder is unavailable. Enter its current location above.';
         notice.hidden = false;
       }
+      if (change) window.dispatchEvent(new Event('lunar-archive:location'));
     } catch (error) {
       notice.textContent = error.message || 'Could not refresh the local archive.';
       notice.hidden = false;
     } finally {
       refresh.disabled = element('apply').disabled = false;
+      syncDownloadedCoverage();
     }
+  }
+
+  function syncDownloadedCoverage() {
+    if (!downloadScanPending || refresh.disabled || folder.value !== archivePath || document.activeElement === folder) return;
+    downloadScanPending = false;
+    rescan(false);
   }
 
   for (const control of [lonInput, latInput]) {
     control.addEventListener('input', () => setView(Number(lonInput.value), Number(latInput.value)));
   }
   refresh.addEventListener('click', () => rescan(false));
+  window.addEventListener('lunar-archive:download', () => {
+    downloadScanPending = true;
+    syncDownloadedCoverage();
+  });
+  folder.addEventListener('blur', syncDownloadedCoverage);
   form.addEventListener('submit', event => { event.preventDefault(); rescan(true); });
   element('inspect').addEventListener('click', () => inspect({ lat: latitude, lon: longitude }));
   productSelect.addEventListener('change', () => displayProduct(products.get(productSelect.value)));

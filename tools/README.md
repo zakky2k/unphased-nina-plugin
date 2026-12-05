@@ -4,7 +4,7 @@ Run the PowerShell examples from the repository root. The [archive](../docs/LUNA
 
 | Task | Guide |
 | --- | --- |
-| See which maps and overlays are on disk | [Archive viewer](#archive-viewer) |
+| View coverage and manage archive downloads | [Archive viewer](#archive-viewer) |
 | Acquire or check original map products | [Source downloads](#source-downloads) |
 | Prepare imagery and update the viewer cache | [Photo cache preparation](#photo-cache-preparation) |
 | Measure WAC_EMP registration | [WAC_EMP registration checks](#wac_emp-registration-checks) |
@@ -14,7 +14,7 @@ Run the PowerShell examples from the repository root. The [archive](../docs/LUNA
 ## Setup
 
 - Use Python 3.11 or later for the Python commands and Python 3.12 or later for the compact bundle builder. The viewer, benchmark runner, and vector map tool use the Python standard library. The Python image tools use Pillow, and the cache builders and registration tools also use NumPy. Install the image dependencies with `python -m pip install numpy Pillow`.
-- Use PowerShell 7 and `curl.exe` on Windows for archive downloads.
+- The standalone archive package includes Python on Windows. The repository's WAC command-line downloader uses PowerShell 7 and `curl.exe`.
 - Use the SDK pinned by [global.json](../global.json) for the .NET tools. The render benchmark also needs the .NET 8 Desktop Runtime and an interactive Windows session for the WPF presentation workload.
 
 These variables are used in the examples. Change them if the archive or cache is on another drive.
@@ -28,7 +28,7 @@ $atlas = Join-Path $env:LOCALAPPDATA 'Unphased/lunar-atlas'
 
 ## Archive viewer
 
-Double-click [open-lunar-atlas-archive.cmd](open-lunar-atlas-archive.cmd) on Windows or run [view-lunar-archive.py](view-lunar-archive.py). The launcher opens the local viewer at `http://127.0.0.1:43721/`. Keep it running while using **Refresh**.
+Double-click [open-lunar-atlas-archive.cmd](open-lunar-atlas-archive.cmd) on Windows or run [view-lunar-archive.py](view-lunar-archive.py). The launcher usually opens the local viewer at `http://127.0.0.1:43721/`. Keep it running while using **Refresh** or downloading files. [Standalone archive tool guide](ARCHIVE-DOWNLOADER.md)
 
 ~~~powershell
 python tools/view-lunar-archive.py
@@ -37,7 +37,9 @@ python tools/view-lunar-archive.py --archive $archive --archive 'D:/Lunar Atlas 
 
 - **Archive folder** shows the scan path. Enter a different root and click **Apply** to save it. The default is `Documents/Lunar Atlas Source Archive` and includes the D: overflow archive when present. Repeat `--archive` to specify several roots for a launch.
 - **Refresh** rescans the archive. Toggle the coverage for each map or overlay, rotate the NASA 2025 photographic globe, and click a region to inspect its products. **Include installed Atlas caches** adds the plugin's prepared tiles to the inventory.
-- Use `--no-browser` to print the local address or `--port 0` to select an available loopback port. Viewer preferences are kept in `%LOCALAPPDATA%/Unphased/lunar-archive-viewer.json`.
+- **Downloads** opens the per-layer queues for original maps. Start, stop, or resume a layer and change which regions are downloaded first. The default order is Earth-facing mid-latitudes, both poles, then the far side.
+- Use `--no-browser` to print the local address or `--port 0` to select an available loopback port. Viewer and download settings are saved in `%LOCALAPPDATA%/Unphased/`.
+- Run `python tools/package-lunar-archive.py --bundle-python` to build the Windows ZIP in `artifacts/` from an x64 Python installation. The extracted tool includes its own runtime.
 
 [view-kaguya-archive.py](view-kaguya-archive.py) is the compatibility launcher and accepts the same options. [kaguya-archive.html](kaguya-archive.html) supplies the page, [lunar-archive.js](lunar-archive.js) supplies the globe controls, and [lunar-archive-basemap.js](lunar-archive-basemap.js) carries the bundled NASA texture. Opening the HTML directly shows the globe and a link to the live viewer. Use the launcher for local archive scanning.
 
@@ -47,7 +49,7 @@ python tools/view-lunar-archive.py --archive $archive --archive 'D:/Lunar Atlas 
 
 ### Kaguya TC Ortho Map v2.0
 
-[Get-KaguyaSources.ps1](Get-KaguyaSources.ps1) downloads to `$kaguya` by default. It records the PDS label and SHA-256 alongside each 302 MB image in `lonNNN/data/`. The default selection is the 16 Copernicus products.
+[Get-KaguyaSources.ps1](Get-KaguyaSources.ps1) uses the viewer's [Python transfer engine](lunar_transfer.py) through [download-kaguya.py](download-kaguya.py). It downloads to `$kaguya` by default and records the PDS label and SHA-256 alongside each 302 MB image in `lonNNN/data/`. The command-line default is the 16 Copernicus products.
 
 ~~~powershell
 pwsh -NoProfile -File tools/Get-KaguyaSources.ps1 -ListOnly
@@ -56,8 +58,8 @@ pwsh -NoProfile -File tools/Get-KaguyaSources.ps1 -NearSide -BudgetTB 1 -ListOnl
 ~~~
 
 - Use all four bounds for a region. Use increasing east-positive longitude bounds within −180° to 360° and latitude bounds within ±90°. The script picks the 3° products intersecting the requested window.
-- `-NearSide` queues the Earth-facing products closest to the centre first. `-BudgetTB` defaults to 1 decimal TB. `-OverflowArchive` takes a second Kaguya product folder on a different drive. `-ReserveGB` sets the free space to retain on each drive, and `-WaitForSpace` waits for enough room for the planned batch.
-- `-ListOnly` checks local inventory and lists URLs offline. `-CheckOnly` contacts JAXA for product labels and image lengths. `-ShowProgress` displays the active transfer. Rerunning the same selection validates completed files and retries pending images from the start of each incomplete product.
+- `-NearSide` queues the Earth-facing products closest to the centre first. `-BudgetTB` defaults to 1 decimal TB. `-OverflowArchive` takes a second Kaguya product folder on a different drive. `-ReserveGB` sets the free space to retain on each drive, and `-WaitForSpace` waits for room for the next product.
+- `-ListOnly` checks local inventory and lists URLs offline. `-CheckOnly` contacts JAXA for product labels and image lengths. `-ShowProgress` displays bytes transferred. Rerunning the same selection checks completed files and uses partial files where the publisher accepts a byte range.
 
 See the [download and cache runbook](../docs/LUNAR-KAGUYA-ROLLOUT.md#download-or-continue-a-batch) before starting a large batch.
 
