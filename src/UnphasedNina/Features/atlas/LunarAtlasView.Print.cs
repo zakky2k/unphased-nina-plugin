@@ -12,7 +12,7 @@ namespace Zakfo.Unphased.Features.atlas {
         internal sealed record AtlasPrintJob(Rect Reference, Func<PrintOptions, ChartPrintPage> Page,
             Func<PrintOptions, CancellationToken, Task<BitmapSource>> Preview);
 
-        private readonly record struct PrintRasters(BitmapSource Photo, BitmapSource Slopes, BitmapSource Shadows);
+        private readonly record struct PrintRasters(BitmapSource Photo, BitmapSource Slopes, BitmapSource Shadows, bool VectorBase);
 
         internal bool PrintIsPhoto => displayed is { Photo: true };
 
@@ -73,7 +73,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 double scale = Math.Min(2, 3200 / Math.Max(bounds.Width, bounds.Height));
                 var rasters = RenderPrintRasters(view, crop, bounds.Size, scale, frame.Photo, frame.NightVision,
                     frame.PolarPhoto, frame.RegionalPhoto, frame.WacPhoto, contrast, blend, shadowStrength,
-                    fullShadows, CancellationToken.None);
+                    fullShadows, CancellationToken.None, zoom);
                 var terrain = PrintGround(printMap, crop, bounds.Size, scale, rasters, shadowStrength);
                 dc.DrawImage(ComposePrintSurface(printMap, terrain, rasters.Shadows, bounds.Size, scale,
                     shadowStrength, options), bounds);
@@ -103,7 +103,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     var rasters = await Task.Run(() => RenderPrintRasters(view, crop, mapBounds.Size, previewScale,
                         frame.Photo, frame.NightVision, frame.PolarPhoto, frame.RegionalPhoto, frame.WacPhoto, contrast, blend,
                         shadowStrength, fullShadows,
-                        token), token);
+                        token, zoom), token);
                     token.ThrowIfCancellationRequested();
                     previewGround = PrintGround(printMap, crop, mapBounds.Size, previewScale, rasters, shadowStrength);
                     previewShadows = rasters.Shadows;
@@ -134,12 +134,13 @@ namespace Zakfo.Unphased.Features.atlas {
         private static PrintRasters RenderPrintRasters(LunarProjection view, Rect crop, Size paper, double scale,
             bool photo, bool nightVision, bool usePolarPhoto, LunarRegionalPhoto regionalPhoto, bool useWacPhoto,
             double contrast, LunarPhotoBlend blend, double shadowStrength,
-            bool fullShadows, CancellationToken token) {
+            bool fullShadows, CancellationToken token, double recipeZoom) {
             int width = (int)Math.Ceiling(paper.Width * scale), height = (int)Math.Ceiling(paper.Height * scale);
             BitmapSource basePhoto = null, slopes = null, shadows = null;
             if (photo) {
                 var scene = RenderViewPhoto(view, crop, width, height, token, nightVision, usePolarPhoto,
-                    regionalPhoto, contrast, blend, detail: true, useWacPhoto: useWacPhoto, slopeLighting: shadowStrength > 0);
+                    regionalPhoto, contrast, blend, detail: true, useWacPhoto: useWacPhoto, slopeLighting: shadowStrength > 0,
+                    recipeZoom: recipeZoom);
                 basePhoto = scene.Unlit;
                 slopes = scene.Lit;
             }
@@ -154,7 +155,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     : LunarShadowRelief.Render(view, crop, shadowWidth, shadowHeight, token,
                         refineEdges: true, includeSlope: !photo, grazingSunlight: true, daySideDetail: true);
             }
-            return new PrintRasters(basePhoto, slopes, shadows);
+            return new PrintRasters(basePhoto, slopes, shadows, photo && LunarLayerRecipe.Active?.VectorBase == true);
         }
 
         private static BitmapSource PrintGround(LunarVectorMap map, Rect crop, Size paper, double scale,
@@ -169,6 +170,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (rasters.Photo == null) {
                     dc.DrawDrawing(map.CapturePrint(LunarVectorMap.PrintLayer.Terrain));
                 } else {
+                    if (rasters.VectorBase) dc.DrawDrawing(map.CaptureBackdrop());
                     dc.DrawImage(rasters.Photo, target);
                     if (rasters.Slopes != null) {
                         dc.PushOpacity(shadowStrength);

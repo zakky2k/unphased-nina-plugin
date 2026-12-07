@@ -3,7 +3,6 @@
 
 using System.IO;
 using System.Numerics;
-using NINA.Core.Utility;
 
 namespace Zakfo.Unphased.Features.atlas;
 
@@ -16,21 +15,22 @@ internal sealed class LunarPhotoCalibration {
     private const int FileSize = 24 + Width * Height * sizeof(uint);
     internal const string FileName = "photo-tone-27k.bin";
     private static readonly object Gate = new();
-    private static (string Path, DateTime ProfileTime, long ReferenceSize, DateTime ReferenceTime)? previous;
+    private static (string Path, string Master, DateTime ProfileTime, long ReferenceSize, DateTime ReferenceTime)? previous;
     private static LunarPhotoCalibration cached;
     private readonly uint[] offsets;
 
     internal LunarPhotoCalibration(uint[] offsets) => this.offsets = offsets;
 
     internal static LunarPhotoCalibration For(LunarAtlasAssets.NasaAsset reference) {
-        if (reference?.File != LunarAtlasAssets.Full2025Photo) return null;
+        if (reference == null || (reference.File != LunarAtlasAssets.Full2025Photo
+            && LunarLayerRecipe.Active?.BrightnessReference != reference.Cache)) return null;
         var path = Path.Combine(LunarAtlasAssets.FolderPath, FileName);
         lock (Gate) {
             try {
                 var profile = new FileInfo(path);
                 if (!profile.Exists || profile.Length != FileSize) return null;
                 var master = new FileInfo(reference.Path);
-                var identity = (path, profile.LastWriteTimeUtc, master.Length, master.LastWriteTimeUtc);
+                var identity = (path, master.FullName, profile.LastWriteTimeUtc, master.Length, master.LastWriteTimeUtc);
                 if (previous == identity) return cached;
                 using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                 using var reader = new BinaryReader(stream);
@@ -45,7 +45,7 @@ internal sealed class LunarPhotoCalibration {
                 previous = identity;
                 return cached;
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-                Logger.Error("Unphased could not read the NASA 27k brightness calibration.", ex);
+                LunarRasterDiagnostics.Error("Unphased could not read the lunar photo brightness calibration.", ex);
                 return null;
             }
         }

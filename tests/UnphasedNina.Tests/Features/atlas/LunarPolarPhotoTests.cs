@@ -269,7 +269,7 @@ public sealed class LunarPolarPhotoTests {
             Assert.That(rows.All(row => DependencyPropertyHelper.GetValueSource(row,
                 System.Windows.Controls.Control.ForegroundProperty).IsExpression), Is.True);
             Assert.That(rows.Select(item => item.Header.ToString()), Has.None.Contains("Download"));
-            Assert.That(rows.Select(item => item.Header.ToString()), Has.Some.Contains("304 ppd · colour + brightness detail (active)"));
+            Assert.That(rows.Select(item => item.Header.ToString()), Has.Some.EqualTo(LunarCatalogues.Wac(304) + " (active)"));
         } finally {
             menu.IsOpen = false;
         }

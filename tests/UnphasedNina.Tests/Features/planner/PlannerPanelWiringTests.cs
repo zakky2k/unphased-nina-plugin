@@ -1257,7 +1257,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             // ConfirmNasaLocal builds this message and passes showSource: false; the modal itself cannot
             // be opened from a test, so the variant is built the same way and read from its own children.
             var window = LunarAtlasDetailDialog.Build(asset.Name,
-                $"NASA 2019 8K\n\nA file named {asset.File} is already in this folder:\n{source}\n\n"
+                $"{asset.Name}\n\nA file named {asset.File} is already in this folder:\n{source}\n\n"
                 + "Unphased reads that file instead of downloading.", asset.Url, "Verify and install",
                 showSource: false);
             var body = (System.Windows.Controls.StackPanel)window.Content;
@@ -1647,10 +1647,13 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             AssertMenuTooltips(atlas.OverlayOptions.ContextMenu);
             var overlayChoices = atlas.OverlayOptions.ContextMenu.Items.OfType<MenuItem>()
                 .Select(item => item.Header.ToString()).ToList();
-            Assert.That(overlayChoices.Take(2), Is.EqualTo(new[] { "IAU named features (active)", "Landing and impact sites (active)" }));
+            Assert.That(overlayChoices.Take(2), Is.EqualTo(new[] {
+                LunarCatalogues.Name("iau-features") + " (active)", "Landing and impact sites (active)"
+            }));
+            string robbins = LunarCatalogues.Name("robbins");
             Assert.That(overlayChoices[2], File.Exists(LunarAtlasAssets.RobbinsCachePath)
-                ? Does.Match(@"^Robbins crater overlay \((active|installed)\)$")
-                : Is.EqualTo("Robbins crater overlay (available)"));
+                ? Is.AnyOf(robbins + " (active)", robbins + " (installed)")
+                : Is.EqualTo(robbins + " (available)"));
             atlas.OverlayOptions.ContextMenu.IsOpen = false;
             Assert.That(atlas.OverlayDetailValue.Text, Is.EqualTo("20%"),
                 "the detail slider opens two steps up from Off");
@@ -1716,8 +1719,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 .Single(item => item.Header.ToString().StartsWith("WAC_EMP sector photos"));
             var fullSet = wac.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Full set"));
             var fullTiers = fullSet.Items.OfType<MenuItem>().ToArray();
-            Assert.That(fullTiers.Select(item => item.Header.ToString()), Has.Some.StartsWith("304 ppd"));
-            Assert.That(fullTiers.Select(item => item.Header.ToString()), Has.Some.StartsWith("152 ppd"));
+            Assert.That(fullTiers.Select(item => item.Header.ToString()), Has.Some.StartsWith(LunarCatalogues.Wac(304)));
+            Assert.That(fullTiers.Select(item => item.Header.ToString()), Has.Some.StartsWith(LunarCatalogues.Wac(152)));
             foreach (var tier in fullTiers.Where(item => item.HasItems)) {
                 var actions = tier.Items.OfType<MenuItem>().Select(item => item.Header.ToString()).ToArray();
                 Assert.That(actions, Does.Contain("Build full set from downloaded files…"));

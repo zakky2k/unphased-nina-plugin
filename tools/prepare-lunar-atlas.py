@@ -7,92 +7,10 @@ import argparse
 import gzip
 import hashlib
 import math
-import struct
-import xml.etree.ElementTree as ET
-import zipfile
 from pathlib import Path
 
-KINDS = {
-    "AA": "Crater", "SF": "Crater", "ME": "Mare", "OC": "Oceanus", "MO": "Mountain",
-    "VA": "Valley", "RI": "Rille", "RU": "Scarp", "ST": "Landing site", "SI": "Bay",
-    "LA": "Lake", "DO": "Ridge", "CA": "Crater chain", "TA": "Landing site",
-}
-LANDMARKS = {
-    "Aristarchus", "Aristoteles", "Clavius", "Copernicus", "Gassendi", "Grimaldi",
-    "Kepler", "Langrenus", "Petavius", "Plato", "Ptolemaeus", "Theophilus", "Tycho",
-    "Montes Apenninus", "Vallis Alpes", "Rupes Recta",
-}
-NS = "{http://www.opengis.net/kml/2.2}"
+from lunar_vector_sources import HUMAN_KINDS, KINDS, features, maria
 
-
-def features(source):
-    with zipfile.ZipFile(source) as archive:
-        with archive.open(next(name for name in archive.namelist() if name.endswith(".kml"))) as xml:
-            for _, point in ET.iterparse(xml, events=("end",)):
-                if point.tag != NS + "Placemark":
-                    continue
-                fields = {entry.attrib["name"]: entry.text for entry in point.iter(NS + "SimpleData")}
-                name = point.findtext(NS + "name")
-                coordinates = point.findtext(f"{NS}Point/{NS}coordinates")
-                kind = KINDS.get(fields.get("code"))
-                if not (name and kind and coordinates and fields.get("approval") == "Adopted by IAU"):
-                    point.clear()
-                    continue
-                longitude, latitude = map(float, coordinates.split(",")[:2])
-                diameter = float(fields.get("diameter") or 0)
-                major = name in LANDMARKS or (kind in {"Mare", "Oceanus"} and diameter >= 150)
-                yield (name, kind, latitude, longitude, diameter, major)
-                point.clear()
-
-
-def area(ring):
-    return sum(x * next_y - next_x * y for (x, y), (next_x, next_y) in zip(ring, ring[1:])) / 2
-
-
-def simplify(line, tolerance=0.16):
-    if len(line) <= 2:
-        return line
-    x, y = line[0]
-    dx, dy = line[-1][0] - x, line[-1][1] - y
-    length2 = dx * dx + dy * dy
-    distances = []
-    for px, py in line[1:-1]:
-        t = min(1, max(0, ((px - x) * dx + (py - y) * dy) / length2)) if length2 else 0
-        distances.append(math.hypot(px - x - t * dx, py - y - t * dy))
-    maximum = max(distances)
-    if maximum <= tolerance:
-        return [line[0], line[-1]]
-    split = distances.index(maximum) + 1
-    return simplify(line[:split + 1], tolerance)[:-1] + simplify(line[split:], tolerance)
-
-
-def maria(source):
-    with zipfile.ZipFile(source) as archive:
-        data = archive.read(next(name for name in archive.namelist() if name.lower().endswith(".shp")))
-    offset = 100
-    while offset < len(data):
-        _, words = struct.unpack_from(">ii", data, offset)
-        record = offset + 8
-        offset = record + 2 * words
-        shape, = struct.unpack_from("<i", data, record)
-        if shape != 5:
-            continue
-        parts, points = struct.unpack_from("<ii", data, record + 36)
-        start = record + 44
-        indices = (*struct.unpack_from(f"<{parts}i", data, start), points)
-        start += parts * 4
-        for left, right in zip(indices, indices[1:]):
-            ring = list(struct.iter_unpack("<dd", data[start + 16 * left:start + 16 * right]))
-            # Keep clockwise exterior rings for the overview. Drop small patches and holes.
-            if len(ring) < 4 or area(ring) >= -0.15:
-                continue
-            pivot = len(ring) // 2
-            reduced = simplify(ring[:pivot + 1])[:-1] + simplify(ring[pivot:])[:-1]
-            if len(reduced) >= 3:
-                yield reduced
-
-
-HUMAN_KINDS = {"Landing site", "Crash site", "Impact site"}
 SOURCES = {
     "Moon Gazetteer": "1e94aaa2aa7feeece73708609ced2460208eb58f051eecd52f359cdb75285ae5",
     "LROC mare boundaries": "a85073f6fe05a0b9b38db6cb1d2f667e51c134517debcd1f3b40fda9a58cde88",

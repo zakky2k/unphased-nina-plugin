@@ -18,7 +18,7 @@ namespace Zakfo.Unphased.Features.atlas {
             + "Kaguya brightness fades in after 2000%. Source shadows remain visible.",
             524288d / 360);
         internal static readonly LunarRegionalPhoto NativeKaguya = new("copernicus-kaguya-native",
-            "Kaguya native · 7.4 m/pixel",
+            LunarCatalogues.Name("kaguya-source"),
             "https://data.darts.isas.jaxa.jp/pub/pds3/sln-l-tc-5-ortho-map-v2.0/",
             "ISAS/JAXA SELENE Terrain Camera Ortho Map v2.0. Native sampling and display tone adjusted.",
             "Blends fine detail from installed Kaguya regions. "

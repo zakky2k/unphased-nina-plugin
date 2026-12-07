@@ -66,14 +66,15 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal static BitmapSource Render(LunarProjection frame, int size, CancellationToken token,
             LunarElevation.HeightGrid grid = null, bool includeSlope = true, bool grazingSunlight = false,
-            bool daySideDetail = false) =>
+            bool daySideDetail = false, double recipeZoom = 1) =>
             Render(frame, new Rect(-1, -1, 2, 2), size, size, token, grid: grid, includeSlope: includeSlope,
-                grazingSunlight: grazingSunlight, daySideDetail: daySideDetail);
+                grazingSunlight: grazingSunlight, daySideDetail: daySideDetail, recipeZoom: recipeZoom);
 
         internal static BitmapSource RenderGlobe(LunarProjection frame, Rect bounds, int width, int height,
-            CancellationToken token, bool preview = false, GlobeShadowMask previous = null) =>
+            CancellationToken token, bool preview = false, GlobeShadowMask previous = null, double recipeZoom = 1) =>
             Render(frame, bounds, width, height, token, grazingSunlight: !preview, daySideDetail: true,
-                includeTerrain: !preview, previewMask: preview && previous?.Projection.Geometry.Sun == frame.Geometry.Sun ? previous : null);
+                includeTerrain: !preview, previewMask: preview && previous?.Projection.Geometry.Sun == frame.Geometry.Sun ? previous : null,
+                recipeZoom: recipeZoom);
 
         // Keep the last full terrain calculation as the source for every preview of a drag.
         // Sampling the previous preview would accumulate blur and lose coverage on a return drag.
@@ -116,19 +117,15 @@ namespace Zakfo.Unphased.Features.atlas {
             CancellationToken token, bool refineEdges = false, LunarElevation.HeightGrid grid = null,
             bool includeSlope = true, bool grazingSunlight = false, ReliefKernel relief = ReliefKernel.Legacy,
             bool dephaseRelief = false, int smoothShadows = 0, MarchSettings march = null, MarchCounters counters = null,
-            bool daySideDetail = false, bool includeTerrain = true, GlobeShadowMask previewMask = null) {
+            bool daySideDetail = false, bool includeTerrain = true, GlobeShadowMask previewMask = null, double recipeZoom = 1) {
             token.ThrowIfCancellationRequested();
             float earliestSun = grazingSunlight
                 ? (grid == null ? HighestPossibleTwilightIncidence : TwilightIncidence(grid.HighestKm)) : 0;
             bool nightOnly = daySideDetail && !frame.MayContainSunAbove(bounds, earliestSun);
-            using var terrain = includeTerrain && !nightOnly && grid == null && refineEdges
-                ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
+            using var terrain = includeTerrain && !nightOnly && grid == null
+                ? new LunarElevation.RenderTerrain(recipeZoom, Math.Min(bounds.Width / width, bounds.Height / height), refineEdges)
                 : null;
-            // A deep zoom opens its own pair of polar caps beside its own tile cache, so the caps close
-            // with the render and never outlive it; the overview path keeps using the pair the static
-            // grid holds.
-            using var caps = terrain == null ? null : LunarPolarTerrain.TryOpen(LunarAtlasAssets.SelectedPolar());
-            if (includeTerrain && !nightOnly) grid ??= terrain == null ? LunarElevation.Current : LunarElevation.DetailGrid(terrain, caps);
+            grid ??= terrain?.Grid;
             float twilightIncidence = includeTerrain && daySideDetail && !nightOnly && grazingSunlight
                 ? TwilightIncidence(grid.HighestKm) : -GrazingIncidenceLimit;
             var sun = frame.Geometry.Sun;
@@ -371,7 +368,7 @@ namespace Zakfo.Unphased.Features.atlas {
             var east = new Vector3(-MathF.Sin(longitude), MathF.Cos(longitude), 0);
             var north = Vector3.Cross(normal, east);
             var heading = new Vector2(Vector3.Dot(sunward, east), Vector3.Dot(sunward, north));
-            float kilometres = grid.NearStepKm(MathF.Asin(Math.Clamp(normal.Z, -1, 1)), heading);
+            float kilometres = grid.NearStepKm(MathF.Asin(Math.Clamp(normal.Z, -1, 1)), heading, longitude);
             // The same off-ratio the main march uses, so the fine stride does not walk the grid's own
             // node pitch and bring the comb of ribs back at a smaller spacing.
             if (dephase) kilometres *= DephaseRatio;

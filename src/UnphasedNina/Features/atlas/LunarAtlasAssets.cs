@@ -71,9 +71,9 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         internal static readonly NasaAsset[] ElevationOptions = [
-            new("NASA LOLA 16 ppd", ElevationFile, ElevationSha256, "elevation-16.zlib",
+            new(LunarCatalogues.Name("elevation-16"), ElevationFile, ElevationSha256, "elevation-16.zlib",
                 ElevationWidth, ElevationHeight, "31.7 MiB", 33_201_026, 29_586_733, true, false),
-            new("NASA LOLA 64 ppd", "ldem_64_uint.tif", "0F40BCE8B42864DEDDB6943A38474879E691D5B20647AA5E54C2612B23106499", "elevation-64.tiles",
+            new(LunarCatalogues.Name("elevation-64"), "ldem_64_uint.tif", "0F40BCE8B42864DEDDB6943A38474879E691D5B20647AA5E54C2612B23106499", "elevation-64.tiles",
                 23040, 11520, "506.3 MiB", 530_934_146, 460_742_653, true, true)
         ];
 
@@ -88,16 +88,16 @@ namespace Zakfo.Unphased.Features.atlas {
         // ConvertedBytes is the cache each conversion actually produced, measured the same way every other
         // map's figure was: 110.9 MiB of signed samples becomes 92 to 96 MiB of 120 m tiles, and 443 MiB
         // becomes 336 to 352 MiB at 60 m.
-        internal static readonly NasaAsset PolarNorth120 = new("LOLA polar 120 m north", "ldem_75n_120m.img",
+        internal static readonly NasaAsset PolarNorth120 = new(LunarCatalogues.Name("lola-120") + " · North pole", "ldem_75n_120m.img",
             "75C4F50576E763761DBCC73638D1EB65A3C3C73A54127FC8B5E1672829CF7FB1", "polar-120n.tiles",
             7624, 7624, "110.9 MiB", 116_250_752, 96_929_538, true, true) { Polar = true, Base = LolaBase };
-        internal static readonly NasaAsset PolarSouth120 = new("LOLA polar 120 m south", "ldem_75s_120m.img",
+        internal static readonly NasaAsset PolarSouth120 = new(LunarCatalogues.Name("lola-120") + " · South pole", "ldem_75s_120m.img",
             "AE3AFC3C75C33D43666CA06C83CA08F0B12EF03B7D36D2D791D972730794391B", "polar-120s.tiles",
             7624, 7624, "110.9 MiB", 116_250_752, 100_900_471, true, true) { Polar = true, Base = LolaBase };
-        internal static readonly NasaAsset PolarNorth60 = new("LOLA polar 60 m north", "ldem_75n_60m.img",
+        internal static readonly NasaAsset PolarNorth60 = new(LunarCatalogues.Name("lola-60") + " · North pole", "ldem_75n_60m.img",
             "16412A3729955825284306010BFCB015F0D3BC716C34160EB2D6EFC134162776", "polar-60n.tiles",
             15248, 15248, "443.4 MiB", 465_003_008, 352_171_797, true, true) { Polar = true, Base = LolaBase };
-        internal static readonly NasaAsset PolarSouth60 = new("LOLA polar 60 m south", "ldem_75s_60m.img",
+        internal static readonly NasaAsset PolarSouth60 = new(LunarCatalogues.Name("lola-60") + " · South pole", "ldem_75s_60m.img",
             "D6D65D69C81AF3936CC667CED1C0BB1DCD2486F8BBB6215EDE0645177DAC6CE2", "polar-60s.tiles",
             15248, 15248, "443.4 MiB", 465_003_008, 368_692_023, true, true) { Polar = true, Base = LolaBase };
 
@@ -124,18 +124,18 @@ namespace Zakfo.Unphased.Features.atlas {
             "https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/polar/img/";
 
         internal static readonly PolarTier[] PolarTiers = [
-            new("LOLA polar 120 m", "polar-120", "221.7 MiB", 120, PolarNorth120, PolarSouth120),
-            new("LOLA polar 60 m", "polar-60", "886.9 MiB", 60, PolarNorth60, PolarSouth60)
+            new(LunarCatalogues.Name("lola-120"), "polar-120", "221.7 MiB", 120, PolarNorth120, PolarSouth120),
+            new(LunarCatalogues.Name("lola-60"), "polar-60", "886.9 MiB", 60, PolarNorth60, PolarSouth60)
         ];
 
         internal static readonly NasaAsset[] PhotoOptions = [
-            new("NASA 2019 8K", Color8kFile, Color8kSha256, "color-8k.jpg",
+            new(LunarCatalogues.Name("nasa-2019-8k"), Color8kFile, Color8kSha256, "color-8k.jpg",
                 Color8kWidth, Color8kHeight, "48.3 MiB", 50_641_970, 7_612_126, false, false),
-            new("NASA 2019 16K", ColorFile, ColorSha256, "color-16k.jpg",
+            new(LunarCatalogues.Name("nasa-2019-16k"), ColorFile, ColorSha256, "color-16k.jpg",
                 ColorWidth, ColorHeight, "178.3 MiB", 187_004_094, 27_083_230, false, false),
-            new("NASA 2019 RGB 8-bit TIFF", "lroc_color_poles.tif", "15A6B44B26DC963123EA6E14C4E1E193DAA00162D8B40AC36BF3CC0E0740D287", "color-2019-full.tiles",
+            new(LunarCatalogues.Name("nasa-2019-27k"), "lroc_color_poles.tif", "15A6B44B26DC963123EA6E14C4E1E193DAA00162D8B40AC36BF3CC0E0740D287", "color-2019-full.tiles",
                 27360, 13680, "494.1 MiB", 518_090_428, 78_812_781, false, true),
-            new("NASA 2025 RGB 16-bit TIFF", Full2025Photo, "4BE1ED002F72C2A96AB245AF64CF8A84C560D5498A2A7E7E3B568D38E2833752", "color-2025-full.tiles",
+            new(LunarCatalogues.Name("nasa-2025"), Full2025Photo, "4BE1ED002F72C2A96AB245AF64CF8A84C560D5498A2A7E7E3B568D38E2833752", "color-2025-full.tiles",
                 27360, 13680, "2.4 GiB", 2_618_490_100, 62_738_936, false, true) { Source16Bit = true }
         ];
 
@@ -182,7 +182,7 @@ namespace Zakfo.Unphased.Features.atlas {
             try {
                 return File.Exists(SourcePath(asset));
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-                Logger.Error("Unphased could not look for a hand-fetched lunar map.", ex);
+                LunarRasterDiagnostics.Error("Unphased could not look for a hand-fetched lunar map.", ex);
                 return false;
             }
         }
@@ -203,7 +203,7 @@ namespace Zakfo.Unphased.Features.atlas {
             } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) {
                 // Earlier revisions did not persist a selection.
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-                Logger.Error("Unphased could not read the lunar atlas map selection.", ex);
+                LunarRasterDiagnostics.Error("Unphased could not read the lunar atlas map selection.", ex);
             }
             return options.LastOrDefault(option => File.Exists(option.Path));
         }
@@ -237,7 +237,7 @@ namespace Zakfo.Unphased.Features.atlas {
             } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) {
                 // No polar terrain has been chosen on this machine yet.
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-                Logger.Error("Unphased could not read the polar terrain selection.", ex);
+                LunarRasterDiagnostics.Error("Unphased could not read the polar terrain selection.", ex);
             }
             return PolarTiers.LastOrDefault(option => option.Installed);
         }
@@ -314,7 +314,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
                     // The map is installed; a source file Explorer or antivirus still holds open is a
                     // cleanup note, not a failed install, and must not be reported as a bad fingerprint.
-                    Logger.Error($"Unphased installed {asset.Cache} but could not discard {source}.", ex);
+                    LunarRasterDiagnostics.Error($"Unphased installed {asset.Cache} but could not discard {source}.", ex);
                 }
             } finally {
                 File.Delete(cachePart);
@@ -346,7 +346,7 @@ namespace Zakfo.Unphased.Features.atlas {
             FetchAndConvertAsync(RobbinsUrl, RobbinsCachePath, 96_227_201, RobbinsSha256,
                 progress, token, LunarCraterCatalog.ConvertArchive);
 
-        internal static void ConvertNasa(Stream tif, string path, NasaAsset asset, CancellationToken token) {
+        internal static void ConvertNasa(Stream tif, string path, NasaAsset asset, CancellationToken token, int? jpegQuality = null) {
             if (asset.Polar) {
                 // Stored in its own projection rather than resampled into an equirectangular band: an
                 // equirect strip at 120 m would have to be sampled at 120 m per degree of longitude at the
@@ -360,7 +360,7 @@ namespace Zakfo.Unphased.Features.atlas {
             if (asset.File == Full2025Photo) {
                 var rgb = new LunarRgb48Tiff(tif, asset.Width, asset.Height);
                 LunarRasterCache.Convert(asset.Width, asset.Height, path, false, token,
-                    (y, rows, band) => rgb.ReadBand(y, rows, band, token));
+                    (y, rows, band) => rgb.ReadBand(y, rows, band, token), jpegQuality ?? 92);
                 return;
             }
             var decoder = new TiffBitmapDecoder(tif, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnDemand);
@@ -370,11 +370,11 @@ namespace Zakfo.Unphased.Features.atlas {
             if (asset.Tiled) {
                 var format = asset.Elevation ? PixelFormats.Gray16 : PixelFormats.Bgr24;
                 var source = new FormatConvertedBitmap(frame, format, null, 0);
-                LunarRasterCache.Convert(source, path, asset.Elevation, token);
+                LunarRasterCache.Convert(source, path, asset.Elevation, token, jpegQuality ?? 92);
             } else if (asset.Elevation) {
                 SaveElevation(frame, path, token);
             } else {
-                SaveColor(frame, path);
+                SaveColor(frame, path, jpegQuality ?? 90);
             }
         }
 
@@ -396,8 +396,8 @@ namespace Zakfo.Unphased.Features.atlas {
         /// Re-encodes a NASA RGB TIFF as an optimized JPEG (quality 90) for the photo cache,
         /// which keeps the installed upgrade smaller than the original download.
         /// </summary>
-        private static void SaveColor(BitmapSource frame, string cachePath) {
-            var encoder = new JpegBitmapEncoder { QualityLevel = 90 };
+        private static void SaveColor(BitmapSource frame, string cachePath, int jpegQuality) {
+            var encoder = new JpegBitmapEncoder { QualityLevel = jpegQuality };
             encoder.Frames.Add(BitmapFrame.Create(frame));
             using var file = File.Create(cachePath);
             encoder.Save(file);
@@ -419,7 +419,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 using var stream = File.Open(asset.Path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                 return LunarAtlasRenderer.LoadColor(stream, asset.Width) with { Tone = tone };
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or NotSupportedException) {
-                Logger.Error("Unphased could not load the selected lunar photo cache.", ex);
+                LunarRasterDiagnostics.Error("Unphased could not load the selected lunar photo cache.", ex);
                 return null;
             }
         }

@@ -4,7 +4,6 @@
 using System.IO;
 using System.IO.Compression;
 using System.Numerics;
-using NINA.Core.Utility;
 using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Features.atlas {
@@ -23,6 +22,7 @@ namespace Zakfo.Unphased.Features.atlas {
     internal static class LunarElevation {
         private static readonly object Gate = new();
         private static HeightGrid? current;
+        private static readonly Dictionary<string, HeightGrid> RecipeOverviews = new();
 
         internal static HeightGrid Current {
             get {
@@ -34,6 +34,7 @@ namespace Zakfo.Unphased.Features.atlas {
             lock (Gate) {
                 var retired = current;
                 current = null;
+                RecipeOverviews.Clear();
                 // The polar caps are two open tile caches, so dropping the grid has to close them;
                 // the observer changes the selection or removes the files and the next Load opens
                 // whatever is there now.
@@ -44,12 +45,16 @@ namespace Zakfo.Unphased.Features.atlas {
         internal sealed class HeightGrid {
             private readonly float[] heights;
             private readonly LunarRasterCache.Reader? tiles;
+            private readonly (HeightGrid Grid, float Weight)[] layers;
 
             // The LOLA polar caps, or null when no tier is selected or its caches would not open.
             // Assigned once, while the grid is still behind LunarElevation's lock, and read by the
             // shading pass on whatever worker thread a render runs on. (Plain rather than annotated:
             // this project builds with nullable disabled.)
             private LunarPolarTerrain polar;
+            private float polarWeight = 1;
+            private LunarArchiveRasterSet archiveTerrain;
+            private float archiveWeight;
 
             internal int Width { get; }
             internal int Height { get; }
@@ -59,12 +64,19 @@ namespace Zakfo.Unphased.Features.atlas {
             // Who owns the caps is the caller's business: Load attaches the pair it owns and Invalidate
             // disposes that pair when the grid is retired, while a deep-zoom grid borrows the pair a render
             // is already holding and never disposes it.
-            internal void AttachPolar(LunarPolarTerrain terrain) {
+            internal void AttachPolar(LunarPolarTerrain terrain, float weight = 1) {
                 polar = terrain;
+                polarWeight = weight;
                 // The ray-reach bound in the shadow pass works from this number, and over the poles the
                 // coarse grid's own maximum is several kilometres below what the caps actually hold, so a
                 // ray would be cut short before the ridge that shadows it.
                 if (terrain != null) HighestKm = Math.Max(HighestKm, terrain.HighestKm);
+            }
+
+            internal void AttachArchiveTerrain(LunarArchiveRasterSet terrain, float weight) {
+                archiveTerrain = terrain;
+                archiveWeight = weight;
+                HighestKm = Math.Max(HighestKm, terrain.HighestKm);
             }
 
             /// <summary>
@@ -77,15 +89,17 @@ namespace Zakfo.Unphased.Features.atlas {
             /// their own spacing in polar stereographic, which is roughly uniform in every direction, so
             /// wherever a cap carries the terrain that spacing is what must not be stepped over.
             /// </summary>
-            internal float NearStepKm(float latitude, Vector2 heading) {
+            internal float NearStepKm(float latitude, Vector2 heading, float longitude = 0) {
                 float parallel = MathF.Cos(latitude);
                 if (parallel < 1e-3f) parallel = 1e-3f;
                 float alongColumns = CellKm * parallel / MathF.Max(Math.Abs(heading.X), 1e-3f);
                 float alongRows = CellKm / MathF.Max(Math.Abs(heading.Y), 1e-3f);
                 float baseStep = Math.Min(alongColumns, alongRows);
+                if (archiveTerrain != null)
+                    baseStep = archiveTerrain.SpacingKm(latitude * 180 / MathF.PI, longitude * 180 / MathF.PI, baseStep);
                 if (polar == null) return baseStep;
-                float weight = LunarPolarTerrain.BlendWeight(latitude * 180f / MathF.PI);
-                if (weight >= 1f) return polar.MapScaleKm;
+                float weight = LunarPolarTerrain.BlendWeight(latitude * 180f / MathF.PI) * polarWeight;
+                if (weight >= 1f) return archiveTerrain == null ? polar.MapScaleKm : Math.Min(baseStep, polar.MapScaleKm);
                 // Across the blend band either field may be holding the ridge, so the finer of the two
                 // spacings is the one a march has to respect.
                 return weight <= 0f ? baseStep : Math.Min(baseStep, polar.MapScaleKm);
@@ -112,6 +126,14 @@ namespace Zakfo.Unphased.Features.atlas {
                 HighestKm = tiles.HighestKm;
             }
 
+            internal HeightGrid((HeightGrid Grid, float Weight)[] layers) {
+                this.layers = layers;
+                heights = Array.Empty<float>();
+                Width = layers.Max(layer => layer.Grid.Width);
+                Height = layers.Max(layer => layer.Grid.Height);
+                HighestKm = layers.Max(layer => layer.Grid.HighestKm);
+            }
+
             /// <summary>Bilinear sample in kilometres; longitude wraps, latitude clamps.</summary>
             internal float SampleKm(float u, float v) => Sample(u, v, ReliefKernel.Legacy);
 
@@ -119,17 +141,21 @@ namespace Zakfo.Unphased.Features.atlas {
 
             private float Sample(float u, float v, ReliefKernel kernel) {
                 float baseKm = BaseSample(u, v, kernel);
-                if (polar == null) return baseKm;
                 float latitude = (0.5f - v) * 180f;
-                float weight = LunarPolarTerrain.BlendWeight(latitude);
-                if (weight <= 0f) return baseKm;
-                // A lerp rather than an offset, so at full weight the answer is the cap's own sample
-                // to the bit; below the band the two lines above return the coarse grid untouched.
-                return baseKm * (1 - weight) + polar.SampleKm(u, v) * weight;
+                if (polar != null) {
+                    float weight = LunarPolarTerrain.BlendWeight(latitude) * polarWeight;
+                    if (weight > 0f) baseKm = baseKm * (1 - weight) + polar.SampleKm(u, v) * weight;
+                }
+                return archiveTerrain?.Terrain(latitude, (u - .5f) * 360f, baseKm, archiveWeight) ?? baseKm;
             }
 
             /// <summary>The coarse equirectangular grid on its own, exactly as before the caps existed.</summary>
             private float BaseSample(float u, float v, ReliefKernel kernel) {
+                if (layers != null) {
+                    float height = 0;
+                    foreach (var layer in layers) height += layer.Grid.BaseSample(u, v, kernel) * layer.Weight;
+                    return height;
+                }
                 float col = u * Width - .5f;
                 float row = Math.Clamp(v * Height - .5f, 0, Height - 1);
                 int left = (int)MathF.Floor(col);
@@ -207,7 +233,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 // over a hundred metres of ground instead, so the two vectors are mixed before the
                 // shading model's clamp rather than switched, and no circle of hard terrain appears.
                 if (polar != null) {
-                    float weight = LunarPolarTerrain.BlendWeight((0.5f - v) * 180f);
+                    float weight = LunarPolarTerrain.BlendWeight((0.5f - v) * 180f) * polarWeight;
                     if (weight > 0f) {
                         var cap = polar.Slopes(u, v);
                         east = east * (1 - weight) + cap.X * weight;
@@ -235,7 +261,7 @@ namespace Zakfo.Unphased.Features.atlas {
                             ReadZlib(stream, asset.Cache, asset.Width / 4))
                         : ReadZlibGrid(asset.Path, asset.Width);
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) {
-                Logger.Error("Unphased could not load the selected lunar elevation cache.", ex);
+                LunarRasterDiagnostics.Error("Unphased could not load the selected lunar elevation cache.", ex);
             }
             using var embedded = typeof(LunarElevation).Assembly
                 .GetManifestResourceStream("LunarAtlas.Elevation.zlib")
@@ -264,8 +290,67 @@ namespace Zakfo.Unphased.Features.atlas {
                     ? new LunarRasterCache.Reader(asset.Path, asset.Width, asset.Height, true)
                     : null;
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) {
-                Logger.Error("Unphased could not open the selected lunar elevation tiles.", ex);
+                LunarRasterDiagnostics.Error("Unphased could not open the selected lunar elevation tiles.", ex);
                 return null;
+            }
+        }
+
+        internal sealed class RenderTerrain : IDisposable {
+            private readonly List<IDisposable> opened = new();
+            internal HeightGrid Grid { get; private set; }
+
+            internal RenderTerrain(double zoom, double pixelSize, bool detail) {
+                try {
+                    if (LunarLayerRecipe.Active is { } recipe) {
+                        var layers = LunarLayerRecipe.Layers(recipe.Terrain, LunarAtlasAssets.ElevationOptions, zoom);
+                        Grid = new HeightGrid(layers.Select(layer => (Open(layer.Asset), layer.Weight)).ToArray());
+                        float capWeight = recipe.Polar.Weight(zoom);
+                        if (capWeight > 0) AttachCaps(capWeight);
+                        float archiveWeight = recipe.ArchiveTerrain.Weight(zoom);
+                        if (archiveWeight > 0 && recipe.ArchiveLayers?.Any(LunarArchiveRasterSet.IsTerrain) == true) {
+                            var archive = new LunarArchiveRasterSet(recipe.ArchiveLayers, photo: false);
+                            opened.Add(archive);
+                            Grid.AttachArchiveTerrain(archive, archiveWeight);
+                        }
+                    } else if (detail && OpenDetail(pixelSize) is { } reader) {
+                        opened.Add(reader);
+                        Grid = new HeightGrid(reader);
+                        AttachCaps(1);
+                    } else Grid = Current;
+                } catch {
+                    Dispose();
+                    throw;
+                }
+
+                HeightGrid Open(LunarAtlasAssets.NasaAsset asset) {
+                    if (detail && asset.Tiled && pixelSize < Math.Tau / (asset.Width / 4)) {
+                        var reader = new LunarRasterCache.Reader(asset.Path, asset.Width, asset.Height, true);
+                        opened.Add(reader);
+                        return new HeightGrid(reader);
+                    }
+                    lock (Gate) {
+                        if (!RecipeOverviews.TryGetValue(asset.Path, out var overview)) {
+                            overview = asset.Tiled
+                                ? LunarRasterCache.ReadPreview(asset.Path, stream =>
+                                    ReadZlib(stream, asset.Cache, asset.Width / 4))
+                                : ReadZlibGrid(asset.Path, asset.Width);
+                            RecipeOverviews.Add(asset.Path, overview);
+                        }
+                        return overview;
+                    }
+                }
+
+                void AttachCaps(float weight) {
+                    if (LunarPolarTerrain.TryOpen(LunarAtlasAssets.SelectedPolar()) is { } caps) {
+                        opened.Add(caps);
+                        Grid.AttachPolar(caps, weight);
+                    }
+                }
+            }
+
+            public void Dispose() {
+                foreach (var item in opened) item.Dispose();
+                opened.Clear();
             }
         }
 

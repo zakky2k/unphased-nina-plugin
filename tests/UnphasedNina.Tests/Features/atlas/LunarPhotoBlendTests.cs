@@ -1,17 +1,35 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using System.IO;
 using System.Numerics;
 using NUnit.Framework;
 using Zakfo.Unphased.Features.atlas;
 
 namespace UnphasedNina.Tests.Features.atlas;
 
+[NonParallelizable]
 public sealed class LunarPhotoBlendTests {
     private static readonly Vector3 Nasa = new(115, 130, 142);
     private static readonly Vector3 BroadNasa = new(123, 126, 128);
     private static readonly LunarPhotoLayer Wac = new(new(178, 169, 164), 1, 150);
     private static readonly LunarPhotoLayer DarkKaguya = new(new(45), 1, 25);
+    private DirectoryInfo cache;
+    private string previousCache;
+
+    [SetUp]
+    public void UseDefaultBlendSettings() {
+        // These assertions exercise the legacy zoom bands independently of the installed recipe.
+        previousCache = LunarAtlasAssets.FolderPath;
+        cache = Directory.CreateTempSubdirectory("unphased-photo-blend-");
+        LunarAtlasAssets.FolderPath = cache.FullName;
+    }
+
+    [TearDown]
+    public void RestoreInstalledCache() {
+        LunarAtlasAssets.FolderPath = previousCache;
+        cache?.Delete();
+    }
 
     [Test]
     public void TheThreeZoomRampsOverlapWithoutActivatingKaguyaBrightnessEarly() {

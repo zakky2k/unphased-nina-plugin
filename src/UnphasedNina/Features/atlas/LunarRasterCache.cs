@@ -15,14 +15,14 @@ namespace Zakfo.Unphased.Features.atlas {
         private const int PreviewFactor = 4;
         private const int TileLimit = 64;
 
-        internal static void Convert(BitmapSource source, string path, bool elevation, CancellationToken token) {
+        internal static void Convert(BitmapSource source, string path, bool elevation, CancellationToken token, int jpegQuality = 92) {
             int channels = elevation ? 2 : 3;
             Convert(source.PixelWidth, source.PixelHeight, path, elevation, token, (y, rows, band) =>
-                source.CopyPixels(new Int32Rect(0, y, source.PixelWidth, rows), band, source.PixelWidth * channels, 0));
+                source.CopyPixels(new Int32Rect(0, y, source.PixelWidth, rows), band, source.PixelWidth * channels, 0), jpegQuality);
         }
 
         internal static void Convert(int width, int height, string path, bool elevation, CancellationToken token,
-            Action<int, int, byte[]> readBand) {
+            Action<int, int, byte[]> readBand, int jpegQuality = 92) {
             int channels = elevation ? 2 : 3;
             int stride = width * channels;
             int previewWidth = width / PreviewFactor, previewHeight = height / PreviewFactor;
@@ -46,7 +46,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     using var entry = archive.CreateEntry(TileName(x / Side, y / Side),
                         elevation ? CompressionLevel.Fastest : CompressionLevel.NoCompression).Open();
                     if (elevation) entry.Write(tile, 0, tileStride * rows);
-                    else SaveJpeg(entry, tile, columns, rows);
+                    else SaveJpeg(entry, tile, columns, rows, jpegQuality);
                 }
             }
             if (elevation) {
@@ -58,7 +58,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 using var zlib = new ZLibStream(overview, CompressionLevel.Fastest);
                 zlib.Write(preview);
             } else {
-                SaveJpeg(overview, preview, previewWidth, previewHeight);
+                SaveJpeg(overview, preview, previewWidth, previewHeight, jpegQuality);
             }
         }
 
@@ -93,9 +93,9 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
-        private static void SaveJpeg(Stream stream, byte[] data, int width, int height) {
+        private static void SaveJpeg(Stream stream, byte[] data, int width, int height, int jpegQuality) {
             var image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr24, null, data, width * 3);
-            var encoder = new JpegBitmapEncoder { QualityLevel = 92 };
+            var encoder = new JpegBitmapEncoder { QualityLevel = jpegQuality };
             encoder.Frames.Add(BitmapFrame.Create(image));
             using var jpeg = new MemoryStream();
             encoder.Save(jpeg);

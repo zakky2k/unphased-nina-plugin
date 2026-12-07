@@ -11,7 +11,6 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using NINA.Core.Utility;
 
 namespace Zakfo.Unphased.Features.atlas {
     /// <summary>
@@ -203,7 +202,7 @@ namespace Zakfo.Unphased.Features.atlas {
             try {
                 return Open(product.InstalledPath, null, kaguya: product);
             } catch (Exception ex) when (IsCacheError(ex)) {
-                Logger.Error($"Unphased could not open Kaguya source {product.Key}.", ex);
+                LunarRasterDiagnostics.Error($"Unphased could not open Kaguya source {product.Key}.", ex);
                 return null;
             }
         }
@@ -217,7 +216,7 @@ namespace Zakfo.Unphased.Features.atlas {
             try {
                 return Open(path, null, wac: product);
             } catch (Exception ex) when (IsCacheError(ex)) {
-                Logger.Error($"Unphased could not open the {product.Key} cache.", ex);
+                LunarRasterDiagnostics.Error($"Unphased could not open the {product.Key} cache.", ex);
                 return null;
             }
         }
@@ -226,7 +225,7 @@ namespace Zakfo.Unphased.Features.atlas {
             try {
                 return OpenRegional(path, option);
             } catch (Exception ex) when (IsCacheError(ex)) {
-                Logger.Error($"Unphased could not open the {option.Name} cache.", ex);
+                LunarRasterDiagnostics.Error($"Unphased could not open the {option.Name} cache.", ex);
                 return null;
             }
         }
@@ -468,7 +467,7 @@ namespace Zakfo.Unphased.Features.atlas {
             try {
                 return Open(InstalledPath, null, installedNorth: true);
             } catch (Exception ex) when (IsCacheError(ex)) {
-                Logger.Error("Unphased could not open the installed WAC_EMP cache.", ex);
+                LunarRasterDiagnostics.Error("Unphased could not open the installed WAC_EMP cache.", ex);
                 return null;
             }
         }
@@ -488,7 +487,7 @@ namespace Zakfo.Unphased.Features.atlas {
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
                                           or JsonException or KeyNotFoundException or InvalidOperationException
                                           or FormatException or OverflowException) {
-                Logger.Error($"Unphased could not open the polar photo cache for {key}.", ex);
+                LunarRasterDiagnostics.Error($"Unphased could not open the polar photo cache for {key}.", ex);
                 return null;
             }
         }
@@ -594,7 +593,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     try {
                         overview ??= DecodeOverview();
                     } catch (Exception ex) when (IsCacheError(ex)) {
-                        Logger.Error($"Unphased could not read the overview for {Key}.", ex);
+                        LunarRasterDiagnostics.Error($"Unphased could not read the overview for {Key}.", ex);
                         overview = default(DecodedTile);
                     }
                     if (overview.Value.Width == 0) return default;
@@ -692,7 +691,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 try {
                     tile = Decode(TileName(tileColumn, tileRow, reduction), width, height);
                 } catch (Exception ex) when (tolerateUnreadableTiles && IsCacheError(ex)) {
-                    Logger.Error($"Unphased could not read photo tile {tileColumn}-{tileRow} in {Key}.", ex);
+                    LunarRasterDiagnostics.Error($"Unphased could not read photo tile {tileColumn}-{tileRow} in {Key}.", ex);
                     tile = new DecodedTile(new uint[width * height], width);
                 }
                 // At the limb, a wide WAC scanline can span more than 16 tiles.

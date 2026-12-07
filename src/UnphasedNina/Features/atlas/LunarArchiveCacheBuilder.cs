@@ -9,13 +9,13 @@ namespace Zakfo.Unphased.Features.atlas;
 /// <summary>Converts read-only archive originals for the standalone cache tool.</summary>
 internal static class LunarArchiveCacheBuilder {
     internal static void Build(string cacheName, string staging, string[] originals, Action<string> report,
-        CancellationToken token) {
+        CancellationToken token, int? jpegQuality) {
         var nasa = LunarAtlasAssets.PhotoOptions.Concat(LunarAtlasAssets.ElevationOptions)
             .Concat(LunarAtlasAssets.PolarTiers.SelectMany(tier => tier.Caps)).SingleOrDefault(asset => asset.Cache == cacheName);
         if (nasa != null) {
             using var source = Verify(originals.Single(), nasa.Bytes, nasa.Checksum, report, token);
             report("Converting the raster");
-            LunarAtlasAssets.ConvertNasa(source, staging, nasa, token);
+            LunarAtlasAssets.ConvertNasa(source, staging, nasa, token, jpegQuality);
             report("Validating the Atlas raster cache");
             LunarRasterCache.VerifyPortable(staging, nasa, nasa.LocalFreeBytes, token);
             return;

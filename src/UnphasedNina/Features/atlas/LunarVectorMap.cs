@@ -47,6 +47,25 @@ namespace Zakfo.Unphased.Features.atlas {
         internal (Rect Bounds, BitmapSource Mask)? ShadowDetail { get; private set; }
 
         internal LunarFeature Selected => selected;
+        public bool BackdropOnly { get; set; }
+
+        internal void SetBackdropColours(Brush surface, Brush mare) {
+            surfaceFill = surface;
+            mareFill = mare;
+            resizePreview.Clear();
+            InvalidateVisual();
+        }
+
+        internal static BitmapSource RenderBackdrop(LunarProjection frame, Rect bounds, int width, int height) {
+            double radius = width / bounds.Width;
+            var map = new LunarVectorMap { center = new Point(-bounds.X * radius, -bounds.Y * radius), radius = radius };
+            var visual = new DrawingVisual();
+            using (var context = visual.RenderOpen()) map.DrawBackdrop(context, frame);
+            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            bitmap.Freeze();
+            return bitmap;
+        }
 
         /// <summary>
         /// What the last on-screen render placed where a click can reach it, with the box of each label
@@ -265,6 +284,15 @@ namespace Zakfo.Unphased.Features.atlas {
             return group;
         }
 
+        internal DrawingGroup CaptureBackdrop() {
+            var group = new DrawingGroup();
+            if (projection is { } frame && radius > 0) {
+                using var dc = group.Open();
+                DrawBackdrop(dc, frame);
+            }
+            return group;
+        }
+
         private void DrawMap(DrawingContext drawing) => DrawMap(drawing, false);
 
         // print: this copy is for the printer, so it leaves the live map's hit targets alone.
@@ -272,8 +300,11 @@ namespace Zakfo.Unphased.Features.atlas {
         private void DrawMap(DrawingContext drawing, bool print, PrintLayer layer = PrintLayer.All) {
             if (!print) hitTargets.Clear();
             if (projection is not { } frame || radius <= 0 || ActualWidth <= 0 || ActualHeight <= 0) return;
-            var land = surfaceFill ?? PlannerPalette.AtlasSurfaceDefault(night);
-            var mare = mareFill ?? PlannerPalette.AtlasMareDefault(night);
+            if (BackdropOnly) {
+                DrawBackdrop(drawing, frame);
+                return;
+            }
+            if (atlas && layer != PrintLayer.Ink) DrawBackdrop(drawing, frame);
             var line = new Pen(Brush(night ? 0xff9a4242 : 0xff687d8d), .8);
             // Names, outlines, markers and grid follow the picked colours: the base
             // colour on the lit side, its complement on the lunar night side while
@@ -282,12 +313,8 @@ namespace Zakfo.Unphased.Features.atlas {
             var nightInk = invertNight ? PensFor(Invert(overlayColour)) : ink;
             var gridDay = new Pen(Brush(gridColour), .8);
             var gridNight = invertNight ? new Pen(Brush(Invert(gridColour)), .8) : null;
-            drawing.DrawEllipse(atlas && layer != PrintLayer.Ink ? land : null, null, center, radius, radius);
             if (atlas || (outlines && (!movingGlobe || print))) {
                 foreach (var polygon in Data.Value.Maria) {
-                    // The mare fill is ground and takes the brightness; its rim is ink and does not.
-                    if (layer != PrintLayer.Ink)
-                        DrawPolygon(drawing, frame, polygon, atlas ? mare : null, null, null);
                     if (layer != PrintLayer.Terrain && (!movingGlobe || print))
                         DrawPolygon(drawing, frame, polygon, null,
                             !atlas || outlines ? ink.Rim : null, nightInk.Rim);
@@ -331,6 +358,14 @@ namespace Zakfo.Unphased.Features.atlas {
                     DrawCatalog(drawing, catalog, frame, ink, nightInk, padded, fitRadiusPixels);
                 drawing.DrawDrawing(namedOverlay);
             }
+        }
+
+        private void DrawBackdrop(DrawingContext drawing, LunarProjection frame) {
+            var land = surfaceFill ?? PlannerPalette.AtlasSurfaceDefault(night);
+            var mare = mareFill ?? PlannerPalette.AtlasMareDefault(night);
+            drawing.DrawEllipse(land, null, center, radius, radius);
+            foreach (var polygon in Data.Value.Maria)
+                DrawPolygon(drawing, frame, polygon, mare, null, null);
         }
 
         private void DrawNamedFeatures(DrawingContext drawing, LunarProjection frame, OverlayPens ink,

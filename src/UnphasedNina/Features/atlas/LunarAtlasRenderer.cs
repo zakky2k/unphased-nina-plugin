@@ -19,6 +19,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private const float RadiansToDegrees = 180f / MathF.PI;
         private static readonly object ColorGate = new();
         private static PhotoTexture? color;
+        private static readonly Dictionary<string, PhotoTexture> RecipePhotos = new();
         private static readonly byte[] IdentityLut = BuildLut(1, 0);
 
         // Measured on the installed caches, the raw high byte of the 2025 16-bit samples sits far
@@ -45,7 +46,10 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         internal static void InvalidateColor() {
-            lock (ColorGate) color = null;
+            lock (ColorGate) {
+                color = null;
+                RecipePhotos.Clear();
+            }
             LunarGpuPhoto.InvalidateSourceFiles();
         }
 
@@ -68,34 +72,37 @@ namespace Zakfo.Unphased.Features.atlas {
             CancellationToken token, bool nightVision = false, PhotoTexture source = null, double contrast = 1,
             bool detail = false, LunarPolarPhoto polarPhoto = null, ILunarRegionalPhoto regionalPhoto = null,
             LunarWacPhoto wacPhoto = null, bool daySideDetail = false, bool gpuPhoto = false, LunarPhotoBlend? blend = null,
-            float detailFloor = 0) =>
+            float detailFloor = 0, double recipeZoom = 1) =>
             RenderPhoto(projection, bounds, width, height, token, nightVision, source, null, detail, contrast,
                 polarPhoto: polarPhoto, regionalPhoto: regionalPhoto, wacPhoto: wacPhoto, daySideDetail: daySideDetail,
-                gpuPhoto: gpuPhoto, blend: blend, detailFloor: detailFloor).Unlit;
+                gpuPhoto: gpuPhoto, blend: blend, detailFloor: detailFloor, recipeZoom: recipeZoom).Unlit;
 
         internal static PhotoFrame RenderWithSlopeLighting(LunarProjection projection, Rect bounds, int width,
             int height, CancellationToken token, bool nightVision, bool detail = false, double contrast = 1,
             ReliefKernel relief = ReliefKernel.Legacy, LunarPolarPhoto polarPhoto = null,
             byte[] polarContribution = null, ILunarRegionalPhoto regionalPhoto = null, LunarWacPhoto wacPhoto = null,
             bool daySideDetail = false, bool gpuRelief = false, bool gpuPhoto = false, LunarPhotoBlend? blend = null,
-            float detailFloor = 0, bool requireGpuPhoto = false) {
+            float detailFloor = 0, bool requireGpuPhoto = false, double recipeZoom = 1) {
+            if (LunarLayerRecipe.Active != null) {
+                if (requireGpuPhoto) return default;
+                gpuPhoto = gpuRelief = false;
+            }
             if (daySideDetail && !projection.MayContainSunAbove(bounds, detailFloor))
                 return requireGpuPhoto ? default
-                    : RenderPhoto(projection, bounds, width, height, token, nightVision, null, null, contrast: contrast);
+                    : RenderPhoto(projection, bounds, width, height, token, nightVision, null, null,
+                        contrast: contrast, recipeZoom: recipeZoom);
             var lightingGains = gpuRelief && detail && daySideDetail && !projection.IsGlobe && relief == ReliefKernel.Legacy
                 ? LunarGpuRelief.TryRenderSlopes(projection, bounds, width, height, token) : null;
             if (lightingGains != null)
                 return RenderPhoto(projection, bounds, width, height, token, nightVision, null, null,
                     detail, contrast, relief, polarPhoto, polarContribution, regionalPhoto, wacPhoto, daySideDetail,
                     lightingGains, gpuPhoto, blend, detailFloor, requireGpuPhoto);
-            using var terrain = detail
-                ? LunarElevation.OpenDetail(Math.Min(bounds.Width / width, bounds.Height / height))
-                : null;
-            using var caps = terrain == null ? null : LunarPolarTerrain.TryOpen(LunarAtlasAssets.SelectedPolar());
+            using var terrain = new LunarElevation.RenderTerrain(recipeZoom,
+                Math.Min(bounds.Width / width, bounds.Height / height), detail);
             return RenderPhoto(projection, bounds, width, height, token, nightVision, null,
-                terrain == null ? LunarElevation.Current : LunarElevation.DetailGrid(terrain, caps),
+                terrain.Grid,
                 detail, contrast, relief, polarPhoto, polarContribution, regionalPhoto, wacPhoto, daySideDetail,
-                gpuPhoto: gpuPhoto, blend: blend, detailFloor: detailFloor, requireGpuPhoto: requireGpuPhoto);
+                gpuPhoto: gpuPhoto, blend: blend, detailFloor: detailFloor, requireGpuPhoto: requireGpuPhoto, recipeZoom: recipeZoom);
         }
 
         internal static PhotoFrame RenderPhoto(LunarProjection projection, Rect bounds, int width, int height,
@@ -103,8 +110,10 @@ namespace Zakfo.Unphased.Features.atlas {
             bool detail = false, double contrast = 1, ReliefKernel relief = ReliefKernel.Legacy,
             LunarPolarPhoto polarPhoto = null, byte[] polarContribution = null, ILunarRegionalPhoto regionalPhoto = null,
             LunarWacPhoto wacPhoto = null, bool daySideDetail = false, uint[] lightingGains = null, bool gpuPhoto = false,
-            LunarPhotoBlend? blend = null, float detailFloor = 0, bool requireGpuPhoto = false) {
+            LunarPhotoBlend? blend = null, float detailFloor = 0, bool requireGpuPhoto = false, double recipeZoom = 1) {
             token.ThrowIfCancellationRequested();
+            var recipe = source == null ? LunarLayerRecipe.Active : null;
+            if (recipe != null && requireGpuPhoto) return default;
             daySideDetail &= !projection.IsGlobe;
             if (daySideDetail && !projection.MayContainSunAbove(bounds, detailFloor)) {
                 detail = false;
@@ -113,12 +122,18 @@ namespace Zakfo.Unphased.Features.atlas {
                 wacPhoto = null;
                 daySideDetail = false;
             }
-            var texture = source ?? Color();
+            double pixelSize = Math.Min(bounds.Width / width, bounds.Height / height);
+            bool vectorBase = recipe?.VectorBase == true;
+            using var composition = recipe == null || vectorBase ? null : new RecipePhoto(recipe, recipeZoom, detail, pixelSize);
+            float archiveWeight = detail ? (recipe?.ArchivePhoto.Weight(recipeZoom) ?? 0) : 0;
+            using var archivePhoto = archiveWeight > 0 && recipe?.ArchiveLayers?.Any(LunarArchiveRasterSet.IsPhoto) == true
+                ? new LunarArchiveRasterSet(recipe.ArchiveLayers, photo: true) : null;
+            var texture = source ?? composition?.Main ?? (vectorBase ? null : Color());
             var contrastTone = ContrastLut(contrast);
-            var tone = Combine(contrastTone, texture.Tone);
+            var tone = texture == null ? contrastTone : Combine(contrastTone, texture.Tone);
             // The overview already contains enough samples until the projection can show
             // more detail than its equatorial texel spacing.
-            var asset = detail && Math.Min(bounds.Width / width, bounds.Height / height) < Tau / texture.Width
+            var asset = texture != null && composition == null && detail && pixelSize < Tau / texture.Width
                 ? texture.DetailAsset : null;
             var sun = projection.Geometry.Sun;
             float dx = (float)(bounds.Width / width), dy = (float)(bounds.Height / height);
@@ -126,13 +141,16 @@ namespace Zakfo.Unphased.Features.atlas {
             bool regionalIsKaguya = regionalPhoto?.IsKaguya == true;
             bool needsLowLight = blend?.NeedsLowLight(regionalIsKaguya) == true;
             float wacFilter = needsLowLight ? filterDegrees : 0;
-            var broadNasa = regionalIsKaguya && blend is { UsesBroadNasa: true } ? texture.Broad : null;
+            var broadSource = composition?.Reference ?? texture;
+            var broadNasa = regionalIsKaguya && blend is { UsesBroadNasa: true } ? broadSource?.Broad : null;
             int regionalReduction = regionalPhoto?.RegionalReduction(Math.Max(dx, dy)) ?? 1;
             // Use the base mosaic for overview renders, where reading fine tiles would dominate the frame.
             if (!detail || (blend == null && Math.Max(dx, dy) * RadiansToDegrees > 2.0 / 152)) wacPhoto = null;
-            bool hasOverlays = polarPhoto != null || regionalPhoto != null || wacPhoto != null;
-            var calibration = hasOverlays && blend.HasValue ? LunarPhotoCalibration.For(texture.DetailAsset) : null;
-            var projected = detail && gpuPhoto && polarContribution == null
+            bool hasOverlays = polarPhoto != null || regionalPhoto != null || wacPhoto != null || archivePhoto != null;
+            var calibration = !vectorBase && hasOverlays && blend.HasValue
+                ? LunarPhotoCalibration.For(composition == null ? texture.DetailAsset : composition.ReferenceAsset)
+                : null;
+            var projected = !vectorBase && composition == null && detail && gpuPhoto && polarContribution == null
                 ? LunarGpuPhoto.TryRender(projection, bounds, width, height, texture, asset, blend.HasValue ? contrastTone : tone,
                     wacPhoto, polarPhoto, regionalPhoto, regionalReduction, daySideDetail, nightVision, token, blend,
                     filterDegrees, broadNasa, calibration, detailFloor)
@@ -164,13 +182,26 @@ namespace Zakfo.Unphased.Features.atlas {
                     float v = .5f - latitude / MathF.PI;
                     float incidence = daySideDetail || lit != null ? Vector3.Dot(normal, sun) : 0;
                     float dayWeight = daySideDetail ? LunarShadowRelief.PhotoDetailWeight(incidence, detailFloor) : 1;
-                    if (projected == null) {
+                    if (vectorBase) {
+                        double lat = latitude * RadiansToDegrees, lon = longitude * RadiansToDegrees;
+                        var layer = RegionalOnly(lat, lon);
+                        float opacity = Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) * pixelRadius + .5f, 0, 1)
+                            * layer.Weight * dayWeight;
+                        pixels[index + 3] = (byte)MathF.Round(255 * opacity);
+                        WriteColor(layer.Color, opacity, pixels, index, contrastTone);
+                        if (nightVision) {
+                            float luma = .0722f * pixels[index] + .7152f * pixels[index + 1] + .2126f * pixels[index + 2];
+                            pixels[index] = pixels[index + 1] = 0;
+                            pixels[index + 2] = (byte)(.7f * luma);
+                        }
+                    } else if (projected == null) {
                         pixels[index + 3] = (byte)Math.Clamp((1 - MathF.Sqrt(sx * sx + sy * sy)) * pixelRadius * 255 + 128, 0, 255);
                         float alphaFactor = pixels[index + 3] / 255f;
                         if (dayWeight <= 0) {
-                            SampleColor(texture, u, v, alphaFactor, pixels, index, tone);
+                            WriteOverview(u, v, alphaFactor, pixels, index);
                         } else if (!hasOverlays) {
-                            if (tiles == null) SampleColor(texture, u, v, alphaFactor, pixels, index, tone);
+                            if (composition != null) WriteColor(composition.Sample(u, v, true), alphaFactor, pixels, index, contrastTone);
+                            else if (tiles == null) SampleColor(texture, u, v, alphaFactor, pixels, index, tone);
                             else SampleColor(tiles, u, v, alphaFactor, pixels, index, tone);
                         } else {
                             double latitudeDegrees = latitude * RadiansToDegrees, longitudeDegrees = longitude * RadiansToDegrees;
@@ -190,15 +221,22 @@ namespace Zakfo.Unphased.Features.atlas {
                                         wac = wac.Over(wacPhoto.SampleLayer(latitudeDegrees, longitudeDegrees, wacFilter));
                                     if (weights.Wac > 0 && wac.Weight < 1 && polarPhoto != null)
                                         wac = wac.Over(polarPhoto.SampleLayer(latitudeDegrees, longitudeDegrees, wacFilter));
-                                    nasa = NasaTone(BaseSample(texture, tiles, u, v), texture.Tone);
+                                    nasa = composition?.Sample(u, v, true) ?? NasaTone(BaseSample(texture, tiles, u, v), texture.Tone);
                                     nasaLow = needsLowLight && (wac.Weight > 0 || kaguya.Weight > 0)
-                                        ? SampleNasaLowLight(texture, tiles != null, nasa, u, v, filterDegrees)
+                                        ? composition?.LowLight(u, v, filterDegrees)
+                                            ?? SampleNasaLowLight(texture, tiles != null, nasa, u, v, filterDegrees)
                                         : LunarPhotoBlend.Light(nasa);
                                 }
                                 if (kaguya.Weight > 0 && broadNasa != null)
-                                    broad = NasaTone(BaseSample(broadNasa, null, u, v), texture.Tone);
+                                    broad = NasaTone(BaseSample(broadNasa, null, u, v), broadSource.Tone);
                                 var match = calibration?.Sample(u, v) ?? LunarPhotoCalibration.Uncalibrated;
                                 var result = weights.Combine(nasa, nasaLow, broad, wac, kaguya, out contribution, match);
+                                if (archivePhoto != null) {
+                                    var extra = archivePhoto.Photo(latitudeDegrees, longitudeDegrees, filterDegrees, Math.Max(dx, dy));
+                                    float opacity = extra.Weight * archiveWeight;
+                                    result = Vector3.Lerp(result, extra.Color, opacity);
+                                    contribution = Math.Max(contribution, opacity);
+                                }
                                 WriteColor(result, alphaFactor, pixels, index, contrastTone);
                             } else {
                                 float red = 0, green = 0, blue = 0, weight = 0;
@@ -210,11 +248,11 @@ namespace Zakfo.Unphased.Features.atlas {
                                     polarPhoto.TrySample(latitudeDegrees, longitudeDegrees, out red, out green, out blue, out weight);
                                 var overlay = new Vector3(blue, green, red);
                                 if (weight < 1) {
-                                    var nasa = BaseSample(texture, tiles, u, v);
+                                    var nasa = composition?.Sample(u, v, true) ?? BaseSample(texture, tiles, u, v);
                                     overlay = new(MixPolarColor(nasa.X, blue, weight), MixPolarColor(nasa.Y, green, weight),
                                         MixPolarColor(nasa.Z, red, weight));
                                 }
-                                WriteColor(overlay, alphaFactor, pixels, index, tone);
+                                WriteColor(overlay, alphaFactor, pixels, index, composition == null ? tone : contrastTone);
                                 contribution = weight;
                             }
                             if (polarContribution != null) {
@@ -223,9 +261,9 @@ namespace Zakfo.Unphased.Features.atlas {
                                 polarContribution[index + 3] = 255;
                             }
                         }
-                        if (dayWeight > 0 && dayWeight < 1 && (tiles != null || hasOverlays)) {
+                        if (dayWeight > 0 && dayWeight < 1 && (composition != null || tiles != null || hasOverlays)) {
                             byte b = pixels[index], g = pixels[index + 1], r = pixels[index + 2];
-                            SampleColor(texture, u, v, alphaFactor, pixels, index, tone);
+                            WriteOverview(u, v, alphaFactor, pixels, index);
                             pixels[index] = Blend(pixels[index], b, dayWeight);
                             pixels[index + 1] = Blend(pixels[index + 1], g, dayWeight);
                             pixels[index + 2] = Blend(pixels[index + 2], r, dayWeight);
@@ -269,8 +307,90 @@ namespace Zakfo.Unphased.Features.atlas {
             }
             return new(Freeze(pixels), lit == null ? null : Freeze(lit), projected != null);
 
+            LunarPhotoLayer RegionalOnly(double latitude, double longitude) {
+                var weights = blend ?? LunarPhotoBlend.AtZoom(recipeZoom);
+                LunarPhotoLayer result = default;
+                if (weights.Wac > 0) {
+                    var wac = wacPhoto?.SampleLayer(latitude, longitude, wacFilter) ?? default;
+                    if (wac.Weight < 1 && polarPhoto != null)
+                        wac = wac.Over(polarPhoto.SampleLayer(latitude, longitude, wacFilter));
+                    result = wac with { Weight = wac.Weight * weights.Wac };
+                }
+                float regionalWeight = regionalIsKaguya
+                    ? Math.Max(weights.KaguyaLuminosity, weights.KaguyaDetail + weights.EarlyDetail) : weights.Wac;
+                if (regionalWeight > 0 && regionalPhoto != null) {
+                    var regional = regionalPhoto.SampleLayer(latitude, longitude, filterDegrees, regionalReduction);
+                    result = (regional with { Weight = regional.Weight * regionalWeight }).Over(result);
+                }
+                if (archivePhoto != null) {
+                    var extra = archivePhoto.Photo(latitude, longitude, filterDegrees, Math.Max(dx, dy));
+                    result = (extra with { Weight = extra.Weight * archiveWeight }).Over(result);
+                }
+                return result;
+            }
+
+            void WriteOverview(float u, float v, float light, byte[] output, int index) {
+                if (composition == null) SampleColor(texture, u, v, light, output, index, tone);
+                else WriteColor(composition.Sample(u, v, false), light, output, index, contrastTone);
+            }
+
             static byte Blend(byte overview, byte detail, float weight) =>
                 (byte)MathF.Round(overview + (detail - overview) * weight);
+        }
+
+        private sealed class RecipePhoto : IDisposable {
+            private readonly List<(PhotoTexture Photo, LunarRasterCache.Reader Tiles, float Weight)> layers = new();
+            internal PhotoTexture Main => layers[0].Photo;
+            internal PhotoTexture Reference { get; }
+            internal LunarAtlasAssets.NasaAsset ReferenceAsset { get; }
+
+            internal RecipePhoto(LunarLayerRecipe recipe, double zoom, bool detail, double pixelSize) {
+                try {
+                    foreach (var layer in LunarLayerRecipe.Layers(recipe.Photos, LunarAtlasAssets.PhotoOptions, zoom)) {
+                        var photo = Load(layer.Asset);
+                        var tiles = detail && layer.Asset.Tiled && pixelSize < Tau / photo.Width
+                            ? new LunarRasterCache.Reader(layer.Asset.Path, layer.Asset.Width, layer.Asset.Height, false) : null;
+                        layers.Add((photo, tiles, layer.Weight));
+                    }
+                    var reference = LunarAtlasAssets.PhotoOptions.FirstOrDefault(asset => asset.Cache == recipe.BrightnessReference);
+                    ReferenceAsset = reference;
+                    Reference = reference == null ? null : Load(reference);
+                } catch {
+                    Dispose();
+                    throw;
+                }
+
+                static PhotoTexture Load(LunarAtlasAssets.NasaAsset asset) {
+                    lock (ColorGate) {
+                        if (!RecipePhotos.TryGetValue(asset.Path, out var texture)) {
+                            texture = LunarAtlasAssets.ReadPhoto(asset)
+                                ?? throw new InvalidDataException($"Could not open recipe photo {asset.Cache}.");
+                            RecipePhotos.Add(asset.Path, texture);
+                        }
+                        return texture;
+                    }
+                }
+            }
+
+            internal Vector3 Sample(float u, float v, bool detail) {
+                Vector3 color = default;
+                foreach (var layer in layers)
+                    color += NasaTone(BaseSample(layer.Photo, detail ? layer.Tiles : null, u, v), layer.Photo.Tone) * layer.Weight;
+                return Vector3.Clamp(color, Vector3.Zero, new Vector3(255));
+            }
+
+            internal float LowLight(float u, float v, float filter) {
+                float light = 0;
+                foreach (var layer in layers) {
+                    var center = NasaTone(BaseSample(layer.Photo, null, u, v), layer.Photo.Tone);
+                    light += SampleNasaLowLight(layer.Photo, true, center, u, v, filter) * layer.Weight;
+                }
+                return light;
+            }
+
+            public void Dispose() {
+                foreach (var layer in layers) layer.Tiles?.Dispose();
+            }
         }
 
         private static uint[] ApplyLighting(uint[] photo, uint[] gains, int width, CancellationToken token) {

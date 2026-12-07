@@ -3,7 +3,6 @@
 
 using System.IO;
 using System.Numerics;
-using NINA.Core.Utility;
 using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Features.atlas {
@@ -103,7 +102,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 openedSouth = Open(tier.South, mapScaleKm, false);
                 return new LunarPolarTerrain(openedNorth, openedSouth, mapScaleKm);
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) {
-                Logger.Error("Unphased could not open the selected LOLA polar terrain caches.", ex);
+                LunarRasterDiagnostics.Error("Unphased could not open the selected LOLA polar terrain caches.", ex);
                 openedNorth?.Dispose();
                 openedSouth?.Dispose();
                 return null;

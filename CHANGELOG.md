@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.27.0 Beta
+
+- Unphased Atlas manages downloaded source catalogues and saved cache sets
+  through the Local Archive and Cache builder pages. Build editable layer
+  recipes, preview lighting and registration, deploy a verified set to N.I.N.A.,
+  or restore an earlier set from Inventory.
+- N.I.N.A. reads saved zoom transitions for imagery and terrain, supports new
+  regional imagery and elevation formats, and shows the vector globe in gaps
+  when a recipe uses regional imagery over a vector background.
+- Local Archive supports per-queue limits, automatic timeout recovery, a
+  failover archive drive and regular download entries for the Gazetteer,
+  Mare Boundaries, and Landing and Impact Sites overlays.
+
 ## 0.11.26.0 Beta
 
 - Atlas photo rendering, terrain lighting and viewport shadows use a compatible

@@ -29,7 +29,7 @@ internal readonly record struct LunarPhotoBlend(float Colour, float Luminosity, 
     internal const double DefaultColour = 1, DefaultLuminosity = .35, DefaultDetail = .45;
     internal const double DetailStartZoom = 5.5, WacStartZoom = 8.65, KaguyaStartZoom = 20;
     private const double WacFullZoom = 12, KaguyaFullZoom = 30;
-    internal bool UsesKaguya => KaguyaDetail > 0 || EarlyDetail > 0;
+    internal bool UsesKaguya => KaguyaDetail > 0 || EarlyDetail > 0 || KaguyaLuminosity > 0;
     internal bool NeedsLowLight(bool hasKaguya) => Wac > 0 || hasKaguya && UsesKaguya;
     internal bool UsesBroadNasa => KaguyaLuminosity > 0 && Colour > 0;
     internal bool KaguyaCovered(LunarPhotoLayer sample) => KaguyaLuminosity >= 1 && sample.Weight >= 1;
@@ -37,6 +37,12 @@ internal readonly record struct LunarPhotoBlend(float Colour, float Luminosity, 
 
     internal static LunarPhotoBlend AtZoom(double zoom, double colour = DefaultColour,
         double luminosity = DefaultLuminosity, double detail = DefaultDetail) {
+        if (LunarLayerRecipe.Active is { } recipe) {
+            float fine = recipe.KaguyaDetail.Weight(zoom);
+            float early = (float)detail * fine * (1 - fine);
+            return new((float)colour, (float)luminosity, recipe.Wac.Weight(zoom),
+                recipe.KaguyaLight.Weight(zoom), fine, early);
+        }
         float wac = Ramp(zoom, WacStartZoom, WacFullZoom);
         float kaguyaLight = Ramp(zoom, KaguyaStartZoom, KaguyaFullZoom);
         float kaguyaDetail = Ramp(zoom, WacFullZoom, KaguyaFullZoom);

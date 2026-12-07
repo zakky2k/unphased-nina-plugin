@@ -1,0 +1,696 @@
+{
+  "kaguya-source": {
+    "mapType": "base-images",
+    "coverageLabel": "90° S to 90° N · all longitudes (nominal tile grid)",
+    "name": ["JAXA", "Kaguya (SELENE)", "2017", "TC Ortho Map v2.0", "12K", "4096 ppd", "7.4 m/px"],
+    "color": "#478de4",
+    "notes": "Near-global mosaic of higher-Sun Terrain Camera stereo observations. Local illumination and cast shadows remain in the image. Some published 3° tiles contain gaps in valid pixels.",
+    "sources": {
+      "JAXA product page": "https://darts.isas.jaxa.jp/en/datasets/darts:sln-l-tc-5-ortho-map-v2.0/",
+      "Source tiles and PDS labels": "https://data.darts.isas.jaxa.jp/pub/pds3/sln-l-tc-5-ortho-map-v2.0/",
+      "Terrain Camera team paper": "https://www.hou.usra.edu/meetings/lpsc2014/pdf/1304.pdf"
+    }
+  },
+  "kaguya-morning": {
+    "mapType": "base-images",
+    "coverageLabel": "90° S to 90° N · all longitudes (nominal tile grid)",
+    "name": ["JAXA", "Kaguya (SELENE)", "2017", "TC Morning Map v4.0", "12K", "4096 ppd", "7.4 m/px"],
+    "color": "#f2ae60",
+    "notes": "Low-Sun Terrain Camera reflectance mosaic illuminated from the east. JAXA normalizes reflectance to standard viewing angles. The nominal tile grid includes gaps in valid imagery.",
+    "sources": {
+      "JAXA product page": "https://darts.isas.jaxa.jp/en/datasets/darts:sln-l-tc-5-morning-map-v4.0/",
+      "Source tiles and PDS labels": "https://data.darts.isas.jaxa.jp/pub/pds3/sln-l-tc-5-morning-map-v4.0/"
+    }
+  },
+  "kaguya-evening": {
+    "mapType": "base-images",
+    "coverageLabel": "90° S to 90° N · all longitudes (nominal tile grid)",
+    "name": ["JAXA", "Kaguya (SELENE)", "2017", "TC Evening Map v4.0", "12K", "4096 ppd", "7.4 m/px"],
+    "color": "#a89ce9",
+    "notes": "Low-Sun Terrain Camera reflectance mosaic illuminated from the west. It can reveal terrain in shadow in the Morning Map. The nominal tile grid includes gaps in valid imagery.",
+    "sources": {
+      "JAXA product page": "https://darts.isas.jaxa.jp/en/datasets/darts:sln-l-tc-5-evening-map-v4.0/",
+      "Source tiles and PDS labels": "https://data.darts.isas.jaxa.jp/pub/pds3/sln-l-tc-5-evening-map-v4.0/"
+    }
+  },
+  "wac-152": {
+    "mapType": "base-images",
+    "name": ["NASA", "LRO", "2025", "LROC WAC_EMP RGB", "152 ppd", "200 m/px"],
+    "color": "#eca35c",
+    "notes": "Empirically normalized WAC reflectance. The Archive collects the 643, 566 and 415 nm bands for each of the eight equirectangular sectors and two polar caps.",
+    "sources": {
+      "LROC product page": "https://data.lroc.im-ldi.com/lroc/view_rdr/WAC_EMP",
+      "PDS source files": "https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/DATA/MDR/WAC_EMP/"
+    }
+  },
+  "wac-304": {
+    "mapType": "base-images",
+    "name": ["NASA", "LRO", "2020–2024", "LROC WAC_EMP 643 nm", "304 ppd", "100 m/px"],
+    "color": "#e87c6b",
+    "notes": "Higher-resolution red-band reflectance across eight equirectangular sectors and two polar caps. The Atlas combines this detail with colour from the 152 ppd or base-photo layer.",
+    "sources": {
+      "LROC product page": "https://data.lroc.im-ldi.com/lroc/view_rdr/WAC_EMP",
+      "PDS source files": "https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/DATA/MDR/WAC_EMP/"
+    }
+  },
+  "nac-max-north": {
+    "mapType": "base-images",
+    "coverageGroups": ["Polar", "1–10 m/px"],
+    "name": ["NASA", "LRO", "2025", "LROC NAC North Pole Maximum Pixel Mosaic", "1 m/px"],
+    "color": "#6eb4e8",
+    "notes": "Controlled mosaic from overlapping Narrow Angle Camera observations, north of 84° N. It selects the brightest measured pixel to fill transient shadows. The download is the full-resolution 8-bit GeoTIFF for each of 40 tiles.",
+    "sources": {
+      "LROC product page and files": "https://data.lroc.im-ldi.com/lroc/view_rdr/NAC_POLE_NORTH_CM_MAX",
+      "Mosaic team paper": "https://www.hou.usra.edu/meetings/lpsc2023/pdf/2333.pdf"
+    }
+  },
+  "nac-max-south": {
+    "mapType": "base-images",
+    "coverageGroups": ["Polar", "1–10 m/px"],
+    "name": ["NASA", "LRO", "2024–2025", "LROC NAC South Pole Maximum Pixel Mosaic", "1 m/px"],
+    "color": "#659da8",
+    "notes": "Controlled mosaic from overlapping Narrow Angle Camera observations, south of 84° S. It selects the brightest measured pixel to fill transient shadows. The download is the full-resolution 8-bit GeoTIFF for each of 40 tiles.",
+    "sources": {
+      "LROC product page and files": "https://data.lroc.im-ldi.com/lroc/view_rdr/NAC_POLE_SOUTH_CM_MAX",
+      "Mosaic team paper": "https://www.hou.usra.edu/meetings/lpsc2023/pdf/2333.pdf"
+    }
+  },
+  "shadowcam-controlled": {
+    "mapType": "base-images",
+    "name": ["KARI / NASA", "Danuri (KPLO)", "2026", "ShadowCam Controlled Mosaics", "1–2 m/px"],
+    "color": "#92a9ef",
+    "notes": "Full-resolution controlled GeoTIFF mosaics with PDS4 labels for individual polar targets. ShadowCam uses reflected light to image permanently shadowed terrain. The available pixel sizes are 1, 1.1 and 2 m/px.",
+    "sources": {
+      "ShadowCam archive guide": "https://shadowcam.im-ldi.com/archive",
+      "Controlled mosaic collection and files": "https://pds.shadowcam.im-ldi.com/derived/cmosaic/",
+      "NASA Shackleton example": "https://www.nasa.gov/missions/lro/nasa-moon-camera-mosaic-sheds-light-on-lunar-south-pole/"
+    }
+  },
+  "nasa-2025": {
+    "mapType": "base-images",
+    "name": ["NASA", "SVS CGI Moon Kit", "2025", "LROC Colour 16-bit", "27K", "76 ppd", "399 m/px"],
+    "color": "#8ecdf8",
+    "notes": "Global sRGB TIFF adapted from the LROC WAC Hapke-normalized mosaic. The 16-bit version extends colour and dynamic range and adds polar detail.",
+    "sources": {
+      "NASA CGI Moon Kit": "https://svs.gsfc.nasa.gov/4720/",
+      "Source TIFF": "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_16bit_srgb.tif"
+    }
+  },
+  "nasa-2019-27k": {
+    "mapType": "base-images",
+    "name": ["NASA", "SVS CGI Moon Kit", "2019", "LROC Colour 8-bit", "27K", "76 ppd", "399 m/px"],
+    "color": "#9ba6ef",
+    "notes": "Full-size 8-bit global colour map adapted from the LROC WAC Hapke-normalized mosaic, with separate sources blended over the poles.",
+    "sources": {
+      "NASA CGI Moon Kit": "https://svs.gsfc.nasa.gov/4720/",
+      "Source TIFF": "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles.tif"
+    }
+  },
+  "nasa-2019-16k": {
+    "mapType": "base-images",
+    "name": ["NASA", "SVS CGI Moon Kit", "2019", "LROC Colour 8-bit", "16K", "45.5 ppd", "666 m/px"],
+    "color": "#b59be4",
+    "notes": "Reduced-size TIFF of the 2019 global lunar colour map.",
+    "sources": {
+      "NASA CGI Moon Kit": "https://svs.gsfc.nasa.gov/4720/",
+      "Source TIFF": "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_16k.tif"
+    }
+  },
+  "nasa-2019-8k": {
+    "mapType": "base-images",
+    "name": ["NASA", "SVS CGI Moon Kit", "2019", "LROC Colour 8-bit", "8K", "22.8 ppd", "1333 m/px"],
+    "color": "#cb9ece",
+    "notes": "Reduced-size TIFF of the 2019 global lunar colour map.",
+    "sources": {
+      "NASA CGI Moon Kit": "https://svs.gsfc.nasa.gov/4720/",
+      "Source TIFF": "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_8k.tif"
+    }
+  },
+  "nasa-2019-4k": {
+    "mapType": "base-images",
+    "name": ["NASA", "SVS CGI Moon Kit", "2019", "LROC Colour 8-bit", "4K", "11.4 ppd", "2665 m/px"],
+    "notes": "Global colour derivative bundled in N.I.N.A.",
+    "sources": { "NASA CGI Moon Kit": "https://svs.gsfc.nasa.gov/4720/" }
+  },
+  "elevation-64": {
+    "mapType": "elevation-maps",
+    "name": ["NASA", "SVS CGI Moon Kit", "2019", "LOLA Global Elevation", "64 ppd", "474 m/px"],
+    "color": "#66c7a6",
+    "notes": "Global lunar height grid derived from LOLA laser altimetry, used for calculated relief and shadows.",
+    "sources": {
+      "NASA CGI Moon Kit": "https://svs.gsfc.nasa.gov/4720/",
+      "Source TIFF": "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_64_uint.tif"
+    }
+  },
+  "elevation-16": {
+    "mapType": "elevation-maps",
+    "name": ["NASA", "SVS CGI Moon Kit", "2019", "LOLA Global Elevation", "16 ppd", "1895 m/px"],
+    "color": "#a4cd77",
+    "notes": "Smaller global LOLA height grid for calculated relief and shadows.",
+    "sources": {
+      "NASA CGI Moon Kit": "https://svs.gsfc.nasa.gov/4720/",
+      "Source TIFF": "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_16_uint.tif"
+    }
+  },
+  "elevation-bundled": {
+    "mapType": "elevation-maps",
+    "name": ["NASA", "SVS CGI Moon Kit", "2019", "LOLA Global Elevation", "1K", "2.84 ppd", "10660 m/px"],
+    "notes": "Global elevation derivative bundled in N.I.N.A.",
+    "sources": { "NASA CGI Moon Kit": "https://svs.gsfc.nasa.gov/4720/" }
+  },
+  "lola-60": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "60 m/px"],
+    "name": ["NASA", "LRO", "2016–2017", "LOLA Polar Elevation", "60 m/px"],
+    "color": "#f0ca6c",
+    "notes": "North and south polar elevation grids from the LOLA PDS archive. Their nominal latitude limit is 75° in each hemisphere.",
+    "sources": {
+      "PDS LOLA data set": "https://pds-geosciences.wustl.edu/missions/lro/lola.htm",
+      "Source IMG files and PDS labels": "https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/polar/img/"
+    }
+  },
+  "lola-120": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "70+ m/px"],
+    "name": ["NASA", "LRO", "2016–2017", "LOLA Polar Elevation", "120 m/px"],
+    "color": "#c2bb79",
+    "notes": "Smaller north and south polar elevation grids from the LOLA PDS archive. Their nominal latitude limit is 75° in each hemisphere.",
+    "sources": {
+      "PDS LOLA data set": "https://pds-geosciences.wustl.edu/missions/lro/lola.htm",
+      "Source IMG files and PDS labels": "https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/polar/img/"
+    }
+  },
+  "pgda-lola-20": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "20–50 m/px"],
+    "name": ["NASA", "LRO", "2023", "LOLA South Polar Elevation", "20 m/px"],
+    "color": "#dfbf5f",
+    "notes": "Track-adjusted surface heights from 80° S to the south pole in lunar south polar stereographic coordinates. This is the surface-height GeoTIFF used for terrain work.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/90",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_80S_20MPP_ADJ.TIF"
+    }
+  },
+  "pgda-lola-5": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "1–10 m/px"],
+    "name": ["NASA", "LRO", "2021", "LOLA South Pole DEM Mosaic", "5 m/px"],
+    "color": "#b4cc7f",
+    "notes": "Surface-height mosaic from 87° S to the pole, assembled from 97 overlapping fields. Empty height samples are interpolated in the published product.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/81",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/87S/ldem_87s_5mpp.tif"
+    }
+  },
+  "pgda-lola-north-60": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "60 m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2025",
+      "LOLA North Polar Elevation (Goddard PGDA)",
+      "60 m/px"
+    ],
+    "color": "#d5bb6d",
+    "notes": "NASA Goddard track-adjusted LOLA surface heights for 60°–90° N, in polar stereographic coordinates. The pixel spacing is 60 m. Effective terrain resolution varies with the spacing of the laser tracks.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/98",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp_NP/LDEM_60N_60MPP_ADJ.TIF"
+    }
+  },
+  "pgda-lola-north-120": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "70+ m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2025",
+      "LOLA North Polar Elevation",
+      "120 m/px"
+    ],
+    "color": "#d5bb6d",
+    "notes": "NASA Goddard track-adjusted LOLA surface heights for 60°–90° N, in polar stereographic coordinates. The pixel spacing is 120 m. Effective terrain resolution varies with the spacing of the laser tracks.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/98",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp_NP/LDEM_60N_120MPP_ADJ.TIF"
+    }
+  },
+  "pgda-lola-north-240": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "70+ m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2025",
+      "LOLA North Polar Elevation",
+      "240 m/px"
+    ],
+    "color": "#d5bb6d",
+    "notes": "NASA Goddard track-adjusted LOLA surface heights for 60°–90° N, in polar stereographic coordinates. The pixel spacing is 240 m. Effective terrain resolution varies with the spacing of the laser tracks.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/98",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp_NP/LDEM_60N_240MPP_ADJ.TIF"
+    }
+  },
+  "pgda-lola-north-30": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "20–50 m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2025",
+      "LOLA North Polar Elevation",
+      "30 m/px"
+    ],
+    "color": "#d5bb6d",
+    "notes": "NASA Goddard track-adjusted LOLA surface heights for 75°–90° N, in polar stereographic coordinates. The pixel spacing is 30 m. Effective terrain resolution varies with the spacing of the laser tracks.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/98",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp_NP/LDEM_75N_30MPP_ADJ.TIF"
+    }
+  },
+  "pgda-lola-north-20": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "20–50 m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2025",
+      "LOLA North Polar Elevation",
+      "20 m/px"
+    ],
+    "color": "#d5bb6d",
+    "notes": "NASA Goddard track-adjusted LOLA surface heights for 80°–90° N, in polar stereographic coordinates. The pixel spacing is 20 m. Effective terrain resolution varies with the spacing of the laser tracks.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/98",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp_NP/LDEM_80N_20MPP_ADJ.TIF"
+    }
+  },
+  "pgda-lola-north-40": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "20–50 m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2025",
+      "LOLA North Polar Elevation",
+      "40 m/px"
+    ],
+    "color": "#d5bb6d",
+    "notes": "NASA Goddard track-adjusted LOLA surface heights for 80°–90° N, in polar stereographic coordinates. The pixel spacing is 40 m. Effective terrain resolution varies with the spacing of the laser tracks.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/98",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp_NP/LDEM_80N_40MPP_ADJ.TIF"
+    }
+  },
+  "pgda-lola-north-80": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "70+ m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2025",
+      "LOLA North Polar Elevation",
+      "80 m/px"
+    ],
+    "color": "#d5bb6d",
+    "notes": "NASA Goddard track-adjusted LOLA surface heights for 80°–90° N, in polar stereographic coordinates. The pixel spacing is 80 m. Effective terrain resolution varies with the spacing of the laser tracks.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/98",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp_NP/LDEM_80N_80MPP_ADJ.TIF"
+    }
+  },
+  "pgda-lola-north-10": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "1–10 m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2025",
+      "LOLA North Polar Elevation",
+      "10 m/px"
+    ],
+    "color": "#d5bb6d",
+    "notes": "NASA Goddard track-adjusted LOLA surface heights for 83°–90° N, in polar stereographic coordinates. The pixel spacing is 10 m. Effective terrain resolution varies with the spacing of the laser tracks.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/98",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp_NP/LDEM_83N_10MPP_ADJ.TIF"
+    }
+  },
+  "pgda-lola-south-60": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "60 m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2023",
+      "LOLA South Polar Elevation (Goddard PGDA)",
+      "60 m/px"
+    ],
+    "color": "#bfaa81",
+    "notes": "NASA Goddard track-adjusted LOLA surface heights for 60°–90° S, in polar stereographic coordinates. The pixel spacing is 60 m. Effective terrain resolution varies with the spacing of the laser tracks.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/90",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_60S_60MPP_ADJ.TIF"
+    }
+  },
+  "mit-lola-north-60": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "60 m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2016",
+      "LOLA North Polar Elevation (MIT PDS)",
+      "60 m/px"
+    ],
+    "color": "#91a4cf",
+    "notes": "Standard LOLA Gridded Data Record for 60°–90° N. This GeoJPEG2000 elevation model is archived by the MIT LOLA PDS Data Node with its PDS label and coordinate metadata. It is an earlier terrain model than the Goddard track-adjusted GeoTIFF.",
+    "sources": {
+      "MIT LOLA polar GeoJPEG2000 archive": "https://imbrium.mit.edu/DATA/LOLA_GDR/POLAR/JP2/",
+      "Source height GeoJPEG2000": "https://imbrium.mit.edu/DATA/LOLA_GDR/POLAR/JP2/LDEM_60N_60M.JP2"
+    }
+  },
+  "mit-lola-south-60": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "60 m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2017",
+      "LOLA South Polar Elevation (MIT PDS)",
+      "60 m/px"
+    ],
+    "color": "#a997c8",
+    "notes": "Standard LOLA Gridded Data Record for 60°–90° S. This GeoJPEG2000 elevation model is archived by the MIT LOLA PDS Data Node with its PDS label and coordinate metadata. It is an earlier terrain model than the Goddard track-adjusted GeoTIFF.",
+    "sources": {
+      "MIT LOLA polar GeoJPEG2000 archive": "https://imbrium.mit.edu/DATA/LOLA_GDR/POLAR/JP2/",
+      "Source height GeoJPEG2000": "https://imbrium.mit.edu/DATA/LOLA_GDR/POLAR/JP2/LDEM_60S_60M.JP2"
+    }
+  },
+  "pgda-lola-south-120": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "70+ m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2023",
+      "LOLA South Polar Elevation",
+      "120 m/px"
+    ],
+    "color": "#bfaa81",
+    "notes": "NASA Goddard track-adjusted LOLA surface heights for 60°–90° S, in polar stereographic coordinates. The pixel spacing is 120 m. Effective terrain resolution varies with the spacing of the laser tracks.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/90",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_60S_120MPP_ADJ.TIF"
+    }
+  },
+  "pgda-lola-south-240": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "70+ m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2023",
+      "LOLA South Polar Elevation",
+      "240 m/px"
+    ],
+    "color": "#bfaa81",
+    "notes": "NASA Goddard track-adjusted LOLA surface heights for 60°–90° S, in polar stereographic coordinates. The pixel spacing is 240 m. Effective terrain resolution varies with the spacing of the laser tracks.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/90",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_60S_240MPP_ADJ.TIF"
+    }
+  },
+  "pgda-lola-south-30": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "20–50 m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2023",
+      "LOLA South Polar Elevation",
+      "30 m/px"
+    ],
+    "color": "#bfaa81",
+    "notes": "NASA Goddard track-adjusted LOLA surface heights for 75°–90° S, in polar stereographic coordinates. The pixel spacing is 30 m. Effective terrain resolution varies with the spacing of the laser tracks.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/90",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_75S_30MPP_ADJ.TIF"
+    }
+  },
+  "pgda-lola-south-40": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "20–50 m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2023",
+      "LOLA South Polar Elevation",
+      "40 m/px"
+    ],
+    "color": "#bfaa81",
+    "notes": "NASA Goddard track-adjusted LOLA surface heights for 80°–90° S, in polar stereographic coordinates. The pixel spacing is 40 m. Effective terrain resolution varies with the spacing of the laser tracks.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/90",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_80S_40MPP_ADJ.TIF"
+    }
+  },
+  "pgda-lola-south-80": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "70+ m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2023",
+      "LOLA South Polar Elevation",
+      "80 m/px"
+    ],
+    "color": "#bfaa81",
+    "notes": "NASA Goddard track-adjusted LOLA surface heights for 80°–90° S, in polar stereographic coordinates. The pixel spacing is 80 m. Effective terrain resolution varies with the spacing of the laser tracks.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/90",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_80S_80MPP_ADJ.TIF"
+    }
+  },
+  "pgda-lola-south-10": {
+    "mapType": "elevation-maps",
+    "coverageGroups": ["Polar", "1–10 m/px"],
+    "name": [
+      "NASA",
+      "LRO",
+      "2023",
+      "LOLA South Polar Elevation",
+      "10 m/px"
+    ],
+    "color": "#bfaa81",
+    "notes": "NASA Goddard track-adjusted LOLA surface heights for 83°–90° S, in polar stereographic coordinates. The pixel spacing is 10 m. Effective terrain resolution varies with the spacing of the laser tracks.",
+    "sources": {
+      "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/90",
+      "Source height GeoTIFF": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_83S_10MPP_ADJ.TIF"
+    }
+  },
+  "copernicus-preview": {
+    "mapType": "base-images",
+    "name": ["NASA / JAXA", "LRO / Kaguya", "Copernicus Preview"],
+    "color": "#c18deb",
+    "testCatalogue": {
+      "bounds": [-23.83, 7.27, -16.33, 11.97],
+      "sourceLayers": ["kaguya-source"],
+      "shortcut": "Copernicus Preview",
+      "order": 20
+    },
+    "notes": "Regional selection covering Copernicus and surrounding terrain. It combines WAC_EMP windows at 152 and 304 ppd with the overlapping TC Ortho Map v2.0 tiles.",
+    "sources": {
+      "Copernicus coordinates": "https://planetarynames.wr.usgs.gov/Feature/1296",
+      "LROC WAC_EMP": "https://data.lroc.im-ldi.com/lroc/view_rdr/WAC_EMP",
+      "JAXA TC Ortho Map": "https://darts.isas.jaxa.jp/en/datasets/darts:sln-l-tc-5-ortho-map-v2.0/"
+    }
+  },
+  "kaguya-seamless": {
+    "mapType": "base-images",
+    "name": ["JAXA", "Kaguya (SELENE)", "2017", "TC Ortho Map Seamless v2.0", "10.8K", "3600 ppd", "8.4 m/px"],
+    "color": "#739ee9",
+    "notes": "JAXA distributes 3° cylindrical products at 8.4 m/px and eight polar stereographic products at 10 m/px. Each download includes the PDS image and projection label.",
+    "sources": {
+      "DARTS catalogue": "https://darts.isas.jaxa.jp/en/datasets/darts:sln-l-tc-5-ortho-map-seamless-v2.0/",
+      "PDS volumes": "https://data.darts.isas.jaxa.jp/pub/pds3/sln-l-tc-5-ortho-map-seamless-v2.0/"
+    }
+  },
+  "kaguya-sldem2013": {
+    "mapType": "elevation-maps",
+    "coverageLabel": "Global elevation grid",
+    "name": ["JAXA / NASA", "Kaguya / LRO", "SLDEM2013 Terrain", "4096 ppd", "7.4 m/px"],
+    "color": "#9cc9aa",
+    "publisherCatalogue": true,
+    "notes": "Global elevation posts combining Kaguya Terrain Camera and Multiband Imager stereo terrain with LOLA filling gaps. Native resolution varies with the source. JAXA provides a coordinate-based terrain search and the original PDS elevation volumes.",
+    "sources": {
+      "JAXA terrain search": "https://darts.isas.jaxa.jp/app/slndem/",
+      "PDS volumes": "https://data.darts.isas.jaxa.jp/pub/pds3/sln-l-tc-5-sldem2013-v1.0/"
+    }
+  },
+  "sldem2015": {
+    "mapType": "elevation-maps",
+    "coverageLabel": "60° S to 60° N · all longitudes",
+    "name": ["NASA / JAXA", "LRO / Kaguya", "2016", "SLDEM2015 Terrain", "512 ppd", "59 m/px"],
+    "color": "#7fba99",
+    "publisherCatalogue": true,
+    "notes": "Stereo Terrain Camera elevations registered to LOLA altimetry, spanning 60° S to 60° N. Goddard publishes the complete grid and regional files.",
+    "sources": { "NASA Goddard product page": "https://pgda.gsfc.nasa.gov/products/54" }
+  },
+  "lroc-gld100": {
+    "mapType": "elevation-maps",
+    "name": ["NASA", "LRO", "2012", "LROC WAC GLD100 Terrain", "303 ppd", "100 m/px"],
+    "color": "#a7bd8c",
+    "notes": "The original PDS height rasters from the WAC stereo terrain product. The archive has eight equirectangular sectors and two polar stereographic caps. Polar source quality changes with input coverage.",
+    "sources": {
+      "LROC product information": "https://data.lroc.im-ldi.com/lroc/view_rdr_product/WAC_GLD100_P900N0000_100M",
+      "PDS height rasters": "https://pds.lroc.im-ldi.com/data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/DATA/SDP/WAC_GLD100/"
+    }
+  },
+  "lroc-nac-mosaics": {
+    "mapType": "base-images",
+    "name": ["NASA", "LRO", "LROC NAC Regional Controlled Mosaics"],
+    "color": "#77a7cc",
+    "notes": "Regional mosaics assembled from geometrically controlled Narrow Angle Camera observations. Select a footprint on the globe to see the publisher’s product link and pixel scale.",
+    "sources": { "LROC controlled mosaic footprints and products": "https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_CONTROLLED_MOSAICS" }
+  },
+  "lroc-nac-dtms": {
+    "mapType": "elevation-maps",
+    "coverageLabel": "Selected regions · extent varies by product",
+    "name": ["NASA", "LRO", "LROC NAC Regional Stereo Terrain"],
+    "color": "#95ba91",
+    "publisherCatalogue": true,
+    "notes": "High-resolution terrain models for individual regions from Narrow Angle Camera stereo pairs, with product-specific resolution and registration accuracy.",
+    "sources": { "LROC DTM footprints and products": "https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_NAC_DTMS" }
+  },
+  "esa-amie": {
+    "mapType": "base-images",
+    "coverageLabel": "Selected regions · extent varies by observation",
+    "name": ["ESA", "SMART-1", "AMIE Calibrated Lunar Images"],
+    "color": "#9ba9e9",
+    "publisherCatalogue": true,
+    "notes": "The AMIE camera captured selected lunar areas. Resolution and lighting vary by observation. The Planetary Science Archive holds the calibrated RDR scene collections.",
+    "sources": {
+      "ESA Planetary Science Archive": "https://psa.esa.int/psa/",
+      "Calibrated AMIE RDR volumes": "https://archives.esac.esa.int/psa/ftp/SMALL-MISSIONS-FOR-ADVANCED-RESEARCH-AND-TECHNOLOGY/AMIE/S1-L-X-AMIE-3-RDR-EEP-V1.1/"
+    }
+  },
+  "isro-ohrc": {
+    "mapType": "base-images",
+    "coverageLabel": "Selected regions · extent varies by observation",
+    "name": ["ISRO", "Chandrayaan-2", "OHRC Lunar Imagery", "0.28 m/px"],
+    "color": "#90bde4",
+    "publisherCatalogue": true,
+    "notes": "Targeted Orbiter High Resolution Camera observations. Search scene footprints in the Indian Space Science Data Centre explorer and retrieve the individual products through PRADAN.",
+    "sources": {"ISSDC Chandrayaan Data Explorer": "https://chmapbrowse.issdc.gov.in/"}
+  },
+  "isro-tmc2-imagery": {
+    "mapType": "base-images",
+    "coverageLabel": "Selected regions · extent varies by observation",
+    "name": ["ISRO", "Chandrayaan-2", "TMC-2 Panchromatic Imagery", "5 m/px"],
+    "color": "#b2a1dd",
+    "publisherCatalogue": true,
+    "notes": "Terrain Mapping Camera 2 stereoscopic panchromatic observations. Browse products by geographic footprint at ISSDC.",
+    "sources": {"ISSDC Chandrayaan Data Explorer": "https://chmapbrowse.issdc.gov.in/"}
+  },
+  "isro-tmc2-dem": {
+    "mapType": "elevation-maps",
+    "coverageLabel": "Selected regions · extent varies by product",
+    "name": ["ISRO", "Chandrayaan-2", "TMC-2 Terrain Models", "10 m/px"],
+    "color": "#aabc76",
+    "publisherCatalogue": true,
+    "notes": "Regional elevation products derived from Terrain Mapping Camera 2 stereo imagery. ISSDC lists individual observations through PRADAN.",
+    "sources": {
+      "ISSDC Chandrayaan Data Explorer": "https://chmapbrowse.issdc.gov.in/",
+      "ISRO instrument and data products": "https://www.issdc.gov.in/docs/ch2/chandrayaan2_payload.pdf"
+    }
+  },
+  "change2-dom": {
+    "mapType": "base-images",
+    "coverageLabel": "Global imagery",
+    "name": ["CNSA / CAS", "Chang’e-2", "2018", "Global Orthophoto Mosaic", "7 m/px"],
+    "color": "#deaa82",
+    "publisherCatalogue": true,
+    "notes": "Global digital orthophoto released by China's National Space Science Data Center. Individual products are served through the lunar mission data portal.",
+    "sources": {
+      "NSSDC product announcements": "https://dataaccess.nssdc.ac.cn/dataSet/dynamic",
+      "Chinese lunar data portal": "https://moon.bao.ac.cn/web/enmanager/home"
+    }
+  },
+  "change2-dem": {
+    "mapType": "elevation-maps",
+    "coverageLabel": "Global elevation grid",
+    "name": ["CNSA / CAS", "Chang’e-2", "2018", "Global Stereo Elevation", "20 m/px"],
+    "color": "#dfbb75",
+    "publisherCatalogue": true,
+    "notes": "Global lunar elevation grid released through the National Space Science Data Center. Search the lunar mission data portal for the elevation products.",
+    "sources": {
+      "NSSDC product announcements": "https://dataaccess.nssdc.ac.cn/dataSet/dynamic",
+      "Chinese lunar data portal": "https://moon.bao.ac.cn/web/enmanager/home"
+    }
+  },
+  "usgs-clementine-uvvis": {
+    "mapType": "base-images",
+    "coverageLabel": "Global imagery",
+    "name": ["NASA / USGS", "Clementine", "UVVIS Global Mosaic", "118 m/px"],
+    "color": "#c5a5bb",
+    "publisherCatalogue": true,
+    "notes": "USGS global 750 nm lunar reflectance mosaic, with gaps filled from nearby wavelengths. The publisher page provides the GeoTIFF link and product metadata.",
+    "sources": { "USGS Astropedia product page": "https://astrogeology.usgs.gov/search/map/moon_clementine_uvvis_global_mosaic_118m" }
+  },
+  "timaeus-w-bond": {
+    "mapType": "base-images",
+    "name": ["JAXA", "Kaguya (SELENE)", "2017", "Timaeus–W. Bond Illumination Comparison", "12K", "4096 ppd", "7.4 m/px"],
+    "color": "#e6a3bc",
+    "testCatalogue": {
+      "bounds": [0, 60, 6, 66],
+      "sourceLayers": ["kaguya-source", "kaguya-morning", "kaguya-evening"],
+      "shortcut": "Timaeus–W. Bond",
+      "order": 10
+    },
+    "notes": "Four 3° tiles between 60°–66° N and 0°–6° E, with the Ortho, Morning and Evening products for each footprint. The three versions share geometry and retain their published illumination.",
+    "sources": {
+      "TC Ortho Map": "https://darts.isas.jaxa.jp/en/datasets/darts:sln-l-tc-5-ortho-map-v2.0/",
+      "TC Morning Map": "https://darts.isas.jaxa.jp/en/datasets/darts:sln-l-tc-5-morning-map-v4.0/",
+      "TC Evening Map": "https://darts.isas.jaxa.jp/en/datasets/darts:sln-l-tc-5-evening-map-v4.0/"
+    }
+  },
+  "robbins": {
+    "mapType": "overlays",
+    "coverageLabel": "Global crater catalogue",
+    "name": ["USGS / NASA", "PDS Annex", "2018", "Robbins Lunar Crater Database"],
+    "color": "#c2cfdb",
+    "notes": "Published vector catalogue of lunar impact craters and their measured dimensions. The Atlas uses it for high-zoom crater outlines and labels.",
+    "sources": {
+      "USGS download and metadata": "https://astrogeology.usgs.gov/search/map/lunar_crater_database_robbins_2018",
+      "Catalogue paper": "https://doi.org/10.1029/2018JE005592"
+    }
+  },
+  "iau-features": {
+    "mapType": "overlays",
+    "coverageLabel": "Global feature catalogue",
+    "name": ["IAU / USGS / NASA", "Gazetteer of Planetary Nomenclature", "Lunar Named Features"],
+    "color": "#ffe0ba",
+    "notes": "Official names and positions of craters, maria, mountains and other lunar features. The USGS publishes a nightly Moon GIS export. More names and crater outlines appear as you zoom in.",
+    "sources": { "USGS GIS downloads": "https://planetarynames.wr.usgs.gov/GIS_Downloads" }
+  },
+  "landing-sites": {
+    "mapType": "overlays",
+    "name": ["Unphased", "Lunar Atlas", "Landing and Impact Sites"],
+    "color": "#a3f1cd",
+    "notes": "The curated sites used by the N.I.N.A. Atlas, including crewed and robotic landings, crashes, and planned impacts. Coordinates draw on NASA and LROC mission records.",
+    "sources": {
+      "NASA spacecraft and impact records": "https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_artifact_impacts.html",
+      "NASA Apollo landing site coordinates": "https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_sites.html"
+    }
+  },
+  "lroc-maria": {
+    "mapType": "overlays",
+    "name": ["NASA", "LRO", "2014", "LROC Mare Boundaries"],
+    "color": "#c5bd90",
+    "notes": "Generalized boundaries of the lunar maria from the 180° LROC Global Mare shapefile.",
+    "sources": { "LROC Global Mare product": "https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_LROC_GLOBAL_MARE" }
+  }
+}

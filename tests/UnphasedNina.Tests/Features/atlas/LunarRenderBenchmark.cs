@@ -254,6 +254,95 @@ public sealed class LunarRenderBenchmark {
         }
     }
 
+    [Test, Explicit("Compare one native Kaguya illumination pilot with the Ortho cache using the Atlas renderer.")]
+    public void RenderTimaeusIlluminationPilot() {
+        string fixtures = Environment.GetEnvironmentVariable("UNPHASED_TIMAEUS_FIXTURES")
+            ?? throw new InvalidOperationException("Set UNPHASED_TIMAEUS_FIXTURES to the prepared cache pair.");
+        string output = Environment.GetEnvironmentVariable("UNPHASED_TIMAEUS_OUTPUT")
+            ?? throw new InvalidOperationException("Set UNPHASED_TIMAEUS_OUTPUT to the render folder.");
+        Directory.CreateDirectory(output);
+        const double latitude = 63, longitude = 3, zoom = 31.01;
+        const int width = 1440, height = 760;
+        var dates = new[] { ("waxing", 20), ("full", 24), ("waning", 28) };
+        var instants = dates.Select(date => (date.Item1, Instant: new DateTimeOffset(2026, 11, date.Item2, 18, 45, 0, TimeSpan.Zero))).ToArray();
+        var camera = LunarAtlasGeometry.Calculate(instants[^1].Instant, Prague);
+        var reference = new LunarProjection(camera, horizonUp: false);
+        var target = LunarProjection.Direction(latitude, longitude);
+        Assert.That(reference.TryProject(target, out var centre), Is.True);
+        double cropHeight = 2 / zoom, cropWidth = cropHeight * width / height;
+        var crop = new Rect(centre.X - cropWidth / 2, centre.Y - cropHeight / 2, cropWidth, cropHeight);
+        var east = Vector3.UnitZ;
+        east = Vector3.Normalize(Vector3.Cross(east, target));
+        var north = Vector3.Cross(target, east);
+        var imageDates = new List<object>();
+        var masks = new Dictionary<string, BitmapSource>();
+        var originalFolder = LunarAtlasAssets.FolderPath;
+        try {
+            foreach (string variant in new[] { "ortho", "fused" }) {
+                LunarAtlasAssets.FolderPath = Path.Combine(fixtures, variant);
+                var colour = LunarAtlasAssets.PhotoOptions.Single(asset => asset.Cache == "color-2025-full.tiles");
+                var elevation = LunarAtlasAssets.ElevationOptions.Single(asset => asset.Cache == "elevation-64.tiles");
+                LunarAtlasAssets.Select(false, colour);
+                LunarAtlasAssets.Select(true, elevation);
+                LunarAtlasRenderer.InvalidateColor();
+                LunarElevation.Invalidate();
+                using var regional = new LunarKaguyaPhoto(null);
+                foreach (var cell in new[] { new LunarKaguyaProduct(0, 63), new(0, 66), new(3, 63), new(3, 66) })
+                    Assert.That(regional.OpenProduct(cell), Is.Not.Null, cell.Key);
+                using var wac = LunarWacPhoto.OpenInstalled();
+                Assert.That(wac, Is.Not.Null);
+                foreach (var (phase, instant) in instants) {
+                    var ephemeris = LunarAtlasGeometry.Calculate(instant, Prague);
+                    var frame = new LunarProjection(camera with { Sun = ephemeris.Sun }, horizonUp: false);
+                    var scene = new Scene(phase, instant, latitude, longitude, zoom, width, height,
+                        Contrast: 1.10, ShadowStrength: 1);
+                    if (!masks.TryGetValue(phase, out var mask)) {
+                        mask = LunarShadowRelief.Render(frame, crop, width, height, CancellationToken.None,
+                            refineEdges: true, includeSlope: false, grazingSunlight: true,
+                            march: new Policy("fine-edges", true, true).Settings);
+                        masks.Add(phase, mask);
+                        Save(mask, output, phase + "-shadow");
+                        double altitude = Altitude(target, ephemeris.Sun);
+                        double azimuth = (Math.Atan2(Vector3.Dot(ephemeris.Sun, east), Vector3.Dot(ephemeris.Sun, north))
+                            * 180 / Math.PI + 360) % 360;
+                        imageDates.Add(new { Phase = phase, Instant = instant, ephemeris.IlluminatedFraction,
+                            SunAltitude = altitude, SunAzimuth = azimuth });
+                    }
+                    var photograph = LunarAtlasRenderer.RenderWithSlopeLighting(frame, crop, width, height,
+                        CancellationToken.None, nightVision: false, detail: true, contrast: scene.Contrast,
+                        regionalPhoto: regional, wacPhoto: wac, daySideDetail: true,
+                        blend: LunarPhotoBlend.AtZoom(zoom, colour: 1, luminosity: .5, detail: 1));
+                    Save(photograph.Unlit, output, variant + "-" + phase + "-unlit");
+                    Save(Compose(scene, photograph, mask), output, variant + "-" + phase);
+                    TestContext.Progress.WriteLine($"Rendered {variant}, {phase} at {instant:u}.");
+                }
+            }
+            using (var points = new BinaryWriter(File.Create(Path.Combine(fixtures, "coordinates.bin")))) {
+                for (int y = 0; y < height; y++) {
+                    for (int x = 0; x < width; x++) {
+                        if (!reference.TryNormalAt((float)(crop.X + (x + .5) * crop.Width / width),
+                            (float)(crop.Y + (y + .5) * crop.Height / height), out var normal, out _)) {
+                            points.Write(float.NaN);
+                            points.Write(float.NaN);
+                            continue;
+                        }
+                        points.Write((float)(Math.Atan2(normal.Y, normal.X) * 180 / Math.PI));
+                        points.Write((float)(Math.Asin(Math.Clamp(normal.Z, -1, 1)) * 180 / Math.PI));
+                    }
+                }
+            }
+            File.WriteAllText(Path.Combine(output, "scenes.json"), JsonSerializer.Serialize(new {
+                Latitude = latitude, Longitude = longitude, Zoom = zoom, Width = width, Height = height,
+                CameraInstant = instants[^1].Instant, Elevation = "64 ppd", ShadowStrength = 1,
+                Phases = imageDates
+            }, Json));
+        } finally {
+            LunarElevation.Invalidate();
+            LunarAtlasRenderer.InvalidateColor();
+            LunarAtlasAssets.FolderPath = originalFolder;
+        }
+    }
+
     private static Combination RenderCombination(Plan plan, Scene scene, LunarProjection frame, Rect crop,
         bool[] shown, string folder, string elevationId, string capId, PhotoVariant[] variants,
         Dictionary<string, LunarPolarPhoto> polar, Dictionary<string, byte[]> offSlopes,

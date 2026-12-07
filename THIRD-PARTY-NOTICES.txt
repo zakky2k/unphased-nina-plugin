@@ -110,8 +110,8 @@ native 16-bit samples in compressed tiles and includes a reduced grid for the ov
 Credit and media usage as above: NASA's Scientific Visualization Studio, CGI Moon Kit
 (Ernie Wright and Noah Petro); elevation from LRO LOLA data, color from LRO LROC WAC.
 
-Lunar Atlas vector map — embedded in UnphasedNina.dll
-----------------------------------------------------
+Lunar Atlas vector map — bundled in UnphasedNina.dll and the standalone Archive
+------------------------------------------------------------------------------
 Feature names and coordinates: International Astronomical Union Working Group for Planetary
 System Nomenclature and USGS Astrogeology Science Center, Gazetteer of Planetary Nomenclature,
 Moon center-point GIS download, accessed November 29, 2026. Public domain.
@@ -150,6 +150,22 @@ USGS archive: 96,227,201 bytes, SHA-256
 https://astrogeology.usgs.gov/ckan/dataset/f89f5478-b69a-486c-b9b5-30d7b0c5ad2b/resource/c4f25cc2-4f8a-4207-a845-5e176da3ac5a/download/lunar_crater_database_robbins_2018
 The plugin verifies the archive and keeps a local cache of 1,296,796 catalog IDs, circle-fit
 centers, and diameters. The release archive does not include the Robbins data.
+
+SELENE (Kaguya) Terrain Camera imagery
+--------------------------------------
+We thank the SELENE (Kaguya) Terrain Camera team and the SELENE Data Archive for supplying
+the data. JAXA developed and operated the Japanese SELENE mission.
+https://darts.isas.jaxa.jp/missions/pds/pds_kaguya_en.html
+https://www.isas.jaxa.jp/en/researchers/data-policy/
+
+LROC NAC Regional Controlled Mosaics
+------------------------------------
+Credit: NASA Lunar Reconnaissance Orbiter and the LROC science team. Footprints and mosaics
+are published by LROC and NASA's Planetary Data System. Cite Collins et al. (2026),
+Photogrammetric Processing of Regional ShadowCam and LROC NAC Controlled Mosaics, Evaluation
+of Positional Accuracies, and Scientific Applications. Remote Sensing 18(3), 525.
+https://doi.org/10.3390/rs18030525
+https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_CONTROLLED_MOSAICS
 
 Build tooling in this repository (not shipped to users)
 ------------------------------------------------------
