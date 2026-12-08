@@ -105,11 +105,12 @@ namespace Zakfo.Unphased.Features.atlas {
             LunarPolarPhoto polarPhoto = null, byte[] polarContribution = null, ILunarRegionalPhoto regionalPhoto = null,
             LunarWacPhoto wacPhoto = null, bool daySideDetail = false, uint[] lightingGains = null, bool gpuPhoto = false,
             LunarPhotoBlend? blend = null, float detailFloor = 0, bool requireGpuPhoto = false, double recipeZoom = 1,
-            bool applyRecipeTone = true, LunarPhotoTone.Grade? displayGrade = null, bool allowGlobeGpu = false) {
+            bool applyRecipeTone = true, LunarPhotoTone.Grade? displayGrade = null, bool allowGlobeGpu = false,
+            bool allowPreviewRecipeGpu = false) {
             token.ThrowIfCancellationRequested();
             var recipe = source == null ? LunarLayerRecipe.Active : null;
             var grade = applyRecipeTone ? recipe?.Tone?.CreateGrade() : null;
-            if (recipe != null && requireGpuPhoto) return default;
+            if (recipe != null && requireGpuPhoto && !allowPreviewRecipeGpu) return default;
             daySideDetail &= !projection.IsGlobe;
             if (daySideDetail && !projection.MayContainSunAbove(bounds, detailFloor)) {
                 detail = false;
@@ -148,8 +149,14 @@ namespace Zakfo.Unphased.Features.atlas {
             var calibration = !vectorBase && hasOverlays && blend.HasValue
                 ? LunarPhotoCalibration.For(composition == null ? texture.DetailAsset : composition.ReferenceAsset)
                 : null;
-            var projected = !vectorBase && composition == null && detail && gpuPhoto && polarContribution == null
-                ? LunarGpuPhoto.TryRender(projection, bounds, width, height, texture, asset, blend.HasValue ? contrastTone : tone,
+            // Preview recipes can use the existing regional shader when a single ungraded
+            // global source supplies both the base and brightness reference.
+            bool previewRecipeGpu = allowPreviewRecipeGpu && !applyRecipeTone && !daySideDetail && blend.HasValue
+                && archivePhoto == null && composition is { CanProjectSingleSource: true }
+                && wacGrade == null && kaguyaGrade == null;
+            var projected = !vectorBase && (composition == null || previewRecipeGpu) && detail && gpuPhoto && polarContribution == null
+                ? LunarGpuPhoto.TryRender(projection, bounds, width, height, texture,
+                    previewRecipeGpu ? composition.GpuDetail : asset, blend.HasValue ? contrastTone : tone,
                     wacPhoto, polarPhoto, regionalPhoto, regionalReduction, daySideDetail, nightVision && displayGrade == null, token, blend,
                     filterDegrees, broadNasa, calibration, detailFloor, allowGlobeGpu)
                 : null;
@@ -351,6 +358,9 @@ namespace Zakfo.Unphased.Features.atlas {
             internal PhotoTexture Reference { get; }
             internal LunarAtlasAssets.NasaAsset ReferenceAsset { get; }
             internal LunarPhotoTone.Grade? BroadGrade { get; }
+            internal bool CanProjectSingleSource => layers.Count == 1 && layers[0].Grade == null
+                && (Reference == null || Reference == Main);
+            internal LunarAtlasAssets.NasaAsset GpuDetail => layers[0].Tiles == null ? null : Main.DetailAsset;
 
             internal RecipePhoto(LunarLayerRecipe recipe, double zoom, bool detail, double pixelSize) {
                 try {

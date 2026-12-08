@@ -169,11 +169,13 @@ internal static class LunarArchiveCachePreview {
         var photos = LunarLayerRecipe.Layers(recipe.Photos, LunarAtlasAssets.PhotoOptions, zoom);
         var blend = LunarPhotoBlend.AtZoom(zoom);
         float archiveWeight = recipe.ArchivePhoto.Weight(zoom);
-        bool regionalBlend = (blend.Wac > 0 && (wac != null || regional is { IsKaguya: false }))
-            || (blend.UsesKaguya && regional is { IsKaguya: true })
-            || (archiveWeight > 0 && recipe.ArchiveLayers?.Any(LunarArchiveRasterSet.IsPhoto) == true);
+        bool archiveBlend = archiveWeight > 0 && recipe.ArchiveLayers?.Any(LunarArchiveRasterSet.IsPhoto) == true;
+        bool regionalBlend = archiveBlend || (blend.Wac > 0 && (wac != null || regional is { IsKaguya: false }))
+            || (blend.UsesKaguya && regional is { IsKaguya: true });
         var gpuPreparation = gpu && fallback != null ? LunarGpuPhoto.Warm(tileLimitMiB: 512) : null;
-        bool gpuReady = gpuPreparation is { IsCompletedSuccessfully: true } && LunarGpuPhoto.Adapter != null;
+        bool gpuInitializing = gpuPreparation is { IsCompleted: false };
+        bool gpuReady = !gpuInitializing && gpuPreparation is { IsCompletedSuccessfully: true }
+            && LunarGpuPhoto.Adapter != null;
         var metrics = new List<LunarGpuPhotoStatistics>();
 
         LunarAtlasRenderer.PhotoFrame Project(LunarAtlasAssets.NasaAsset asset, bool requireGpu) {
@@ -188,7 +190,8 @@ internal static class LunarArchiveCachePreview {
         var backdrop = recipe.VectorBase ? LunarVectorMap.RenderBackdrop(frame, crop, width, height) : null;
         var baseFrame = fallback == null ? default : Project(fallback, requireGpu: false);
         Save(backdrop ?? baseFrame.Unlit, output, "base.png");
-        var merged = gpuReady && !regionalBlend ? ProjectGlobalStack() : null;
+        BitmapSource merged = null;
+        if (gpuReady && !archiveBlend) merged = regionalBlend ? ProjectRegionalStack() : ProjectGlobalStack();
         var raw = merged ?? LunarAtlasRenderer.RenderPhoto(frame, crop, width, height, token, false, null, null,
             detail: true, regionalPhoto: regional, wacPhoto: wac, blend: blend, recipeZoom: zoom, applyRecipeTone: false).Unlit;
         Save(raw, output, "blend-raw.png");
@@ -223,7 +226,7 @@ internal static class LunarArchiveCachePreview {
             }
             Save(result, output, "blend.png");
         }
-        using var archivePhoto = archiveWeight > 0 && recipe.ArchiveLayers?.Any(LunarArchiveRasterSet.IsPhoto) == true
+        using var archivePhoto = archiveBlend
             ? new LunarArchiveRasterSet(recipe.ArchiveLayers, photo: true) : null;
         var archivePhotosAtCentre = new HashSet<string>();
         archivePhoto?.Photo(latitude, longitude, 0, vertical / height, archivePhotosAtCentre);
@@ -231,12 +234,12 @@ internal static class LunarArchiveCachePreview {
             preset, sunAltitude = altitude, latitude, longitude, zoom, width, height, lighting, archivePhotosAtCentre,
             previewRender = new {
                 reference = recipe.VectorBase ? "vector" : baseFrame.UsedGpu ? "GPU" : "CPU",
-                merged = merged != null ? "GPU photo" : "CPU",
+                merged = merged == null ? "CPU" : regionalBlend ? "GPU regional photo" : "GPU photo",
                 adapter = gpu ? LunarGpuPhoto.Adapter : null,
                 fallback = !gpu || merged != null ? null : recipe.VectorBase ? "Vector-backed recipe" :
-                    regionalBlend ? "Regional imagery blending uses the CPU" :
-                    gpuPreparation is { IsCompleted: false } ? "GPU initializing" :
-                    !gpuReady ? "GPU unavailable" : "GPU projection fell back",
+                    gpuInitializing ? "GPU initializing" :
+                    !gpuReady ? "GPU unavailable" :
+                    regionalBlend ? "Regional recipe or GPU budget requires CPU blending" : "GPU projection fell back",
                 uploadedTiles = metrics.Sum(item => item.UploadedTiles),
                 reusedTiles = metrics.Sum(item => Math.Max(0, item.RequestedTiles - item.UploadedTiles)),
                 peakTileMiB = metrics.Count == 0 ? 0 : metrics.Max(item => item.AllocatedMiB),
@@ -255,6 +258,15 @@ internal static class LunarArchiveCachePreview {
             regionalTransitions = new { wac = blend.Wac, kaguyaDetail = blend.KaguyaDetail, kaguyaLight = blend.KaguyaLuminosity },
             luminancePassthrough = blend.Luminosity
         }));
+
+        BitmapSource ProjectRegionalStack() {
+            var projected = LunarAtlasRenderer.RenderPhoto(frame, crop, width, height, token, false, null, null,
+                detail: true, regionalPhoto: regional, wacPhoto: wac, gpuPhoto: true, blend: blend, requireGpuPhoto: true,
+                recipeZoom: zoom, applyRecipeTone: false, allowGlobeGpu: true, allowPreviewRecipeGpu: true);
+            if (!projected.UsedGpu) return null;
+            metrics.Add(LunarGpuPhoto.LastFrame);
+            return projected.Unlit;
+        }
 
         BitmapSource ProjectGlobalStack() {
             if (photos.Count == 0) return null;
