@@ -51,10 +51,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 host.Width = (viewportWidth + 48) / dpi.DpiScaleX;
                 host.Height = (viewportHeight + 270) / dpi.DpiScaleY;
                 target.RenderMode = RenderMode.SoftwareOnly;
-                PluginSettings.Shared?.Dispose();
-                var panel = new PlannerDockableVM(ProfilesWithNoSite(),
-                    new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
-                using var settings = panel.AtlasSettings;
+                var profile = ProfilesWithNoSite();
+                using var settings = new PluginSettings(profile, Path.Combine(output, "settings.json"));
+                settings.Initialize();
+                var panel = new PlannerDockableVM(profile,
+                    new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object, null, settings);
                 settings.SiteLatOverride = "50.0755";
                 settings.SiteLonOverride = "14.4378";
                 settings.AtlasGpuPhoto = settings.AtlasGpuRelief = false;

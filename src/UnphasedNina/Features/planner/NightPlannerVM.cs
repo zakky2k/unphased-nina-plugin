@@ -90,10 +90,12 @@ namespace Zakfo.Unphased.Features.planner {
 
         public NightPlannerVM(PluginSettings settings) : this(settings, null) { }
 
-        internal NightPlannerVM(PluginSettings settings, Func<FramingTarget, CatalogMatch> resolveTargetCatalog) {
+        internal NightPlannerVM(PluginSettings settings, Func<FramingTarget, CatalogMatch> resolveTargetCatalog,
+            Func<OverlayChoice, Site, DateTimeOffset, double> overlayAltitude = null) {
             this.settings = settings;
             ui = Dispatcher.CurrentDispatcher;
             this.resolveTargetCatalog = resolveTargetCatalog;
+            this.overlayAltitude = overlayAltitude ?? CalculateOverlayAltitude;
             selectedDate = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, settings.ObservatoryTimeZone).Date;
             Nights = new ObservableCollection<NightRowVM>();
             InitializeOverlays();

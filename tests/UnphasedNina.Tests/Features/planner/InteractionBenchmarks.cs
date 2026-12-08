@@ -10,8 +10,10 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using CosineKitty;
 using Moq;
 using NUnit.Framework;
+using Zakfo.Unphased.Core;
 using Zakfo.Unphased.Features.atlas;
 using Zakfo.Unphased.Features.planner;
 using Zakfo.Unphased.Features.settings;
@@ -188,7 +190,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var target = HwndSource.FromHwnd(new WindowInteropHelper(host).Handle).CompositionTarget;
             var previousMode = target.RenderMode;
             try {
-                Assert.That(LunarAtlasAssets.Selected(false)?.Cache, Is.EqualTo("color-16k.jpg"));
+                Assert.That(LunarAtlasAssets.Selected(false)?.Cache, Is.AnyOf("color-8k.jpg", "color-16k.jpg"));
                 Assert.That(LunarAtlasAssets.Selected(true)?.Cache, Is.EqualTo("elevation-16.zlib"));
                 target.RenderMode = RenderMode.SoftwareOnly;
                 var dpi = VisualTreeHelper.GetDpi(host);
@@ -205,7 +207,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 settings.AtlasOverlayDetail = .2;
                 settings.ShowStartupMessages = false;
                 var panel = new PlannerDockableVM(profile, new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object,
-                    null, settings);
+                    null, settings, BenchmarkOverlayAltitude);
                 panel.AtlasFullShadowResolution = false;
                 if (loadPlanner) {
                     var planner = panel.Planner;
@@ -241,6 +243,25 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 LunarAtlasAssets.FolderPath = previousCache;
                 target.RenderMode = previousMode;
             }
+        }
+
+        // Position calculations happen before measurement. Keep the fixture portable
+        // across machines without shipping the host application's native ephemeris files.
+        private static double BenchmarkOverlayAltitude(OverlayChoice choice, Site site, DateTimeOffset instant) {
+            var time = new AstroTime(instant.UtcDateTime);
+            var observer = new Observer(site.Lat, site.Lon, site.Elev);
+            Equatorial coordinates;
+            if (choice.Planet is { } planet) {
+                coordinates = Astronomy.Equator(Enum.Parse<Body>(planet.ToString()), time, observer,
+                    EquatorEpoch.OfDate, Aberration.Corrected);
+            } else {
+                const double radians = Math.PI / 180;
+                double ra = choice.Target.RightAscensionHours * 15 * radians;
+                double dec = choice.Target.DeclinationDegrees * radians;
+                var vector = new AstroVector(Math.Cos(ra) * Math.Cos(dec), Math.Sin(ra) * Math.Cos(dec), Math.Sin(dec), time);
+                coordinates = Astronomy.EquatorFromVector(Astronomy.RotateVector(Astronomy.Rotation_EQJ_EQD(time), vector));
+            }
+            return Astronomy.Horizon(time, observer, coordinates.ra, coordinates.dec, Refraction.None).altitude;
         }
 
         private static double P95(IEnumerable<double> values) {

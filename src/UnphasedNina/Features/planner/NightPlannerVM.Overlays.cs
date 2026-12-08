@@ -19,6 +19,7 @@ namespace Zakfo.Unphased.Features.planner {
         };
         private readonly ObservableCollection<OverlayChoice> targets = new();
         private readonly Func<FramingTarget, CatalogMatch> resolveTargetCatalog;
+        private readonly Func<OverlayChoice, Site, DateTimeOffset, double> overlayAltitude;
         private readonly HashSet<(OverlayChoice Choice, FramingTarget Target)> pendingCatalogLookups = new();
         private readonly SemaphoreSlim overlayWorker = new(1);
         private IReadOnlyList<OverlayTrack> overlayTracks = Array.Empty<OverlayTrack>();
@@ -259,6 +260,10 @@ namespace Zakfo.Unphased.Features.planner {
             RaisePropertyChanged(nameof(OverlayTracks));
         }
 
+        private static double CalculateOverlayAltitude(OverlayChoice choice, Site site, DateTimeOffset time) =>
+            choice.Planet is { } planet ? OverlayEphemeris.PlanetAltitude(planet, site, time)
+                : OverlayEphemeris.TargetAltitude(choice.Target, site, time);
+
         private void RefreshOverlays() {
             RefreshLunarOccultations();
             int revision = Interlocked.Increment(ref overlayRevision);
@@ -287,9 +292,7 @@ namespace Zakfo.Unphased.Features.planner {
                             for (var time = first; ; time = time.AddMinutes(NightCalculator.SunGridMin)) {
                                 if (revision != Volatile.Read(ref overlayRevision)) return;
                                 var sampleTime = time < last ? time : last;
-                                var altitude = choice.Planet is { } planet
-                                    ? OverlayEphemeris.PlanetAltitude(planet, row.Payload.Location, sampleTime)
-                                    : OverlayEphemeris.TargetAltitude(choice.Target, row.Payload.Location, sampleTime);
+                                var altitude = overlayAltitude(choice, row.Payload.Location, sampleTime);
                                 if (!double.IsFinite(altitude)) throw new InvalidOperationException("Altitude is unavailable.");
                                 samples.Add((sampleTime, altitude));
                                 // Cache each hour and interpolate the glyph appearance between samples.

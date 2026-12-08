@@ -82,9 +82,11 @@ namespace Zakfo.Unphased.Features.atlas {
         private bool clearGpuOnFrame;
         private bool IsPhoto => globe.HasValue ? globePhoto : photoMode;
         private bool GlobePreview => rotateDrag && movedDuringDrag && globe.HasValue;
-        internal bool IsPhotoViewportSettled => displayed is { Photo: true, Preview: false } && IsPhoto &&
-            pending == null && !detailTimer.IsEnabled && detailPending == null && detailPlacement?.Zoom == dock?.AtlasZoom &&
-            Detail.Source != null && !reliefTimer.IsEnabled && shadowPending == null && !NeededShadow().HasValue;
+        internal bool IsPhotoViewportSettled => dock is { } active && displayed is { Photo: true, Preview: false } &&
+            IsPhoto && pending == null && !detailTimer.IsEnabled && detailPending == null &&
+            (!NeedsPhotoDetail(active.AtlasZoom, FitDiameter * active.AtlasZoom) ||
+                (detailPlacement?.Zoom == active.AtlasZoom && Detail.Source != null)) &&
+            !reliefTimer.IsEnabled && shadowPending == null && !NeededShadow().HasValue;
 
         // The dock hosts these controls in its wrapping header. The Atlas view still
         // owns their namescope and rendering handlers.
@@ -746,9 +748,7 @@ namespace Zakfo.Unphased.Features.atlas {
             VectorFallback.SetViewport(center + pan, radius, resizing);
             if (resizing) return;
             ScheduleShadowRefresh();
-            bool needsDetail = IsPhoto && !GlobePreview && projection.HasValue && radius > 0 && dock != null &&
-                (LunarLayerRecipe.Active != null || zoom > 1.05 ||
-                    diameter * VisualTreeHelper.GetDpi(Viewport).DpiScaleX > LunarAtlasRenderer.FrameSize);
+            bool needsDetail = NeedsPhotoDetail(zoom, diameter);
             bool keepPreview = needsDetail && detailPlacement is { } preview &&
                 (LunarLayerRecipe.Active == null ? CanPreviewAtZoom(preview.Zoom, zoom) : preview.Zoom == zoom);
             ClearDetail(keepImage: keepPreview);
@@ -757,6 +757,11 @@ namespace Zakfo.Unphased.Features.atlas {
                 !TryRestorePhoto(projection.Value, visible, zoom, LunarGpuPhoto.AvailableMemoryMiB))
                 detailTimer.Start();
         }
+
+        private bool NeedsPhotoDetail(double zoom, double diameter) =>
+            IsPhoto && !GlobePreview && projection.HasValue && diameter > 0 && dock != null &&
+            (LunarLayerRecipe.Active != null || zoom > 1.05 ||
+                diameter * VisualTreeHelper.GetDpi(Viewport).DpiScaleX > LunarAtlasRenderer.FrameSize);
 
         private static bool CanPreviewAtZoom(double previous, double next) =>
             // Keep the last crop anchored to the ground during motion. Drop it when zooming out

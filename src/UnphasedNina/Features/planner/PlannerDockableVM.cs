@@ -26,6 +26,7 @@ namespace Zakfo.Unphased.Features.planner {
         private readonly PluginSettings settings;
         private readonly ITelescopeMediator telescope;
         private readonly IFramingAssistantVM framingAssistant;
+        private readonly Func<OverlayChoice, Zakfo.Unphased.Core.Site, DateTimeOffset, double> overlayAltitude;
 
         private NightPlannerVM planner;
         private IRelayCommand prev, next, tonight, scrubBack, scrubForward, scrubClear, zoomOut, zoomIn, resetZoom;
@@ -36,13 +37,15 @@ namespace Zakfo.Unphased.Features.planner {
             : this(profileService, telescope, framingAssistant, PluginSettings.For(profileService)) { }
 
         internal PlannerDockableVM(IProfileService profileService, ITelescopeMediator telescope,
-            IFramingAssistantVM framingAssistant, PluginSettings settings) : base(profileService) {
+            IFramingAssistantVM framingAssistant, PluginSettings settings,
+            Func<OverlayChoice, Zakfo.Unphased.Core.Site, DateTimeOffset, double> overlayAltitude = null) : base(profileService) {
             // For(), not an import: N.I.N.A. composes the manifest and the parts of a plugin
             // in two different containers, so an imported part would be a second settings
             // object that the options page never writes to.
             this.settings = settings;
             this.telescope = telescope;
             this.framingAssistant = framingAssistant;
+            this.overlayAltitude = overlayAltitude;
             // The manifest title, not a literal: N.I.N.A. draws the plugin list, the store page and
             // the caption above its Options from the same string, so a second copy here could fall
             // behind it. The title is display text only - the dock layout N.I.N.A. saves per profile
@@ -64,7 +67,7 @@ namespace Zakfo.Unphased.Features.planner {
         public NightPlannerVM Planner {
             get {
                 if (planner != null) return planner;
-                planner = new NightPlannerVM(settings, TargetCatalog.FindMatch);
+                planner = new NightPlannerVM(settings, TargetCatalog.FindMatch, overlayAltitude);
                 planner.PropertyChanged += (_, e) => {
                     if (!IsPlannerActive) return;
                     if (e.PropertyName == nameof(NightPlannerVM.CanZoomIn)) {
