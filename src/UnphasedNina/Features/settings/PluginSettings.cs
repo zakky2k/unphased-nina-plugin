@@ -148,11 +148,13 @@ namespace Zakfo.Unphased.Features.settings {
         private void OnChartDefaultsChanged(object sender, System.ComponentModel.PropertyChangedEventArgs args) => SaveGlobal();
 
         [ImportingConstructor]
-        public PluginSettings(IProfileService profiles) {
+        public PluginSettings(IProfileService profiles) : this(profiles, null) { }
+
+        internal PluginSettings(IProfileService profiles, string settingsPath) {
             this.profiles = profiles;
             var id = new Plugin().Identifier;
             profileOptions = new PluginOptionsAccessor(profiles, Guid.Parse(id));
-            globalPath = Path.Combine(CoreUtil.APPLICATIONTEMPPATH, "PluginSettings", id, "settings.json");
+            globalPath = settingsPath ?? Path.Combine(CoreUtil.APPLICATIONTEMPPATH, "PluginSettings", id, "settings.json");
             Groups = new GroupExpansionState(SaveGlobal);
         }
 

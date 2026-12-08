@@ -33,11 +33,14 @@ namespace Zakfo.Unphased.Features.planner {
         [ImportingConstructor]
         public PlannerDockableVM(IProfileService profileService, ITelescopeMediator telescope,
             [Import(AllowDefault = true)] IFramingAssistantVM framingAssistant = null)
-            : base(profileService) {
+            : this(profileService, telescope, framingAssistant, PluginSettings.For(profileService)) { }
+
+        internal PlannerDockableVM(IProfileService profileService, ITelescopeMediator telescope,
+            IFramingAssistantVM framingAssistant, PluginSettings settings) : base(profileService) {
             // For(), not an import: N.I.N.A. composes the manifest and the parts of a plugin
             // in two different containers, so an imported part would be a second settings
             // object that the options page never writes to.
-            this.settings = PluginSettings.For(profileService);
+            this.settings = settings;
             this.telescope = telescope;
             this.framingAssistant = framingAssistant;
             // The manifest title, not a literal: N.I.N.A. draws the plugin list, the store page and

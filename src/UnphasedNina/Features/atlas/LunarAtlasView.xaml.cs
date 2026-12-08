@@ -82,6 +82,9 @@ namespace Zakfo.Unphased.Features.atlas {
         private bool clearGpuOnFrame;
         private bool IsPhoto => globe.HasValue ? globePhoto : photoMode;
         private bool GlobePreview => rotateDrag && movedDuringDrag && globe.HasValue;
+        internal bool IsPhotoViewportSettled => displayed is { Photo: true, Preview: false } && IsPhoto &&
+            pending == null && !detailTimer.IsEnabled && detailPending == null && detailPlacement?.Zoom == dock?.AtlasZoom &&
+            Detail.Source != null && !reliefTimer.IsEnabled && shadowPending == null && !NeededShadow().HasValue;
 
         // The dock hosts these controls in its wrapping header. The Atlas view still
         // owns their namescope and rendering handlers.
@@ -1131,9 +1134,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnPanStart(object sender, MouseButtonEventArgs e) {
             if (dock == null || !projection.HasValue || !Viewport.CaptureMouse()) return;
-            dragStart = dragPosition = e.GetPosition(Viewport);
-            movedDuringDrag = false;
-            rotateDrag = globe.HasValue && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+            BeginDrag(e.GetPosition(Viewport), !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
             Viewport.Cursor = rotateDrag ? Cursors.Hand : Cursors.SizeAll;
             e.Handled = true;
         }
@@ -1142,8 +1143,17 @@ namespace Zakfo.Unphased.Features.atlas {
             var cursor = e.GetPosition(Viewport);
             var coordinates = Map.CoordinatesAt(cursor);
             dock?.SetAtlasConsoleCursor(coordinates is { } p ? LunarCoordinates(p.Latitude, p.Longitude) : string.Empty);
-            if (!Viewport.IsMouseCaptured ||
-                (!movedDuringDrag && (cursor - dragStart).LengthSquared < 16)) return;
+            if (Viewport.IsMouseCaptured) MoveDrag(cursor);
+        }
+
+        internal void BeginDrag(Point cursor, bool allowRotation) {
+            dragStart = dragPosition = cursor;
+            movedDuringDrag = false;
+            rotateDrag = globe.HasValue && allowRotation;
+        }
+
+        internal void MoveDrag(Point cursor) {
+            if (!movedDuringDrag && (cursor - dragStart).LengthSquared < 16) return;
             movedDuringDrag = true;
             var delta = cursor - dragPosition;
             dragPosition = cursor;
@@ -1168,9 +1178,13 @@ namespace Zakfo.Unphased.Features.atlas {
               (feature.Diameter > 0 ? $" · {feature.Diameter:0.#} km" : string.Empty));
 
         private void OnPanCaptureLost(object sender, MouseEventArgs e) {
+            Viewport.Cursor = null;
+            EndDrag();
+        }
+
+        internal void EndDrag() {
             bool rotated = GlobePreview;
             rotateDrag = false;
-            Viewport.Cursor = null;
             if (rotated) RequestFrame();
         }
         // No MouseLeave clear: the cursor readout keeps the last hovered point after the pointer
