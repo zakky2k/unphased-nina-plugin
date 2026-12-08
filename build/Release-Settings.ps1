@@ -29,7 +29,7 @@ function Get-ReleaseSettings {
 function Export-ReleaseSource([string]$Root, [string]$Commit, [string]$Prefix, [string]$OutputPath) {
     # Keep the source, dependencies, and build inputs needed for the plugin. The working
     # changelog, catalogue history, benchmarks, and the standalone viewer are separate.
-    $inputs = @('src', 'build', 'assets', 'global.json', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt')
+    $inputs = @('src', 'build', 'assets', 'global.json', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'docs/PLUGIN-VERIFICATION.md')
     & git -C $Root archive --format=zip "--prefix=$Prefix/" "--output=$OutputPath" $Commit -- @inputs
     if ($LASTEXITCODE) { throw 'Could not archive the committed plugin source.' }
 }

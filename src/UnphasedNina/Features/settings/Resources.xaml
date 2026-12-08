@@ -402,10 +402,8 @@
                               ToolTip="Show the quick introduction in the Unphased Nights panel."
                               IsChecked="{Binding Settings.ShowStartupMessages, Mode=TwoWay}"/>
                     <TextBlock TextWrapping="Wrap" Margin="0,6,0,0">
-                        Written and maintained by zakky2k. The source, the issue tracker and the releases are on
-                        <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-nina-plugin">GitHub</Hyperlink>,
-                        and every build is listed in the
-                        <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://raw.githubusercontent.com/zakky2k/unphased-nina-plugin/main/CHANGELOG.md">change log</Hyperlink>.
+                        Written and maintained by zakky2k. The matching source snapshot and notes for each version are available on the
+                        <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-nights-plugin-release/releases">GitHub releases page</Hyperlink>.
                     </TextBlock>
 
                     <TextBox Style="{StaticResource SelectableTextStyle}" Text="Development status" FontWeight="Bold" Margin="0,10,0,0" />
@@ -450,10 +448,6 @@
                              Text="Robbins crater overlay benchmark at 900 × 700 with all overlay details enabled. Over 25 nearby pans, caching reduced the median from 88.7 to 49.4 ms and the 95th percentile from 125.8 to 64.0 ms. The first capture that built the cache took 180 ms." />
                     <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
                              Text="WPF test harness, median total over 32 resize steps. Night Planner went from 153 ms with full redraws to 137 ms with previews, vector Atlas from 1,085 to 300 ms, and Photo from 952 to 398 ms." />
-                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PrimaryBrush}">
-                        <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-nina-plugin/blob/main/docs/LUNAR-ATLAS-VALIDATION.md">Benchmark conditions and reproduction steps</Hyperlink>
-                    </TextBlock>
-
                     <planner:ControlGroup Header="PERFORMANCE COMPARISON" Status="{x:Null}" IsExpanded="False"
                                           IsVisibleChanged="ResetPerformanceComparisonWhenHidden"
                                           Margin="0,12,0,0" HorizontalAlignment="Left" MaxWidth="840"

@@ -31,7 +31,8 @@ if ($LASTEXITCODE -or [string]::IsNullOrWhiteSpace($assemblyName)) { throw 'Coul
 $basename = "$assemblyName.$($settings.Version)"
 $sourceName = "$basename-source"
 $notesName = "$basename-notes.md"
-$metadata = @("-p:Version=$($settings.Version)", "-p:SourceRevisionId=$sourceCommit",
+# The public source is a versioned archive. Debug symbols can resolve a local extracted copy.
+$metadata = @("-p:Version=$($settings.Version)", "-p:SourceRevisionId=$sourceCommit", "-p:EnableSourceLink=false",
     "-p:RepositoryUrl=$($settings.Homepage)", "-p:PluginHomepage=$($settings.Homepage)",
     "-p:PluginChangelogUrl=$($settings.DownloadBase)/$notesName", "-p:PluginFeaturedImageUrl=$($settings.FeaturedImage)")
 Invoke-Dotnet @('restore', $solution)
