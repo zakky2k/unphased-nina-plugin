@@ -322,6 +322,15 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var ofDate = Astronomy.EquatorFromVector(Astronomy.RotateVector(Astronomy.Rotation_EQJ_EQD(astroTime), equatorialVector));
             foreach (var site in new[] { new Site(50.088, 14.421), new Site(-33.869, 151.209) }) {
                 var observer = new Observer(site.Lat, site.Lon, site.Elev);
+                var ninaObserver = new ObserverInfo { Latitude = site.Lat, Longitude = site.Lon, Elevation = site.Elev };
+                var utc = astroTime.ToUtcDateTime();
+                var instant = new DateTimeOffset(utc);
+                // Astronomy Engine supplies airless Sun and Moon altitudes for the planner.
+                // N.I.N.A. uses NOVAS, with a different apparent-coordinate convention.
+                Assert.That(OverlayEphemeris.SolarHorizontal(NOVAS.Body.Sun, site, instant).Altitude,
+                    Is.EqualTo(AstroUtil.GetSunAltitude(utc, ninaObserver)).Within(.05), $"Sun at {site}");
+                Assert.That(OverlayEphemeris.SolarHorizontal(NOVAS.Body.Moon, site, instant).Altitude,
+                    Is.EqualTo(AstroUtil.GetMoonAltitude(utc, ninaObserver)).Within(.05), $"Moon at {site}");
                 foreach (var (planet, body) in new[] { (NOVAS.Body.Mercury, Body.Mercury), (NOVAS.Body.Venus, Body.Venus),
                     (NOVAS.Body.Mars, Body.Mars), (NOVAS.Body.Jupiter, Body.Jupiter), (NOVAS.Body.Saturn, Body.Saturn),
                     (NOVAS.Body.Uranus, Body.Uranus), (NOVAS.Body.Neptune, Body.Neptune) }) {
