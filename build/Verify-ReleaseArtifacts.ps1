@@ -2,36 +2,52 @@
 param(
     [Parameter(Mandatory)][string]$Directory,
     [Parameter(Mandatory)][string]$Tag,
-    [Parameter(Mandatory)][string]$Repository,
+    [string]$Repository = 'zakky2k/unphased-nights-plugin-release',
     [ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$AssemblyName = 'UnphasedNina',
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit,
     [ValidateSet('Release','Beta')][string]$Channel = 'Release'
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/Release-Settings.ps1"
+. "$PSScriptRoot/Atlas-PackageCache.ps1"
 $settings = Get-ReleaseSettings -Tag $Tag -Repository $Repository -Channel $Channel
 $archiveName = "$AssemblyName.$($settings.Version).zip"
 $archivePath = Join-Path $Directory $archiveName
 $manifestPath = Join-Path $Directory "$AssemblyName.$($settings.Version).manifest.json"
+$sourceName = "$AssemblyName.$($settings.Version)-source"
+$sourcePath = Join-Path $Directory "$sourceName.zip"
 $json = Get-Content -LiteralPath $manifestPath -Raw
 if (!(Test-Json -Json $json -SchemaFile "$PSScriptRoot/vendor/manifest.schema.json")) { throw 'Invalid manifest.' }
 $manifest = $json | ConvertFrom-Json
 $version = "$($manifest.Version.Major).$($manifest.Version.Minor).$($manifest.Version.Patch).$($manifest.Version.Build)"
 if ($version -ne $settings.Version) { throw 'Manifest version differs from tag.' }
-$repositoryUrl = "https://github.com/$Repository"
-$expectedUrl = "$repositoryUrl/releases/download/$Tag/$archiveName"
-if ($manifest.Repository -ne $repositoryUrl -or $manifest.Channel -ne $Channel -or $manifest.License -ne 'MPL-2.0') { throw 'Unexpected release metadata.' }
+$expectedUrl = "$($settings.DownloadBase)/$archiveName"
+$sourceUrl = "$($settings.DownloadBase)/$sourceName.zip"
+if ($manifest.Repository -ne $settings.Homepage -or $manifest.Homepage -ne $settings.Homepage -or
+    $manifest.ChangelogURL -ne "$($settings.DownloadBase)/$AssemblyName.$($settings.Version)-notes.md" -or
+    $manifest.Descriptions.FeaturedImageURL -ne $settings.FeaturedImage -or
+    $manifest.Identifier -ne '09572065-E196-4DBA-B954-48F84B351DD1' -or
+    $manifest.Channel -ne $Channel -or $manifest.License -ne 'MPL-2.0') { throw 'Unexpected release metadata.' }
 if ($manifest.Name -eq 'My NINA Plugin' -or $manifest.Author -eq 'Plugin Author') { throw 'Set your plugin display name and author in Plugin.props before releasing.' }
 if ($manifest.Installer.URL -ne $expectedUrl -or $manifest.Installer.Type -ne 'ARCHIVE' -or $manifest.Installer.ChecksumType -ne 'SHA256') { throw 'Unexpected installer metadata.' }
 if ((Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash -ne $manifest.Installer.Checksum) { throw 'Archive checksum differs from manifest.' }
 
 $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $archivePath).Path)
 try {
-    $expectedFiles = @("$AssemblyName.dll", "$AssemblyName.pdb", 'UnphasedCore.dll', 'astronomy.dll', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt')
-    if ($archive.Entries.Count -ne $expectedFiles.Count -or
-        (Compare-Object -ReferenceObject $expectedFiles -DifferenceObject @($archive.Entries.FullName) -CaseSensitive)) {
+    $expectedFiles = @("$AssemblyName.dll", "$AssemblyName.pdb", 'UnphasedCore.dll', 'astronomy.dll', 'LICENSE.txt',
+        'THIRD-PARTY-NOTICES.txt', 'SOURCE.txt')
+    $pluginFiles = @($archive.Entries.FullName | Where-Object { !$_.StartsWith($AtlasPackagePrefix, [StringComparison]::Ordinal) })
+    if ($pluginFiles.Count -ne $expectedFiles.Count -or
+        (Compare-Object -ReferenceObject $expectedFiles -DifferenceObject $pluginFiles -CaseSensitive)) {
         throw 'Unexpected files in the installer archive.'
     }
+    Test-AtlasPackageCache $archive
+    $reader = [IO.StreamReader]::new($archive.GetEntry('SOURCE.txt').Open())
+    try {
+        if ($sourceUrl -cnotin @($reader.ReadToEnd() -split '\r?\n')) {
+            throw 'The installer source notice does not link to the matching versioned source ZIP.'
+        }
+    } finally { $reader.Dispose() }
 
     $reader = [IO.StreamReader]::new($archive.GetEntry('LICENSE.txt').Open())
     try {
@@ -54,4 +70,11 @@ try {
         }
     } finally { [IO.File]::Delete($dll) }
 } finally { $archive.Dispose() }
-Write-Host 'Verified release archive and manifest.'
+$expectedSource = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName() + '.zip')
+try {
+    Export-ReleaseSource -Root (Split-Path $PSScriptRoot) -Commit $SourceCommit -Prefix $sourceName -OutputPath $expectedSource
+    if ((Get-FileHash -LiteralPath $sourcePath).Hash -ne (Get-FileHash -LiteralPath $expectedSource).Hash) {
+        throw 'The source snapshot differs from the commit used for the installer.'
+    }
+} finally { [IO.File]::Delete($expectedSource) }
+Write-Host 'Verified the installer, NINA manifest, plugin identity and matching source snapshot.'

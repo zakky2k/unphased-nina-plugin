@@ -177,8 +177,10 @@ public sealed class LunarRenderBenchmark {
         try {
             foreach (var input in inputs) input.CopyTo(Path.Combine(scratch, input.Name));
             LunarAtlasAssets.FolderPath = scratch;
-            for (int i = 0; i < wacProducts.Length; i++)
-                wacProducts[i].ImportAsync(wacInputs[i].FullName, null!, CancellationToken.None).GetAwaiter().GetResult();
+            for (int i = 0; i < wacProducts.Length; i++) {
+                LunarPolarPhoto.VerifyInstalledArchive(wacInputs[i].FullName, CancellationToken.None, wacProducts[i]);
+                File.Copy(wacInputs[i].FullName, wacProducts[i].InstalledPath);
+            }
             foreach (var key in overlays) {
                 var photo = key == LunarRegionalPhoto.NativeKaguya.Key
                     ? LunarPolarPhoto.OpenRegional(LunarPolarPhoto.CachePath(key), LunarRegionalPhoto.NativeKaguya)

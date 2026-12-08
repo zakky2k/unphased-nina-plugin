@@ -10,10 +10,14 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -35,9 +39,90 @@ namespace Zakfo.Unphased.Tests.Features.planner {
     [NonParallelizable, Apartment(ApartmentState.STA)]
     public partial class PlannerPanelWiringTests {
         private Window host;
+        private string previousCacheFolder;
+
+        [Test]
+        public void StartupIntroductionShowsClosesAndCanBeShownAgain() {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(),
+                new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            bool originalChoice = settings.ShowStartupMessages;
+            try {
+                settings.ShowStartupMessages = true;
+                var root = Panel(panel);
+                var intro = (Border)root.FindName("StartupIntro");
+                var close = (Button)root.FindName("DismissStartupIntro");
+                Assert.That(intro.IsVisible, Is.True);
+                close.Command.Execute(null);
+                Assert.That(intro.Visibility, Is.EqualTo(Visibility.Collapsed));
+                settings.ShowStartupMessages = true;
+                Assert.That(intro.IsVisible, Is.True);
+            } finally {
+                settings.ShowStartupMessages = originalChoice;
+            }
+        }
+
+        [Test]
+        public void ScrubbingKeepsOverlayLegendAndChartElementsInPlace() {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(),
+                new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            var planner = panel.Planner;
+            planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            planner.SelectedDate = PlannerFixture.Local(2026, 11, 25, 0, 0);
+            var root = Panel(panel);
+            OpenGroups(root, "OVERLAYS", "CHART ELEMENTS");
+            var legend = (ItemsControl)root.FindName("OverlayLegend");
+            var overlays = Group(root, "OVERLAYS");
+            var controls = Group(root, "CHART ELEMENTS");
+            var times = new[] { 0, 60, 120, 180, 240 };
+            double[] altitudes = { -89.9, -9.1, 0, 9.9, 10 };
+            var choices = planner.Planets.Where(choice => choice.Planet.HasValue).Take(5)
+                .Concat(new[] { new OverlayChoice("California Nebula", 7), new OverlayChoice("M 31", 8) }).ToArray();
+            var tracks = choices.Select((choice, index) => new OverlayTrack(choice,
+                times.Select((minutes, i) => (planner.SelectedNight.Chart.TimeAtMinutes(minutes),
+                    altitudes[(i + index) % altitudes.Length])).ToArray(),
+                string.Empty, new Dictionary<DateTimeOffset, BodyIllumination>())).ToArray();
+            typeof(NightPlannerVM).GetMethod("PublishTracks", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(planner, new object[] { tracks });
+
+            var entries = planner.OverlayLegend.ToArray();
+            foreach (double dockWidth in new[] { 1250, 560 }) {
+                host.Width = dockWidth;
+                planner.ClearScrub();
+                host.UpdateLayout();
+                var chartPosition = controls.TranslatePoint(new Point(), root);
+                var overlayWidth = overlays.ActualWidth;
+                var rows = Visual<OverlayAltitudeReadout>(legend).ToArray();
+                Assert.That(rows, Has.Length.EqualTo(choices.Length));
+                var positions = rows.Select(row => row.TranslatePoint(new Point(), legend)).ToArray();
+                var widths = rows.Select(row => row.ActualWidth).ToArray();
+                if (dockWidth == 560)
+                    Assert.That(positions.Select(position => position.Y).Distinct().Count(), Is.GreaterThan(1),
+                        "the narrow dock wraps the legend into multiple rows");
+                foreach (var time in times) {
+                    planner.SetMouseScrub(time);
+                    host.UpdateLayout();
+                    Assert.That(entries[0].Altitude, Is.EqualTo(OverlayLegendEntry.FormatAltitude(
+                        altitudes[Array.IndexOf(times, time)], System.Globalization.CultureInfo.CurrentCulture)));
+                    Assert.That(((TextBlock)rows[0].Child).Text, Is.EqualTo(entries[0].Altitude));
+                    Assert.That(planner.OverlayLegend.SequenceEqual(entries), Is.True, "scrubbing updates the existing legend entries");
+                    Assert.That(Visual<OverlayAltitudeReadout>(legend), Is.EqualTo(rows), "scrubbing retains the existing controls");
+                    Assert.That(controls.TranslatePoint(new Point(), root), Is.EqualTo(chartPosition));
+                    Assert.That(overlays.ActualWidth, Is.EqualTo(overlayWidth));
+                    Assert.That(rows.Select(row => row.TranslatePoint(new Point(), legend)), Is.EqualTo(positions));
+                    Assert.That(rows.Select(row => row.ActualWidth), Is.EqualTo(widths));
+                }
+            }
+        }
 
         [SetUp]
         public void SetUp() {
+            previousCacheFolder = LunarAtlasAssets.FolderPath;
+            LunarAtlasAssets.FolderPath = Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures");
+            LunarAtlasRenderer.InvalidateColor();
             WpfHost.Ensure();
             // An off-screen window, because template bindings, the visual tree and layout all
             // need the content to be hosted; 8x8 would squeeze the panel's star-sized rows.
@@ -66,6 +151,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         public void TearDown() {
             host.Close();
             host = null;
+            LunarAtlasAssets.FolderPath = previousCacheFolder;
+            LunarAtlasRenderer.InvalidateColor();
         }
 
         [Test]
@@ -158,20 +245,31 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var atlas = Only<LunarAtlasView>(root);
             var picker = Only<DatePicker>(root);
             var now = Visual<Button>(Group(root, "DATE")).Single(b => ContentOf(b) == "Tonight");
-            var modeButton = (Button)root.FindName("ViewMode");
-            Assert.That(modeButton.Content, Is.EqualTo("NIGHT PLANNER"));
-            Assert.That(((WrapPanel)root.FindName("HeaderGroups")).Children[0], Is.SameAs(modeButton));
-            var modeCaption = Visual<TextBlock>(modeButton).Single(label => label.Text == "NIGHT PLANNER");
+            var modeSelector = (StackPanel)root.FindName("ViewMode");
+            var modes = modeSelector.Children.OfType<Button>().ToArray();
+            Assert.That(modes.Select(button => button.Content), Is.EqualTo(new[] { "Night Planner", "Lunar Atlas" }));
+            Assert.That(modes.Select(Selector.GetIsSelected), Is.EqualTo(new[] { true, false }));
+            Assert.That(((WrapPanel)root.FindName("HeaderGroups")).Children[0], Is.SameAs(modeSelector));
+            var modeCaption = Visual<TextBlock>(modes[0]).Single(label => label.Text == "Night Planner");
             var dateCaption = Visual<TextBlock>(Group(root, "DATE")).Single(label => label.Text == "DATE");
             Assert.That(modeCaption.Foreground, Is.EqualTo(dateCaption.Foreground));
-            ChooseViewMode(root, "LUNAR ATLAS");
+            Assert.That(modes[0].TranslatePoint(new Point(), root).Y,
+                Is.EqualTo(Group(root, "DATE").TranslatePoint(new Point(), root).Y).Within(1));
+            ChooseViewMode(root, "Lunar Atlas");
             host.UpdateLayout();
             WaitForAtlas(() => atlas.Status.Text.Contains("observer location"), atlas);
             var timeInput = Only<AtlasTimeBox>(root);
             host.Width = 260;
             host.UpdateLayout();
             Assert.Multiple(() => {
-                Assert.That(modeButton.Content, Is.EqualTo("LUNAR ATLAS"));
+                Assert.That(modes.Select(Selector.GetIsSelected), Is.EqualTo(new[] { false, true }));
+                Assert.That(modes.Select(button => button.IsVisible), Is.All.True);
+                Assert.That(modeSelector.ActualWidth, Is.LessThan(260));
+                Assert.That(modes[0].TranslatePoint(new Point(), root).Y,
+                    Is.EqualTo(modes[1].TranslatePoint(new Point(), root).Y));
+                Assert.That(((Border)modes[0].Template.FindName("Frame", modes[0])).BorderBrush, Is.EqualTo(Brushes.Transparent));
+                Assert.That(((Border)modes[1].Template.FindName("Frame", modes[1])).BorderBrush,
+                    Is.EqualTo(modes[1].FindResource("PrimaryBrush")));
                 Assert.That(panel.AtlasInstant, Is.EqualTo(instant));
                 Assert.That(picker.SelectedDate, Is.EqualTo(instant.UtcDateTime.Date));
                 Assert.That(ContentOf(now), Is.EqualTo("Now"));
@@ -198,7 +296,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var beforeNow = DateTimeOffset.UtcNow;
             now.Command.Execute(null);
             Assert.That(panel.AtlasInstant, Is.InRange(beforeNow, DateTimeOffset.UtcNow));
-            ChooseViewMode(root, "NIGHT PLANNER");
+            ChooseViewMode(root, "Night Planner");
             host.UpdateLayout();
             Assert.Multiple(() => {
                 Assert.That(atlas.IsVisible, Is.False);
@@ -275,8 +373,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             // Every toolbar slider shares one framed box, and the shadow slider reads out its
             // strength: the percent, with Off at one end and Full at the other.
             Assert.That(Visual<Slider>(atlas.SliderBox).Select(s => s.Name),
-                Is.EquivalentTo(new[] { "FeatureDetail", "ShadowLevel", "ImageContrast" }),
-                "the detail, shadow and contrast sliders all live inside the slider box, not loose in the toolbar");
+                Is.EquivalentTo(new[] { "FeatureDetail", "ShadowLevel", "ImageContrast", "ImageBrightness", "ImageSaturation" }),
+                "detail, shadow and photo-tone sliders share the slider box");
+            Assert.That(atlas.ImageBrightness.Value, Is.Zero);
+            Assert.That(atlas.ImageSaturation.Value, Is.EqualTo(1));
             Assert.That(atlas.SliderBox.BorderThickness, Is.EqualTo(new System.Windows.Thickness(2)),
                 "the box wears the same 2 DIP frame as the header control groups");
             Assert.That(atlas.ShadowLevelValue.Text, Is.EqualTo("70%"));
@@ -911,51 +1011,6 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             }
         }
 
-        [Test, Explicit("Renders both halves of the manual route: the offer while no file exists, and the hand-back once one does.")]
-        public void RenderAtlasDownloadDialog() {
-            var folder = Environment.GetEnvironmentVariable("UNPHASED_PRINT_PREVIEW_DIR");
-            if (string.IsNullOrWhiteSpace(folder)) return;
-            Directory.CreateDirectory(folder);
-            var url = "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_16bit_srgb.tif";
-            var credit = "\n\nNASA Scientific Visualization Studio, CGI Moon Kit (Ernie Wright and Noah Petro).";
-            var heading = "NASA 2025 RGB 16-bit TIFF - 27,360 x 13,680 - 2.4 GiB\n\n";
-            // The sizes in these pictures come from the asset table itself, so a render cannot quietly
-            // show a figure the shipped popup no longer states.
-            var mosaic = Array.Find(LunarAtlasAssets.PhotoOptions, item => item.File == LunarAtlasAssets.Full2025Photo);
-            Assert.That(mosaic, Is.Not.Null);
-            string Size(long bytes) => bytes >= 1L << 30
-                ? $"{bytes / 1073741824.0:F1} GiB" : $"{bytes / 1048576.0:F0} MiB";
-            var previousFolder = LunarAtlasAssets.FolderPath;
-            // These pictures are read by a person, not by the suite, so they show the folder their own
-            // install would use instead of this run's redirected cache folder.
-            LunarAtlasAssets.FolderPath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Unphased", "lunar-atlas");
-            try {
-                var before = LunarAtlasDetailDialog.Build("NASA 2025 RGB 16-bit TIFF",
-                    heading + "The 2025 mosaic is that same map rebuilt in 16-bit colour: more colour and a "
-                    + "wider tonal range, but measurably softer than the 2019 map wherever the source has data."
-                    + "\n\nDownloads once from NASA and verifies the "
-                    + $"SHA-256. Allow at least {Size(mosaic.MinimumFreeBytes)} free during installation. Converted "
-                    + "locally to a tiled offline cache. The original TIFF is discarded after conversion.\n\n"
-                    + LunarAtlasView.ColourSourceNote + credit,
-                    url, "Download 2.4 GiB", true, LunarAtlasView.ManualFolderNote);
-                RenderDialog(before, Path.Combine(folder, "atlas-download-popup.png"));
-                var after = LunarAtlasDetailDialog.Build("NASA 2025 RGB 16-bit TIFF",
-                    heading + "A file named lroc_color_16bit_srgb.tif is already in this folder:\n"
-                    + Path.Combine(LunarAtlasAssets.FolderPath, "lroc_color_16bit_srgb.tif") + "\n\n"
-                    + "Unphased reads that file instead of downloading. The conversion writes a "
-                    + $"{Size(mosaic.ConvertedBytes)} offline cache beside it, so allow at least "
-                    + $"{Size(mosaic.LocalFreeBytes)} free on this drive. The source file is already counted, so it "
-                    + "is not asked for again. It checks the SHA-256 against NASA's before converting, then deletes "
-                    + "that file itself once the conversion succeeds, so there is nothing to remove by hand. If the "
-                    + "check fails, nothing is installed and the file stays where it is." + credit,
-                    url, "Verify and install", showSource: false);
-                RenderDialog(after, Path.Combine(folder, "atlas-handback-popup.png"));
-            } finally {
-                LunarAtlasAssets.FolderPath = previousFolder;
-            }
-        }
-
         private static void RenderDialog(Window window, string path) {
             var body = (System.Windows.Controls.StackPanel)window.Content;
             // Outside N.I.N.A. the theme brushes are absent, so the render names its own colours and the
@@ -1194,147 +1249,6 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(portrait.Height, Is.GreaterThan(landscape.Height),
                     "portrait gives the map more height on the same A4 sheet");
             });
-        }
-
-        [Test]
-        public void DetailDialogCarriesCopyableLinkAndConfirmButtons() {
-            var window = LunarAtlasDetailDialog.Build("Optional NASA elevation detail",
-                "Downloads NASA's elevation map once.", LunarAtlasAssets.ElevationOptions[0].Url, "Download ~33 MB",
-                true, LunarAtlasView.ManualFolderNote);
-            var body = (System.Windows.Controls.StackPanel)window.Content;
-            var linkRow = (System.Windows.Controls.DockPanel)body.Children[2];
-            var folderRow = (System.Windows.Controls.DockPanel)body.Children[4];
-            var link = linkRow.Children.OfType<System.Windows.Controls.TextBox>().Single();
-            var folder = folderRow.Children.OfType<System.Windows.Controls.TextBox>().Single();
-            var copyLink = linkRow.Children.OfType<System.Windows.Controls.Button>().Single();
-            var copyFolder = folderRow.Children.OfType<System.Windows.Controls.Button>().Single();
-            Assert.Multiple(() => {
-                // Both values used to be painted into labels. A label cannot be selected, so the manual
-                // route - fetch the file in a browser, put it where Unphased looks - asked for retyping.
-                Assert.That(link.Text, Is.EqualTo(LunarAtlasAssets.ElevationOptions[0].Url));
-                Assert.That(folder.Text, Is.EqualTo(LunarAtlasAssets.FolderPath));
-                Assert.That(link.IsReadOnlyCaretVisible, Is.True);
-                Assert.That(folder.IsReadOnlyCaretVisible, Is.True,
-                    "the folder is read-only but still selectable text, not a label");
-                Assert.That(copyLink.Tag, Is.EqualTo(LunarAtlasAssets.ElevationOptions[0].Url));
-                Assert.That(copyFolder.Tag, Is.EqualTo(LunarAtlasAssets.FolderPath),
-                    "each copy button carries the value beside it, not the other way round");
-                Assert.That(((System.Windows.Controls.TextBlock)copyLink.ToolTip).Text, Does.Contain("browser"));
-                Assert.That(((System.Windows.Controls.TextBlock)copyFolder.ToolTip).Text, Does.Contain("File Explorer"));
-                // The cache folder only appears once a map has been installed, so the manual route hands
-                // the observer a path that does not exist yet. The note above it has to say what to do.
-                Assert.That(((System.Windows.Controls.TextBlock)body.Children[3]).Text,
-                    Does.Contain("create it yourself").And.Contain("choose this map again"),
-                    "the popup states the folder may need creating and how to come back once the file is there");
-            });
-            var buttons = (System.Windows.Controls.StackPanel)body.Children[5];
-            var primary = (System.Windows.Controls.Button)buttons.Children[0];
-            var cancel = (System.Windows.Controls.Button)buttons.Children[1];
-            Assert.That(ContentOf(primary), Is.EqualTo("Download ~33 MB"));
-            Assert.That(primary.IsDefault, Is.True);
-            Assert.That(cancel.IsCancel, Is.True);
-            copyFolder.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-            // The clipboard belongs to the desktop, not to us: another process can be holding it, and a
-            // headless session may not be able to open it at all. The button survives that by selecting
-            // the text, so the press is proven by either outcome rather than by demanding the clipboard.
-            bool onClipboard = false;
-            try {
-                onClipboard = System.Windows.Clipboard.ContainsText()
-                    && System.Windows.Clipboard.GetText() == LunarAtlasAssets.FolderPath;
-            } catch (System.Runtime.InteropServices.ExternalException) {
-                // No clipboard in this session; the fallback below is the observable result.
-            }
-            Assert.That(onClipboard
-                    || (folder.SelectionStart == 0 && folder.SelectionLength == folder.Text.Length),
-                Is.True, "the press either copied the folder or selected it so Ctrl+C still works");
-        }
-
-        [Test]
-        public void TheHandedBackFilePopupAsksNothingOfSomeoneWhoAlreadyPlacedIt() {
-            var asset = Array.Find(LunarAtlasAssets.PhotoOptions, item => item.File == LunarAtlasAssets.Color8kFile);
-            Assert.That(asset, Is.Not.Null);
-            var source = LunarAtlasAssets.SourcePath(asset);
-            // ConfirmNasaLocal builds this message and passes showSource: false; the modal itself cannot
-            // be opened from a test, so the variant is built the same way and read from its own children.
-            var window = LunarAtlasDetailDialog.Build(asset.Name,
-                $"{asset.Name}\n\nA file named {asset.File} is already in this folder:\n{source}\n\n"
-                + "Unphased reads that file instead of downloading.", asset.Url, "Verify and install",
-                showSource: false);
-            var body = (System.Windows.Controls.StackPanel)window.Content;
-            Assert.Multiple(() => {
-                Assert.That(body.Children.OfType<System.Windows.Controls.DockPanel>(), Is.Empty,
-                    "no link to fetch the file again, and no folder box, once the file is already there");
-                Assert.That(body.Children.OfType<System.Windows.Controls.TextBox>(), Is.Empty);
-                Assert.That(((System.Windows.Controls.TextBlock)body.Children[0]).Text, Does.Contain(source),
-                    "the body names the exact file that will be read, which is what the removed rows used to imply");
-                var buttons = (System.Windows.Controls.StackPanel)body.Children[1];
-                Assert.That(ContentOf((System.Windows.Controls.Button)buttons.Children[0]),
-                    Is.EqualTo("Verify and install"));
-                Assert.That(((System.Windows.Controls.Button)buttons.Children[1]).IsCancel, Is.True);
-            });
-        }
-
-        [Test]
-        public void TheMapDescriptionsKeepTheSizesApart() {
-            var eightK = Array.Find(LunarAtlasAssets.PhotoOptions, item => item.File == LunarAtlasAssets.Color8kFile);
-            var sixteenK = Array.Find(LunarAtlasAssets.PhotoOptions,
-                item => item.Cache == LunarAtlasAssets.HighColorCache);
-            Assert.That(eightK, Is.Not.Null);
-            Assert.That(sixteenK, Is.Not.Null);
-            Assert.That(LunarAtlasView.DescribeNasaAsset(eightK),
-                Does.Contain("8K").And.Contain("deep zoom").And.Not.Contain("16K"),
-                "the 8K map says what it buys - twice the bundled photo, visible in a deep zoom print - "
-                + "instead of repeating the 16K row's copy");
-            Assert.That(LunarAtlasView.DescribeNasaAsset(sixteenK), Does.Contain("16K"));
-            var mosaic2019 = Array.Find(LunarAtlasAssets.PhotoOptions,
-                item => item.Cache == "color-2019-full.tiles");
-            var mosaic2025 = Array.Find(LunarAtlasAssets.PhotoOptions,
-                item => item.File == LunarAtlasAssets.Full2025Photo);
-            Assert.That(mosaic2019, Is.Not.Null);
-            Assert.That(mosaic2025, Is.Not.Null);
-            Assert.Multiple(() => {
-                Assert.That(LunarAtlasView.DescribeNasaAsset(mosaic2019), Does.Contain("crisper"),
-                    "both full-size maps are the same source at the same resolution, so the row that is "
-                    + "actually sharper has to say so instead of naming its bit depth");
-                Assert.That(LunarAtlasView.DescribeNasaAsset(mosaic2025),
-                    Does.Contain("16-bit").And.Contain("softer"),
-                    "and the 2025 row's advantage is colour depth and tonal range, not detail");
-                Assert.That(LunarAtlasView.ColourSourceNote,
-                    Does.Contain("399 m").And.Contain("±70°").And.Contain("albedo fill"),
-                    "neither full-size map carries mosaic data past ±70°, which no one would guess from "
-                    + "the menu and which changes how a polar comparison should be read");
-            });
-            foreach (var asset in LunarAtlasAssets.PhotoOptions.Concat(LunarAtlasAssets.ElevationOptions))
-                Assert.That(LunarAtlasView.DescribeNasaAsset(asset), Has.Length.LessThan(190), asset.Name);
-        }
-
-        [Test]
-        public void TheBasePhotoMenuOffersAHandFetchedCopyInsteadOfADownload() {
-            PluginSettings.Shared?.Dispose();
-            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
-            panel.Planner.ShowWindow(new[] { PlannerFixture.Night(2026, 12, 1, 691, .47) });
-            var atlas = Only<LunarAtlasView>(Panel(panel));
-            panel.ShowAtlasCommand.Execute(null);
-            atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
-            SelectDisplayMode(atlas, "Photo");
-            var asset = Array.Find(LunarAtlasAssets.PhotoOptions, item => item.File == LunarAtlasAssets.Color8kFile);
-            Assert.That(asset, Is.Not.Null);
-            Directory.CreateDirectory(LunarAtlasAssets.FolderPath);
-            var placed = LunarAtlasAssets.SourcePath(asset);
-            try {
-                File.WriteAllText(placed, "a copy the observer put here, not the published file");
-                atlas.DownloadColor.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                var row = atlas.DownloadColor.ContextMenu.Items.OfType<MenuItem>()
-                    .Single(item => item.Header.ToString().Contains("8,192 × 4,096"));
-                Assert.That(((TextBlock)row.ToolTip).Text,
-                    Does.Contain("already in the Unphased folder")
-                        .And.Contain("Click to verify and install").And.Contain("no download"),
-                    "a copy in the folder is offered as the way in, and says what the click does rather "
-                    + "describing a state that has not happened yet");
-                atlas.DownloadColor.ContextMenu.IsOpen = false;
-            } finally {
-                File.Delete(placed);
-            }
         }
 
         private static void WaitForAtlas(Func<bool> condition, LunarAtlasView atlas) {
@@ -1634,8 +1548,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(Visual<TextBox>(consoleStatus).Single().Focusable, Is.True,
                     "the cursor readout can be clicked into and copied like the console figures");
             });
-            Assert.That(atlas.DownloadElevation.IsVisible, Is.True);
-            Assert.That(atlas.DownloadColor.IsVisible, Is.True);
+            Assert.That(atlas.ImageCache.IsVisible, Is.True);
             Assert.That(atlas.ImageContrast.IsVisible, Is.False);
             Assert.That(ContentOf(atlas.Orientation), Is.EqualTo("Orientation ▾"));
             atlas.Orientation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -1645,16 +1558,28 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             orientation.IsOpen = false;
             atlas.OverlayOptions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             AssertMenuTooltips(atlas.OverlayOptions.ContextMenu);
-            var overlayChoices = atlas.OverlayOptions.ContextMenu.Items.OfType<MenuItem>()
-                .Select(item => item.Header.ToString()).ToList();
-            Assert.That(overlayChoices.Take(2), Is.EqualTo(new[] {
-                LunarCatalogues.Name("iau-features") + " (active)", "Landing and impact sites (active)"
+            var overlayItems = atlas.OverlayOptions.ContextMenu.Items.OfType<MenuItem>().ToArray();
+            var overlayChoices = overlayItems.Select(item => item.Header.ToString()).ToList();
+            Assert.That(overlayChoices, Is.EqualTo(new[] {
+                LunarCatalogues.Name("iau-features") + " (bundled)", "Landing and impact sites (bundled)"
             }));
-            string robbins = LunarCatalogues.Name("robbins");
-            Assert.That(overlayChoices[2], File.Exists(LunarAtlasAssets.RobbinsCachePath)
-                ? Is.AnyOf(robbins + " (active)", robbins + " (installed)")
-                : Is.EqualTo(robbins + " (available)"));
+            Assert.That(overlayItems.Take(2).Select(item => item.IsEnabled), Is.All.True);
+            foreach (var item in overlayItems) {
+                var lines = ((TextBlock)item.ToolTip).Text.Split('\n');
+                Assert.That(lines, Has.Length.EqualTo(4));
+                Assert.That(lines[1..3], Is.EqualTo(new[] { "Adjust the Overlay Details slider.", "Off hides this layer." }));
+            }
             atlas.OverlayOptions.ContextMenu.IsOpen = false;
+            var originalNightLabels = settings.AtlasNightLabels;
+            foreach (bool nightLabels in new[] { false, true }) {
+                settings.AtlasNightLabels = nightLabels;
+                atlas.OverlayOptions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.That(atlas.OverlayOptions.ContextMenu.Items.OfType<MenuItem>()
+                    .Select(item => ((TextBlock)item.ToolTip).Text),
+                    Is.All.Contains(nightLabels ? "Night-side labels are on." : "Night-side labels are off."));
+                atlas.OverlayOptions.ContextMenu.IsOpen = false;
+            }
+            settings.AtlasNightLabels = originalNightLabels;
             Assert.That(atlas.OverlayDetailValue.Text, Is.EqualTo("20%"),
                 "the detail slider opens two steps up from Off");
 
@@ -1694,46 +1619,20 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             SelectDisplayMode(atlas, "Photo");
             WaitForAtlas(() => atlas.Surface.Source != null, atlas);
             Assert.That(atlas.ImageContrast.IsVisible, Is.True);
-            Assert.That(atlas.DownloadElevation.Visibility, Is.EqualTo(Visibility.Visible));
-            Assert.That(atlas.DownloadColor.Visibility, Is.EqualTo(Visibility.Visible));
-            Assert.That(ContentOf(atlas.DownloadElevation), Is.EqualTo("Elevation map ▾"));
-            Assert.That(ContentOf(atlas.DownloadColor), Is.EqualTo("Base photo ▾"));
+            Assert.That(atlas.ImageCache.Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(ContentOf(atlas.ImageCache), Is.EqualTo("Image Cache ▾"));
             Assert.That(Visual<Button>(atlas.Toolbar).Select(button => ((TextBlock)button.Content).Margin),
                 Is.All.EqualTo(new Thickness(5, 0, 5, 0)));
-            atlas.DownloadElevation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            AssertMenuTooltips(atlas.DownloadElevation.ContextMenu);
-            AssertBriefTooltips(atlas.DownloadElevation.ContextMenu);
-            Assert.That(atlas.DownloadElevation.ContextMenu.Items.OfType<MenuItem>()
-                .Select(item => item.Header.ToString()), Has.Some.Contains("506.3 MiB"));
-            atlas.DownloadElevation.ContextMenu.IsOpen = false;
-            atlas.DownloadColor.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            AssertMenuTooltips(atlas.DownloadColor.ContextMenu);
-            var photoChoices = atlas.DownloadColor.ContextMenu.Items.OfType<MenuItem>().Select(item => item.Header.ToString());
-            Assert.That(photoChoices, Has.Some.Contains("178.3 MiB"));
-            Assert.That(photoChoices, Has.Some.Contains("494.1 MiB"));
-            Assert.That(photoChoices, Has.Some.Contains("2.4 GiB"));
-            Assert.That(photoChoices, Has.Some.Contains("4,096 × 2,048"),
-                "the bundled row prints the map that actually ships - it kept claiming 8,192 × 4,096 after 0.11.8.0 shrank it");
-            Assert.That(photoChoices, Has.Some.Contains("8,192 × 4,096"), "the 8K mosaic is offered as a download");
-            var wac = atlas.DownloadColor.ContextMenu.Items.OfType<MenuItem>()
-                .Single(item => item.Header.ToString().StartsWith("WAC_EMP sector photos"));
-            var fullSet = wac.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Full set"));
-            var fullTiers = fullSet.Items.OfType<MenuItem>().ToArray();
-            Assert.That(fullTiers.Select(item => item.Header.ToString()), Has.Some.StartsWith(LunarCatalogues.Wac(304)));
-            Assert.That(fullTiers.Select(item => item.Header.ToString()), Has.Some.StartsWith(LunarCatalogues.Wac(152)));
-            foreach (var tier in fullTiers.Where(item => item.HasItems)) {
-                var actions = tier.Items.OfType<MenuItem>().Select(item => item.Header.ToString()).ToArray();
-                Assert.That(actions, Does.Contain("Build full set from downloaded files…"));
-                Assert.That(actions.Any(action => action is "Download and build full set…" or "Build from local files…"), Is.True);
-            }
-            Assert.That(wac.Items.OfType<MenuItem>().Select(item => item.Header), Does.Contain("North polar cap"));
-            var eightKRow = atlas.DownloadColor.ContextMenu.Items.OfType<MenuItem>()
-                .Single(item => item.Header.ToString().Contains("8,192 × 4,096"));
-            Assert.That(((System.Windows.Controls.TextBlock)eightKRow.ToolTip).Text,
-                Does.Contain("NASA").And.Contain("Select"),
-                "the row says where it comes from and that selecting it opens the review, nothing more");
-            AssertBriefTooltips(atlas.DownloadColor.ContextMenu);
-            atlas.DownloadColor.ContextMenu.IsOpen = false;
+            atlas.ImageCache.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var imageCache = atlas.ImageCache.ContextMenu;
+            AssertMenuTooltips(imageCache);
+            AssertBriefTooltips(imageCache);
+            var groups = imageCache.Items.OfType<MenuItem>().Where(item => item.HasItems).ToArray();
+            Assert.That(groups.Select(item => item.Header), Is.EqualTo(new[] { "Base photo", "Detail layer", "Elevation map" }));
+            Assert.That(imageCache.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Import…")).IsEnabled, Is.True);
+            Assert.That(groups[0].Items.OfType<MenuItem>().Select(item => item.Header.ToString()), Has.Some.Contains("8,192 × 4,096"));
+            Assert.That(groups[2].Items.OfType<MenuItem>().Select(item => item.Header.ToString()), Does.Contain("No elevation map installed"));
+            imageCache.IsOpen = false;
             // The photo presentation brings the Contrast slider into the toolbar, which re-fits
             // the disc a few pixels differently - so the click point is recomputed against the
             // geometry the photo frame is actually showing, not the vector frame's cached pixels.
@@ -1755,8 +1654,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             settings.AtlasMareColor = "#123456";
             atlas.ResetAtlasOptions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
-            Assert.That(atlas.DownloadElevation.IsVisible, Is.True);
-            Assert.That(atlas.DownloadColor.IsVisible, Is.True);
+            Assert.That(atlas.ImageCache.IsVisible, Is.True);
             Assert.That(atlas.ImageContrast.IsVisible, Is.True,
                 "Reset All leaves the presentation alone, so photo mode and its slider stay put");
             Assert.Multiple(() => {
@@ -2398,7 +2296,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(Visual<ControlGroup>(palette), Does.Contain(seat));
             Assert.That(seat.IsVisible, Is.False, "the seat belongs to the atlas tab, not the planner tab");
 
-            ChooseViewMode(root, "LUNAR ATLAS");
+            ChooseViewMode(root, "Lunar Atlas");
             var paletteBinding = BindingOperations.GetBinding(palette, ControlGroup.IsExpandedProperty);
             var seatBinding = BindingOperations.GetBinding(seat, ControlGroup.IsExpandedProperty);
             OpenGroups(root, "DISPLAY PALETTE", "ATLAS COLOURS");
@@ -2606,7 +2504,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             host.UpdateLayout();
 
             double[] widths = groups.Select(g => g.DesiredSize.Width).ToArray();
-            double modeWidth = ((Button)strip.Children[0]).DesiredSize.Width;
+            double modeWidth = ((UIElement)root.FindName("ViewMode")).DesiredSize.Width;
             Point Position(ControlGroup group) => group.TranslatePoint(new Point(), strip);
 
             for (int firstRowCount = groups.Count; firstRowCount >= groups.Count - 2; firstRowCount--) {
@@ -2628,17 +2526,13 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         private static void ChooseViewMode(FrameworkElement root, string mode) {
-            var button = (Button)root.FindName("ViewMode");
-            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            var menu = button.ContextMenu;
-            Assert.That(menu.IsOpen, Is.True);
-            AssertMenuTooltips(menu);
-            var selected = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, mode));
-            Assert.That(menu.Items.OfType<MenuItem>().Single(item => item.IsChecked).Header, Is.EqualTo(button.Content));
-            Assert.That(selected.Command.CanExecute(null), Is.True);
-            selected.Command.Execute(null);
-            menu.IsOpen = false;
-            Assert.That(button.Content, Is.EqualTo(mode));
+            var selector = (StackPanel)root.FindName("ViewMode");
+            var modes = selector.Children.OfType<Button>().ToArray();
+            var choice = modes.Single(button => Equals(button.Content, mode));
+            var invoker = (IInvokeProvider)new ButtonAutomationPeer(choice).GetPattern(PatternInterface.Invoke);
+            invoker.Invoke();
+            root.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.That(modes.Single(Selector.GetIsSelected), Is.SameAs(choice));
         }
 
         private static void SelectDisplayMode(LunarAtlasView atlas, string mode) {

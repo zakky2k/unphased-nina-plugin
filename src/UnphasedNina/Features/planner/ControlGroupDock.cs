@@ -8,7 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 
 namespace Zakfo.Unphased.Features.planner {
-    /// <summary>Keeps the real control groups in one of four docks around the shared chart and Atlas viewport.</summary>
+    /// <summary>Keeps the real control groups docked around the shared chart and Atlas viewport.</summary>
     public sealed class ControlGroupDock : Grid {
         public static readonly DependencyProperty GroupKeyProperty = DependencyProperty.RegisterAttached(
             "GroupKey", typeof(string), typeof(ControlGroupDock), new PropertyMetadata(null));
@@ -16,7 +16,12 @@ namespace Zakfo.Unphased.Features.planner {
         public static string GetGroupKey(DependencyObject element) => (string)element.GetValue(GroupKeyProperty);
         public static void SetGroupKey(DependencyObject element, string key) => element.SetValue(GroupKeyProperty, key);
 
-        private readonly Dictionary<Dock, (ScrollViewer Host, Panel Groups)> docks = new();
+        private enum DockPosition {
+            Left = (int)Dock.Left, Top = (int)Dock.Top, Right = (int)Dock.Right, Bottom = (int)Dock.Bottom,
+            TopCenter, TopRight, LeftCenter, LeftBottom, RightCenter, RightBottom
+        }
+
+        private readonly Dictionary<DockPosition, (ScrollViewer Host, Panel Groups)> docks = new();
         private readonly Dictionary<string, FrameworkElement> groups = new(StringComparer.Ordinal);
         private Drag drag;
         private DockGuide guide;
@@ -27,8 +32,8 @@ namespace Zakfo.Unphased.Features.planner {
             public Panel OriginalDock { get; } = originalDock;
             public int OriginalIndex { get; } = originalIndex;
             public Point Start { get; } = start;
-            public Dictionary<Dock, Rect> Targets { get; set; }
-            public Dock? Target { get; set; }
+            public Dictionary<DockPosition, Rect> Targets { get; set; }
+            public DockPosition? Target { get; set; }
         }
 
         public ControlGroupDock() {
@@ -48,13 +53,29 @@ namespace Zakfo.Unphased.Features.planner {
                 if (host.Content is not Panel panel ||
                     DependencyPropertyHelper.GetValueSource(host, DockPanel.DockProperty).BaseValueSource == BaseValueSource.Default)
                     continue;
-                docks.Add(DockPanel.GetDock(host), (host, panel));
-                foreach (var child in panel.Children.OfType<FrameworkElement>()) {
-                    Register(child);
-                    // Atlas Colours starts in the Display Palette footer and can be docked independently.
-                    if (child is ControlGroup { FooterContent: Panel nested }) {
-                        foreach (var subgroup in nested.Children.OfType<FrameworkElement>()) Register(subgroup);
-                    }
+                if (panel is TopDockLayout top) {
+                    RegisterDock(DockPosition.Top, host, top.Leading);
+                    RegisterDock(DockPosition.TopCenter, host, top.Center);
+                    RegisterDock(DockPosition.TopRight, host, top.Right);
+                } else if (panel is SideDockLayout rail) {
+                    bool leftSide = DockPanel.GetDock(host) == Dock.Left;
+                    RegisterDock(leftSide ? DockPosition.Left : DockPosition.Right, host, (Panel)rail.Children[0]);
+                    RegisterDock(leftSide ? DockPosition.LeftCenter : DockPosition.RightCenter, host, (Panel)rail.Children[1]);
+                    RegisterDock(leftSide ? DockPosition.LeftBottom : DockPosition.RightBottom, host, (Panel)rail.Children[2]);
+                } else {
+                    RegisterDock((DockPosition)DockPanel.GetDock(host), host, panel);
+                }
+            }
+            if (docks.TryGetValue(DockPosition.Top, out var header) && header.Host.Content is TopDockLayout layout &&
+                docks.TryGetValue(DockPosition.Left, out var left) && docks.TryGetValue(DockPosition.Right, out var right)) {
+                layout.FollowDocks(header.Host, left.Host, right.Host);
+                var mode = (FrameworkElement)layout.Leading.Children[0];
+                mode.SizeChanged += (_, _) => AlignSideDocks();
+                AlignSideDocks();
+
+                void AlignSideDocks() {
+                    double offset = layout.Leading.Margin.Top + mode.Margin.Top + mode.ActualHeight + mode.Margin.Bottom;
+                    left.Host.Margin = right.Host.Margin = new Thickness(0, offset, 0, 0);
                 }
             }
             LimitDockSizes();
@@ -65,6 +86,17 @@ namespace Zakfo.Unphased.Features.planner {
                 foreach (var key in order) {
                     if (groups.TryGetValue(key, out var group) && placed.Add(key))
                         Place(group, dock.Groups, dock.Groups.Children.Count);
+                }
+            }
+
+            void RegisterDock(DockPosition position, ScrollViewer host, Panel panel) {
+                docks.Add(position, (host, panel));
+                foreach (var child in panel.Children.OfType<FrameworkElement>()) {
+                    Register(child);
+                    // Atlas Colours starts in the Display Palette footer and can be docked independently.
+                    if (child is ControlGroup { FooterContent: Panel nested }) {
+                        foreach (var subgroup in nested.Children.OfType<FrameworkElement>()) Register(subgroup);
+                    }
                 }
             }
         }
@@ -143,7 +175,7 @@ namespace Zakfo.Unphased.Features.planner {
         };
 
         internal bool BeginDocking(ControlGroup group, Point position) {
-            if (drag != null || docks.Count != 4) return false;
+            if (drag != null || docks.Count != 10) return false;
             for (DependencyObject node = group; node != null && node != this; node = GetVisualParent(node)) {
                 if (node is FrameworkElement { Parent: Panel parent } element && GetGroupKey(element) is { } key &&
                     groups.TryGetValue(key, out var registered) && registered == element) {
@@ -172,10 +204,10 @@ namespace Zakfo.Unphased.Features.planner {
                 guide.Visibility = Visibility.Visible;
             }
             drag.Target = TargetAt(position);
-            ScrollViewer activeHost = null;
+            FrameworkElement activeHost = null;
             if (drag.Target is { } side) {
-                activeHost = docks[side].Host;
                 var panel = docks[side].Groups;
+                activeHost = panel;
                 var point = TranslatePoint(position, panel);
                 if (drag.Group.Parent != panel || !LayoutInformation.GetLayoutSlot(drag.Group).Contains(point))
                     Place(drag.Group, panel, InsertionIndex(panel, point, IsVertical(side)));
@@ -183,18 +215,20 @@ namespace Zakfo.Unphased.Features.planner {
             guide.ShowTargets(drag.Targets, drag.Target, activeHost);
         }
 
-        private Dock? TargetAt(Point position) {
+        private DockPosition? TargetAt(Point position) {
             if (!new Rect(RenderSize).Contains(position)) return null;
-            if (drag.Target is { } active) {
-                var host = docks[active].Host;
-                // An initially empty dock expands under the preview. Keep its now-visible area usable too.
-                if (host.ActualWidth > 0 && host.ActualHeight > 0 &&
-                    new Rect(host.TranslatePoint(new Point(), this), host.RenderSize).Contains(position)) return active;
-            }
             foreach (var (side, area) in drag.Targets) {
                 if (area.Contains(position)) return side;
             }
+            // Docked groups can extend beyond the fixed drop guides as their panels wrap or expand.
+            foreach (var (side, dock) in docks) {
+                if (Contains(dock.Host, position) && Contains(dock.Groups, position)) return side;
+            }
             return null;
+
+            bool Contains(FrameworkElement host, Point cursor) =>
+                host.ActualWidth > 0 && host.ActualHeight > 0 &&
+                new Rect(host.TranslatePoint(new Point(), this), host.RenderSize).Contains(cursor);
         }
 
         internal void EndDocking(bool accept) {
@@ -225,31 +259,50 @@ namespace Zakfo.Unphased.Features.planner {
                     dock.Value.Groups.Children.Cast<UIElement>().Select(GetGroupKey).Where(key => key != null).ToArray()));
         }
 
-        private Dictionary<Dock, Rect> DockTargets() {
+        private Dictionary<DockPosition, Rect> DockTargets() {
             double width = ActualWidth;
             double height = ActualHeight;
-            double top = EdgeBand(docks[Dock.Top].Host.ActualHeight, height);
-            double bottom = EdgeBand(docks[Dock.Bottom].Host.ActualHeight, height);
-            double left = EdgeBand(docks[Dock.Left].Host.ActualWidth, width);
-            double right = EdgeBand(docks[Dock.Right].Host.ActualWidth, width);
+            double top = Math.Min(40, EdgeBand(docks[DockPosition.Top].Host.ActualHeight, height));
+            double bottom = EdgeBand(docks[DockPosition.Bottom].Host.ActualHeight, height);
+            double left = EdgeBand(docks[DockPosition.Left].Host.ActualWidth, width);
+            double right = EdgeBand(docks[DockPosition.Right].Host.ActualWidth, width);
+            double centerWidth = Math.Min(240, width / 3);
+            var header = (TopDockLayout)docks[DockPosition.Top].Host.Content;
+            double centerLeft = header.CenterLine(width) - centerWidth / 2;
+            double centerRight = centerLeft + centerWidth;
+            double sideStart = Math.Max(top, docks[DockPosition.Left].Host.Margin.Top);
+            double sideHeight = Math.Max(0, height - sideStart - bottom) / 3;
             return new() {
-                [Dock.Top] = new Rect(0, 0, width, top),
-                [Dock.Bottom] = new Rect(0, height - bottom, width, bottom),
-                [Dock.Left] = new Rect(0, top, left, height - top - bottom),
-                [Dock.Right] = new Rect(width - right, top, right, height - top - bottom),
+                [DockPosition.Top] = new Rect(0, 0, centerLeft, top),
+                [DockPosition.TopCenter] = new Rect(centerLeft, 0, centerWidth, top),
+                [DockPosition.TopRight] = new Rect(centerRight, 0, width - centerRight, top),
+                [DockPosition.Bottom] = new Rect(0, height - bottom, width, bottom),
+                [DockPosition.Left] = Side(0, left, 0),
+                [DockPosition.LeftCenter] = Side(0, left, 1),
+                [DockPosition.LeftBottom] = Side(0, left, 2),
+                [DockPosition.Right] = Side(width - right, right, 0),
+                [DockPosition.RightCenter] = Side(width - right, right, 1),
+                [DockPosition.RightBottom] = Side(width - right, right, 2),
             };
+
+            Rect Side(double x, double railWidth, int band) => new(x, sideStart + band * sideHeight, railWidth, sideHeight);
         }
 
         private static double EdgeBand(double actual, double extent) => Math.Clamp(actual, Math.Min(30, extent * .25), extent * .44);
-        private static bool IsVertical(Dock side) => side is Dock.Left or Dock.Right;
+        private static bool IsVertical(DockPosition side) => side is
+            DockPosition.Left or DockPosition.LeftCenter or DockPosition.LeftBottom or
+            DockPosition.Right or DockPosition.RightCenter or DockPosition.RightBottom;
 
         private int InsertionIndex(Panel panel, Point point, bool vertical) {
             for (int i = 0; i < panel.Children.Count; i++) {
                 if (panel.Children[i] is not FrameworkElement { IsVisible: true } child ||
                     child == drag.Group || GetGroupKey(child) == null) continue;
                 var slot = LayoutInformation.GetLayoutSlot(child);
+                double middle = panel is CenteredDockGroups
+                    ? child.TranslatePoint(new Point(child.ActualWidth / 2, 0), panel).X
+                    : slot.X + slot.Width / 2;
                 bool before = vertical ? point.Y < slot.Y + slot.Height / 2 :
-                    point.Y < slot.Y || point.Y <= slot.Bottom && point.X < slot.X + slot.Width / 2;
+                    point.Y < slot.Y || point.Y <= slot.Bottom && point.X < middle;
                 if (before) return i;
             }
             return panel.Children.Count;
@@ -268,11 +321,11 @@ namespace Zakfo.Unphased.Features.planner {
         }
 
         private sealed class DockGuide : FrameworkElement {
-            private Dictionary<Dock, Rect> targets;
-            private Dock? active;
-            private ScrollViewer activeHost;
+            private Dictionary<DockPosition, Rect> targets;
+            private DockPosition? active;
+            private FrameworkElement activeHost;
 
-            public void ShowTargets(Dictionary<Dock, Rect> targets, Dock? active, ScrollViewer host) {
+            public void ShowTargets(Dictionary<DockPosition, Rect> targets, DockPosition? active, FrameworkElement host) {
                 if (activeHost != host) {
                     if (activeHost != null) activeHost.SizeChanged -= OnHostSizeChanged;
                     activeHost = host;

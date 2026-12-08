@@ -117,9 +117,40 @@
         </Style.Triggers>
     </Style>
 
+    <Style x:Key="ViewModeChoiceStyle" TargetType="Button">
+        <Setter Property="Padding" Value="5,2"/>
+        <Setter Property="Height" Value="26"/>
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource SecondaryBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Frame" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
+                            CornerRadius="3" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                        <TextBlock x:Name="Label" Text="{TemplateBinding Content}" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Selector.IsSelected" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Label" Property="TextDecorations" Value="Underline"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Selector.IsSelected" Value="True">
+                <Setter Property="AutomationProperties.ItemStatus" Value="Active view"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <DataTemplate x:Key="PlannerDockableTemplate">
         <Grid Background="{DynamicResource BackgroundBrush}"
-              planner:PlannerViewGlue.ResponsiveGroups="{Binding AtlasSettings.Groups}">
+              planner:PlannerViewGlue.TrackDockSize="True">
         <planner:ControlGroupDock x:Name="PlannerView" Margin="4" planner:PlannerViewGlue.NightPalette="{Binding Planner.Scheme}"
             planner:PlannerViewGlue.KeyboardScope="{Binding IsPlannerActive, FallbackValue=True}"
             Background="{DynamicResource BackgroundBrush}">
@@ -137,54 +168,20 @@
 
             <!-- The header groups wrap together. Shared grid columns let the buttons in
                  open groups size together even when neighbouring groups are closed. -->
-            <ScrollViewer Grid.Row="0" Grid.ColumnSpan="3" DockPanel.Dock="Top"
+            <ScrollViewer Grid.Row="0" Grid.ColumnSpan="3" DockPanel.Dock="Top" HorizontalContentAlignment="Stretch"
                           HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <WrapPanel x:Name="HeaderGroups" Margin="2,2,2,4" Grid.IsSharedSizeScope="True">
-                <Button x:Name="ViewMode" Margin="0,0,12,6" VerticalAlignment="Top"
-                        Padding="5,2" BorderThickness="2" BorderBrush="{DynamicResource ButtonBackgroundBrush}"
-                        Click="OnViewModeClick" ToolTip="Switch between Night Planner and Lunar Atlas">
-                    <Button.Style>
-                        <Style TargetType="Button">
-                            <Setter Property="Content" Value="NIGHT PLANNER"/>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsAtlasActive}" Value="True">
-                                    <Setter Property="Content" Value="LUNAR ATLAS"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border x:Name="Frame" Background="Transparent" CornerRadius="3" SnapsToDevicePixels="True"
-                                    Padding="{TemplateBinding Padding}" BorderThickness="{TemplateBinding BorderThickness}"
-                                    BorderBrush="{TemplateBinding BorderBrush}">
-                                <StackPanel Orientation="Horizontal" Height="20">
-                                    <TextBlock Text="{TemplateBinding Content}" FontSize="11" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center"/>
-                                    <TextBlock Text="&#9662;" FontSize="18" Width="20" TextAlignment="Center"
-                                               Foreground="{DynamicResource SecondaryBrush}" Margin="5,0,0,0" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Button.Template>
-                    <Button.ContextMenu>
-                        <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                            <MenuItem Header="NIGHT PLANNER" IsCheckable="True"
-                                      ToolTip="Plan observing nights with altitude curves, darkness windows, and the objects you select." ToolTipService.ShowOnDisabled="True"
-                                      IsChecked="{Binding IsPlannerActive, Mode=OneWay}" IsEnabled="{Binding IsAtlasActive}"
-                                      Command="{Binding ShowPlannerCommand}"/>
-                            <MenuItem Header="LUNAR ATLAS" IsCheckable="True"
-                                      ToolTip="Explore the Moon at the selected time in a labeled vector atlas or a NASA photo." ToolTipService.ShowOnDisabled="True"
-                                      IsChecked="{Binding IsAtlasActive, Mode=OneWay}" IsEnabled="{Binding IsPlannerActive}"
-                                      Command="{Binding ShowAtlasCommand}"/>
-                        </ContextMenu>
-                    </Button.ContextMenu>
-                </Button>
+            <planner:TopDockLayout>
+            <planner:LeadingDockGroups x:Name="HeaderGroups" Margin="2,2,2,4" Grid.IsSharedSizeScope="True">
+                <StackPanel x:Name="ViewMode" Orientation="Horizontal" Margin="0,0,12,6" VerticalAlignment="Top">
+                    <Button Style="{StaticResource ViewModeChoiceStyle}" Content="Night Planner"
+                            Selector.IsSelected="{Binding IsPlannerActive, Mode=OneWay}"
+                            Command="{Binding ShowPlannerCommand}"
+                            ToolTip="Plan observing nights with altitude curves, darkness windows, and the objects you select."/>
+                    <Button Style="{StaticResource ViewModeChoiceStyle}" Content="Lunar Atlas"
+                            Selector.IsSelected="{Binding IsAtlasActive, Mode=OneWay}"
+                            Command="{Binding ShowAtlasCommand}"
+                            ToolTip="Explore the Moon at the selected time in the vector atlas or with cached imagery."/>
+                </StackPanel>
                 <!-- Each group's expansion rides on the persisted per-group state; a group nobody
                      has toggled yet opens expanded on a >=1080 display and collapsed below it. -->
                 <planner:ControlGroup Header="DATE" planner:ControlGroupDock.GroupKey="DATE" Margin="0,0,12,6" ToolTip="{Binding Planner.SiteDetails}"
@@ -674,7 +671,7 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <ItemsControl ItemsSource="{Binding Planner.OverlayLegend}">
+                    <ItemsControl x:Name="OverlayLegend" ItemsSource="{Binding Planner.OverlayLegend}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
@@ -686,7 +683,9 @@
                                           StrokeDashArray="{Binding Dashes}" VerticalAlignment="Center"/>
                                     <TextBlock Margin="4,0,0,0" Text="{Binding Name}" ToolTip="{Binding Name}" MaxWidth="145"
                                                TextTrimming="CharacterEllipsis" Foreground="{DynamicResource PrimaryBrush}"/>
-                                    <TextBlock Margin="4,0,0,0" Text="{Binding Altitude}" Foreground="{DynamicResource SecondaryBrush}"/>
+                                    <planner:OverlayAltitudeReadout Margin="4,0,0,0">
+                                        <TextBlock Text="{Binding Altitude}" Foreground="{DynamicResource SecondaryBrush}"/>
+                                    </planner:OverlayAltitudeReadout>
                                 </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -829,16 +828,27 @@
                         </TextBox>
                     </StackPanel>
                 </planner:ControlGroup>
-            </WrapPanel>
+            </planner:LeadingDockGroups>
+            <planner:CenteredDockGroups x:Name="TopCenterGroups" Grid.IsSharedSizeScope="True"/>
+            <planner:RightDockGroups x:Name="TopRightGroups" Grid.IsSharedSizeScope="True"/>
+            </planner:TopDockLayout>
             </ScrollViewer>
 
-            <ScrollViewer Grid.Row="1" Grid.RowSpan="2" Grid.Column="0" DockPanel.Dock="Left"
-                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                <StackPanel x:Name="LeftGroups" Grid.IsSharedSizeScope="True"/>
+            <ScrollViewer Grid.Row="0" Grid.RowSpan="3" Grid.Column="0" DockPanel.Dock="Left"
+                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Stretch">
+                <planner:SideDockLayout>
+                    <StackPanel x:Name="LeftGroups" Grid.IsSharedSizeScope="True"/>
+                    <StackPanel x:Name="LeftCenterGroups" Grid.IsSharedSizeScope="True"/>
+                    <StackPanel x:Name="LeftBottomGroups" Grid.IsSharedSizeScope="True"/>
+                </planner:SideDockLayout>
             </ScrollViewer>
-            <ScrollViewer Grid.Row="1" Grid.RowSpan="2" Grid.Column="2" DockPanel.Dock="Right"
-                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                <StackPanel x:Name="RightGroups" Grid.IsSharedSizeScope="True"/>
+            <ScrollViewer Grid.Row="0" Grid.RowSpan="3" Grid.Column="2" DockPanel.Dock="Right"
+                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Stretch">
+                <planner:SideDockLayout>
+                    <StackPanel x:Name="RightGroups" Grid.IsSharedSizeScope="True"/>
+                    <StackPanel x:Name="RightCenterGroups" Grid.IsSharedSizeScope="True"/>
+                    <StackPanel x:Name="RightBottomGroups" Grid.IsSharedSizeScope="True"/>
+                </planner:SideDockLayout>
             </ScrollViewer>
             <ScrollViewer Grid.Row="3" Grid.ColumnSpan="3" DockPanel.Dock="Bottom"
                           HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -920,6 +930,41 @@
             <atlas:LunarAtlasView x:Name="AtlasView" Grid.Row="2" Grid.Column="1"
                 Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"/>
          </planner:ControlGroupDock>
+        <Border x:Name="StartupIntro" Panel.ZIndex="1" Margin="10" Padding="12" MaxWidth="490"
+                VerticalAlignment="Center" CornerRadius="4" BorderThickness="1"
+                planner:PlannerViewGlue.NightPalette="{Binding Planner.Scheme}"
+                Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource SecondaryBrush}"
+                AutomationProperties.Name="Getting started with Unphased Nights"
+                Visibility="{Binding AtlasSettings.ShowStartupMessages, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <DockPanel Margin="0,0,0,8">
+                    <Button x:Name="DismissStartupIntro" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="5,2"
+                            Content="Close" ToolTip="Dismiss the startup introduction"
+                            Command="{Binding AtlasSettings.DismissStartupMessageCommand}"/>
+                    <TextBlock VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"
+                               Foreground="{DynamicResource PrimaryBrush}" Text="Getting started with Unphased Nights"/>
+                </DockPanel>
+                <ScrollViewer Grid.Row="1" MaxHeight="144" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel TextElement.Foreground="{DynamicResource PrimaryBrush}">
+                        <TextBlock TextWrapping="Wrap">
+                            <Run FontWeight="SemiBold" Text="Choose a view. "/><Run Text="Use Night Planner to plan an observing session or Lunar Atlas to explore the Moon."/>
+                        </TextBlock>
+                        <TextBlock Margin="0,5,0,0" TextWrapping="Wrap">
+                            <Run FontWeight="SemiBold" Text="Open the tools. "/><Run Text="Click the arrow beside a group title to show or hide its options."/>
+                        </TextBlock>
+                        <TextBlock Margin="0,5,0,0" TextWrapping="Wrap">
+                            <Run FontWeight="SemiBold" Text="Arrange the tools. "/><Run Text="Drag a group by its title to reorder it or drop it in a highlighted docking area."/>
+                        </TextBlock>
+                        <TextBlock Margin="0,8,0,0" Foreground="{DynamicResource SecondaryBrush}" TextWrapping="Wrap"
+                                   Text="To see this again, enable Show startup messages in Unphased Nights → About."/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
         </Grid>
     </DataTemplate>
 </ResourceDictionary>

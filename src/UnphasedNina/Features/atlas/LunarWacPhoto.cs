@@ -21,10 +21,7 @@ namespace Zakfo.Unphased.Features.atlas {
         internal string InstalledPath => LunarPolarPhoto.CachePath(Key + "-installed");
         internal long InstalledBytes => LunarAtlasAssets.CacheBytes(InstalledPath);
 
-        internal Task ImportAsync(string source, IProgress<double> progress, CancellationToken token) =>
-            LunarPolarPhoto.ImportWacAsync(source, InstalledPath, this, progress, token);
         internal LunarPolarPhoto TryOpen() => LunarPolarPhoto.TryOpenWac(InstalledPath, this);
-        internal void Remove() => File.Delete(InstalledPath);
     }
 
     /// <summary>Open each installed projection on first use and keep only its visible decoded tiles.</summary>
@@ -57,8 +54,10 @@ namespace Zakfo.Unphased.Features.atlas {
             using var marker = File.Open(SelectionPath, FileMode.OpenOrCreate, FileAccess.Write);
         }
 
-        internal static LunarWacPhoto OpenInstalled(bool colourOnly = false) => new(Products.Select(product =>
-            (!colourOnly || product.Pitch == 152) && product.InstalledBytes > 0 ? product : null).ToArray());
+        internal static LunarWacPhoto OpenInstalled(bool colourOnly = false) => OpenInstalled(colourOnly ? 152 : null);
+
+        internal static LunarWacPhoto OpenInstalled(int? pitch) => new(Products.Select(product =>
+            (!pitch.HasValue || product.Pitch == pitch) && product.InstalledBytes > 0 ? product : null).ToArray());
 
         internal LunarWacProduct ProductAt(int index) => products[index];
 

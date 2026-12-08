@@ -62,12 +62,14 @@ Unphased is designed for a larger viewport. Allow at least **640 × 400** logica
 or more if you want to keep several control groups open. Windows display scaling and the
 other N.I.N.A. panes affect how much room the dock gets.
 
-Groups you have never toggled collapse automatically if the dock is narrower than 640 DIP
-or shorter than 400 DIP, or if the primary display is below 1,080 DIP in effective height.
-You can reopen any group, and your saved choices take precedence over the automatic defaults.
+Control groups start collapsed on first launch. Open any group to use it. Unphased restores
+your saved choices on subsequent launches.
 The header wraps onto additional rows as needed.
 
-Drag a group by its title to reorder it or move it to the top, bottom, left or right inside the Unphased panel.
+Drag a group by its title to reorder it or move it between docks. The top has **Left**, **Center** and
+**Right** positions. The left and right rails each have **Top**, **Center** and **Bottom** positions.
+Groups in each position stay aligned together. The side rails start beneath the view selector so an
+expanded top group can grow without pushing the side controls down.
 The layout previews while you hold the mouse button. Release inside a highlighted dock to save, or press **Esc**
 to restore the starting layout. The chevron opens or closes the group.
 
@@ -80,7 +82,7 @@ to restore the starting layout. The chevron opens or closes the group.
 
 ## Lunar Atlas
 
-Choose **Lunar Atlas** from the leftmost menu in the Unphased dock. The view opens at the
+Choose **Lunar Atlas** in the view selector in the Unphased dock. The view opens at the
 chart's scrubbed instant, or at the current time when the chart has no marker. Use the same calendar to
 pick a UTC date, then edit the UTC time (to the minute) or step it by an hour with the time scrub arrows. **Now** sets
 both to the current instant. Use the zoom buttons or scroll over the disk to zoom, and drag to pan.
@@ -93,13 +95,10 @@ date and time as Photo. The terminator and existing terrain shadows follow the M
 during rotation. Atlas recalculates terrain shadows for the new view when it settles.
 Use **Shadow intensity** in either globe mode.
 
-For optional deep-zoom WAC_EMP colour and brightness detail, open **Base photo →
-WAC_EMP sector photos**. You can install one area or use **Full set** for all eight sectors
-and both polar caps. [WAC_EMP first-time installation](docs/LUNAR-WAC-EMP-FULL-COVERAGE.md#first-time-installation)
-
-To copy all prebuilt Atlas caches to another N.I.N.A. installation, open **Lunar Atlas
-Caches** on the plugin’s Options page. [Cache transfer instructions](docs/LUNAR-ATLAS-CACHE-TRANSFER.md)
-To inspect downloaded map coverage and overlays, open the [archive viewer](tools/README.md#archive-viewer).
+To add optional maps such as WAC_EMP imagery, use standalone Unphased Atlas to download sources,
+prepare a set in **Cache Builder**, save it to **Inventory**, and deploy it with NINA closed. The
+plugin's **Image Cache** menu shows the installed layers.
+[Cache Builder guide](tools/ARCHIVE-DOWNLOADER.md)
 
 **Print**, beside **Copy** in the console, puts the view as displayed on paper with the console
 readouts and a legend, trimming the empty space beside the disk instead of printing it as margin.
@@ -130,44 +129,21 @@ The vector Atlas uses warmer, lighter highlands and darker maria. These are plug
 choices informed by lunar imaging and the natural contrast between the two terrains.
 [NASA’s Lunar Surface in Color](https://science.nasa.gov/resource/lunar-surface-in-color/)
 
-**Atlas** draws an offline vector map with mare outlines and named features. **Photo** renders the
-bundled 4,096 × 2,048 NASA color map and redraws the visible area after a zoom or pan, so craters
-stay sharp when zoomed in. Both show the Moon's
+**Atlas** draws the embedded vector globe with mare outlines and named features. **Photo** renders
+imagery from the prepared cache packaged with the plugin or from a set deployed with Cache Builder.
+A manually deployed set takes precedence. Without cached imagery, the vector globe is available and
+Photo mode is disabled. Both views show the Moon's
 apparent topocentric RA/Dec and offer **Overlay Details** and a lunar grid. Hover for lunar coordinates
 or click a feature for its location and size.
 
+To install a prepared cache ZIP in NINA, use **Image Cache → Import…** and select the archive.
+Unphased verifies the set and keeps a backup of the previous active cache.
+
 The bundled map includes 8,965 named natural features and 66 curated landing, crash and impact sites.
-The optional **Robbins crater overlay** downloads a 92 MiB USGS archive after confirmation and
-caches the crater positions and diameters locally (about 16.5 MiB). Zoom in to see additional outlines in Atlas
-or Photo, raise **Overlay Details** for smaller craters, and click an unnamed crater for its
-Robbins catalog ID. The overlay works offline after installation and can be removed from
-the **Overlays** menu. **Base photo** and **Elevation map** compare NASA downloads
-by resolution and size. Choose a map to see its source and required free space before
-downloading. You can switch between installed maps, return to the bundled maps, or remove
-individual caches from the same menus. The selected elevation map applies to both views.
-If you fetch a map yourself, the cache folder may not exist yet, since it only appears with the first
-installed map: create it, put the file in it under its published NASA name, then choose that map again.
-The menu offers to check its SHA-256 and install it instead of downloading it again, and removes the
-file you placed once the conversion succeeds.
-
-| Menu | Map | Resolution | Download | Installed cache |
-| --- | --- | --- | --- | --- |
-| Base photo | Bundled photo | 4,096 × 2,048 | ships with the plugin | – |
-| Base photo | NASA 2019 8K | 8,192 × 4,096 | 48.3 MiB | 7.3 MiB |
-| Base photo | NASA 2019 16K | 16,384 × 8,192 | 178.3 MiB | 25.8 MiB |
-| Base photo | NASA 2019 RGB 8-bit TIFF | 27,360 × 13,680 | 494.1 MiB | 75.2 MiB |
-| Base photo | NASA 2025 RGB 16-bit TIFF | 27,360 × 13,680 | 2.4 GiB | 59.8 MiB |
-| Elevation map | Bundled elevation | 1,024 × 512 | ships with the plugin | – |
-| Elevation map | NASA LOLA 16 ppd | 5,760 × 2,880 | 31.7 MiB | 28.2 MiB |
-| Elevation map | NASA LOLA 64 ppd | 23,040 × 11,520 | 506.3 MiB | 439.4 MiB |
-
-A download needs the source and the converted cache on the drive at the same time, so it asks for both
-plus a quarter again; a file you fetched yourself is already on the drive, so installing it only asks for
-room for the cache it produces — about 124 MiB for the 2.4 GiB 2025 mosaic rather than the 3.1 GiB a
-download asks for.
-
-The bundled photo already carries more than the screen or a whole-disc print samples; the 8K map
-doubles it, and that gain shows in deep zoom on paper.
+Set **Overlay Details** to **Off** to hide both overlays. Above zero, **Landings** controls the sites.
+Add the optional **Robbins crater overlay** to a Cache Builder recipe to see its unnamed crater outlines
+and catalogue IDs at high detail and close zoom in NINA. **Image Cache** lists the base, detail and
+elevation maps in the active set. Cached elevation supplies terrain lighting in Atlas and Photo views.
 
 The four NASA colour maps are all renderings of the same LROC mosaic, 399 m per pixel at the equator, so
 they differ in processing rather than resolution: the 2019 maps are measurably crisper wherever the mosaic
@@ -176,14 +152,12 @@ latitude, so near either pole every colour map shows a low-resolution albedo fil
 detail. See [lunar atlas validation](docs/LUNAR-ATLAS-VALIDATION.md#what-the-two-full-size-colour-maps-actually-carry)
 for the measurements.
 
-**Polar terrain** is a separate choice under the elevation menu: NASA's LOLA polar grids, 75 to 90° at
+**Polar terrain** can be included in a Cache Builder recipe: NASA's LOLA polar grids, 75 to 90° at
 both poles, at 120 m or 60 m per pixel. Any equirectangular elevation map is stretched at high latitude -
 at 85° its samples sit tens of kilometres apart along a parallel however fine the map is - so the caps are
 the only way crater rims near a pole become visible at all. Over a crop from 72 to 90° north the mean
-slope the shading reads goes from 0.057 to 0.116 once they are installed. Both caps install and remove
-together, about 189 MiB of cache at 120 m and 688 MiB at 60 m, they are independent of the selected
-elevation map, and they can be switched off again. They change no colour: past ±70° the photo maps still
-show an albedo fill.
+slope the shading reads goes from 0.057 to 0.116 with the caps. Cache Builder includes both caps when
+a polar tier is selected, about 189 MiB at 120 m or 688 MiB at 60 m. The caps affect terrain lighting.
 
 The full-size photos and 64 ppd terrain are converted into local tiles for close zoom.
 The original TIFF is discarded after conversion. Installed maps work offline.

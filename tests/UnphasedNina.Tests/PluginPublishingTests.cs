@@ -85,7 +85,7 @@ namespace Zakfo.Unphased.Tests {
         }
 
         [Test]
-        public void TheLinksTheStorePageShowsAreHttpsAndTheChangelogIsThisRepository() {
+        public void TheStoreLinksPointToPublicReleaseInformation() {
             var plugin = new Plugin();
 
             Assert.Multiple(() => {
@@ -101,13 +101,14 @@ namespace Zakfo.Unphased.Tests {
                         $"{what} has to be an absolute https URL for the store page to link it: '{url}'");
                 }
 
-                // The changelog tab in N.I.N.A.'s plugin view fetches this URL (PluginsView.xaml.cs:153),
-                // so it must point at the changelog this repository actually serves, not a copy of it.
-                Assert.That(
-                    plugin.ChangelogURL,
-                    Is.EqualTo("https://raw.githubusercontent.com/zakky2k/unphased-nina-plugin/main/CHANGELOG.md"));
-                Assert.That(plugin.Descriptions.FeaturedImageURL,
-                    Is.EqualTo("https://raw.githubusercontent.com/zakky2k/unphased-nina-plugin/main/assets/unphased-256.png"));
+                string publicRepo = new Uri(plugin.Repository).AbsolutePath.Trim('/');
+                var rawRoot = $"https://raw.githubusercontent.com/{publicRepo}/main";
+                Assert.That(plugin.Identifier, Is.EqualTo("09572065-E196-4DBA-B954-48F84B351DD1").IgnoreCase);
+                Assert.That(plugin.Homepage, Is.EqualTo(plugin.Repository));
+                // NINA fetches plain Markdown for its changelog view. Release builds link to the notes for their version.
+                Assert.That(plugin.ChangelogURL, Is.EqualTo($"{rawRoot}/RELEASE-NOTES.md").Or.EqualTo(
+                    $"{plugin.Repository}/releases/download/v{plugin.Version}/UnphasedNina.{plugin.Version}-notes.md"));
+                Assert.That(plugin.Descriptions.FeaturedImageURL, Is.EqualTo($"{rawRoot}/assets/unphased-256.png"));
             });
         }
 

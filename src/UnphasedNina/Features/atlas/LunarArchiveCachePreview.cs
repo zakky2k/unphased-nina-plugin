@@ -86,10 +86,64 @@ internal static class LunarArchiveCachePreview {
     }
 
     internal static void RenderRecipe(string cache, string output, string preset, double latitude, double longitude,
-        double zoom, Action<string> report, CancellationToken token) {
+        double zoom, Action<string> report, CancellationToken token) =>
+        RenderConfigured(cache, output, preset, latitude, longitude, zoom, report, token, lighting: true);
+
+    internal static void RenderDetailPreview(string cache, string output, string preset, double latitude, double longitude,
+        double zoom, Action<string> report, CancellationToken token) =>
+        RenderConfigured(cache, output, preset, latitude, longitude, zoom, report, token, lighting: false);
+
+    internal static void RenderInteractive(string cache, string output, string preset, double latitude, double longitude,
+        double zoom, bool gpu, Action<string> report, CancellationToken token) =>
+        RenderConfigured(cache, output, preset, latitude, longitude, zoom, report, token, lighting: false, gpu: gpu);
+
+    internal static void SampleCoverage(string cache, string output, string catalogue, double[][] points,
+        Action<string> report, CancellationToken token) {
         LunarRasterDiagnostics.StandaloneReport = report;
         LunarAtlasAssets.FolderPath = cache;
         var recipe = LunarLayerRecipe.Read(Path.Combine(cache, LunarLayerRecipe.FileName));
+        if (points is not { Length: > 0 and <= 128 } || points.Any(point => point is not { Length: 2 }
+            || !double.IsFinite(point[0]) || Math.Abs(point[0]) > 180
+            || !double.IsFinite(point[1]) || Math.Abs(point[1]) > 90))
+            throw new InvalidDataException("Choose up to 128 lunar coverage points.");
+
+        bool isWac = catalogue is "wac-152" or "wac-304";
+        bool isKaguya = catalogue == "kaguya-source";
+        bool isRegional = recipe.ArchiveLayers?.Contains(catalogue) == true && LunarArchiveRasterSet.IsPhoto(catalogue);
+        bool isGlobal = (catalogue switch {
+            "nasa-2019-8k" => "color-8k.jpg",
+            "nasa-2019-16k" => "color-16k.jpg",
+            "nasa-2019-27k" => "color-2019-full.tiles",
+            "nasa-2025" => "color-2025-full.tiles",
+            _ => null
+        }) is { } file && recipe.Photos.Any(band => band.File == file);
+        if (!isWac && !isKaguya && !isRegional && !isGlobal)
+            throw new InvalidDataException("Choose an imagery layer in the prepared recipe.");
+
+        using var wac = isWac ? LunarWacPhoto.OpenInstalled(catalogue == "wac-152" ? 152 : 304) : null;
+        using var kaguya = isKaguya ? new LunarKaguyaPhoto(null) : null;
+        using var archive = isRegional ? new LunarArchiveRasterSet([catalogue], photo: true) : null;
+        var valid = new bool[points.Length];
+        for (int i = 0; i < points.Length; i++) {
+            token.ThrowIfCancellationRequested();
+            double longitude = points[i][0], latitude = points[i][1];
+            // Use each reader's normal mask and keep candidate centres away from blended edges.
+            float coverage = wac?.SampleLayer(latitude, longitude, 0).Weight
+                ?? kaguya?.SampleLayer(latitude, longitude, 0, 8).Weight
+                ?? archive?.Photo(latitude, longitude, 0, Math.PI / (180 * 512)).Weight
+                ?? (isGlobal && Math.Abs(latitude) < 70 ? 1 : 0);
+            valid[i] = coverage >= .8f;
+        }
+        File.WriteAllText(Path.Combine(output, "coverage.json"), JsonSerializer.Serialize(valid));
+    }
+
+    private static void RenderConfigured(string cache, string output, string preset, double latitude, double longitude,
+        double zoom, Action<string> report, CancellationToken token, bool lighting, bool gpu = false) {
+        LunarRasterDiagnostics.StandaloneReport = report;
+        LunarAtlasAssets.FolderPath = cache;
+        string policy = Path.Combine(cache, LunarLayerRecipe.FileName);
+        var recipe = LunarLayerRecipe.Read(policy);
+        LunarLayerRecipe.UsePreviewRecipe(policy, recipe);
         if (!double.IsFinite(latitude) || !double.IsFinite(longitude) || !double.IsFinite(zoom)
             || Math.Abs(latitude) > 90 || Math.Abs(longitude) > 180 || zoom < .5 || zoom > 192)
             throw new ArgumentOutOfRangeException(nameof(zoom), "Choose a valid lunar location and zoom.");
@@ -105,44 +159,89 @@ internal static class LunarArchiveCachePreview {
         double radians = altitude * Math.PI / 180;
         var geometry = camera with { Sun = target * (float)Math.Sin(radians) + east * (float)Math.Cos(radians) };
         var frame = new LunarProjection(geometry, horizonUp: false, new LunarGlobeView(latitude, longitude));
-        double vertical = 2 / zoom, horizontal = vertical * Width / Height;
+        int width = lighting ? Width : Width * 2, height = lighting ? Height : Height * 2;
+        double vertical = 2 / zoom, horizontal = vertical * width / height;
         var crop = new Rect(-horizontal / 2, -vertical / 2, horizontal, vertical);
 
         using var regional = LunarRegionalPhoto.Selected()?.OpenLayer(detail: true);
         using var wac = LunarWacPhoto.Enabled ? LunarWacPhoto.OpenInstalled() : null;
         var fallback = recipe.VectorBase ? null : LunarAtlasAssets.PhotoOptions.Single(asset => asset.Cache == recipe.Photos[0].File);
-        var reference = fallback == null ? null : LunarAtlasAssets.ReadPhoto(fallback)
-            ?? throw new InvalidDataException($"NINA could not read {fallback.Cache}.");
+        var photos = LunarLayerRecipe.Layers(recipe.Photos, LunarAtlasAssets.PhotoOptions, zoom);
         var blend = LunarPhotoBlend.AtZoom(zoom);
-        report("Rendering the saved photo transitions");
-        var backdrop = recipe.VectorBase ? LunarVectorMap.RenderBackdrop(frame, crop, Width, Height) : null;
-        Save(backdrop ?? LunarAtlasRenderer.Render(frame, crop, Width, Height, token, source: reference, detail: true), output, "base.png");
-        var image = LunarAtlasRenderer.RenderWithSlopeLighting(frame, crop, Width, Height, token, nightVision: false,
-            detail: true, regionalPhoto: regional, wacPhoto: wac, blend: blend, recipeZoom: zoom);
-        Save(image.Unlit, output, "blend.png");
+        float archiveWeight = recipe.ArchivePhoto.Weight(zoom);
+        bool regionalBlend = (blend.Wac > 0 && (wac != null || regional is { IsKaguya: false }))
+            || (blend.UsesKaguya && regional is { IsKaguya: true })
+            || (archiveWeight > 0 && recipe.ArchiveLayers?.Any(LunarArchiveRasterSet.IsPhoto) == true);
+        var gpuPreparation = gpu && fallback != null ? LunarGpuPhoto.Warm(tileLimitMiB: 512) : null;
+        bool gpuReady = gpuPreparation is { IsCompletedSuccessfully: true } && LunarGpuPhoto.Adapter != null;
+        var metrics = new List<LunarGpuPhotoStatistics>();
 
-        report("Rendering dynamic shadows from the selected terrain");
-        using var terrain = new LunarElevation.RenderTerrain(zoom, vertical / Height, detail: true);
-        var shadow = LunarShadowRelief.Render(frame, crop, Width, Height, token, refineEdges: true,
-            includeSlope: false, grazingSunlight: true, grid: terrain.Grid, recipeZoom: zoom);
-        Save(shadow, output, "shadow.png");
-        var bounds = new Rect(0, 0, Width, Height);
-        var visual = new DrawingVisual();
-        using (var context = visual.RenderOpen()) {
-            if (backdrop != null) {
-                context.DrawImage(backdrop, bounds);
-                context.DrawImage(image.Lit ?? image.Unlit, bounds);
-            } else {
-                context.DrawImage(image.Unlit, bounds);
-                if (image.Lit != null) context.DrawImage(image.Lit, bounds);
-            }
-            context.DrawImage(shadow, bounds);
+        LunarAtlasRenderer.PhotoFrame Project(LunarAtlasAssets.NasaAsset asset, bool requireGpu) {
+            var projected = LunarAtlasRenderer.RenderPhoto(frame, crop, width, height, token, false,
+                LunarAtlasRenderer.ReadRecipePhoto(asset), null, detail: true, gpuPhoto: gpuReady,
+                requireGpuPhoto: requireGpu, displayGrade: recipe.GradeFor(asset.Cache), allowGlobeGpu: gpuReady);
+            if (projected.UsedGpu) metrics.Add(LunarGpuPhoto.LastFrame);
+            return projected;
         }
-        var result = new RenderTargetBitmap(Width, Height, 96, 96, PixelFormats.Pbgra32);
-        result.Render(visual);
-        Save(result, output, "lighting.png");
+
+        report("Rendering the saved photo transitions");
+        var backdrop = recipe.VectorBase ? LunarVectorMap.RenderBackdrop(frame, crop, width, height) : null;
+        var baseFrame = fallback == null ? default : Project(fallback, requireGpu: false);
+        Save(backdrop ?? baseFrame.Unlit, output, "base.png");
+        var merged = gpuReady && !regionalBlend ? ProjectGlobalStack() : null;
+        var raw = merged ?? LunarAtlasRenderer.RenderPhoto(frame, crop, width, height, token, false, null, null,
+            detail: true, regionalPhoto: regional, wacPhoto: wac, blend: blend, recipeZoom: zoom, applyRecipeTone: false).Unlit;
+        Save(raw, output, "blend-raw.png");
+        using var terrain = new LunarElevation.RenderTerrain(zoom, vertical / height, detail: true);
+        if (lighting) {
+            report("Rendering dynamic shadows from the selected terrain");
+            var image = LunarAtlasRenderer.RenderWithSlopeLighting(frame, crop, width, height, token, nightVision: false,
+                detail: true, regionalPhoto: regional, wacPhoto: wac, blend: blend, recipeZoom: zoom);
+            Save(image.Unlit, output, "blend.png");
+            var shadow = LunarShadowRelief.Render(frame, crop, width, height, token, refineEdges: true,
+                includeSlope: false, grazingSunlight: true, grid: terrain.Grid, recipeZoom: zoom);
+            Save(shadow, output, "shadow.png");
+            var bounds = new Rect(0, 0, width, height);
+            var visual = new DrawingVisual();
+            using (var context = visual.RenderOpen()) {
+                context.DrawImage(backdrop ?? image.Unlit, bounds);
+                if (backdrop != null || image.Lit != null)
+                    context.DrawImage(image.Lit ?? image.Unlit, bounds);
+                context.DrawImage(shadow, bounds);
+            }
+            var result = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            result.Render(visual);
+            Save(result, output, "lighting.png");
+        } else {
+            var result = raw;
+            if (recipe.Tone is { } tone) {
+                var grade = tone.CreateGrade();
+                var pixels = new byte[width * height * 4];
+                raw.CopyPixels(pixels, width * 4, 0);
+                for (int i = 0; i < pixels.Length; i += 4) grade.Apply(pixels, i);
+                result = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
+            }
+            Save(result, output, "blend.png");
+        }
+        using var archivePhoto = archiveWeight > 0 && recipe.ArchiveLayers?.Any(LunarArchiveRasterSet.IsPhoto) == true
+            ? new LunarArchiveRasterSet(recipe.ArchiveLayers, photo: true) : null;
+        var archivePhotosAtCentre = new HashSet<string>();
+        archivePhoto?.Photo(latitude, longitude, 0, vertical / height, archivePhotosAtCentre);
         File.WriteAllText(Path.Combine(output, "render.json"), JsonSerializer.Serialize(new {
-            preset, sunAltitude = altitude, latitude, longitude, zoom, width = Width, height = Height,
+            preset, sunAltitude = altitude, latitude, longitude, zoom, width, height, lighting, archivePhotosAtCentre,
+            previewRender = new {
+                reference = recipe.VectorBase ? "vector" : baseFrame.UsedGpu ? "GPU" : "CPU",
+                merged = merged != null ? "GPU photo" : "CPU",
+                adapter = gpu ? LunarGpuPhoto.Adapter : null,
+                fallback = !gpu || merged != null ? null : recipe.VectorBase ? "Vector-backed recipe" :
+                    regionalBlend ? "Regional imagery blending uses the CPU" :
+                    gpuPreparation is { IsCompleted: false } ? "GPU initializing" :
+                    !gpuReady ? "GPU unavailable" : "GPU projection fell back",
+                uploadedTiles = metrics.Sum(item => item.UploadedTiles),
+                reusedTiles = metrics.Sum(item => Math.Max(0, item.RequestedTiles - item.UploadedTiles)),
+                peakTileMiB = metrics.Count == 0 ? 0 : metrics.Max(item => item.AllocatedMiB),
+                tileBudgetMiB = metrics.Count == 0 ? 0 : metrics.Max(item => item.MemoryLimitMiB)
+            },
             vectorBackdrop = recipe.VectorBase,
             sunDirection = new[] { geometry.Sun.X, geometry.Sun.Y, geometry.Sun.Z },
             photos = LunarLayerRecipe.Layers(recipe.Photos, LunarAtlasAssets.PhotoOptions, zoom)
@@ -153,8 +252,30 @@ internal static class LunarArchiveCachePreview {
             wacAtCentre = wac?.SampleLayer(latitude, longitude, 0).Weight ?? 0,
             kaguyaAtCentre = regional?.SampleLayer(latitude, longitude, 0, 1).Weight ?? 0,
             archiveLayers = recipe.ArchiveLayers ?? [],
-            regionalTransitions = new { wac = blend.Wac, kaguyaDetail = blend.KaguyaDetail, kaguyaLight = blend.KaguyaLuminosity }
+            regionalTransitions = new { wac = blend.Wac, kaguyaDetail = blend.KaguyaDetail, kaguyaLight = blend.KaguyaLuminosity },
+            luminancePassthrough = blend.Luminosity
         }));
+
+        BitmapSource ProjectGlobalStack() {
+            if (photos.Count == 0) return null;
+            var layers = new List<(BitmapSource Image, float Weight)>();
+            foreach (var (asset, weight) in photos) {
+                var projected = asset == fallback && baseFrame.UsedGpu ? baseFrame : Project(asset, requireGpu: true);
+                if (!projected.UsedGpu) return null;
+                layers.Add((projected.Unlit, weight));
+            }
+            if (layers.Count == 1) return layers[0].Image;
+
+            var samples = new byte[width * height * 4];
+            var blendPixels = new float[samples.Length];
+            foreach (var (image, weight) in layers) {
+                token.ThrowIfCancellationRequested();
+                image.CopyPixels(samples, width * 4, 0);
+                for (int i = 0; i < samples.Length; i++) blendPixels[i] += samples[i] * weight;
+            }
+            for (int i = 0; i < samples.Length; i++) samples[i] = (byte)Math.Clamp(MathF.Round(blendPixels[i]), 0, 255);
+            return BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, samples, width * 4);
+        }
     }
 
     internal static void Registration(string[] originals, string output, Action<string> report, CancellationToken token) {
@@ -185,12 +306,41 @@ internal static class LunarArchiveCachePreview {
         // The two resolutions produce different gradient magnitudes. Use a fixed
         // scale per source across both comparisons so alignment shows up as white.
         float coarseRange = EdgeRange(reference), fineRange = EdgeRange(before.Concat(after));
+        double nominalScore = Agreement(before, 0, 0), correctedScore = Agreement(after, 0, 0);
+        double bestScore = correctedScore;
+        int residualX = 0, residualY = 0;
+        for (int dyTest = -3; dyTest <= 3; dyTest++)
+            for (int dxTest = -3; dxTest <= 3; dxTest++) {
+                token.ThrowIfCancellationRequested();
+                double candidate = Agreement(after, dxTest, dyTest);
+                if (candidate > bestScore) (bestScore, residualX, residualY) = (candidate, dxTest, dyTest);
+            }
+        bool review = correctedScore < .25 || bestScore - correctedScore > .025;
         Save(Overlay(before), output, "registration-before.png");
         Save(Overlay(after), output, "registration-after.png");
         File.WriteAllText(Path.Combine(output, "registration.json"), JsonSerializer.Serialize(new {
             sector = Sector.Code, shift152 = recipe.Shift, fineShift = new[] { dx, dy },
-            latitude = Latitude, longitude = Longitude
+            latitude = Latitude, longitude = Longitude, status = review ? "review" : "success",
+            nominalScore, correctedScore, bestScore, residualPixels = new[] { residualX, residualY }
         }));
+
+        double Agreement(float[] fineEdges, int shiftX, int shiftY) {
+            double a = 0, b = 0, aa = 0, bb = 0, ab = 0;
+            int count = 0;
+            for (int y = 3; y < height - 3; y++)
+                for (int x = 3; x < width - 3; x++) {
+                    double first = Math.Min(1, reference[y * width + x] / coarseRange);
+                    double second = Math.Min(1, fineEdges[(y + shiftY) * width + x + shiftX] / fineRange);
+                    a += first;
+                    b += second;
+                    aa += first * first;
+                    bb += second * second;
+                    ab += first * second;
+                    count++;
+                }
+            double denominator = Math.Sqrt(Math.Max(0, (aa - a * a / count) * (bb - b * b / count)));
+            return denominator > 0 ? (ab - a * b / count) / denominator : 0;
+        }
 
         BitmapSource Overlay(float[] fineEdges) {
             var pixels = new byte[width * height * 3];

@@ -38,7 +38,7 @@ namespace Zakfo.Unphased.Features.atlas {
         internal ChartPrintPage CreatePrintPage(PrintOptions options) => CapturePrintJob()?.Page(options);
 
         internal AtlasPrintJob CapturePrintJob(bool fullDisk = false) {
-            if (dock == null || displayed is not { } frame || projection is not { } view ||
+            if (changingCache || dock == null || displayed is not { } frame || projection is not { } view ||
                 VisibleRaster() is not { } visible) return null;
 
             var reference = fullDisk ? new Rect(-1, -1, 2, 2) : visible.Bounds;
@@ -51,6 +51,7 @@ namespace Zakfo.Unphased.Features.atlas {
             var printMap = Map.CopyForPrint();
             printMap.SetLabelStyle(dock.AtlasSettings.AtlasLabelSize, dock.AtlasSettings.AtlasHighContrastLabels);
             double shadowStrength = ShadowLevel.Value, contrast = ImageContrast.Value;
+            var displayGrade = DisplayPhotoGrade();
             double zoom = fullDisk ? 1 : dock.AtlasZoom;
             var blend = PhotoBlendAt(zoom);
             bool fullShadows = dock.AtlasFullShadowResolution;
@@ -73,7 +74,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 double scale = Math.Min(2, 3200 / Math.Max(bounds.Width, bounds.Height));
                 var rasters = RenderPrintRasters(view, crop, bounds.Size, scale, frame.Photo, frame.NightVision,
                     frame.PolarPhoto, frame.RegionalPhoto, frame.WacPhoto, contrast, blend, shadowStrength,
-                    fullShadows, CancellationToken.None, zoom);
+                    fullShadows, CancellationToken.None, zoom, displayGrade);
                 var terrain = PrintGround(printMap, crop, bounds.Size, scale, rasters, shadowStrength);
                 dc.DrawImage(ComposePrintSurface(printMap, terrain, rasters.Shadows, bounds.Size, scale,
                     shadowStrength, options), bounds);
@@ -103,7 +104,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     var rasters = await Task.Run(() => RenderPrintRasters(view, crop, mapBounds.Size, previewScale,
                         frame.Photo, frame.NightVision, frame.PolarPhoto, frame.RegionalPhoto, frame.WacPhoto, contrast, blend,
                         shadowStrength, fullShadows,
-                        token, zoom), token);
+                        token, zoom, displayGrade), token);
                     token.ThrowIfCancellationRequested();
                     previewGround = PrintGround(printMap, crop, mapBounds.Size, previewScale, rasters, shadowStrength);
                     previewShadows = rasters.Shadows;
@@ -134,15 +135,17 @@ namespace Zakfo.Unphased.Features.atlas {
         private static PrintRasters RenderPrintRasters(LunarProjection view, Rect crop, Size paper, double scale,
             bool photo, bool nightVision, bool usePolarPhoto, LunarRegionalPhoto regionalPhoto, bool useWacPhoto,
             double contrast, LunarPhotoBlend blend, double shadowStrength,
-            bool fullShadows, CancellationToken token, double recipeZoom) {
+            bool fullShadows, CancellationToken token, double recipeZoom, LunarPhotoTone.Grade? displayGrade) {
             int width = (int)Math.Ceiling(paper.Width * scale), height = (int)Math.Ceiling(paper.Height * scale);
             BitmapSource basePhoto = null, slopes = null, shadows = null;
+            bool vectorBase = false;
             if (photo) {
                 var scene = RenderViewPhoto(view, crop, width, height, token, nightVision, usePolarPhoto,
                     regionalPhoto, contrast, blend, detail: true, useWacPhoto: useWacPhoto, slopeLighting: shadowStrength > 0,
-                    recipeZoom: recipeZoom);
+                    recipeZoom: recipeZoom, displayGrade: displayGrade);
                 basePhoto = scene.Unlit;
                 slopes = scene.Lit;
+                vectorBase = scene.VectorBase;
             }
             if (shadowStrength > 0) {
                 double shadowLimit = view.IsGlobe ? GlobeShadowSize / Math.Max(paper.Width, paper.Height)
@@ -155,7 +158,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     : LunarShadowRelief.Render(view, crop, shadowWidth, shadowHeight, token,
                         refineEdges: true, includeSlope: !photo, grazingSunlight: true, daySideDetail: true);
             }
-            return new PrintRasters(basePhoto, slopes, shadows, photo && LunarLayerRecipe.Active?.VectorBase == true);
+            return new PrintRasters(basePhoto, slopes, shadows, vectorBase);
         }
 
         private static BitmapSource PrintGround(LunarVectorMap map, Rect crop, Size paper, double scale,

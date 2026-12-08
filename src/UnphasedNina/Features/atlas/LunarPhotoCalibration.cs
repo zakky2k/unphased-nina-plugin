@@ -3,6 +3,8 @@
 
 using System.IO;
 using System.Numerics;
+using System.Security.Cryptography;
+using System.Text.Json;
 
 namespace Zakfo.Unphased.Features.atlas;
 
@@ -21,6 +23,13 @@ internal sealed class LunarPhotoCalibration {
 
     internal LunarPhotoCalibration(uint[] offsets) => this.offsets = offsets;
 
+    internal static void Invalidate() {
+        lock (Gate) {
+            previous = null;
+            cached = null;
+        }
+    }
+
     internal static LunarPhotoCalibration For(LunarAtlasAssets.NasaAsset reference) {
         if (reference == null || (reference.File != LunarAtlasAssets.Full2025Photo
             && LunarLayerRecipe.Active?.BrightnessReference != reference.Cache)) return null;
@@ -37,17 +46,38 @@ internal sealed class LunarPhotoCalibration {
                 if (stream.Length != FileSize || !reader.ReadBytes(8).AsSpan().SequenceEqual("ULPHOT01"u8))
                     return null;
                 long size = reader.ReadInt64(), stamp = reader.ReadInt64();
-                if (size != master.Length || stamp != master.LastWriteTimeUtc.Ticks - DateTime.UnixEpoch.Ticks)
+                // ZIP extraction can round timestamps. Exported sets have hashes for the photo and calibration.
+                if (size != master.Length || (stamp != master.LastWriteTimeUtc.Ticks - DateTime.UnixEpoch.Ticks
+                    && !VerifyExportedFiles(master, profile)))
                     return null;
                 var data = new uint[Width * Height];
                 for (int i = 0; i < data.Length; i++) data[i] = reader.ReadUInt32();
                 cached = new(data);
                 previous = identity;
                 return cached;
-            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) {
                 LunarRasterDiagnostics.Error("Unphased could not read the lunar photo brightness calibration.", ex);
                 return null;
             }
+        }
+    }
+
+    private static bool VerifyExportedFiles(FileInfo master, FileInfo profile) {
+        string manifestPath = Path.Combine(LunarAtlasAssets.FolderPath, LunarImageCache.SetManifestName);
+        if (!File.Exists(manifestPath)) return false;
+        using var manifest = JsonDocument.Parse(File.ReadAllBytes(manifestPath));
+        if (manifest.RootElement.ValueKind != JsonValueKind.Object
+            || !manifest.RootElement.TryGetProperty("files", out var files)
+            || files.ValueKind != JsonValueKind.Array) return false;
+        return Matches(master) && Matches(profile);
+
+        bool Matches(FileInfo file) {
+            using var stream = file.OpenRead();
+            string hash = Convert.ToHexString(SHA256.HashData(stream));
+            return files.EnumerateArray().Any(member => member.ValueKind == JsonValueKind.Object
+                && member.TryGetProperty("path", out var path) && path.ValueKind == JsonValueKind.String
+                && path.GetString() == file.Name && member.TryGetProperty("sha256", out var sha)
+                && sha.ValueKind == JsonValueKind.String && StringComparer.OrdinalIgnoreCase.Equals(sha.GetString(), hash));
         }
     }
 

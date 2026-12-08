@@ -20,6 +20,31 @@ namespace Zakfo.Unphased.Tests.Features.planner {
     [NonParallelizable, Apartment(ApartmentState.STA)]
     public class LunarAtlasRenderSmoke {
         [Test]
+        public void AFirstLaunchWithoutACacheUsesTheVectorGlobe() {
+            string original = LunarAtlasAssets.FolderPath;
+            string absent = Path.Combine(TestContext.CurrentContext.TestDirectory, Guid.NewGuid().ToString("N"));
+            string packaged = Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures");
+            try {
+                Assert.That(LunarAtlasAssets.ResolveCacheFolder(absent, packaged), Is.EqualTo(packaged));
+                Assert.That(LunarAtlasAssets.ResolveCacheFolder(TestContext.CurrentContext.TestDirectory, packaged),
+                    Is.EqualTo(TestContext.CurrentContext.TestDirectory));
+                LunarAtlasAssets.FolderPath = LunarAtlasAssets.ResolveCacheFolder(absent, null);
+                LunarAtlasRenderer.InvalidateColor();
+                LunarElevation.Invalidate();
+                var projection = new LunarProjection(LunarAtlasGeometry.Calculate(Utc(27, 12), new Site(50, 14)), false);
+                var frame = LunarAtlasRenderer.RenderWithSlopeLighting(projection, new Rect(-1, -1, 2, 2), 64, 64,
+                    CancellationToken.None, nightVision: false);
+                Assert.That(LunarAtlasAssets.HasPhotoCache, Is.False);
+                Assert.That(frame.VectorBase, Is.True);
+                Assert.That(LunarElevation.Current.SampleKm(.31f, .47f), Is.Zero);
+            } finally {
+                LunarAtlasAssets.FolderPath = original;
+                LunarAtlasRenderer.InvalidateColor();
+                LunarElevation.Invalidate();
+            }
+        }
+
+        [Test]
         public void NightNamesQueueBehindTheirOwnAllowance() {
             // A half-lit disc is the case that showed the shared allowance: switching the night-side
             // names on used to take the lit side's places one for one. Each side now draws on its own.
@@ -166,7 +191,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(map.Select(ToPixels(slim, origin))?.Name, Is.EqualTo("SLIM"),
                     "and so is the 2024 landing at Shioli crater, 13.3 S 25.3 E");
 
+                map.Select(ToPixels(apollo11, origin));
                 map.SetLevels(0);
+                Render();
+                Assert.That(map.Selected, Is.Null);
+                Assert.That(map.Targets, Is.Empty, "Off hides both named features and landing sites.");
+                map.SetLevels(1);
                 Render();
                 Assert.That(map.Select(ToPixels(apollo11, origin))?.Name, Is.EqualTo("Apollo 11"));
 
@@ -427,17 +457,16 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             }
         }
 
-        [Test, Explicit("Checks the bundled 4K NASA texture and exports a photo crop from it.")]
-        public void VerifyAndRenderBundledPhotoTexture() {
-            using var stream = typeof(LunarAtlasRenderer).Assembly.GetManifestResourceStream("LunarAtlas.Color.jpg");
-            Assert.That(stream, Is.Not.Null, "the bundled 4K color texture is embedded in the plugin");
+        [Test, Explicit("Checks the 4K NASA fixture and exports a photo crop from it.")]
+        public void VerifyAndRenderPhotoFixture() {
+            using var stream = File.OpenRead(Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "lroc_color_4k.jpg"));
             var bytes = new MemoryStream();
             stream.CopyTo(bytes);
             Assert.That(Convert.ToHexString(SHA256.HashData(bytes.ToArray())),
                 Is.EqualTo("451E86BBE5725F12125F087518ACD0A024B6F69F4619500C36822E2C3B88693F"),
-                "the bundled texture matches the regenerated NASA derivative");
+                "the fixture matches the regenerated NASA derivative");
             bytes.Position = 0;
-            var texture = LunarAtlasRenderer.LoadColor(bytes, LunarAtlasRenderer.BundledColorWidth);
+            var texture = LunarAtlasRenderer.LoadColor(bytes, 4096);
             Assert.That(texture.Width, Is.EqualTo(4096));
             Assert.That(texture.Height, Is.EqualTo(2048));
             var geometry = LunarAtlasGeometry.Calculate(Utc(27, 12), new Site(50.0755, 14.4378, 250));
@@ -447,10 +476,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
             Directory.CreateDirectory(folder);
             Save(high, Path.Combine(folder, "photo-crop-4k.png"));
-            TestContext.WriteLine($"Bundled texture {bytes.Length} bytes JPEG, decoded {texture.Width}x{texture.Height}");
+            TestContext.WriteLine($"Fixture texture {bytes.Length} bytes JPEG, decoded {texture.Width}x{texture.Height}");
         }
 
-        [Test, Explicit("Renders the deep-zoom print crop from the bundled 4K map and from the 8K NASA derivative, for comparison.")]
+        [Test, Explicit("Compares deep-zoom print crops from the 4K and 8K NASA derivatives.")]
         public void RenderDeepZoomPrintCropFromBothPhotoMaps() {
             var geometry = LunarAtlasGeometry.Calculate(Utc(27, 12), new Site(50.0755, 14.4378, 250));
             var projection = new LunarProjection(geometry, false);
@@ -460,7 +489,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var crop = new Rect(-.455, -.415, .580, .409);
             var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "lunar-atlas");
             Directory.CreateDirectory(folder);
-            using (var fourK = typeof(LunarAtlasRenderer).Assembly.GetManifestResourceStream("LunarAtlas.Color.jpg"))
+            using (var fourK = File.OpenRead(Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "lroc_color_4k.jpg")))
                 Save(LunarAtlasRenderer.Render(projection, crop, 2172, 1532, CancellationToken.None,
                     source: LunarAtlasRenderer.LoadColor(fourK, 4096)), Path.Combine(folder, "deep-zoom-4k.png"));
             var root = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);

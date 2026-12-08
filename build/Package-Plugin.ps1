@@ -4,11 +4,15 @@ param(
     [Parameter(Mandatory)][string]$AssemblyName,
     [Parameter(Mandatory)][string]$OutputDirectory,
     [string]$InstallerUrl,
+    [string]$AtlasCacheSetPath,
+    [string]$SourceSnapshotUrl,
     [ValidateSet('Release','Beta')][string]$Channel = 'Release'
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. "$PSScriptRoot/Atlas-PackageCache.ps1"
 $Stage = (Resolve-Path -LiteralPath $Stage).Path
+if ($AtlasCacheSetPath) { $AtlasCacheSetPath = (Resolve-Path -LiteralPath $AtlasCacheSetPath).Path }
 $assembly = Join-Path $Stage $AssemblyName
 $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($assembly).FileVersion
 if ($version -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw "Invalid plugin file version: $version" }
@@ -20,6 +24,8 @@ if ([string]::IsNullOrWhiteSpace($InstallerUrl)) {
 }
 $uri = [uri]$InstallerUrl
 if (!$uri.IsAbsoluteUri -or $uri.Scheme -ne 'https') { throw 'InstallerUrl must be an absolute HTTPS URL.' }
+if ($SourceSnapshotUrl -and (![uri]::IsWellFormedUriString($SourceSnapshotUrl, 'Absolute') -or
+    ([uri]$SourceSnapshotUrl).Scheme -ne 'https')) { throw 'SourceSnapshotUrl must be an absolute HTTPS URL.' }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $OutputDirectory = (Resolve-Path -LiteralPath $OutputDirectory).Path
 $workDirectory = Join-Path $OutputDirectory ([guid]::NewGuid().ToString('N'))
@@ -29,12 +35,30 @@ $manifestPath = Join-Path $workDirectory "$archiveName.manifest.json"
 Push-Location $workDirectory
 try {
     # The staging ownership marker must not enter the distributable archive.
-    $files = @(Get-ChildItem -LiteralPath $Stage -Force | Where-Object Name -ne '.nina-template-stage')
-    Compress-Archive -LiteralPath $files.FullName -DestinationPath $zip
-    # The verified pre-atlas v0.9.0.0 ZIP was 2,112,634 bytes. The atlas assets may add at most 10.5 MB,
-    # which covers the bundled 8K NASA color JPEG (7,790,543 bytes) that does not compress further.
-    if ((Get-Item -LiteralPath $zip).Length -gt (2112634 + 10500000)) {
-        throw 'The installer archive exceeds the Lunar Atlas package size budget.'
+    $files = @(Get-ChildItem -LiteralPath $Stage -Recurse -File -Force | Where-Object Name -ne '.nina-template-stage')
+    $stream = [IO.File]::Create($zip)
+    $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in $files) {
+            $entry = [IO.Path]::GetRelativePath($Stage, $file.FullName).Replace('\', '/')
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $entry) | Out-Null
+        }
+        if ($SourceSnapshotUrl) {
+            $notice = [IO.StreamWriter]::new($archive.CreateEntry('SOURCE.txt').Open())
+            try {
+                $notice.WriteLine('The source code corresponding to this Unphased Nights release is available under the Mozilla Public License 2.0.')
+                $notice.WriteLine($SourceSnapshotUrl)
+            } finally { $notice.Dispose() }
+        }
+        # Account for the prepared cache separately from the compressed plugin.
+        if ($stream.Position -gt (2112634 + 10500000)) {
+            throw 'The installer archive exceeds the Lunar Atlas package size budget.'
+        }
+        if ($AtlasCacheSetPath) { Add-AtlasPackageCache -Archive $archive -CacheSet $AtlasCacheSetPath }
+    } finally { $archive.Dispose() }
+    if ($AtlasCacheSetPath) {
+        $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+        try { Test-AtlasPackageCache $archive } finally { $archive.Dispose() }
     }
     & "$PSScriptRoot/vendor/CreateManifest.ps1" -file $assembly -installerUrl $InstallerUrl -beta:($Channel -eq 'Beta') | Out-Null
     $manifest = Get-Content -LiteralPath 'manifest.json' -Raw | ConvertFrom-Json

@@ -125,14 +125,9 @@
                                     ToolTip="Show available, installed and active lunar overlays."><TextBlock Text="Overlays ▾" Margin="5,0"/></Button>
                         </Border>
                         <Border Style="{StaticResource AtlasSelectorFrame}">
-                            <Button x:Name="DownloadElevation" Height="24" Padding="0"
-                                    Click="OnDownloadElevation" AutomationProperties.Name="NASA elevation map options"
-                                    ToolTip="Download or switch between elevation maps. The selected map supplies terrain shadows in both modes."><TextBlock Text="Elevation map ▾" Margin="5,0"/></Button>
-                        </Border>
-                        <Border Style="{StaticResource AtlasSelectorFrame}">
-                            <Button x:Name="DownloadColor" Height="24" Padding="0"
-                                    Click="OnDownloadColor" AutomationProperties.Name="NASA base photo options"
-                                    ToolTip="Download, switch, or remove an offline base image for Photo mode."><TextBlock Text="Base photo ▾" Margin="5,0"/></Button>
+                            <Button x:Name="ImageCache" Height="24" Padding="0"
+                                    Click="OnImageCache" AutomationProperties.Name="Image Cache"
+                                    ToolTip="View the base photo, detail layers and elevation maps available offline."><TextBlock Text="Image Cache ▾" Margin="5,0"/></Button>
                         </Border>
                         <Border Style="{StaticResource AtlasSelectorFrame}">
                             <Button x:Name="Orientation" Height="24" Padding="0" Click="OnOrientationMenu"
@@ -151,7 +146,7 @@
                                             VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.1"
                                             SmallChange="0.1" LargeChange="0.1" ValueChanged="OnDetailLevelChanged"
                                             AutomationProperties.Name="Overlay Details"
-                                            ToolTip="How much map detail to show: Off hides natural feature names and outlines. Landings has its own switch. Higher levels show smaller features."/>
+                                            ToolTip="Off hides named features and landing and impact sites. Higher levels show smaller features."/>
                                     <TextBlock x:Name="OverlayDetailValue" VerticalAlignment="Center" Width="30" Margin="0,0,8,0"
                                                Foreground="{DynamicResource PrimaryBrush}">
                                         <TextBlock.Style>
@@ -206,6 +201,28 @@
                                                Foreground="{DynamicResource PrimaryBrush}"
                                                Text="{Binding Value, ElementName=ImageContrast, StringFormat={}{0:P0}}"/>
                                 </StackPanel>
+                                <StackPanel x:Name="PhotoBrightness" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                                    <TextBlock Text="Brightness" VerticalAlignment="Center" Margin="0,0,4,0"
+                                               Foreground="{DynamicResource PrimaryBrush}"/>
+                                    <Slider x:Name="ImageBrightness" Width="76" Minimum="-1" Maximum="1" Value="0" Margin="0,0,4,0"
+                                            VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.05"
+                                            SmallChange="0.05" LargeChange="0.1" ValueChanged="OnContrastChanged"
+                                            AutomationProperties.Name="Photo brightness"
+                                            ToolTip="Brighten or darken the displayed photo while preserving room for highlights."/>
+                                    <TextBlock VerticalAlignment="Center" Width="34" Foreground="{DynamicResource PrimaryBrush}"
+                                               Text="{Binding Value, ElementName=ImageBrightness, StringFormat={}{0:P0}}"/>
+                                </StackPanel>
+                                <StackPanel x:Name="PhotoSaturation" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                                    <TextBlock Text="Saturation" VerticalAlignment="Center" Margin="0,0,4,0"
+                                               Foreground="{DynamicResource PrimaryBrush}"/>
+                                    <Slider x:Name="ImageSaturation" Width="76" Minimum="0" Maximum="2" Value="1" Margin="0,0,4,0"
+                                            VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.05"
+                                            SmallChange="0.05" LargeChange="0.1" ValueChanged="OnContrastChanged"
+                                            AutomationProperties.Name="Photo saturation"
+                                            ToolTip="Adjust the displayed photo’s colour strength. At 0% the photo is grayscale."/>
+                                    <TextBlock VerticalAlignment="Center" Width="34" Foreground="{DynamicResource PrimaryBrush}"
+                                               Text="{Binding Value, ElementName=ImageSaturation, StringFormat={}{0:P0}}"/>
+                                </StackPanel>
                             </WrapPanel>
                         </Border>
                     </WrapPanel>
@@ -225,9 +242,12 @@
                             <Slider x:Name="LuminosityPassthrough" Style="{StaticResource PhotoPassthroughSlider}"
                                     Value="{Binding AtlasSettings.AtlasLuminosityPassthrough, Mode=TwoWay}"
                                     ValueChanged="OnPhotoPassthroughChanged" AutomationProperties.Name="Luminosity passthrough"
+                                    ToolTipService.ShowOnDisabled="True"
                                     ToolTip="Trim WAC brightness toward the base photo after calibration. Kaguya keeps its own calibrated brightness and texture."/>
-                            <TextBlock Style="{StaticResource PhotoPassthroughReadout}"
+                            <TextBlock x:Name="LiveLuminosityReadout" Style="{StaticResource PhotoPassthroughReadout}"
                                        Text="{Binding AtlasSettings.AtlasLuminosityPassthrough, StringFormat={}{0:P0}}"/>
+                            <TextBlock x:Name="RecipeLuminosityReadout" Style="{StaticResource PhotoPassthroughReadout}"
+                                       Visibility="Collapsed"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
                             <TextBlock Text="Detail passthrough" VerticalAlignment="Center"/>

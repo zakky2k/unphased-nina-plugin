@@ -321,8 +321,8 @@ public class LolaPolarGridTests {
     /// 2 by 2 degree box before the profiles are compared.
     /// </summary>
     [TestCase(true), TestCase(false)]
-    [Explicit("Needs the 120 m caps in UNPHASED_NASA_FIXTURES; converts one and reads it against the bundled grid.")]
-    public void APolarCapMatchesTheBundledElevationGrid(bool north) {
+    [Explicit("Needs the 120 m caps in UNPHASED_NASA_FIXTURES and compares a converted cap to the elevation fixture.")]
+    public void APolarCapMatchesTheElevationFixture(bool north) {
         var folder = Environment.GetEnvironmentVariable("UNPHASED_NASA_FIXTURES");
         Assert.That(folder, Is.Not.Null.And.Not.Empty, "point UNPHASED_NASA_FIXTURES at the LOLA polar caps");
         var cap = north ? LunarAtlasAssets.PolarNorth120 : LunarAtlasAssets.PolarSouth120;
@@ -332,8 +332,8 @@ public class LolaPolarGridTests {
         try {
             using var reader = new LunarRasterCache.Reader(path, cap.Width, cap.Height, true);
             var grid = new PolarCap(cap.Width, 0.120, 75, north);
-            var global = LunarElevation.Current;
-            Assert.That(global.Width, Is.GreaterThanOrEqualTo(1024));
+            var global = LunarElevation.ReadZlibGrid(
+                Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "lunar-elevation-1024.zlib"), 1024);
             foreach (var latitude in new[] { 76f, 80f, 84f }) {
                 var signed = north ? latitude : -latitude;
                 var gridRow = new List<float>();
@@ -351,7 +351,7 @@ public class LolaPolarGridTests {
                 Assert.That(Math.Abs(offset), Is.LessThan(.5f),
                     "a constant height offset between the cap and the grid means the two datums are apart");
                 // Measured margins are wide: 0.98 to 1.00 the right way round against 0.11 to 0.74 mirrored,
-                // with the two grids agreeing to within 100 to 120 m. Near the pole itself the bundled
+                // with the two grids agreeing to within 100 to 120 m. Near the pole itself the
                 // 12 km grid has too little longitudinal detail for the comparison to say anything, which
                 // is why the sweep stops at 84 degrees.
                 Assert.That(Correlation(capRow, gridRow), Is.GreaterThan(.95f), cap.File);

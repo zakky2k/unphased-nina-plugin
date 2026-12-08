@@ -7,6 +7,11 @@ namespace Zakfo.Unphased.Features.atlas;
 
 // Colours use BGR and the same 0–255 display range as the photo caches.
 internal readonly record struct LunarPhotoLayer(Vector3 Color, float Weight, float LowLight) {
+    internal LunarPhotoLayer WithGrade(LunarPhotoTone.Grade? grade) =>
+        Weight > 0 && grade is { } tone
+            ? this with { Color = tone.Apply(Color), LowLight = tone.Apply(new Vector3(LowLight)).Y }
+            : this;
+
     internal LunarPhotoLayer Over(LunarPhotoLayer background) {
         float underneath = (1 - Weight) * background.Weight;
         if (underneath <= 0) return this;
@@ -38,6 +43,7 @@ internal readonly record struct LunarPhotoBlend(float Colour, float Luminosity, 
     internal static LunarPhotoBlend AtZoom(double zoom, double colour = DefaultColour,
         double luminosity = DefaultLuminosity, double detail = DefaultDetail) {
         if (LunarLayerRecipe.Active is { } recipe) {
+            if (recipe.Tone is { } tone) luminosity = tone.Luminance / 100d;
             float fine = recipe.KaguyaDetail.Weight(zoom);
             float early = (float)detail * fine * (1 - fine);
             return new((float)colour, (float)luminosity, recipe.Wac.Weight(zoom),

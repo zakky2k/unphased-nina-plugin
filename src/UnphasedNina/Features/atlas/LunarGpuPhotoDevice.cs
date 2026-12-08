@@ -18,7 +18,11 @@ internal sealed unsafe class LunarGpuPhotoDevice : IDisposable {
     private int memoryLimitMiB;
     private LunarGpuPhotoTileCache cache;
 
-    internal LunarGpuPhotoDevice(string shader, uint? vendor = null, bool requireDedicated = true) {
+    private readonly int tileLimitMiB;
+
+    internal LunarGpuPhotoDevice(string shader, uint? vendor = null, bool requireDedicated = true,
+        int tileLimitMiB = int.MaxValue) {
+        this.tileLimitMiB = tileLimitMiB;
         try {
             Adapter = CreateDevice(out device, out context, out memoryAdapter, out dedicatedBytes, vendor, requireDedicated);
             discoverShader = Compile(device, shader, "discover");
@@ -39,6 +43,7 @@ internal sealed unsafe class LunarGpuPhotoDevice : IDisposable {
         int limit = TryQueryMemory(memoryAdapter, out var memory)
             ? LunarGpuPhotoTileCache.BudgetSlots(dedicatedBytes, memory.Budget, memory.CurrentUsage, cache.AllocatedSlots)
             : 0;
+        limit = Math.Min(limit, tileLimitMiB);
         Volatile.Write(ref memoryLimitMiB, limit);
         TrimTiles(limit);
         return limit;

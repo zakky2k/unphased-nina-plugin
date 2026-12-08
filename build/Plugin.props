@@ -36,7 +36,7 @@
          third digit and zero the last one - 0.9.2.0 becomes 0.9.3.0. When a whole
          major feature lands, bump the 0.x part and zero the rest - 0.9.x.y
          becomes 0.10.0.0. -->
-    <Version Condition="'$(Version)' == ''">0.11.27.0</Version>
+    <Version Condition="'$(Version)' == ''">1.0.0.0</Version>
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
     <!-- The plugin's display name, and the only place it is written. N.I.N.A. reads it as the
@@ -111,7 +111,7 @@ Switch between Night Planner to compare observing nights and Lunar Atlas to expl
 - Switch between a vector map and a NASA photograph with lighting and terrain shadows, and between Horizon Up and Moon North Up.
 - Zoom and pan to explore named lunar features, landing sites, and optional detailed crater outlines.
 - Inspect lunar coordinates, illumination, and phase for the selected observing time.
-- Use the bundled maps offline or install higher-resolution photos and elevation maps.
+- Use the vector globe and any prepared cache offline, or deploy your own maps through Unphased Atlas Cache Builder.
 
 ## Display and customisation
 
@@ -139,19 +139,19 @@ Solar and lunar ephemerides are calculated locally using the Astronomy Engine (C
 
 Unphased Nights is designed for a larger viewport. Allow at least 640 x 400 logical pixels (DIP) for the dock itself with most groups closed. Use 1,100 x 700 or more to keep several groups open.
 
-Groups you have never toggled collapse automatically below either minimum dock dimension or below 1,080 DIP of effective primary-display height. You can reopen them at any size. Your saved choices take precedence.</PluginLongDescription>
-    <RepositoryUrl>https://github.com/zakky2k/unphased-nina-plugin</RepositoryUrl>
-    <PluginHomepage>https://github.com/zakky2k/unphased-nina-plugin</PluginHomepage>
+Control groups start collapsed on first launch. Open any group to use it. Unphased restores your saved choices on subsequent launches.</PluginLongDescription>
+    <RepositoryUrl>https://github.com/zakky2k/unphased-nights-plugin-release</RepositoryUrl>
+    <PluginHomepage>https://github.com/zakky2k/unphased-nights-plugin-release</PluginHomepage>
     <PluginTags>night planning,planner,sun,moon,twilight,altitude,ephemeris,chart,dockable</PluginTags>
     <MinimumNinaVersion>3.2.0.9001</MinimumNinaVersion>
     <PluginLicense>MPL-2.0</PluginLicense>
     <PluginLicenseUrl>https://www.mozilla.org/en-US/MPL/2.0/</PluginLicenseUrl>
-    <PluginChangelogUrl>https://raw.githubusercontent.com/zakky2k/unphased-nina-plugin/main/CHANGELOG.md</PluginChangelogUrl>
+    <PluginChangelogUrl>https://raw.githubusercontent.com/zakky2k/unphased-nights-plugin-release/main/RELEASE-NOTES.md</PluginChangelogUrl>
     <!-- The plugin icon. N.I.N.A. reads this from the DLL (FeaturedImageURL assembly metadata) and shows it
          at 25 px in the plugin list and 150 px on the plugin's settings page. The featured PNG, drawn from the Clear Horizon artwork,
          includes the terrain profile. The desktop ICO uses the simplified artwork. The URL must stay live because
          a non-empty but unreachable URL renders a blank rather than falling back to the default image. -->
-    <PluginFeaturedImageUrl>https://raw.githubusercontent.com/zakky2k/unphased-nina-plugin/main/assets/unphased-256.png</PluginFeaturedImageUrl>
+    <PluginFeaturedImageUrl>https://raw.githubusercontent.com/zakky2k/unphased-nights-plugin-release/main/assets/unphased-256.png</PluginFeaturedImageUrl>
     <!-- Left empty on purpose: there is no hosted screenshot yet. Fill these with real
           panel screenshots (a GitHub release asset works) once one exists - the store
           page shows them, and a made-up URL would only 404 there. -->

@@ -2,30 +2,34 @@
 
 ## Build and verify
 
-Start from a clean, committed checkout. Use the [build requirements](../README.md#build-from-source)
-and run [`Build-Release.ps1`](../build/Build-Release.ps1) in PowerShell 7
-from the repository root. Update the version in [Plugin.props](../build/Plugin.props),
-the README download link, the changelog and the handoff before committing.
+Start from a clean, committed development checkout. Use the [build requirements](../README.md#build-from-source)
+and run [`Build-Release.ps1`](../build/Build-Release.ps1) in PowerShell 7 from the repository root.
+Update the plugin version in [Plugin.props](../build/Plugin.props) before committing.
 
 ```powershell
-./build/Build-Release.ps1 -Tag v0.9.0.0 -Repository zakky2k/unphased-nina-plugin -Channel Beta
+./build/Build-Release.ps1 -Tag v1.0.0.0 -Channel Beta
 ```
 
-Both `-Repository` and `-Tag` are required. `-Repository` takes the GitHub
-`owner/repository` and sets the manifest's `Repository` URL. `-Tag` takes the
-four-part release tag with a leading `v`. The script uses both values to construct
-the manifest's installer URL. For example, the 0.9.0 release uses assembly version
-`0.9.0.0` and tag `v0.9.0.0`. Use `-Channel Beta` for the opt-in beta channel.
+`-Tag` takes the four-part release version with a leading `v`. Use `-Channel Beta` for
+the opt-in beta channel. The distribution destination defaults to the
+[public release repository](https://github.com/zakky2k/unphased-nights-plugin-release).
+`-Repository owner/repository` can set a different distribution destination.
+The source always comes from the current committed checkout.
 
 The script runs the Release build and tests, then writes the ZIP and manifest to
 `artifacts/release/`.
 
 - `UnphasedNina.<version>.zip`
 - `UnphasedNina.<version>.manifest.json`
+- `UnphasedNina.<version>-source.zip`
 
 It validates the manifest against the vendored N.I.N.A. schema and verifies the
-ZIP's SHA-256 checksum, the installer URL, the DLL version and source revision,
-and the bundled MPL-2.0 licence. Tagging and uploading are manual steps.
+installer checksum, its versioned URLs, the existing plugin GUID, the bundled
+MPL-2.0 licence, and the DLL source revision. It compares the source ZIP with a
+fresh export of the commit used for the installer. The installer includes
+`SOURCE.txt`, which identifies the matching public source asset. The snapshot
+includes the plugin source, build inputs and applicable licence notices. Build it on Windows
+with `dotnet build src/UnphasedNina/UnphasedNina.csproj -c Release`.
 
 ## Benchmark each major release
 
@@ -37,14 +41,31 @@ to the same report when a second machine's run is available.
 
 ## Publish on GitHub
 
-1. Create or confirm the release tag on the exact commit used to build the ZIP.
-2. Publish the GitHub release for that tag and attach the verified ZIP and its
-   matching manifest. The asset name must match the manifest's `Installer.URL`.
-3. Confirm that the public installer URL downloads the ZIP and that its SHA-256
-   matches `Installer.Checksum` before submitting the manifest. Keep the verified
-   ZIP unchanged.
-4. Archive the verified manifest in `catalogue/manifest.<version>.json` in a
-   separate commit so the release tag still identifies the packaged source.
+1. Tag the exact build commit in the development repo for internal tracking.
+2. Write short release notes describing the visible changes and install or update
+   steps. From the same checkout, create a draft in the public release repo.
+
+   ```powershell
+   ./build/New-ReleaseDraft.ps1 -Tag v1.0.0.0 -Channel Beta -NotesFile ./release-notes.md
+   ```
+
+3. Review the draft, then publish it. The draft includes the installer, its
+   manifest, the source ZIP, and the versioned Markdown notes that N.I.N.A. fetches.
+   The release page links to the matching source ZIP by name, alongside GitHub's
+   generated archives of the release repository itself.
+4. Before submitting the manifest, check the installer, source, notes and logo
+   URLs without signing into GitHub. Verify that the installer SHA-256 matches
+   `Installer.Checksum`. Keep the published assets unchanged.
+5. Archive the submitted manifest in the development repo's
+   `catalogue/manifest.<version>.json`.
+
+### Development repository visibility
+
+The existing GitHub beta downloads still use the development repo URL. Before
+making it private, decide whether to retire those historical links or maintain
+public access to them. Moving files to a new repository gives them new URLs.
+Verify that all live N.I.N.A. entries and release-source links intended to remain
+available work anonymously before changing visibility.
 
 ## Submit to the N.I.N.A. catalogue
 

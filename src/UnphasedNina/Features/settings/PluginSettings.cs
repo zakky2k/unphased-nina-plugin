@@ -49,6 +49,8 @@ namespace Zakfo.Unphased.Features.settings {
         private readonly string globalPath;
         private ChartScheme scheme = ChartScheme.Default;
         private bool initialized;
+        private bool showStartupMessages = true;
+        private IRelayCommand dismissStartupMessage;
 
         private static readonly object SharedGate = new();
 
@@ -109,13 +111,23 @@ namespace Zakfo.Unphased.Features.settings {
         public ChartElementPreset ChartDefaults { get; } = new();
 
         /// <summary>
-        /// The collapsible groups' expansion states, XAML-bound and persisted; see
-        /// <see cref="GroupExpansionState"/>. The default - expanded at 1080 DIP of screen
-        /// height and up, collapsed below - is decided once here, from the display N.I.N.A.
-        /// is actually running on.
+        /// XAML-bound expansion states. Groups with no saved choice start collapsed.
         /// </summary>
         public GroupExpansionState Groups { get; }
         internal IReadOnlyDictionary<string, string[]> GroupDocks { get; private set; } = new Dictionary<string, string[]>();
+
+        public bool ShowStartupMessages {
+            get => showStartupMessages;
+            set {
+                if (showStartupMessages == value) return;
+                showStartupMessages = value;
+                SaveGlobal();
+                RaisePropertyChanged();
+            }
+        }
+
+        public IRelayCommand DismissStartupMessageCommand =>
+            dismissStartupMessage ??= new RelayCommand(() => ShowStartupMessages = false);
 
         internal void SaveGroupDocks(IReadOnlyDictionary<string, string[]> layout) {
             GroupDocks = layout;
@@ -141,8 +153,7 @@ namespace Zakfo.Unphased.Features.settings {
             var id = new Plugin().Identifier;
             profileOptions = new PluginOptionsAccessor(profiles, Guid.Parse(id));
             globalPath = Path.Combine(CoreUtil.APPLICATIONTEMPPATH, "PluginSettings", id, "settings.json");
-            Groups = new GroupExpansionState(SaveGlobal,
-                GroupExpansionState.DefaultExpandedForScreenHeight(SystemParameters.PrimaryScreenHeight));
+            Groups = new GroupExpansionState(SaveGlobal);
         }
 
         public void Initialize() {
@@ -201,6 +212,9 @@ namespace Zakfo.Unphased.Features.settings {
                         ? Math.Clamp(token.GetDouble(), low, high) : fallback;
                 bool Flag(string key, bool fallback) =>
                     root.TryGetProperty(key, out var token) ? token.ValueKind == JsonValueKind.True : fallback;
+                if (root.TryGetProperty("showStartupMessages", out var startupMessages)
+                    && startupMessages.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    showStartupMessages = startupMessages.GetBoolean();
                 atlasOverlayDetail = Number("atlasOverlayDetail", atlasOverlayDetail, 0, 1);
                 atlasShadowIntensity = Number("atlasShadowIntensity", atlasShadowIntensity, 0, 1);
                 atlasPhotoContrast = Number("atlasPhotoContrast", atlasPhotoContrast, MinPhotoContrast, MaxPhotoContrast);
@@ -1111,7 +1125,7 @@ namespace Zakfo.Unphased.Features.settings {
             try {
                 Directory.CreateDirectory(Path.GetDirectoryName(globalPath));
                 var payload = JsonSerializer.Serialize(new {
-                    sunColor, moonColor, horizonColor, deepSkyClearanceArcminutes,
+                    sunColor, moonColor, horizonColor, deepSkyClearanceArcminutes, showStartupMessages,
                     atlasOverlayColor, atlasGridColor, atlasSurfaceColor, atlasMareColor, atlasColoursReadout,
                     atlasNightInvert, atlasNightLabels, atlasGrid, atlasLandings,
                     atlasOverlayDetail, atlasShadowIntensity, atlasPhotoContrast,

@@ -22,6 +22,7 @@ namespace Zakfo.Unphased.Features.planner {
         private readonly HashSet<(OverlayChoice Choice, FramingTarget Target)> pendingCatalogLookups = new();
         private readonly SemaphoreSlim overlayWorker = new(1);
         private IReadOnlyList<OverlayTrack> overlayTracks = Array.Empty<OverlayTrack>();
+        private OverlayLegendEntry[] overlayLegend = Array.Empty<OverlayLegendEntry>();
         private int overlayRevision;
         private int nextTargetStyle;
         private int enabledTargetCount;
@@ -82,18 +83,26 @@ namespace Zakfo.Unphased.Features.planner {
         internal double MoonPreviewAltitude => selectedNight is not { } row ? double.PositiveInfinity :
             row.Chart.MoonAltitudeAt(scrubMinutes is { } minutes ? row.Chart.TimeAtMinutes(minutes) : row.Payload.MidnightTime);
 
-        public IEnumerable<OverlayLegendEntry> OverlayLegend {
-            get {
-                var instant = scrubMinutes.HasValue ? selectedNight?.Chart.TimeAtMinutes(scrubMinutes.Value) : null;
-                var elements = VisibleChartElements;
-                foreach (var track in overlayTracks) {
-                    int style = track.Choice.StyleIndex;
-                    double altitude = instant.HasValue ? NightChartVM.AltitudeAt(track.Samples, instant.Value) : double.NaN;
-                    yield return new OverlayLegendEntry(track.Choice.Name, OverlayStyle.BrushFor(style, Scheme),
-                        OverlayStyle.DashFor(style).Dashes, double.IsFinite(altitude)
-                            ? $"{altitude.ToString("0.#", CultureInfo.CurrentCulture)}°" : string.Empty,
-                        elements.HasFlag(track.Choice.Planet.HasValue ? ChartElements.PlanetAltitude : ChartElements.TargetAltitude));
-                }
+        public IEnumerable<OverlayLegendEntry> OverlayLegend => overlayLegend;
+
+        private void RebuildOverlayLegend() {
+            var elements = VisibleChartElements;
+            overlayLegend = overlayTracks.Select(track => {
+                int style = track.Choice.StyleIndex;
+                return new OverlayLegendEntry(track.Choice.Name, OverlayStyle.BrushFor(style, Scheme),
+                    OverlayStyle.DashFor(style).Dashes, string.Empty,
+                    elements.HasFlag(track.Choice.Planet.HasValue ? ChartElements.PlanetAltitude : ChartElements.TargetAltitude));
+            }).ToArray();
+            UpdateOverlayLegendAltitudes();
+            RaisePropertyChanged(nameof(OverlayLegend));
+        }
+
+        private void UpdateOverlayLegendAltitudes() {
+            var instant = scrubMinutes.HasValue ? selectedNight?.Chart.TimeAtMinutes(scrubMinutes.Value) : null;
+            var culture = CultureInfo.CurrentCulture;
+            for (int i = 0; i < overlayLegend.Length; i++) {
+                double altitude = instant.HasValue ? NightChartVM.AltitudeAt(overlayTracks[i].Samples, instant.Value) : double.NaN;
+                overlayLegend[i].Altitude = OverlayLegendEntry.FormatAltitude(altitude, culture);
             }
         }
 
@@ -246,8 +255,8 @@ namespace Zakfo.Unphased.Features.planner {
 
         private void PublishTracks(IReadOnlyList<OverlayTrack> tracks) {
             overlayTracks = tracks;
+            RebuildOverlayLegend();
             RaisePropertyChanged(nameof(OverlayTracks));
-            RaisePropertyChanged(nameof(OverlayLegend));
         }
 
         private void RefreshOverlays() {

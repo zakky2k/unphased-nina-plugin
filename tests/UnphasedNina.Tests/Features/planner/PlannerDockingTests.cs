@@ -65,6 +65,182 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             }
         }
 
+        [Test]
+        public void RightAndSideDocksAlignIndependentlyOfTallHeaderGroups() {
+            PluginSettings.Shared?.Dispose();
+            var settingsPath = Path.Combine(CoreUtil.APPLICATIONTEMPPATH, "PluginSettings", new Plugin().Identifier, "settings.json");
+            var previous = File.Exists(settingsPath) ? File.ReadAllBytes(settingsPath) : null;
+            try {
+                var telescope = new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object;
+                var model = new PlannerDockableVM(ProfilesWithNoSite(), telescope);
+                using var settings = model.AtlasSettings;
+                settings.SaveGroupDocks(new Dictionary<string, string[]>());
+                model.ShowAtlasCommand.Execute(null);
+                host.Width = 1500;
+                host.Height = 800;
+                var root = Panel(model);
+                host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                var dock = (ControlGroupDock)root.FindName("PlannerView");
+                var mode = (FrameworkElement)root.FindName("ViewMode");
+                var atlas = Only<LunarAtlasView>(root);
+                var date = Group(root, "DATE");
+                var time = Group(root, "TIME SCRUB");
+                var zoom = Group(root, "ZOOM");
+                var palette = Group(root, "DISPLAY PALETTE");
+                var console = Group(root, "LUNAR CONSOLE");
+                OpenGroups(root, "DISPLAY PALETTE");
+                var colours = Group(root, "ATLAS COLOURS");
+                foreach (var group in new[] { date, time, zoom, colours, console, atlas.Options }) group.IsExpanded = false;
+                host.UpdateLayout();
+
+                Move(date, "LeftGroups", Side(false, .17));
+                Move(time, "LeftCenterGroups", Side(false, .5));
+                Move(zoom, "LeftBottomGroups", Side(false, .83));
+                Move(colours, "RightCenterGroups", Side(true, .5));
+                palette.IsExpanded = false;
+                Move(palette, "RightGroups", Side(true, .17));
+                Move(console, "RightBottomGroups", Side(true, .83));
+                Move(atlas.Options, "TopRightGroups", new Point(dock.ActualWidth - 5, 6));
+
+                var optionsSlot = (FrameworkElement)root.FindName("AtlasOptionsSlot");
+                double optionsEnd = optionsSlot.TranslatePoint(new Point(optionsSlot.ActualWidth, 0), dock).X - optionsSlot.Margin.Right;
+                double viewportEnd = atlas.TranslatePoint(new Point(atlas.ActualWidth, 0), dock).X;
+                Assert.That(optionsEnd, Is.EqualTo(viewportEnd).Within(3), "the top-right group is right justified");
+
+                double modeBottom = mode.TranslatePoint(new Point(0, mode.ActualHeight), dock).Y + mode.Margin.Bottom;
+                var left = (Panel)((FrameworkElement)date.Parent).Parent;
+                var right = (Panel)((FrameworkElement)palette.Parent).Parent;
+                double start = date.TranslatePoint(new Point(), dock).Y;
+                Assert.That(start, Is.EqualTo(modeBottom + date.Margin.Top).Within(1));
+                atlas.Options.IsExpanded = true;
+                host.UpdateLayout();
+                Assert.That(dock.RowDefinitions[0].ActualHeight, Is.GreaterThan(modeBottom + 25));
+                Assert.That(date.TranslatePoint(new Point(), dock).Y, Is.EqualTo(start).Within(1),
+                    "the left rail follows the mode switch, even when the top-right group grows");
+                AssertRail(left, time, zoom);
+                AssertRail(right, colours, console);
+
+                host.Content = null;
+                settings.Dispose();
+                var reopened = new PlannerDockableVM(ProfilesWithNoSite(), telescope);
+                using var reopenedSettings = reopened.AtlasSettings;
+                reopened.ShowAtlasCommand.Execute(null);
+                var restored = Panel(reopened);
+                host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.That(((Panel)restored.FindName("TopRightGroups")).Children[0], Is.SameAs(restored.FindName("AtlasOptionsSlot")));
+                Assert.That(((Panel)restored.FindName("LeftCenterGroups")).Children[0], Is.SameAs(Group(restored, "TIME SCRUB")));
+                Assert.That(((Panel)restored.FindName("RightBottomGroups")).Children[0], Is.SameAs(Group(restored, "LUNAR CONSOLE")));
+
+                Point Side(bool rightSide, double fraction) => new(rightSide ? dock.ActualWidth - 5 : 5, dock.ActualHeight * fraction);
+                void Move(ControlGroup group, string destination, Point cursor) {
+                    Assert.That(dock.BeginDocking(group, group.TranslatePoint(new Point(5, 5), dock)), Is.True);
+                    dock.PreviewDocking(cursor);
+                    dock.EndDocking(true);
+                    host.UpdateLayout();
+                    Assert.That(((Panel)root.FindName(destination)).Children.Count, Is.EqualTo(1), destination);
+                }
+
+                static void AssertRail(Panel rail, ControlGroup middle, ControlGroup bottom) {
+                    var middleGroup = (FrameworkElement)middle.Parent;
+                    var bottomGroup = (FrameworkElement)bottom.Parent;
+                    Assert.That(middleGroup.TranslatePoint(new Point(0, middleGroup.ActualHeight / 2), rail).Y,
+                        Is.EqualTo(rail.ActualHeight / 2).Within(1));
+                    Assert.That(bottomGroup.TranslatePoint(new Point(0, bottomGroup.ActualHeight), rail).Y,
+                        Is.EqualTo(rail.ActualHeight).Within(1));
+                }
+            } finally {
+                if (previous == null) File.Delete(settingsPath);
+                else File.WriteAllBytes(settingsPath, previous);
+            }
+        }
+
+        [Test]
+        public void TopCenterDockCentersItsGroupsAndRestoresTheirOrder() {
+            PluginSettings.Shared?.Dispose();
+            var settingsPath = Path.Combine(CoreUtil.APPLICATIONTEMPPATH, "PluginSettings", new Plugin().Identifier, "settings.json");
+            var previous = File.Exists(settingsPath) ? File.ReadAllBytes(settingsPath) : null;
+            try {
+                var telescope = new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object;
+                var model = new PlannerDockableVM(ProfilesWithNoSite(), telescope);
+                using var settings = model.AtlasSettings;
+                settings.SaveGroupDocks(new Dictionary<string, string[]>());
+                host.Width = 1600;
+                var root = Panel(model);
+                host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                var dock = (ControlGroupDock)root.FindName("PlannerView");
+                var top = (Panel)root.FindName("HeaderGroups");
+                var centered = (Panel)root.FindName("TopCenterGroups");
+                var chart = Only<NightChartControl>(root);
+                foreach (var group in top.Children.OfType<ControlGroup>()) group.IsExpanded = false;
+                host.UpdateLayout();
+                var date = Group(root, "DATE");
+                var zoom = Group(root, "ZOOM");
+                var selector = (FrameworkElement)root.FindName("ViewMode");
+                double headerHeight = dock.RowDefinitions[0].ActualHeight;
+                Assert.That(centered.ActualHeight, Is.Zero, "an empty center dock takes no vertical space");
+
+                MoveToCenter(date, accept: false);
+                Assert.That(date.Parent, Is.SameAs(top));
+                Assert.That(dock.RowDefinitions[0].ActualHeight, Is.EqualTo(headerHeight));
+
+                MoveToCenter(date, accept: true);
+                Assert.That(date.Parent, Is.SameAs(centered));
+                AssertCentered(date);
+                Assert.That(date.TranslatePoint(new Point(), dock).Y,
+                    Is.EqualTo(selector.TranslatePoint(new Point(), dock).Y).Within(1));
+
+                MoveToCenter(zoom, accept: true);
+                Assert.That(centered.Children, Is.EqualTo(new[] { date, zoom }));
+                AssertCentered(date, zoom);
+                Assert.That(settings.GroupDocks["TopCenter"], Is.EqualTo(new[] { "DATE", "ZOOM" }));
+
+                var palette = Group(root, "DISPLAY PALETTE");
+                Assert.That(dock.BeginDocking(palette, palette.TranslatePoint(new Point(5, 5), dock)), Is.True);
+                dock.PreviewDocking(new Point(5, dock.ActualHeight / 6));
+                dock.EndDocking(true);
+                host.UpdateLayout();
+                Assert.That(chart.TranslatePoint(new Point(chart.ActualWidth / 2, 0), dock).X,
+                    Is.GreaterThan(dock.ActualWidth / 2), "the left dock shifts the chart midpoint");
+                AssertCentered(date, zoom);
+
+                date.IsExpanded = zoom.IsExpanded = true;
+                host.Width = 300;
+                host.UpdateLayout();
+                Assert.That(date.TranslatePoint(new Point(), dock).Y,
+                    Is.LessThan(zoom.TranslatePoint(new Point(), dock).Y), "expanded groups wrap at narrow widths");
+                AssertCentered(date);
+                AssertCentered(zoom);
+
+                host.Content = null;
+                settings.Dispose();
+                var reopened = new PlannerDockableVM(ProfilesWithNoSite(), telescope);
+                using var reopenedSettings = reopened.AtlasSettings;
+                var restored = Panel(reopened);
+                host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert.That(((Panel)restored.FindName("TopCenterGroups")).Children.OfType<ControlGroup>().Select(group => group.Header),
+                    Is.EqualTo(new[] { "DATE", "ZOOM" }));
+
+                void MoveToCenter(ControlGroup group, bool accept) {
+                    Assert.That(dock.BeginDocking(group, group.TranslatePoint(new Point(5, 5), dock)), Is.True);
+                    dock.PreviewDocking(new Point(dock.ActualWidth / 2 + 5, 5));
+                    host.UpdateLayout();
+                    Assert.That(group.Parent, Is.SameAs(centered));
+                    dock.EndDocking(accept);
+                    host.UpdateLayout();
+                }
+
+                void AssertCentered(params ControlGroup[] groups) {
+                    double first = groups.Min(group => group.TranslatePoint(new Point(), dock).X);
+                    double last = groups.Max(group => group.TranslatePoint(new Point(group.ActualWidth, 0), dock).X);
+                    double chartCenter = chart.TranslatePoint(new Point(chart.ActualWidth / 2, 0), dock).X;
+                    Assert.That((first + last) / 2, Is.EqualTo(chartCenter).Within(1));
+                }
+            } finally {
+                if (previous == null) File.Delete(settingsPath);
+                else File.WriteAllBytes(settingsPath, previous);
+            }
+        }
+
         private void CheckControlDockLayouts() {
             var telescope = new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object;
             var panel = new PlannerDockableVM(ProfilesWithNoSite(), telescope);
@@ -90,8 +266,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 dock.PreviewDocking(point);
                 host.UpdateLayout();
             }
-            Point Left() => new(5, dock.ActualHeight / 2);
-            Point Right() => new(dock.ActualWidth - 5, dock.ActualHeight / 2);
+            Point Left() => new(5, dock.ActualHeight / 6);
+            Point Right() => new(dock.ActualWidth - 5, dock.ActualHeight / 6);
             Point Bottom() => new(dock.ActualWidth / 2, dock.ActualHeight - 5);
 
             Assert.That(top.Children[1], Is.SameAs(date));
@@ -112,7 +288,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
             Begin(date);
             Preview(Bottom());
-            Preview(new Point(dock.ActualWidth - 5, 6));
+            Preview(new Point(dock.ActualWidth / 4, 6));
             Assert.That(date.Parent, Is.SameAs(top));
             Preview(new Point(-5, -5));
             dock.EndDocking(true);

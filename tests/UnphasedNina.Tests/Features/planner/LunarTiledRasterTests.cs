@@ -16,17 +16,12 @@ namespace Zakfo.Unphased.Tests.Features.planner;
 [TestFixture, Apartment(ApartmentState.STA)]
 public sealed class LunarTiledRasterTests {
     [Test]
-    public void BundledPhotoIsTheSizeTheBasePhotoMenuAdvertises() {
-        // The Base photo menu prints these dimensions in its first row, so a hand-written number there
-        // goes stale quietly: it said 8,192 × 4,096 after the bundled map became the 4K derivative, which
-        // made the 8K download look like nothing at all. One source of truth, checked against the file.
-        using var stream = typeof(LunarAtlasRenderer).Assembly.GetManifestResourceStream("LunarAtlas.Color.jpg");
-        Assert.That(stream, Is.Not.Null, "the plugin embeds a bundled photo texture");
-        var frame = new JpegBitmapDecoder(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
+    public void PluginEmbedsTheVectorGlobeWithoutPhotoOrElevation() {
+        var resources = typeof(LunarAtlasRenderer).Assembly.GetManifestResourceNames();
         Assert.Multiple(() => {
-            Assert.That(frame.PixelWidth, Is.EqualTo(LunarAtlasRenderer.BundledColorWidth),
-                "the menu dimension follows the texture that actually ships");
-            Assert.That(frame.PixelHeight, Is.EqualTo(LunarAtlasRenderer.BundledColorWidth / 2));
+            Assert.That(resources, Does.Contain("LunarAtlas.Map.gz"));
+            Assert.That(resources, Does.Not.Contain("LunarAtlas.Color.jpg"));
+            Assert.That(resources, Does.Not.Contain("LunarAtlas.Elevation.zlib"));
         });
     }
 
@@ -182,67 +177,20 @@ public sealed class LunarTiledRasterTests {
     }
 
     [Test]
-    public async Task AHandPlacedMapIsRejectedUnlessItMatchesThePinnedHash() {
-        var previous = LunarAtlasAssets.FolderPath;
-        var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "handfetch", Guid.NewGuid().ToString("N"));
+    public void TheStandaloneBuilderRejectsAnInvalidOriginal() {
+        var folder = Path.Combine(Path.GetTempPath(), "atlas-original-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
-        LunarAtlasAssets.FolderPath = folder;
+        var asset = LunarAtlasAssets.PhotoOptions.Single(item => item.File == LunarAtlasAssets.Color8kFile);
+        var source = Path.Combine(folder, asset.File);
+        var output = Path.Combine(folder, asset.Cache);
         try {
-            var asset = Array.Find(LunarAtlasAssets.PhotoOptions, item => item.File == LunarAtlasAssets.Color8kFile);
-            Assert.That(asset, Is.Not.Null);
-            var source = LunarAtlasAssets.SourcePath(asset);
-            Assert.That(Path.GetDirectoryName(source), Is.EqualTo(folder),
-                "a hand-fetched copy is looked for beside the caches, under the published NASA file name");
-            Assert.That(LunarAtlasAssets.SourcePresent(asset), Is.False, "nothing is offered until a file is there");
-            File.WriteAllBytes(source, new byte[] { 1, 2, 3 });
-            Assert.That(LunarAtlasAssets.SourcePresent(asset), Is.True);
-            Exception error = null;
-            try {
-                await LunarAtlasAssets.InstallLocalAsync(asset, new Progress<double>(_ => { }), CancellationToken.None);
-            } catch (InvalidDataException caught) {
-                error = caught;
-            }
-            Assert.That(error, Is.Not.Null, "a file named like the published one is not the published one");
-            Assert.That(error.Message, Does.Contain("NASA publishes"));
-            Assert.That(LunarAtlasAssets.CacheBytes(asset.Path), Is.Zero,
-                "a rejected file leaves no cache behind");
-            Assert.That(File.Exists(source), Is.True,
-                "a rejected copy stays where it is so the observer can see which file was wrong");
+            File.WriteAllBytes(source, [1, 2, 3]);
+            Assert.That(() => LunarArchiveCacheBuilder.Build(asset.Cache, output, [source], _ => { },
+                CancellationToken.None, null), Throws.TypeOf<InvalidDataException>().With.Message.Contains("published size"));
+            Assert.That(File.Exists(output), Is.False);
         } finally {
-            LunarAtlasAssets.FolderPath = previous;
-            Directory.Delete(folder, true);
-        }
-    }
-
-    [Test, Explicit("Installs the real 8K source from UNPHASED_NASA_FIXTURES as if the observer had fetched it by hand.")]
-    public async Task InstallsAHandFetchedMapWithoutDownloading() {
-        var fixtures = Environment.GetEnvironmentVariable("UNPHASED_NASA_FIXTURES");
-        Assert.That(fixtures, Is.Not.Null);
-        var asset = Array.Find(LunarAtlasAssets.PhotoOptions, item => item.File == LunarAtlasAssets.Color8kFile);
-        Assert.That(asset, Is.Not.Null);
-        var previous = LunarAtlasAssets.FolderPath;
-        var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "handfetch", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(folder);
-        LunarAtlasAssets.FolderPath = folder;
-        try {
-            File.Copy(Path.Combine(fixtures, asset.File), LunarAtlasAssets.SourcePath(asset));
-            Assert.That(LunarAtlasAssets.SourcePresent(asset), Is.True);
-            await LunarAtlasAssets.InstallLocalAsync(asset, new Progress<double>(_ => { }), CancellationToken.None);
-            Assert.That(LunarAtlasAssets.CacheBytes(asset.Path), Is.GreaterThan(100_000),
-                "the cache came from the copy in the folder");
-            Assert.That(File.Exists(LunarAtlasAssets.SourcePath(asset)), Is.False,
-                "the source is discarded once the cache exists, as a download would be");
-            using (var stream = File.OpenRead(asset.Path)) {
-                var frame = BitmapFrame.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
-                Assert.That(frame.PixelWidth, Is.EqualTo(asset.Width),
-                    "the installed cache carries the resolution the menu advertises");
-            }
-            // The installed size is what the free-space check is built from, so it is printed rather
-            // than left to memory.
-            TestContext.WriteLine($"hand-back install: {new FileInfo(asset.Path).Length} bytes cache from {asset.Bytes} bytes source");
-        } finally {
-            LunarAtlasAssets.FolderPath = previous;
-            Directory.Delete(folder, true);
+            File.Delete(source);
+            Directory.Delete(folder);
         }
     }
 

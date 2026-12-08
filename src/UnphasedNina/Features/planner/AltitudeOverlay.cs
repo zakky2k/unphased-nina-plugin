@@ -4,6 +4,7 @@
 using CosineKitty;
 using NINA.Astrometry;
 using NINA.Core.Utility;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using Zakfo.Unphased.Core;
@@ -92,7 +93,33 @@ namespace Zakfo.Unphased.Features.planner {
         }
     }
 
-    public sealed record OverlayLegendEntry(string Name, Brush Ink, DoubleCollection Dashes, string Altitude, bool ShowCurve);
+    public sealed class OverlayLegendEntry : BaseINPC {
+        public OverlayLegendEntry(string name, Brush ink, DoubleCollection dashes, string altitude, bool showCurve) {
+            Name = name;
+            Ink = ink;
+            Dashes = dashes;
+            this.altitude = altitude;
+            ShowCurve = showCurve;
+        }
+
+        public string Name { get; }
+        public Brush Ink { get; }
+        public DoubleCollection Dashes { get; }
+        public bool ShowCurve { get; }
+
+        private string altitude;
+        public string Altitude {
+            get => altitude;
+            internal set {
+                if (altitude == value) return;
+                altitude = value;
+                RaisePropertyChanged();
+            }
+        }
+
+        internal static string FormatAltitude(double value, CultureInfo culture) =>
+            double.IsFinite(value) ? $"{value.ToString("0.#", culture)}°" : string.Empty;
+    }
 
     internal static class OverlayStyle {
         private static readonly Brush[] Day = {

@@ -22,7 +22,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         internal static void Convert(int width, int height, string path, bool elevation, CancellationToken token,
-            Action<int, int, byte[]> readBand, int jpegQuality = 92) {
+            Action<int, int, byte[]> readBand, int jpegQuality = 92, bool preparedPhoto = false) {
             int channels = elevation ? 2 : 3;
             int stride = width * channels;
             int previewWidth = width / PreviewFactor, previewHeight = height / PreviewFactor;
@@ -46,7 +46,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     using var entry = archive.CreateEntry(TileName(x / Side, y / Side),
                         elevation ? CompressionLevel.Fastest : CompressionLevel.NoCompression).Open();
                     if (elevation) entry.Write(tile, 0, tileStride * rows);
-                    else SaveJpeg(entry, tile, columns, rows, jpegQuality);
+                    else SavePhoto(entry, tile, columns, rows, jpegQuality, preparedPhoto);
                 }
             }
             if (elevation) {
@@ -58,7 +58,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 using var zlib = new ZLibStream(overview, CompressionLevel.Fastest);
                 zlib.Write(preview);
             } else {
-                SaveJpeg(overview, preview, previewWidth, previewHeight, jpegQuality);
+                SavePhoto(overview, preview, previewWidth, previewHeight, jpegQuality, preparedPhoto);
             }
         }
 
@@ -93,13 +93,43 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
-        private static void SaveJpeg(Stream stream, byte[] data, int width, int height, int jpegQuality) {
+        private static void SavePhoto(Stream stream, byte[] data, int width, int height, int jpegQuality, bool lossless) {
             var image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr24, null, data, width * 3);
-            var encoder = new JpegBitmapEncoder { QualityLevel = jpegQuality };
+            BitmapEncoder encoder = lossless ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = jpegQuality };
             encoder.Frames.Add(BitmapFrame.Create(image));
-            using var jpeg = new MemoryStream();
-            encoder.Save(jpeg);
-            jpeg.WriteTo(stream);
+            using var encoded = new MemoryStream();
+            encoder.Save(encoded);
+            encoded.WriteTo(stream);
+        }
+
+        internal static void EncodePreparedPhoto(string source, string destination, int width, int height,
+            int jpegQuality, CancellationToken token) {
+            int columns = (width + Side - 1) / Side, rows = (height + Side - 1) / Side;
+            int count = columns * rows + 1;
+            using var prepared = LunarPhotoArchive.Open(source, (long)width * height * 5 + (16 << 20), count);
+            if (prepared.Entries.Count != count)
+                throw new InvalidDataException("The prepared photo has an unexpected number of tiles.");
+            using var file = File.Create(destination);
+            using var output = new ZipArchive(file, ZipArchiveMode.Create);
+            for (int row = 0; row < rows; row++)
+                for (int col = 0; col < columns; col++)
+                    Encode(TileName(col, row), Math.Min(Side, width - col * Side),
+                        Math.Min(Side, height - row * Side));
+            Encode("preview", width / PreviewFactor, height / PreviewFactor);
+
+            void Encode(string name, int w, int h) {
+                token.ThrowIfCancellationRequested();
+                using var input = new MemoryStream(LunarPhotoArchive.ReadEntry(prepared, name,
+                    (long)w * h * 4 + (1 << 20)));
+                var png = new PngBitmapDecoder(input, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnDemand);
+                if (png.Frames.Count != 1 || png.Frames[0].PixelWidth != w || png.Frames[0].PixelHeight != h)
+                    throw new InvalidDataException("A prepared photo tile has unexpected dimensions.");
+                var image = new FormatConvertedBitmap(png.Frames[0], PixelFormats.Bgr24, null, 0);
+                var pixels = new byte[w * h * 3];
+                image.CopyPixels(pixels, w * 3, 0);
+                using var entry = output.CreateEntry(name, CompressionLevel.NoCompression).Open();
+                SavePhoto(entry, pixels, w, h, jpegQuality, false);
+            }
         }
 
         private static string TileName(int x, int y) => FormattableString.Invariant($"{x}-{y}");

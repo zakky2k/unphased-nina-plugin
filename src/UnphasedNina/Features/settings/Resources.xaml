@@ -278,12 +278,6 @@
                 </StackPanel>
             </planner:ControlGroup>
 
-            <planner:ControlGroup Header="LUNAR ATLAS CACHES" Status="{x:Null}" IsExpanded="False" Margin="0,12,0,0"
-                                  ToolTip="Export, import, or activate installed Lunar Atlas maps."
-                                  HorizontalAlignment="Left" MaxWidth="840" Style="{StaticResource ControlGroupStyle}">
-                <local:LunarAtlasCacheSettings />
-            </planner:ControlGroup>
-
             <Border Height="1" Margin="0,16,0,16" Background="{DynamicResource BorderBrush}" />
 
             <!-- The three perspectives, standing outside the groups above and below so the page
@@ -404,6 +398,9 @@
                                   HorizontalAlignment="Left" MaxWidth="840"
                                   Style="{StaticResource ControlGroupStyle}">
                 <StackPanel>
+                    <CheckBox Margin="0,6,0,6" Content="Show startup messages"
+                              ToolTip="Show the quick introduction in the Unphased Nights panel."
+                              IsChecked="{Binding Settings.ShowStartupMessages, Mode=TwoWay}"/>
                     <TextBlock TextWrapping="Wrap" Margin="0,6,0,0">
                         Written and maintained by zakky2k. The source, the issue tracker and the releases are on
                         <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-nina-plugin">GitHub</Hyperlink>,

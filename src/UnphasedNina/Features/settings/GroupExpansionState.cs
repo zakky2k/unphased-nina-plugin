@@ -8,11 +8,8 @@ using System.Text.Json;
 
 namespace Zakfo.Unphased.Features.settings {
     /// <summary>
-    /// The expansion state of the header groups and the Lunar Atlas options. A group the owner has
-    /// never toggled falls back to a screen-size default - expanded on a tall display, collapsed
-    /// below <see cref="LowResolutionScreenHeight"/> - so a 1080-tall laptop opens to the
-    /// compact header without anyone configuring anything, and a first toggle replaces the
-    /// heuristic with the choice, persisted in settings.json like the colours.
+    /// The expansion state of the header groups and the Lunar Atlas options. Each group starts
+    /// collapsed until the user sets its expansion state, which is persisted in settings.json.
     ///
     /// The indexer is the storage, but XAML binds to the named per-key properties (`Groups.DATE`,
     /// TwoWay): a WPF path that ends in an indexer (`Groups[DATE]`) reads once and writes back
@@ -21,49 +18,17 @@ namespace Zakfo.Unphased.Features.settings {
     /// PropertyChanged under the key's name, which is where the persist callback fires.
     /// </summary>
     public sealed class GroupExpansionState : BaseINPC {
-        /// <summary>
-        /// The screen height, in DIP, at which the groups stop defaulting to collapsed. 1080 is
-        /// the figure the owner asked for; note it counts DIP, so a physically-1080 panel under
-        /// 125 % scaling (864 DIP of room) counts as low resolution - which is the honest
-        /// judgement, because that is exactly the cramped case the feature exists for.
-        /// </summary>
-        public const double LowResolutionScreenHeight = 1080.0;
-        public const double MinimumDockWidth = 640;
-        public const double MinimumDockHeight = 400;
-
-        private static readonly string[] GroupKeys = [
-            nameof(DATE), nameof(ZOOM), nameof(TIME), nameof(PALETTE), nameof(COLOURS),
-            nameof(CONSOLE), nameof(OVERLAYS), nameof(CHART), nameof(ATLAS_OPTIONS),
-        ];
-
         private readonly Dictionary<string, bool> values = new();
         private readonly Action persist;
-        private readonly bool defaultExpanded;
-        private bool compactDock;
 
-        public GroupExpansionState(Action persist, bool defaultExpanded) {
-            this.persist = persist;
-            this.defaultExpanded = defaultExpanded;
-        }
-
-        /// <summary>The heuristic itself, kept apart from SystemParameters so tests pin the number.</summary>
-        public static bool DefaultExpandedForScreenHeight(double screenHeight) => screenHeight >= LowResolutionScreenHeight;
-
-        internal void SetCompactDock(bool compact) {
-            if (compactDock == compact) return;
-            compactDock = compact;
-            if (!defaultExpanded) return;
-            foreach (string key in GroupKeys) {
-                if (!values.ContainsKey(key)) RaisePropertyChanged(key);
-            }
-        }
+        public GroupExpansionState(Action persist) => this.persist = persist;
 
         /// <summary>
         /// One group's expansion by its stable key (DATE, ZOOM, TIME, PALETTE, COLOURS, CONSOLE,
-        /// OVERLAYS, CHART, ATLAS_OPTIONS). Unset reads the screen-size default; a write records the choice.
+        /// OVERLAYS, CHART, ATLAS_OPTIONS). An unset group is collapsed. A write records the choice.
         /// </summary>
         public bool this[string key] {
-            get => values.TryGetValue(key, out bool expanded) ? expanded : defaultExpanded && !compactDock;
+            get => values.TryGetValue(key, out bool expanded) && expanded;
             set {
                 if (values.TryGetValue(key, out bool recorded) && recorded == value) return;
                 values[key] = value;

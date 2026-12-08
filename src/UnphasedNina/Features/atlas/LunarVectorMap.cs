@@ -76,7 +76,7 @@ namespace Zakfo.Unphased.Features.atlas {
         internal IReadOnlyList<PrintLegendItem> PrintLegend(bool hasShadows) {
             var key = new List<PrintLegendItem>();
             if (outlines) key.Add(PrintLegendItem.Symbol("Crater rim", "◯"));
-            if (landings) key.Add(PrintLegendItem.Symbol("Landing or impact site", "•"));
+            if (labels && landings) key.Add(PrintLegendItem.Symbol("Landing or impact site", "•"));
             if (selected != null) key.Add(PrintLegendItem.Symbol("Selected feature", "◎"));
             if (grid) key.Add(PrintLegendItem.Symbol("Latitude and longitude", "┼"));
             if (atlas) key.Add(PrintLegendItem.Patch("Lunar mare", mareFill ?? PlannerPalette.AtlasMareDefault(night)));
@@ -166,9 +166,11 @@ namespace Zakfo.Unphased.Features.atlas {
             robbinsDrawing = null;
             resizePreview.Clear();
             nameLevel = outlineLevel = Math.Clamp(detail, 0, 1);
-            // The slider's far-left stop hides both layers completely,
-            // which is what the old separate on/off checkboxes did.
             labels = outlines = nameLevel > 0;
+            if (!labels) {
+                selected = null;
+                hitTargets.Clear();
+            }
             InvalidateVisual();
         }
 
@@ -347,7 +349,7 @@ namespace Zakfo.Unphased.Features.atlas {
             var padded = visible;
             padded.Inflate(20, 20);
             double fitRadiusPixels = Math.Min(ActualWidth, ActualHeight) / 2;
-            if (layer != PrintLayer.Terrain) {
+            if (layer != PrintLayer.Terrain && (labels || outlines)) {
                 var namedOverlay = new DrawingGroup();
                 using (var overlay = namedOverlay.Open())
                     DrawNamedFeatures(overlay, frame, ink, nightInk, visible, padded, print);
@@ -394,7 +396,6 @@ namespace Zakfo.Unphased.Features.atlas {
                 bool isHumanSite = IsHumanSite(feature.Kind);
                 if (isHumanSite && !landings) continue;
                 bool showLandingSite = isHumanSite;
-                if (!labels && !outlines && !showLandingSite && feature != selected) continue;
                 double diameter = radius * feature.Diameter / LunarAtlasGeometry.RadiusKm;
                 // The landing layer follows its own toggle instead of a zoom floor,
                 // so the human footprint stays visible on the whole-disc view.

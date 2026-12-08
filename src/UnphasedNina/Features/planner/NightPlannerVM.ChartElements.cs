@@ -137,7 +137,7 @@ namespace Zakfo.Unphased.Features.planner {
                 previous = current;
                 RaisePropertyChanged(nameof(VisibleChartElements));
                 if ((changed & (ChartElements.PlanetAltitude | ChartElements.TargetAltitude)) != 0)
-                    RaisePropertyChanged(nameof(OverlayLegend));
+                    RebuildOverlayLegend();
                 if (changed.HasFlag(ChartElements.LunarOccultations))
                     settings.ChartDefaults.LunarOccultations.Enabled = ChartVisibility.LunarOccultations.Enabled;
                 if (changed.HasFlag(ChartElements.DeepSkyProximity))

@@ -129,9 +129,9 @@ namespace Zakfo.Unphased.Features.atlas {
             internal HeightGrid((HeightGrid Grid, float Weight)[] layers) {
                 this.layers = layers;
                 heights = Array.Empty<float>();
-                Width = layers.Max(layer => layer.Grid.Width);
-                Height = layers.Max(layer => layer.Grid.Height);
-                HighestKm = layers.Max(layer => layer.Grid.HighestKm);
+                Width = layers.Length == 0 ? 2 : layers.Max(layer => layer.Grid.Width);
+                Height = layers.Length == 0 ? 2 : layers.Max(layer => layer.Grid.Height);
+                HighestKm = layers.Length == 0 ? 0 : layers.Max(layer => layer.Grid.HighestKm);
             }
 
             /// <summary>Bilinear sample in kilometres; longitude wraps, latitude clamps.</summary>
@@ -263,10 +263,8 @@ namespace Zakfo.Unphased.Features.atlas {
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) {
                 LunarRasterDiagnostics.Error("Unphased could not load the selected lunar elevation cache.", ex);
             }
-            using var embedded = typeof(LunarElevation).Assembly
-                .GetManifestResourceStream("LunarAtlas.Elevation.zlib")
-                ?? throw new InvalidDataException("Missing embedded lunar atlas asset LunarAtlas.Elevation.zlib.");
-            return ReadZlib(embedded, "embedded elevation grid", 1024);
+            // A level sphere keeps the geometric terminator available without terrain data.
+            return new HeightGrid(new float[8], 4, 2);
         }
 
         /// <summary>

@@ -16,7 +16,9 @@ internal interface ILunarRegionalPhoto : IDisposable {
 }
 
 internal readonly record struct LunarKaguyaProduct(int West, int North, string Catalogue = "kaguya-source") {
-    internal const string Format = "unphased-kaguya-source-v1";
+    internal const int SupportedVersion = 1;
+    internal const int SupportedEditionVersion = 1;
+    internal static readonly string Format = FormattableString.Invariant($"unphased-kaguya-source-v{SupportedVersion}");
     internal const int Size = 3 * 4096;
     internal const int Columns = Size / LunarRegionalPhoto.NativeTileSize;
     internal const int MidColumns = Columns / LunarRegionalPhoto.NativeMidReduction;

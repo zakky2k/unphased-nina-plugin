@@ -11,10 +11,12 @@ namespace Zakfo.Unphased.Features.atlas;
 internal sealed record LunarLayerRecipe(int Version, LunarLayerBand[] Photos, LunarLayerBand[] Terrain,
     string BrightnessReference, LunarZoomBand Wac, LunarZoomBand KaguyaDetail, LunarZoomBand KaguyaLight,
     LunarZoomBand Polar, string[] ArchiveLayers = null, LunarZoomBand ArchivePhoto = default,
-    LunarZoomBand ArchiveTerrain = default) {
+    LunarZoomBand ArchiveTerrain = default, LunarPhotoTone Tone = null, Dictionary<string, LunarLayerTone> LayerTones = null) {
     internal const string FileName = "atlas-layer-recipe.json";
-    internal const int SupportedVersion = 3;
+    internal const int SupportedVersion = 5;
     internal bool VectorBase => Photos is { Length: 0 };
+    internal LunarPhotoTone.Grade? GradeFor(string layer) =>
+        LayerTones != null && LayerTones.TryGetValue(layer, out var tone) ? tone.CreateGrade() : null;
     private static readonly object Gate = new();
     private static string cachedPath;
     private static LunarLayerRecipe cached;
@@ -36,35 +38,51 @@ internal sealed record LunarLayerRecipe(int Version, LunarLayerBand[] Photos, Lu
         }
     }
 
-    internal static LunarLayerRecipe Read(string path) {
+    internal static LunarLayerRecipe Read(string path, string folder = null) {
+        folder ??= LunarAtlasAssets.FolderPath;
         using var stream = File.OpenRead(path);
         var recipe = JsonSerializer.Deserialize<LunarLayerRecipe>(stream,
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
         if (recipe == null || recipe.Version is < 1 or > SupportedVersion
+            || (recipe.Version < 4 && recipe.Tone != null) || (recipe.Version == 4 && recipe.Tone == null)
+            || recipe.Tone is { Valid: false }
             || !(recipe.Version >= 3 && recipe.VectorBase || ValidLayers(recipe.Photos, LunarAtlasAssets.PhotoOptions))
-            || !ValidLayers(recipe.Terrain, LunarAtlasAssets.ElevationOptions)
+            || !(recipe.Version >= 5 && recipe.Terrain is { Length: 0 } || ValidLayers(recipe.Terrain, LunarAtlasAssets.ElevationOptions))
             || !recipe.Wac.Valid || !recipe.KaguyaDetail.Valid || !recipe.KaguyaLight.Valid || !recipe.Polar.Valid
             || (recipe.BrightnessReference != null &&
                 !recipe.Photos.Any(layer => layer.File == recipe.BrightnessReference))
             || (recipe.Version == 1 && recipe.ArchiveLayers is { Length: > 0 })
             || (recipe.Version == 2 && recipe.ArchiveLayers is not { Length: > 0 })
             || (recipe.ArchiveLayers is { Length: > 0 } && (!recipe.ArchivePhoto.Valid || !recipe.ArchiveTerrain.Valid
-                || !ValidArchiveLayers(recipe.ArchiveLayers))))
+                || !ValidArchiveLayers(recipe.ArchiveLayers)))
+            || (recipe.LayerTones != null && (recipe.Version < 5 || !recipe.LayerTones.All(entry =>
+                entry.Value is { Valid: true } && (entry.Key is "wac-152" or "wac-304" or "kaguya-source"
+                || recipe.Photos.Any(layer => layer.File == entry.Key)
+                || recipe.ArchiveLayers?.Contains(entry.Key) == true && LunarArchiveRasterSet.IsPhoto(entry.Key))))))
             throw new InvalidDataException("The saved Atlas layer recipe uses an unsupported policy or missing cache files.");
         return recipe;
 
-        static bool ValidLayers(LunarLayerBand[] layers, LunarAtlasAssets.NasaAsset[] supported) =>
+        bool ValidLayers(LunarLayerBand[] layers, LunarAtlasAssets.NasaAsset[] supported) =>
             layers is { Length: > 0 } && layers[0] is { Start: 0, End: 0 }
             && layers.All(layer => layer != null && layer.Range.Valid &&
-                supported.Any(asset => asset.Cache == layer.File && File.Exists(asset.Path)))
+                supported.Any(asset => asset.Cache == layer.File && File.Exists(Path.Combine(folder, asset.Cache))))
             && layers.Select(layer => layer.File).Distinct().Count() == layers.Length;
 
-        static bool ValidArchiveLayers(string[] layers) => layers is { Length: > 0 and <= 64 }
+        bool ValidArchiveLayers(string[] layers) => layers is { Length: > 0 and <= 64 }
             && layers.Distinct().Count() == layers.Length
             && layers.All(id => id is { Length: > 0 and <= 64 }
                 && id.All(ch => ch is >= 'a' and <= 'z' or >= '0' and <= '9' or '-')
                 && (LunarArchiveRasterSet.IsPhoto(id) || LunarArchiveRasterSet.IsTerrain(id))
-                && Directory.EnumerateFiles(LunarAtlasAssets.FolderPath, $"archive-{id}-*.tiles").Any());
+                && Directory.EnumerateFiles(folder, $"archive-{id}-*.tiles").Any());
+    }
+
+    internal static void Invalidate() => UsePreviewRecipe(null, null);
+
+    internal static void UsePreviewRecipe(string path, LunarLayerRecipe recipe) {
+        lock (Gate) {
+            cachedPath = path;
+            cached = recipe;
+        }
     }
 
     internal static IReadOnlyList<(LunarAtlasAssets.NasaAsset Asset, float Weight)> Layers(LunarLayerBand[] bands,

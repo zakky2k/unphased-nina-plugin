@@ -4,7 +4,6 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
-using NINA.Core.Utility;
 using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Features.atlas;
@@ -26,10 +25,15 @@ internal static class LunarGpuPhoto {
 
     internal static void InvalidateSourceFiles() => Interlocked.Increment(ref sourceRevision);
 
-    internal static Task Warm() {
+    internal static string Adapter => Volatile.Read(ref preparation) is { IsCompletedSuccessfully: true } prepared
+        ? prepared.Result?.Adapter : null;
+
+    internal static Task Warm() => Warm(int.MaxValue);
+
+    internal static Task Warm(int tileLimitMiB) {
         if (Volatile.Read(ref preparation) is { } current) return current;
         lock (Gate) {
-            return preparation ??= StartPreparation();
+            return preparation ??= StartPreparation(tileLimitMiB);
         }
     }
 
@@ -37,9 +41,9 @@ internal static class LunarGpuPhoto {
         LunarAtlasRenderer.PhotoTexture overview, LunarAtlasAssets.NasaAsset detail, byte[] tone,
         LunarWacPhoto wac, LunarPolarPhoto polar, ILunarRegionalPhoto regional, int reduction,
         bool daySideDetail, bool nightVision, CancellationToken token, LunarPhotoBlend? blend, float filterDegrees,
-        LunarAtlasRenderer.PhotoTexture broad, LunarPhotoCalibration calibration, float detailFloor = 0) {
+        LunarAtlasRenderer.PhotoTexture broad, LunarPhotoCalibration calibration, float detailFloor = 0, bool allowGlobe = false) {
         token.ThrowIfCancellationRequested();
-        if (frame.IsGlobe || width is <= 0 or > 4096 || height is <= 0 or > 4096) return null;
+        if ((frame.IsGlobe && !allowGlobe) || width is <= 0 or > 4096 || height is <= 0 or > 4096) return null;
         lock (Gate) {
             LastFrame = default;
             token.ThrowIfCancellationRequested();
@@ -71,7 +75,7 @@ internal static class LunarGpuPhoto {
                 return pixels;
             } catch (Exception ex) when (CanFallback(ex)) {
                 HandleFailure(device, ex);
-                Logger.Error("Unphased reverted to CPU lunar photo rendering.", ex);
+                LunarRasterDiagnostics.Error("Unphased reverted to CPU lunar photo rendering.", ex);
                 return null;
             }
         }
@@ -93,11 +97,11 @@ internal static class LunarGpuPhoto {
         }
     }
 
-    private static Task<LunarGpuPhotoDevice> StartPreparation() {
+    private static Task<LunarGpuPhotoDevice> StartPreparation(int tileLimitMiB = int.MaxValue) {
         MemoryTimer.Change(2000, 2000);
         prepareCancellation = new CancellationTokenSource();
         var token = prepareCancellation.Token;
-        return Task.Run(() => Prepare(token));
+        return Task.Run(() => Prepare(token, tileLimitMiB));
     }
 
     private static void CheckMemoryBudget() {
@@ -116,7 +120,7 @@ internal static class LunarGpuPhoto {
                 device.TrimCache();
             } catch (Exception ex) when (CanFallback(ex)) {
                 HandleFailure(device, ex);
-                Logger.Error("Unphased could not refresh the lunar photo GPU budget.", ex);
+                LunarRasterDiagnostics.Error("Unphased could not refresh the lunar photo GPU budget.", ex);
             }
         } finally {
             Monitor.Exit(Gate);
@@ -139,23 +143,23 @@ internal static class LunarGpuPhoto {
         if (LunarD3D11.IsDriverFailure(error.HResult)) DriverFailed?.Invoke();
     }
 
-    private static LunarGpuPhotoDevice Prepare(CancellationToken token) {
+    private static LunarGpuPhotoDevice Prepare(CancellationToken token, int tileLimitMiB) {
         try {
             if (token.IsCancellationRequested) return null;
             using var stream = typeof(LunarGpuPhoto).Assembly.GetManifestResourceStream("LunarAtlas.GpuPhoto.hlsl");
             using var shader = new StreamReader(stream);
-            var device = new LunarGpuPhotoDevice(shader.ReadToEnd());
+            var device = new LunarGpuPhotoDevice(shader.ReadToEnd(), tileLimitMiB: tileLimitMiB);
             if (token.IsCancellationRequested) {
                 device.Dispose();
                 return null;
             }
-            Logger.Info("Unphased lunar GPU photos ready on " + device.Adapter);
+            LunarRasterDiagnostics.Info("Unphased lunar GPU photos ready on " + device.Adapter);
             return device;
         } catch (NotSupportedException ex) {
-            Logger.Info("Unphased using CPU lunar photos. " + ex.Message);
+            LunarRasterDiagnostics.Info("Unphased using CPU lunar photos. " + ex.Message);
             return null;
         } catch (Exception ex) when (CanFallback(ex)) {
-            Logger.Error("Unphased could not prepare GPU lunar photos. Using CPU.", ex);
+            LunarRasterDiagnostics.Error("Unphased could not prepare GPU lunar photos. Using CPU.", ex);
             if (!token.IsCancellationRequested) ReportDriverFailure(ex);
             return null;
         }

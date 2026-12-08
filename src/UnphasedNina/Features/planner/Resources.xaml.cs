@@ -17,11 +17,6 @@ namespace Zakfo.Unphased.Features.planner {
             Remove("PlannerDockableTemplate");
         }
 
-        private void OnViewModeClick(object sender, RoutedEventArgs e) {
-            var button = (Button)sender;
-            OpenMenu(button, button.ContextMenu);
-        }
-
         // Atlas printing inherits the on-screen labels and previews the selected brightness. The page
         // and the preview capture the view when they are asked for it, so the popup's Fit full disk can
         // reset the zoom and centring and have the next render follow the whole disk.

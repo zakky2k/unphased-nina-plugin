@@ -1,7 +1,10 @@
 # Dot-source this helper to validate inputs without building or contacting GitHub.
+$UnphasedPublicReleaseRepository = 'zakky2k/unphased-nights-plugin-release'
+
 function Get-ReleaseSettings {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Tag, [Parameter(Mandatory)][string]$Repository, [ValidateSet('Release','Beta')][string]$Channel = 'Release')
+    param([Parameter(Mandatory)][string]$Tag, [string]$Repository = $UnphasedPublicReleaseRepository,
+        [ValidateSet('Release','Beta')][string]$Channel = 'Release')
     if ($Tag -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
         throw 'Release tag must be vMAJOR.MINOR.PATCH.BUILD, for example v1.2.3.4.'
     }
@@ -11,5 +14,22 @@ function Get-ReleaseSettings {
         if (![int]::TryParse($part, [ref]$number) -or $number -gt 65534) { throw 'Each assembly version component must be between 0 and 65534.' }
     }
     if ($Repository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'Repository must be owner/repository.' }
-    [pscustomobject]@{ Tag=$Tag; Version=$version; Repository=$Repository; Channel=$Channel }
+    $homepage = "https://github.com/$Repository"
+    [pscustomobject]@{
+        Tag = $Tag
+        Version = $version
+        Repository = $Repository
+        Channel = $Channel
+        Homepage = $homepage
+        DownloadBase = "$homepage/releases/download/$Tag"
+        FeaturedImage = "https://raw.githubusercontent.com/$Repository/main/assets/unphased-256.png"
+    }
+}
+
+function Export-ReleaseSource([string]$Root, [string]$Commit, [string]$Prefix, [string]$OutputPath) {
+    # Keep the source, dependencies, and build inputs needed for the plugin. The working
+    # changelog, catalogue history, benchmarks, and the standalone viewer are separate.
+    $inputs = @('src', 'build', 'assets', 'global.json', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt')
+    & git -C $Root archive --format=zip "--prefix=$Prefix/" "--output=$OutputPath" $Commit -- @inputs
+    if ($LASTEXITCODE) { throw 'Could not archive the committed plugin source.' }
 }

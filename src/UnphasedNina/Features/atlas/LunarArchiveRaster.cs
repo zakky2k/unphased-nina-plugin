@@ -13,6 +13,9 @@ namespace Zakfo.Unphased.Features.atlas;
 
 /// <summary>Tiles retain their source grid. Coordinates refer to pixel centres.</summary>
 internal sealed class LunarArchiveRaster : IDisposable {
+    internal const int SupportedVersion = 1;
+    private static readonly string Format = FormattableString.Invariant($"unphased-archive-raster-v{SupportedVersion}");
+
     internal sealed record Grid(string Projection, double X, double Y, double Dx, double Dy,
         int Pole, double Longitude, double Radius, double Factor) {
         internal bool Valid => double.IsFinite(X) && double.IsFinite(Y) &&
@@ -65,9 +68,9 @@ internal sealed class LunarArchiveRaster : IDisposable {
         if (entry == null || entry.Length > 16384) throw new InvalidDataException("Missing archive raster manifest.");
         using var stream = entry.Open();
         Metadata = JsonSerializer.Deserialize<Header>(stream, Json);
-        if (Metadata is not { Format: "unphased-archive-raster-v1", TileSize: 512, Width: > 0 and <= 400000,
+        if (Metadata is not { TileSize: 512, Width: > 0 and <= 400000,
                 Height: > 0 and <= 400000, Geometry.Valid: true, Key.Length: > 0 }
-            || Metadata.Catalogue != catalogue || Metadata.Kind != (photo ? "photo" : "height")
+            || Metadata.Format != Format || Metadata.Catalogue != catalogue || Metadata.Kind != (photo ? "photo" : "height")
             || (!photo && (Metadata.HighestMeters is not { } max || !float.IsFinite(max)))
             || Path.GetFileName(path) != $"archive-{catalogue}-{Metadata.Key}.tiles")
             throw new InvalidDataException("Archive raster manifest does not match the requested product.");
@@ -150,20 +153,21 @@ internal sealed class LunarArchiveRaster : IDisposable {
 internal sealed class LunarArchiveRasterSet : IDisposable {
     private readonly List<LunarArchiveRaster> rasters = new();
     private readonly List<LunarKaguyaPhoto> kaguya = new();
-    private readonly List<(LunarArchiveRaster Raster, LunarKaguyaPhoto Kaguya)> layers = new();
+    private readonly List<(string Catalogue, LunarArchiveRaster Raster, LunarKaguyaPhoto Kaguya, LunarPhotoTone.Grade? Grade)> layers = new();
     private readonly object gate = new();
     internal float HighestKm => rasters.Count == 0 ? 0 : rasters.Max(item => item.HighestKm);
 
     internal static bool IsTerrain(string id) => id == "lroc-gld100" || id.StartsWith("pgda-lola-", StringComparison.Ordinal);
     internal static bool IsPhoto(string id) => LunarKaguyaProduct.IsVariant(id) || id.StartsWith("nac-max-", StringComparison.Ordinal);
 
-    internal LunarArchiveRasterSet(string[] catalogueIds, bool photo) {
+    internal LunarArchiveRasterSet(string[] catalogueIds, bool photo, LunarLayerRecipe recipe = null) {
         try {
             foreach (string catalogue in (catalogueIds ?? []).Reverse()) {
+                var grade = recipe?.GradeFor(catalogue);
                 if (photo && LunarKaguyaProduct.IsVariant(catalogue)) {
                     var variant = new LunarKaguyaPhoto(null, catalogue);
                     kaguya.Add(variant);
-                    layers.Add((null, variant));
+                    layers.Add((catalogue, null, variant, grade));
                     continue;
                 }
                 if (!(photo ? IsPhoto(catalogue) : IsTerrain(catalogue))) continue;
@@ -171,7 +175,7 @@ internal sealed class LunarArchiveRasterSet : IDisposable {
                     .OrderBy(Path.GetFileName, StringComparer.Ordinal)) {
                     var raster = new LunarArchiveRaster(path, catalogue, photo);
                     rasters.Add(raster);
-                    layers.Add((raster, null));
+                    layers.Add((catalogue, raster, null, grade));
                 }
             }
         } catch {
@@ -180,17 +184,20 @@ internal sealed class LunarArchiveRasterSet : IDisposable {
         }
     }
 
-    internal LunarPhotoLayer Photo(double latitude, double longitude, float filterDegrees, double pixelRadians) {
+    internal LunarPhotoLayer Photo(double latitude, double longitude, float filterDegrees, double pixelRadians,
+        ISet<string> contributors = null) {
         lock (gate) {
             LunarPhotoLayer result = default;
-            foreach (var (raster, variant) in layers) {
+            foreach (var (catalogue, raster, variant, grade) in layers) {
+                LunarPhotoLayer sample;
                 if (variant != null) {
-                    result = result.Over(variant.SampleLayer(latitude, longitude, filterDegrees,
-                        variant.RegionalReduction(pixelRadians)));
+                    sample = variant.SampleLayer(latitude, longitude, filterDegrees, variant.RegionalReduction(pixelRadians));
                 } else {
                     var (value, coverage) = raster.Sample(latitude, longitude);
-                    result = result.Over(new LunarPhotoLayer(new Vector3(value), coverage, value));
+                    sample = new LunarPhotoLayer(new Vector3(value), coverage, value);
                 }
+                if (sample.Weight > 0) contributors?.Add(catalogue);
+                result = result.Over(sample.WithGrade(grade));
                 if (result.Weight >= 1) break;
             }
             return result;

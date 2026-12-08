@@ -418,7 +418,7 @@ public class LunarPolarTerrainTests {
 
             LunarElevation.Invalidate();
             var coarse = LunarElevation.Current;
-            Assert.That(coarse.Width, Is.EqualTo(1024), "with no elevation upgrade installed the bundled grid is the map");
+            Assert.That(coarse.SampleKm(.31f, .47f), Is.Zero, "without valid elevation data, terrain falls back to a smooth sphere");
             float[] before = Probe(coarse);
 
             var selected = LunarAtlasAssets.SelectedPolar();

@@ -109,7 +109,7 @@ namespace Zakfo.Unphased.Features.planner {
                     OnUi(() => {
                         RaisePropertyChanged(nameof(Scheme));
                         RaisePropertyChanged(nameof(SchemeLabel));
-                        RaisePropertyChanged(nameof(OverlayLegend));
+                        RebuildOverlayLegend();
                     });
                 if (e.PropertyName is nameof(PluginSettings.SunColor) or nameof(PluginSettings.MoonColor)
                     or nameof(PluginSettings.HorizonColor))
@@ -397,7 +397,7 @@ namespace Zakfo.Unphased.Features.planner {
             scrubMinutes = null;
             RaisePropertyChanged(nameof(ScrubMinutes));
             RaisePropertyChanged(nameof(ScrubLabel));
-            RaisePropertyChanged(nameof(OverlayLegend));
+            UpdateOverlayLegendAltitudes();
         }
 
         /// <summary>Apply a scrub position within the visible span.</summary>
@@ -407,7 +407,7 @@ namespace Zakfo.Unphased.Features.planner {
             scrubMinutes = clamped;
             RaisePropertyChanged(nameof(ScrubMinutes));
             RaisePropertyChanged(nameof(ScrubLabel));
-            RaisePropertyChanged(nameof(OverlayLegend));
+            UpdateOverlayLegendAltitudes();
         }
 
         /// <summary>

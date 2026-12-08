@@ -329,21 +329,17 @@ namespace Zakfo.Unphased.Tests.Features.settings {
         }
 
         /// <summary>
-        /// Collapsible groups (turn 55): a group the owner closed comes back closed, a group
-        /// nobody ever touched falls back to the screen-height rule, and the file records only
-        /// the choices - never the defaults, so moving to another display keeps working.
+        /// Load saved expansion states and persist only the user's choices.
         /// </summary>
         [Test]
         public void CollapsedGroupsArriveFromTheFileAndOnlyChoicesAreStored() {
-            WithSettingsFile("""{"groupsExpanded":{"DATE":false,"ZOOM":false}}""", path => {
+            WithSettingsFile("""{"groupsExpanded":{"DATE":false,"ZOOM":true}}""", path => {
                 using var settings = new PluginSettings(ProfilesWithAstrometry(50, 14).Object);
                 settings.Initialize();
                 Assert.Multiple(() => {
                     Assert.That(settings.Groups["DATE"], Is.False, "a group closed last run opens closed");
-                    Assert.That(settings.Groups["ZOOM"], Is.False);
-                    Assert.That(settings.Groups["CONSOLE"],
-                        Is.EqualTo(GroupExpansionState.DefaultExpandedForScreenHeight(SystemParameters.PrimaryScreenHeight)),
-                        "a group with no recorded choice follows the screen-size default");
+                    Assert.That(settings.Groups["ZOOM"], Is.True, "a group open last run opens again");
+                    Assert.That(settings.Groups["CONSOLE"], Is.False, "an untouched group starts collapsed");
                 });
                 settings.Groups["DATE"] = true;
                 var saved = File.ReadAllText(path);
@@ -353,41 +349,40 @@ namespace Zakfo.Unphased.Tests.Features.settings {
         }
 
         [Test]
-        public void TheScreenHeightRuleIsTheBoundaryTheOwnerAskedFor() {
-            Assert.Multiple(() => {
-                Assert.That(GroupExpansionState.DefaultExpandedForScreenHeight(1080), Is.True);
-                Assert.That(GroupExpansionState.DefaultExpandedForScreenHeight(1079), Is.False,
-                    "1080 is the floor: below it the groups open collapsed");
+        public void StartupIntroductionCanBeDismissedAndReenabledAcrossRuns() {
+            WithSettingsFile("""{"groupsExpanded":{"DATE":true}}""", path => {
+                var profiles = ProfilesWithAstrometry(50, 14).Object;
+                using (var first = new PluginSettings(profiles)) {
+                    first.Initialize();
+                    Assert.That(first.ShowStartupMessages, Is.True);
+                    first.DismissStartupMessageCommand.Execute(null);
+                    Assert.That(first.ShowStartupMessages, Is.False);
+                }
+                using (var reopened = new PluginSettings(profiles)) {
+                    reopened.Initialize();
+                    Assert.That(reopened.ShowStartupMessages, Is.False);
+                    Assert.That(reopened.Groups.DATE, Is.True);
+                    reopened.ShowStartupMessages = true;
+                }
+                using var enabledAgain = new PluginSettings(profiles);
+                enabledAgain.Initialize();
+                Assert.That(enabledAgain.ShowStartupMessages, Is.True);
             });
+        }
+
+        [Test]
+        public void AllGroupsStartCollapsedWithoutCreatingSavedChoices() {
             int saves = 0;
-            var state = new GroupExpansionState(() => saves++, false);
-            Assert.That(state["DATE"], Is.False, "unset reads the default it was built with");
+            var state = new GroupExpansionState(() => saves++);
+            Assert.That(new[] { state.DATE, state.ZOOM, state.TIME, state.PALETTE, state.COLOURS,
+                state.CONSOLE, state.OVERLAYS, state.CHART, state.ATLAS_OPTIONS }, Is.All.False);
+            Assert.That(state.Snapshot(), Is.Empty);
             state["DATE"] = true;
             Assert.That(state["DATE"], Is.True);
             Assert.That(saves, Is.EqualTo(1), "a change reaches the settings file");
             state["DATE"] = true;
             Assert.That(saves, Is.EqualTo(1), "writing the same value again does not rewrite the file");
             Assert.That(state.Snapshot().Keys, Is.EquivalentTo(new[] { "DATE" }));
-        }
-
-        [Test]
-        public void CompactDockChangesOnlyUnconfiguredGroups() {
-            int saves = 0;
-            var state = new GroupExpansionState(() => saves++, defaultExpanded: true);
-            state.CONSOLE = false;
-            state.OVERLAYS = true;
-            state.SetCompactDock(true);
-            Assert.Multiple(() => {
-                Assert.That(state.ATLAS_OPTIONS, Is.False);
-                Assert.That(state.OVERLAYS, Is.True);
-                Assert.That(saves, Is.EqualTo(2));
-            });
-            state.SetCompactDock(false);
-            Assert.Multiple(() => {
-                Assert.That(state.ATLAS_OPTIONS, Is.True);
-                Assert.That(state.CONSOLE, Is.False);
-                Assert.That(saves, Is.EqualTo(2));
-            });
         }
 
         [Test]

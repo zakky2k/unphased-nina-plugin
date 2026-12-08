@@ -458,15 +458,18 @@ public sealed class LunarAccelerationBenchmark : LunarBenchmarkFixture {
 
         string previous = LunarAtlasAssets.FolderPath;
         string folder = Path.Combine(Path.GetTempPath(), "lunar-wac-profile-" + Guid.NewGuid().ToString("N"));
-        string source = Environment.GetEnvironmentVariable("UNPHASED_WAC_SOURCE_ARCHIVE") ?? LunarWacInstallation.DefaultArchive;
+        string source = Environment.GetEnvironmentVariable("UNPHASED_WAC_SOURCE_ARCHIVE") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "Lunar Atlas Source Archive", "LROC", "WAC_EMP");
         var product = LunarWacPhoto.Products.First(item => item.Code == "E300N3150" && item.Pitch == 304);
         LunarAtlasAssets.FolderPath = folder;
         try {
             var profile = new LunarWacBuildProfile();
-            var setup = new LunarWacInstallation(product, source, archiveOnly: true, profile);
-            Assert.That(setup.ArchiveProblems(), Is.Empty);
+            Directory.CreateDirectory(folder);
+            var bands = LunarWacInstallation.SourcesFor(product, LunarWacInstallation.RecipeFor(product));
             var watch = Stopwatch.StartNew();
-            setup.InstallAsync(null, CancellationToken.None).GetAwaiter().GetResult();
+            LunarArchiveCacheBuilder.BuildWac(product, product.InstalledPath,
+                bands.Select(band => Path.Combine(source, band.ArchiveFolder, band.FileName)).ToArray(),
+                TestContext.Progress.WriteLine, CancellationToken.None, profile);
             double elapsed = watch.Elapsed.TotalMilliseconds;
             Assert.That(product.InstalledBytes, Is.Positive);
             Record("Build and validate", elapsed);

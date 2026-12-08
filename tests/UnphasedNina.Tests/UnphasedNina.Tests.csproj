@@ -15,6 +15,9 @@
        the publishing tests validate against the same schema the application uses. -->
   <ItemGroup>
     <Content Include="../../build/vendor/manifest.schema.json" Link="manifest.schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../assets/lroc_color_4k.jpg" Link="Fixtures/lroc_color_4k.jpg" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../assets/lroc_color_8k.jpg" Link="Fixtures/color-8k.jpg" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../assets/lunar-elevation-1024.zlib" Link="Fixtures/lunar-elevation-1024.zlib" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="../../build/Nina.targets" />
 </Project>

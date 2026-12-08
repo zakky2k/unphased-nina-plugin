@@ -558,23 +558,22 @@
   },
   "lroc-nac-dtms": {
     "mapType": "elevation-maps",
-    "coverageLabel": "Selected regions · extent varies by product",
     "name": ["NASA", "LRO", "LROC NAC Regional Stereo Terrain"],
     "color": "#95ba91",
-    "publisherCatalogue": true,
-    "notes": "High-resolution terrain models for individual regions from Narrow Angle Camera stereo pairs, with product-specific resolution and registration accuracy.",
+    "notes": "Regional terrain models from Narrow Angle Camera stereo pairs. Archive downloads include the 32-bit elevation GeoTIFF and its PDS label. Select a footprint to see the site’s resolution and publisher page.",
     "sources": { "LROC DTM footprints and products": "https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_NAC_DTMS" }
   },
   "esa-amie": {
     "mapType": "base-images",
-    "coverageLabel": "Selected regions · extent varies by observation",
-    "name": ["ESA", "SMART-1", "AMIE Calibrated Lunar Images"],
+    "coverageLabel": "Selected regions · footprints and centre markers",
+    "name": ["ESA", "SMART-1", "AMIE Calibrated", "1,024 × 1,024 detector", "≈5–570 m/px"],
     "color": "#9ba9e9",
-    "publisherCatalogue": true,
-    "notes": "The AMIE camera captured selected lunar areas. Resolution and lighting vary by observation. The Planetary Science Archive holds the calibrated RDR scene collections.",
+    "notes": "The AMIE detector is 1,024 × 1,024 pixels. The scale range estimates sampling at the centres of mapped Nominal Lunar Phase and Extended Mission filter images from the published ranges and AMIE's pixel angle. Individual IMG files can be filter subframes. Globe shading shows the published filter footprints within the selected regions. A dot shows a published centre with no usable footprint. Queue an observation to include all its original PDS3 IMG files.",
     "sources": {
       "ESA Planetary Science Archive": "https://psa.esa.int/psa/",
-      "Calibrated AMIE RDR volumes": "https://archives.esac.esa.int/psa/ftp/SMALL-MISSIONS-FOR-ADVANCED-RESEARCH-AND-TECHNOLOGY/AMIE/S1-L-X-AMIE-3-RDR-EEP-V1.1/"
+      "ESA AMIE camera and pixel scale": "https://www.esa.int/Science_Exploration/Space_Science/SMART-1/SMART-1_s_little_bon_AMIE",
+      "Calibrated AMIE RDR volumes": "https://psaftp.esac.esa.int/SMALL-MISSIONS-FOR-ADVANCED-RESEARCH-AND-TECHNOLOGY/AMIE/",
+      "AMIE product format and archive documentation": "https://esdcdoi.esac.esa.int/doi/html/data/planetary/SMALL-MISSIONS-FOR-ADVANCED-RESEARCH-AND-TECHNOLOGY/S1-L-X-AMIE-3-RDR-EEP.html"
     }
   },
   "isro-ohrc": {

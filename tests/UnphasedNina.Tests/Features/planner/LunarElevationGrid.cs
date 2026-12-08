@@ -54,7 +54,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         [Test]
         public void CurrentGridAlwaysResolves() {
             var grid = LunarElevation.Current;
-            Assert.That(grid.Width, Is.AtLeast(1024));
+            Assert.That(grid.Width, Is.AtLeast(4));
             Assert.That(grid.Height, Is.EqualTo(grid.Width / 2));
             var height = grid.SampleKm(.31f, .47f);
             Assert.That(height, Is.InRange(-9f, 11f), "sampled heights sit inside lunar relief bounds");

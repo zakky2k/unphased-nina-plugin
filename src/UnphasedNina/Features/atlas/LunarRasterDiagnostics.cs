@@ -13,6 +13,14 @@ internal static class LunarRasterDiagnostics {
         else NinaError(message, error);
     }
 
+    internal static void Info(string message) {
+        if (StandaloneReport is { } report) report(message);
+        else NinaInfo(message);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void NinaInfo(string message) => NINA.Core.Utility.Logger.Info(message);
+
     // Keep NINA.Core out of the standalone cache helper's method dependencies.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void NinaError(string message, Exception error) => NINA.Core.Utility.Logger.Error(message, error);

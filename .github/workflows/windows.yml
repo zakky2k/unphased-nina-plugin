@@ -20,9 +20,11 @@ jobs:
           python-version: '3.13'
       - name: Validate the bundled lunar map
         run: python tools/prepare-lunar-atlas.py --validate
+      - name: Verify Atlas deployment capability checks
+        run: python -m unittest discover -s tools -p test_lunar_cache.py -k test_deploy_preflight
       - name: Validate the Beta package and run the test suite
         shell: pwsh
         run: |
           [xml]$props = Get-Content -Raw build/Plugin.props
           $version = $props.SelectSingleNode('//Version').InnerText
-          ./build/Build-Release.ps1 -Tag "v$version" -Repository "${{ github.repository }}" -Channel Beta
+          ./build/Build-Release.ps1 -Tag "v$version" -Channel Beta

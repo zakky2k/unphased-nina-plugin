@@ -65,15 +65,6 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
-        internal Task ImportAsync(string source, IProgress<double> progress, CancellationToken token) =>
-            LunarPolarPhoto.ImportRegionalAsync(source, InstalledPath, this, progress, token);
-
-        internal void Remove() {
-            bool selected = Equals(this, Selected());
-            File.Delete(InstalledPath);
-            if (selected) Select(null);
-        }
-
         internal LunarPolarPhoto TryOpen() => LunarPolarPhoto.TryOpenRegional(InstalledPath, this);
 
         internal ILunarRegionalPhoto OpenLayer(bool detail) {

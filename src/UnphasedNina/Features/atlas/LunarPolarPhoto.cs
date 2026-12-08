@@ -7,7 +7,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -289,164 +288,11 @@ namespace Zakfo.Unphased.Features.atlas {
             if (!valid) throw new InvalidDataException("The WAC_EMP archive has unexpected geographic coordinates.");
         }
 
-        private sealed record BandProgress(IProgress<double> Progress, int Band) : IProgress<double> {
-            public void Report(double fraction) => Progress?.Report((Band + fraction) / NorthBands.Length);
-        }
-
-        internal static bool LocalNorthSourcesPresent =>
-            NorthBands.All(band => File.Exists(Path.Combine(LunarAtlasAssets.FolderPath, band.Product + ".IMG")));
-
-        internal static async Task DownloadNorthAsync(bool local, IProgress<double> progress, CancellationToken token) {
-            Directory.CreateDirectory(LunarAtlasAssets.FolderPath);
-            if (new DriveInfo(Path.GetPathRoot(InstalledPath)).AvailableFreeSpace < (local ? 160L << 20 : NorthFreeBytes))
-                throw new IOException("There is insufficient free space to install the WAC_EMP north cache.");
-            string staging = InstalledPath + "." + Guid.NewGuid().ToString("N") + ".part";
-            try {
-                if (!local) {
-                    for (int i = 0; i < NorthBands.Length; i++) {
-                        var band = NorthBands[i];
-                        await LunarAtlasAssets.FetchAsync(PdsDirectory + band.Product + ".IMG",
-                            staging + "." + band.Channel, NorthBandBytes, band.Hash, new BandProgress(progress, i), token);
-                    }
-                }
-                progress?.Report(1);
-                await BuildNorthArchiveAsync(staging,
-                    band => local ? Path.Combine(LunarAtlasAssets.FolderPath, band.Product + ".IMG")
-                                  : staging + "." + band.Channel, verifyInput: local, token);
-                token.ThrowIfCancellationRequested();
-                File.Move(staging, InstalledPath, overwrite: true);
-            } finally {
-                File.Delete(staging);
-                if (!local)
-                    foreach (var band in NorthBands) File.Delete(staging + "." + band.Channel);
-            }
-        }
-
-        internal static Task BuildNorthArchiveAsync(string output, string sourceDirectory, CancellationToken token) =>
-            BuildNorthArchiveAsync(output, band => Path.Combine(sourceDirectory, band.Product + ".IMG"), true, token);
-
-        private static async Task BuildNorthArchiveAsync(string output, Func<SourceBand, string> sourcePath,
-            bool verifyInput, CancellationToken token) {
-            using var red = File.OpenRead(sourcePath(NorthBands[0]));
-            using var green = File.OpenRead(sourcePath(NorthBands[1]));
-            using var blue = File.OpenRead(sourcePath(NorthBands[2]));
-            FileStream[] inputs = [red, green, blue];
-            const int rowBytes = NorthSize * sizeof(float);
-            for (int i = 0; i < inputs.Length; i++) {
-                if (inputs[i].Length != NorthBandBytes || (verifyInput &&
-                        Convert.ToHexString(await SHA256.HashDataAsync(inputs[i], token)) != NorthBands[i].Hash))
-                    throw new InvalidDataException($"WAC_EMP {NorthBands[i].Channel} did not match its published source.");
-                inputs[i].Position = rowBytes;
-            }
-
-            var buffers = inputs.Select(_ => new byte[rowBytes * NorthTileSize]).ToArray();
-            using var archive = new ZipArchive(File.Create(output), ZipArchiveMode.Create);
-            for (int top = 0; top < NorthSize; top += NorthTileSize) {
-                int rows = Math.Min(NorthTileSize, NorthSize - top);
-                for (int i = 0; i < inputs.Length; i++)
-                    await inputs[i].ReadExactlyAsync(buffers[i].AsMemory(0, rows * rowBytes), token);
-                WriteNorthTiles(archive, buffers, top, rows, token);
-            }
-            using var manifest = archive.CreateEntry("manifest.json").Open();
-            JsonSerializer.Serialize(manifest, new {
-                format = Format, key = NorthPilotKey, width = NorthSize, height = NorthSize, tileSize = NorthTileSize,
-                geometry = new { mapScaleKm = .2, centreColumn = 4655, centreRow = 4655, orientation = "identity",
-                    north = true, matrix = new { a = 1, b = 0, c = 0, d = 1 } },
-                coverageLatitudeDegrees = 60, blendFromDegrees = 68, blendToDegrees = 72,
-                bands = NorthBands.ToDictionary(band => band.Channel, band => band.Product),
-                colourMatch = new { gains = NorthBands.Select(band => band.Gain) },
-                sources = NorthBands.ToDictionary(band => band.Channel, band =>
-                    new { productId = band.Product, sha256 = band.Hash, url = PdsDirectory + band.Product + ".IMG" })
-            });
-        }
-
-        private static void WriteNorthTiles(ZipArchive archive, byte[][] buffers, int top, int rows, CancellationToken token) {
-            var red = MemoryMarshal.Cast<byte, float>(buffers[0]);
-            var green = MemoryMarshal.Cast<byte, float>(buffers[1]);
-            var blue = MemoryMarshal.Cast<byte, float>(buffers[2]);
-            for (int left = 0; left < NorthSize; left += NorthTileSize) {
-                token.ThrowIfCancellationRequested();
-                int columns = Math.Min(NorthTileSize, NorthSize - left);
-                var pixels = new byte[rows * columns * 4];
-                for (int row = 0; row < rows; row++) {
-                    int source = row * NorthSize + left, target = row * columns * 4;
-                    for (int col = 0; col < columns; col++, source++, target += 4) {
-                        float r = red[source], g = green[source], b = blue[source];
-                        if (!Valid(r) || !Valid(g) || !Valid(b)) continue;
-                        pixels[target] = Encode(b, NorthBands[2].White);
-                        pixels[target + 1] = Encode(g, NorthBands[1].White);
-                        pixels[target + 2] = Encode(r, NorthBands[0].White);
-                        pixels[target + 3] = 255;
-                    }
-                }
-                var bitmap = BitmapSource.Create(columns, rows, 96, 96, PixelFormats.Bgra32, null, pixels, columns * 4);
-                var png = new PngBitmapEncoder();
-                png.Frames.Add(BitmapFrame.Create(bitmap));
-                using var buffer = new MemoryStream();
-                png.Save(buffer);
-                buffer.Position = 0;
-                using var entry = archive.CreateEntry(TileName(left / NorthTileSize, top / NorthTileSize),
-                    CompressionLevel.NoCompression).Open();
-                buffer.CopyTo(entry);
-            }
-
-            static bool Valid(float value) => float.IsFinite(value) && BitConverter.SingleToUInt32Bits(value) < 0xff7ffffb;
-            static byte Encode(float value, double white) {
-                double linear = Math.Clamp(value / white, 0, 1);
-                double srgb = linear <= .0031308 ? 12.92 * linear : 1.055 * Math.Pow(linear, 1 / 2.4) - .055;
-                return (byte)Math.Round(255 * srgb);
-            }
-        }
-
-        internal static Task ImportNorthAsync(string source, IProgress<double> progress, CancellationToken token) =>
-            ImportArchiveAsync(source, InstalledPath, LunarPhotoArchive.NorthFileLimit,
-                path => Open(path, null, installedNorth: true), progress, token);
-
-        internal static Task ImportRegionalAsync(string source, string destination, LunarRegionalPhoto regional,
-            IProgress<double> progress, CancellationToken token) =>
-            ImportArchiveAsync(source, destination, regional.FileLimit,
-                path => OpenRegional(path, regional), progress, token);
-
-        internal static Task ImportWacAsync(string source, string destination, LunarWacProduct product,
-            IProgress<double> progress, CancellationToken token) =>
-            ImportArchiveAsync(source, destination, product.FileLimit, path => Open(path, null, wac: product), progress, token);
-
         internal static void VerifyInstalledArchive(string path, CancellationToken token,
             LunarWacProduct wac = null, LunarRegionalPhoto regional = null) {
             using var photo = regional != null ? OpenRegional(path, regional)
                 : Open(path, null, installedNorth: wac == null, wac: wac);
             photo.ValidateTiles(null, token);
-        }
-
-        internal static Task BuildAndInstallWacAsync(LunarWacProduct product, Func<string, Task> build, CancellationToken token) =>
-            StageAndInstallAsync(product.InstalledPath, build, path => Open(path, null, wac: product), null, token);
-
-        private static Task ImportArchiveAsync(string source, string destination, long limit,
-            Func<string, LunarPolarPhoto> open, IProgress<double> progress, CancellationToken token) =>
-            StageAndInstallAsync(destination, async staging => {
-                using var input = File.OpenRead(source);
-                long length = input.Length;
-                LunarPhotoArchive.CheckFileLength(length, limit);
-                // This read-only handle denies writers while the original is copied.
-                using var output = File.Create(staging);
-                await input.CopyToAsync(output, token).ConfigureAwait(false);
-                if (output.Length != length)
-                    throw new InvalidDataException("The photo cache archive changed while it was being copied.");
-            }, open, progress, token);
-
-        private static async Task StageAndInstallAsync(string destination, Func<string, Task> build,
-            Func<string, LunarPolarPhoto> open, IProgress<double> progress, CancellationToken token) {
-            Directory.CreateDirectory(LunarAtlasAssets.FolderPath);
-            string staging = destination + "." + Guid.NewGuid().ToString("N") + ".part";
-            try {
-                await build(staging).ConfigureAwait(false);
-                using (var photo = open(staging))
-                    photo.ValidateTiles(progress, token);
-                token.ThrowIfCancellationRequested();
-                File.Move(staging, destination, overwrite: true);
-            } finally {
-                File.Delete(staging);
-            }
         }
 
         internal static void SelectInstalled(bool enabled) {
@@ -455,11 +301,6 @@ namespace Zakfo.Unphased.Features.atlas {
             } else {
                 File.Delete(SelectionPath);
             }
-        }
-
-        internal static void RemoveInstalled() {
-            File.Delete(InstalledPath);
-            SelectInstalled(false);
         }
 
         internal static LunarPolarPhoto TryOpenInstalled() {

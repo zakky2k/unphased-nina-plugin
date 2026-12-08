@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Tag,
-    [Parameter(Mandatory)][string]$Repository,
+    [string]$Repository = 'zakky2k/unphased-nights-plugin-release',
+    [string]$AtlasCacheSetPath = $env:UNPHASED_ATLAS_CACHE_SET,
     [ValidateSet('Release','Beta')][string]$Channel = 'Release'
 )
 $ErrorActionPreference = 'Stop'
@@ -25,17 +26,26 @@ if ($localTag) {
 }
 $solution = Join-Path $root 'UnphasedNina.slnx'
 $project = Join-Path $root 'src/UnphasedNina/UnphasedNina.csproj'
-Invoke-Dotnet @('restore', $solution)
-Invoke-Dotnet @('build', $solution, '-c', 'Release', '--no-restore', "-p:Version=$($settings.Version)", "-p:SourceRevisionId=$sourceCommit", "-p:RepositoryUrl=https://github.com/$Repository")
-Invoke-Dotnet @('test', $solution, '-c', 'Release', '--no-build', '--no-restore')
-# Query the already evaluated project rather than guessing the DLL name from the display name.
 $assemblyName = (& dotnet msbuild $project -getProperty:AssemblyName).Trim()
 if ($LASTEXITCODE -or [string]::IsNullOrWhiteSpace($assemblyName)) { throw 'Could not read AssemblyName.' }
-$url = "https://github.com/$Repository/releases/download/$Tag/$assemblyName.$($settings.Version).zip"
-Invoke-Dotnet @('msbuild', $project, '-t:PackagePlugin', '-p:Configuration=Release', "-p:Version=$($settings.Version)", "-p:SourceRevisionId=$sourceCommit", "-p:RepositoryUrl=https://github.com/$Repository", "-p:PluginInstallerUrl=$url", "-p:PluginChannel=$Channel")
+$basename = "$assemblyName.$($settings.Version)"
+$sourceName = "$basename-source"
+$notesName = "$basename-notes.md"
+$metadata = @("-p:Version=$($settings.Version)", "-p:SourceRevisionId=$sourceCommit",
+    "-p:RepositoryUrl=$($settings.Homepage)", "-p:PluginHomepage=$($settings.Homepage)",
+    "-p:PluginChangelogUrl=$($settings.DownloadBase)/$notesName", "-p:PluginFeaturedImageUrl=$($settings.FeaturedImage)")
+Invoke-Dotnet @('restore', $solution)
+Invoke-Dotnet (@('build', $solution, '-c', 'Release', '--no-restore') + $metadata)
+Invoke-Dotnet @('test', $solution, '-c', 'Release', '--no-build', '--no-restore')
+Invoke-Dotnet (@('msbuild', $project, '-t:PackagePlugin', '-p:Configuration=Release',
+    "-p:PluginInstallerUrl=$($settings.DownloadBase)/$basename.zip",
+    "-p:PluginSourceSnapshotUrl=$($settings.DownloadBase)/$sourceName.zip",
+    "-p:PluginChannel=$Channel", "-p:AtlasCacheSetPath=$AtlasCacheSetPath") + $metadata)
 $currentCommit = git -C $root rev-parse --verify HEAD
 if ($LASTEXITCODE -or $currentCommit -ne $sourceCommit) { throw 'HEAD changed during the build.' }
 $changes = git -C $root status --porcelain
 if ($LASTEXITCODE -or $changes) { throw 'The checkout changed during the build.' }
-& "$PSScriptRoot/Verify-ReleaseArtifacts.ps1" -Directory (Join-Path $root 'artifacts/release') -Tag $Tag -Repository $Repository -AssemblyName $assemblyName -SourceCommit $sourceCommit -Channel $Channel
-Write-Host "Validated release $Tag ($Channel). Assets: $root/artifacts/release"
+$output = Join-Path $root 'artifacts/release'
+Export-ReleaseSource -Root $root -Commit $sourceCommit -Prefix $sourceName -OutputPath (Join-Path $output "$sourceName.zip")
+& "$PSScriptRoot/Verify-ReleaseArtifacts.ps1" -Directory $output -Tag $Tag -Repository $Repository -AssemblyName $assemblyName -SourceCommit $sourceCommit -Channel $Channel
+Write-Host "Validated release $Tag ($Channel). Assets: $output"
