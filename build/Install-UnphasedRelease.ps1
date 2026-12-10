@@ -7,14 +7,14 @@ Install a versioned Unphased Nights release from the public GitHub repository.
 pwsh -NoProfile -File ./build/Install-UnphasedRelease.ps1
 
 .EXAMPLE
-pwsh -NoProfile -File ./build/Install-UnphasedRelease.ps1 -Version 1.0.0.0 -StageOnly
+pwsh -NoProfile -File ./build/Install-UnphasedRelease.ps1 -Version 1.0.0.1 -StageOnly
 
 .EXAMPLE
-pwsh -NoProfile -File ./build/Install-UnphasedRelease.ps1 -InstallerZip .\UnphasedNina.1.0.0.0.zip -ManifestFile .\UnphasedNina.1.0.0.0.manifest.json
+pwsh -NoProfile -File ./build/Install-UnphasedRelease.ps1 -InstallerZip .\UnphasedNina.1.0.0.1.zip -ManifestFile .\UnphasedNina.1.0.0.1.manifest.json
 #>
 [CmdletBinding()]
 param(
-    [ValidatePattern('^\d+\.\d+\.\d+\.\d+$')][string]$Version = '1.0.0.0',
+    [ValidatePattern('^\d+\.\d+\.\d+\.\d+$')][string]$Version = '1.0.0.1',
     [string]$InstallerZip,
     [string]$ManifestFile,
     [string]$NinaExecutable = (Join-Path $env:ProgramFiles "N.I.N.A. - Nighttime Imaging 'N' Astronomy/NINA.exe"),
