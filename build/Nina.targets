@@ -8,4 +8,42 @@
     <Using Remove="System.Drawing" />
     <Using Remove="System.Windows.Forms" />
   </ItemGroup>
+  <ItemGroup>
+    <Reference Include="AvalonDock" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/AvalonDock.dll" Private="true" />
+    <Reference Include="CommunityToolkit.Mvvm" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/CommunityToolkit.Mvvm.dll" Private="true" />
+    <Reference Include="CsvHelper" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/CsvHelper.dll" Private="true" />
+    <Reference Include="EntityFramework" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/EntityFramework.dll" Private="true" />
+    <Reference Include="EntityFramework.SqlServer" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/EntityFramework.SqlServer.dll" Private="true" />
+    <Reference Include="ExtendedNumerics.BigDecimal" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/ExtendedNumerics.BigDecimal.dll" Private="true" />
+    <Reference Include="Namotion.Reflection" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/Namotion.Reflection.dll" Private="true" />
+    <Reference Include="Newtonsoft.Json" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/Newtonsoft.Json.dll" Private="true" />
+    <Reference Include="NINA.Astrometry" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/NINA.Astrometry.dll" Private="true" />
+    <Reference Include="NINA.Core" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/NINA.Core.dll" Private="true" />
+    <Reference Include="NINA.CustomControlLibrary" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/NINA.CustomControlLibrary.dll" Private="true" />
+    <Reference Include="NINA.Equipment" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/NINA.Equipment.dll" Private="true" />
+    <Reference Include="NINA.Image" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/NINA.Image.dll" Private="true" />
+    <Reference Include="NINA.MGEN" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/NINA.MGEN.dll" Private="true" />
+    <Reference Include="NINA.PlateSolving" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/NINA.PlateSolving.dll" Private="true" />
+    <Reference Include="NINA.Plugin" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/NINA.Plugin.dll" Private="true" />
+    <Reference Include="NINA.Profile" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/NINA.Profile.dll" Private="true" />
+    <Reference Include="NINA.Sequencer" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/NINA.Sequencer.dll" Private="true" />
+    <Reference Include="NINA.Sequencer.Generators" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/NINA.Sequencer.Generators.dll" Private="true" />
+    <Reference Include="NINA.WPF.Base" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/NINA.WPF.Base.dll" Private="true" />
+    <Reference Include="Nito.AsyncEx.Context" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/Nito.AsyncEx.Context.dll" Private="true" />
+    <Reference Include="Nito.AsyncEx.Coordination" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/Nito.AsyncEx.Coordination.dll" Private="true" />
+    <Reference Include="Nito.AsyncEx.Tasks" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/Nito.AsyncEx.Tasks.dll" Private="true" />
+    <Reference Include="Nito.Disposables" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/Nito.Disposables.dll" Private="true" />
+    <Reference Include="Nito.Mvvm.Async" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/Nito.Mvvm.Async.dll" Private="true" />
+    <Reference Include="Nito.Mvvm.Core" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/Nito.Mvvm.Core.dll" Private="true" />
+    <Reference Include="NJsonSchema.Annotations" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/NJsonSchema.Annotations.dll" Private="true" />
+    <Reference Include="NJsonSchema" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/NJsonSchema.dll" Private="true" />
+    <Reference Include="OxyPlot" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/OxyPlot.dll" Private="true" />
+    <Reference Include="OxyPlot.Wpf" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/OxyPlot.Wpf.dll" Private="true" />
+    <Reference Include="Serilog" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/Serilog.dll" Private="true" />
+    <Reference Include="Serilog.Sinks.Console" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/Serilog.Sinks.Console.dll" Private="true" />
+    <Reference Include="Serilog.Sinks.File" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/Serilog.Sinks.File.dll" Private="true" />
+    <Reference Include="System.ComponentModel.Composition" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/System.ComponentModel.Composition.dll" Private="true" />
+    <Reference Include="System.Data.SQLite" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/System.Data.SQLite.dll" Private="true" />
+    <Reference Include="System.Data.SQLite.EF6" HintPath="C:/Program Files/N.I.N.A. - Nighttime Imaging 'N' Astronomy/System.Data.SQLite.EF6.dll" Private="true" />
+  </ItemGroup>
 </Project>
