@@ -950,6 +950,8 @@
                 </DockPanel>
                 <ScrollViewer Grid.Row="1" MaxHeight="144" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel TextElement.Foreground="{DynamicResource PrimaryBrush}">
+                        <TextBlock Margin="0,0,0,8" TextWrapping="Wrap" FontStyle="Italic"
+                                   Text="Find the right time for your target, even when your target is the Moon."/>
                         <TextBlock TextWrapping="Wrap">
                             <Run FontWeight="SemiBold" Text="Choose a view. "/><Run Text="Use Night Planner to plan an observing session or Lunar Atlas to explore the Moon."/>
                         </TextBlock>

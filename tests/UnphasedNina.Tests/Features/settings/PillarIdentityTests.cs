@@ -339,11 +339,9 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             var descriptions = new Plugin().Descriptions;
 
             Assert.Multiple(() => {
-                // N.I.N.A. draws this in italic under the plugin name above its own Options caption,
-                // and quotes it in the store list. It is the only prose a plugin can place above that
-                // caption, so it carries the plugin's opening sentence rather than a slogan - and the
-                // options page below the caption starts with its settings instead of repeating it.
-                Assert.That(descriptions.ShortDescription, Is.EqualTo(Lede));
+                // N.I.N.A. displays the tagline and feature summary under the plugin name.
+                const string tagline = "Find the right time for your target, even when your target is the Moon.";
+                Assert.That(descriptions.ShortDescription, Is.EqualTo($"{tagline} {Lede}"));
                 Assert.That(descriptions.ShortDescription.Length, Is.LessThanOrEqualTo(256));
 
                 // The long description is the write-up, in markdown: N.I.N.A. renders it with the markdown

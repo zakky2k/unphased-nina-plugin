@@ -53,14 +53,9 @@
     <Copyright>Copyright © 2026 zakky2k</Copyright>
     <Company>zakky2k</Company>
     <Authors>zakky2k</Authors>
-    <!-- Becomes the manifest's Descriptions.ShortDescription - the schema caps it at 256 characters.
-          This is the one line of prose N.I.N.A. draws above its own "Options" caption, in italic
-          under the plugin name, and it is also what the store row quotes - so it carries what the
-          plugin does rather than a slogan. The slogan that used to sit here ("Visualise the night.
-          Plan your imaging.") was retired in round 13: the round-12 layout put a lede with the same
-          words at the top of the options page, which read as a duplicate of this line, so the page
-          now starts with its settings and this line is the plugin's opening sentence everywhere. -->
-    <Description>Plan observing nights with interactive altitude charts in Night Planner, and explore the Moon with maps and NASA imagery in Lunar Atlas.</Description>
+    <!-- N.I.N.A. displays the manifest's Descriptions.ShortDescription under the plugin name
+         and in its store listing. The schema allows up to 256 characters. -->
+    <Description>Find the right time for your target, even when your target is the Moon. Plan observing nights with interactive altitude charts in Night Planner, and explore the Moon with maps and NASA imagery in Lunar Atlas.</Description>
     <!-- The long description: the plugin's write-up, in markdown, and the only description prose that
          is not on our Options page. N.I.N.A. draws this one string twice - on the plugin's settings tab
          under a Description heading of its own, always below everything our own template draws, and in

@@ -1,5 +1,7 @@
 # Unphased Nights
 
+**Find the right time for your target, even when your target is the Moon.**
+
 **Visualise darkness, twilight and moonlight with altitude overlays for the Moon, planets and deep-sky targets across consecutive nights in a single interactive astronomical chart.**
 
 **[Download the Windows plugin ZIP · v0.11.13.0 Beta](https://github.com/zakky2k/unphased-nina-plugin/releases/download/v0.11.13.0/UnphasedNina.0.11.13.0.zip)**

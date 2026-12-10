@@ -568,7 +568,7 @@
     "coverageLabel": "Selected regions · footprints and centre markers",
     "name": ["ESA", "SMART-1", "AMIE Calibrated", "1,024 × 1,024 detector", "≈5–570 m/px"],
     "color": "#9ba9e9",
-    "notes": "The AMIE detector is 1,024 × 1,024 pixels. The scale range estimates sampling at the centres of mapped Nominal Lunar Phase and Extended Mission filter images from the published ranges and AMIE's pixel angle. Individual IMG files can be filter subframes. Globe shading shows the published filter footprints within the selected regions. A dot shows a published centre with no usable footprint. Queue an observation to include all its original PDS3 IMG files.",
+    "notes": "The AMIE detector is 1,024 × 1,024 pixels. The scale range estimates sampling at the centres of mapped Nominal Lunar Phase and Extended Mission filter images from the published ranges and AMIE's pixel angle. Each filter file is an original PDS3 IMG. Globe shading shows the selected filter footprints within the geographic limits. A dot shows a published filter centre with no usable footprint.",
     "sources": {
       "ESA Planetary Science Archive": "https://psa.esa.int/psa/",
       "ESA AMIE camera and pixel scale": "https://www.esa.int/Science_Exploration/Space_Science/SMART-1/SMART-1_s_little_bon_AMIE",

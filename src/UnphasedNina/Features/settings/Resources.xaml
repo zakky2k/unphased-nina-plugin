@@ -398,6 +398,8 @@
                                   HorizontalAlignment="Left" MaxWidth="840"
                                   Style="{StaticResource ControlGroupStyle}">
                 <StackPanel>
+                    <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" FontStyle="Italic"
+                               Text="Find the right time for your target, even when your target is the Moon."/>
                     <CheckBox Margin="0,6,0,6" Content="Show startup messages"
                               ToolTip="Show the quick introduction in the Unphased Nights panel."
                               IsChecked="{Binding Settings.ShowStartupMessages, Mode=TwoWay}"/>
