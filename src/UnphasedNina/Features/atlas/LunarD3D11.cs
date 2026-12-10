@@ -63,6 +63,8 @@ internal static unsafe class LunarD3D11 {
     internal static string CreateDevice(out nint device, out nint context, out nint memoryAdapter,
         out ulong dedicatedBytes, uint? vendor = null, bool requireDedicated = true) {
         var candidates = FindAdapters(vendor);
+        bool benchmarkSharedMemory = AppContext.TryGetSwitch("Unphased.Benchmark.AllowIntegratedGpu", out bool allowIntegrated)
+            && allowIntegrated;
         device = context = memoryAdapter = 0;
         dedicatedBytes = 0;
         int deviceFailure = 0;
@@ -72,11 +74,14 @@ internal static unsafe class LunarD3D11 {
                 try {
                     int hr = D3D11CreateDevice(adapter.Pointer, 0, 0, 0, null, 0, 7, out created, out uint level, out immediate);
                     if (IsDriverFailure(hr)) deviceFailure = hr;
-                    if (hr < 0 || level < 0xb000 || (requireDedicated && !IsDiscrete(created))) continue;
+                    if (hr < 0 || level < 0xb000) continue;
+                    bool requiresDiscrete = requireDedicated && !benchmarkSharedMemory;
+                    if (requiresDiscrete && !IsDiscrete(created)) continue;
                     var id = new Guid("645967a4-1392-4310-a798-8053ce3e93fd");
                     if (Marshal.QueryInterface(adapter.Pointer, ref id, out residency) < 0) continue;
-                    if (!TryQueryMemory(residency, out _)) continue;
-                    (device, context, memoryAdapter, dedicatedBytes) = (created, immediate, residency, adapter.DedicatedBytes);
+                    if (!TryQueryMemory(residency, out var memory)) continue;
+                    ulong limit = benchmarkSharedMemory && !IsDiscrete(created) ? memory.Budget : adapter.DedicatedBytes;
+                    (device, context, memoryAdapter, dedicatedBytes) = (created, immediate, residency, limit);
                     created = immediate = residency = 0;
                     return adapter.Name;
                 } catch (Exception ex) when (IsDriverFailure(ex.HResult)) {
@@ -88,7 +93,7 @@ internal static unsafe class LunarD3D11 {
                 }
             }
             if (deviceFailure != 0) Check(deviceFailure);
-            throw new NotSupportedException(requireDedicated
+            throw new NotSupportedException(requireDedicated && !benchmarkSharedMemory
                 ? "No dedicated Direct3D 11 adapter with a readable local memory budget."
                 : "No matching Direct3D 11 hardware adapter with a readable local memory budget.");
         } finally {

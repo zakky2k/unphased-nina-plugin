@@ -109,12 +109,22 @@ public sealed class LunarAccelerationBenchmark : LunarBenchmarkFixture {
     [TestCase(0x1002U, Explicit = true)]
     [TestCase(0x8086U, Explicit = true)]
     public void PhotoShaderRendersOnSelectedHardware(uint vendor) {
-        // This diagnostic can exercise the same shader on a shared-memory GPU.
-        // Automatic rendering always uses the dedicated-adapter policy.
+        RenderPhotoShaderOnSelectedHardware(vendor, false);
+    }
+
+    [TestCase(0x1002U, Explicit = true)]
+    [TestCase(0x8086U, Explicit = true)]
+    public void BenchmarkPhotoShaderRendersOnSelectedHardware(uint vendor) {
+        Assert.That(AppContext.TryGetSwitch("Unphased.Benchmark.AllowIntegratedGpu", out var enabled) && enabled,
+            Is.True, "Run this probe with the standalone BenchmarkHost.");
+        RenderPhotoShaderOnSelectedHardware(vendor, true);
+    }
+
+    private static void RenderPhotoShaderOnSelectedHardware(uint vendor, bool requireDedicated) {
         using var shader = new StreamReader(typeof(LunarGpuPhoto).Assembly.GetManifestResourceStream("LunarAtlas.GpuPhoto.hlsl"));
         LunarGpuPhotoDevice device;
         try {
-            device = new(shader.ReadToEnd(), vendor, requireDedicated: false);
+            device = new(shader.ReadToEnd(), vendor, requireDedicated: requireDedicated);
         } catch (NotSupportedException ex) {
             Assert.Ignore(ex.Message);
             return;
