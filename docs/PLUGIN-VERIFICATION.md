@@ -15,3 +15,26 @@ In the development checkout, `NightAccuracyTests` checks the planning calculatio
 The Windows plugin targets .NET 8 and builds against N.I.N.A. 3.2.0.9001. Its assembly metadata and installer manifest declare that same minimum. The release archive contains the plugin, its private dependencies, licence notices, and the prepared Atlas cache. The same [Compact - MedDetail cache](https://github.com/zakky2k/unphased-plugin-caches/releases/tag/v1.0.0.0) is also available as a standalone import ZIP. N.I.N.A. assemblies are supplied by the host. The manifest contains the installer checksum. The installer source notice points to the exact versioned source snapshot from the build.
 
 Sources and credits for the bundled lunar imagery, elevation, vector data, and Astronomy Engine are listed in THIRD-PARTY-NOTICES.txt.
+
+## Lunar Atlas benchmark
+
+On 8 December 2026, the Ryzen 9 9950X3D desktop and Intel N100 MeLE each passed 32 display-mode cases. Both used the same benchmark source, photo and elevation fixtures, and 1,280 × 1,024 viewport. The figures below are CPU-only median settled times in milliseconds with low shadows. Each cell shows full disk / maximum zoom.
+
+| Mode (maximum zoom) | Ryzen 9 9950X3D | MeLE Intel N100 |
+| --- | ---: | ---: |
+| Atlas (1,200%) | 221 / 205 | 345 / 467 |
+| Photo (1,200%) | 268 / 520 | 437 / 834 |
+| Globe view (1,200%) | 558 / 548 | 576 / 579 |
+| Globe Photo (2,400%) | 562 / 575 | 626 / 638 |
+
+The desktop ran at its local console with N.I.N.A. open. The MeLE ran in a Remote Desktop session with N.I.N.A. closed. Both runs also tried the GPU-enabled profile. Neither reported GPU photo, terrain shadow, or slope compute stages. The measurements cover Atlas rendering with the benchmark fixtures. Compact - MedDetail, Night Planner scrubbing, and interactive globe rotation were outside this run.
+
+## N.I.N.A. 3.3.0.1071 nightly verification
+
+On 8 December 2026, automated and manual compatibility checks for Unphased Nights **1.0.0.0 Beta** completed successfully on N.I.N.A. **3.3.0.1071 Nightly**.
+
+- An isolated .NET 10 build of the published 1.0.0.0 source used the installed nightly's managed assemblies. The default automated suite passed 360 tests, with 2 skipped and 0 failed.
+- The exact binaries from the public 1.0.0.0 installer passed 316 plugin tests in a separate .NET 10 run against the same nightly assemblies, with 2 skipped and 0 failed. The separately run native astrometry check also passed using the nightly's bundled NOVAS and SOFA libraries.
+- The maintainer reran the in-app checks with 1.0.0.0 after manually deploying Compact - MedDetail and confirmed that Night Planner and Lunar Atlas worked as expected, including planner overlays, Atlas Photo and Globe views, and zoom.
+
+[Unphased Nights 1.0.0.0 Beta release and matching source ZIP](https://github.com/zakky2k/unphased-nights-plugin-release/releases/tag/v1.0.0.0)

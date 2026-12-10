@@ -127,11 +127,7 @@ namespace Zakfo.Unphased.Tests {
                 var groups = all.OfType<Zakfo.Unphased.Features.planner.ControlGroup>().ToList();
                 Assert.That(groups.Select(group => group.Header),
                     Is.EquivalentTo(new[] { "NIGHT PLANNER DEFAULTS", "LUNAR ATLAS DEFAULTS",
-                        "ABOUT", "PERFORMANCE COMPARISON" }));
-                var about = groups.Single(group => (group.Header as string) == "ABOUT");
-                var comparison = groups.Single(group => (group.Header as string) == "PERFORMANCE COMPARISON");
-                Assert.That(AncestorChain(comparison).Contains(about), Is.True,
-                    "the comparison table is a section of About, not another block beside it");
+                        "ABOUT" }));
                 Assert.That(groups.All(group => !group.IsExpanded), Is.True,
                     "every Options group opens collapsed, so the page starts short");
                 Assert.That(groups.All(group =>
@@ -207,13 +203,5 @@ namespace Zakfo.Unphased.Tests {
             }
         }
 
-        /// <summary>The parents a part sits inside, in the logical tree. Logical rather than visual
-        /// because the page's groups launch closed, and a closed body has no visual children yet -
-        /// while its place in the markup, which is the arrangement being asserted, is already fixed.</summary>
-        private static IEnumerable<DependencyObject> AncestorChain(DependencyObject node) {
-            for (var parent = LogicalTreeHelper.GetParent(node); parent != null; parent = LogicalTreeHelper.GetParent(parent)) {
-                yield return parent;
-            }
-        }
     }
 }

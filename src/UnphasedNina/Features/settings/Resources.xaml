@@ -7,8 +7,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ninactrl="clr-namespace:NINA.CustomControlLibrary;assembly=NINA.CustomControlLibrary"
-    xmlns:planner="clr-namespace:Zakfo.Unphased.Features.planner"
-    xmlns:local="clr-namespace:Zakfo.Unphased.Features.settings">
+    xmlns:planner="clr-namespace:Zakfo.Unphased.Features.planner">
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="/UnphasedNina;component/Features/ChartElementControls.xaml" />
         <ResourceDictionary Source="/UnphasedNina;component/Features/planner/ControlGroupStyles.xaml" />
@@ -398,14 +397,16 @@
                                   HorizontalAlignment="Left" MaxWidth="840"
                                   Style="{StaticResource ControlGroupStyle}">
                 <StackPanel>
-                    <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" FontStyle="Italic"
-                               Text="Find the right time for your target, even when your target is the Moon."/>
                     <CheckBox Margin="0,6,0,6" Content="Show startup messages"
                               ToolTip="Show the quick introduction in the Unphased Nights panel."
                               IsChecked="{Binding Settings.ShowStartupMessages, Mode=TwoWay}"/>
                     <TextBlock TextWrapping="Wrap" Margin="0,6,0,0">
                         Written and maintained by zakky2k. The matching source snapshot and notes for each version are available on the
                         <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-nights-plugin-release/releases">GitHub releases page</Hyperlink>.
+                    </TextBlock>
+                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0">
+                        Download the <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-atlas-release/releases">Atlas Cache Builder</Hyperlink>
+                        or browse <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-plugin-caches/releases">prepared image caches</Hyperlink>.
                     </TextBlock>
 
                     <TextBox Style="{StaticResource SelectableTextStyle}" Text="Development status" FontWeight="Bold" Margin="0,10,0,0" />
@@ -441,21 +442,41 @@
                         Lunar geometry uses <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/cosinekitty/astronomy">Astronomy Engine by Don Cross</Hyperlink>.
                     </TextBlock>
 
-                    <TextBox Style="{StaticResource SelectableTextStyle}" Text="Performance and testing" FontWeight="Bold" FontSize="15" Margin="0,16,0,0" />
-                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
-                             Text="The saved results in the table below name both machines, their builds and the N.I.N.A. version, and carry the per-workload timings. The runs written out here are the ones that table does not cover." />
-                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
-                             Text="Render benchmark at a 2,260 × 1,394 viewport using the 2025 photo and 64 ppd elevation: the preview took 0.27 s, balanced shadow refinement 1.41 s, and full-resolution refinement 9.13 s. Elevation loading allocated 64 MiB, down from 286 MiB." />
-                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
-                             Text="Robbins crater overlay benchmark at 900 × 700 with all overlay details enabled. Over 25 nearby pans, caching reduced the median from 88.7 to 49.4 ms and the 95th percentile from 125.8 to 64.0 ms. The first capture that built the cache took 180 ms." />
-                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
-                             Text="WPF test harness, median total over 32 resize steps. Night Planner went from 153 ms with full redraws to 137 ms with previews, vector Atlas from 1,085 to 300 ms, and Photo from 952 to 398 ms." />
-                    <planner:ControlGroup Header="PERFORMANCE COMPARISON" Status="{x:Null}" IsExpanded="False"
-                                          IsVisibleChanged="ResetPerformanceComparisonWhenHidden"
-                                          Margin="0,12,0,0" HorizontalAlignment="Left" MaxWidth="840"
-                                          Style="{StaticResource ControlGroupStyle}">
-                        <local:PerformanceComparison />
-                    </planner:ControlGroup>
+                    <TextBox Style="{StaticResource SelectableTextStyle}" Text="Lunar Atlas benchmark"
+                             FontWeight="Bold" FontSize="15" Margin="0,16,0,0" />
+                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0"
+                               Text="Median time to finish rendering, in milliseconds. Each cell shows full disk / maximum zoom. CPU-only rendering, low shadows, 1,280 × 1,024 pixels and the same benchmark photo and elevation fixtures." />
+                    <Grid Margin="0,6,0,0" HorizontalAlignment="Left">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Mode (max zoom)" FontWeight="SemiBold" Margin="0,0,14,2" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="9950X3D (ms)" FontWeight="SemiBold" Margin="0,0,14,2" />
+                        <TextBlock Grid.Row="0" Grid.Column="2" Text="MeLE N100 (ms)" FontWeight="SemiBold" Margin="0,0,0,2" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Atlas (1,200%)" Margin="0,0,14,2" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="221 / 205" Margin="0,0,14,2" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="345 / 467" Margin="0,0,0,2" />
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Photo (1,200%)" Margin="0,0,14,2" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="268 / 520" Margin="0,0,14,2" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" Text="437 / 834" Margin="0,0,0,2" />
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Globe view (1,200%)" Margin="0,0,14,2" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="558 / 548" Margin="0,0,14,2" />
+                        <TextBlock Grid.Row="3" Grid.Column="2" Text="576 / 579" Margin="0,0,0,2" />
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Globe Photo (2,400%)" Margin="0,0,14,2" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="562 / 575" Margin="0,0,14,2" />
+                        <TextBlock Grid.Row="4" Grid.Column="2" Text="626 / 638" Margin="0,0,0,2" />
+                    </Grid>
+                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0"
+                               Text="Measured on 8 December 2026. The 9950X3D ran at the local console with N.I.N.A. open. The MeLE ran through Remote Desktop with N.I.N.A. closed. Timings vary with the installed cache and display settings." />
                 </StackPanel>
             </planner:ControlGroup>
         </StackPanel>

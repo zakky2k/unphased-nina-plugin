@@ -118,12 +118,10 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             // page's DESCRIPTION group. That group is gone and those two headings are the listing's instead,
             // so the listing test checks them there; on the page each view's settings sit under NIGHT PLANNER
             // DEFAULTS and LUNAR ATLAS DEFAULTS, and the two names appear inside the pillar copy.
-            // The names of the sections inside the About group, now that About itself is a group header:
-            // the development note, the data credits and the measurements have to be called what the
-            // changelog and the validation notes call them, so a rename is visible here.
+            // Keep the development and data credits visible in About.
             "Development status",
             "Lunar Atlas data sources",
-            "Performance and testing",
+            "Lunar Atlas benchmark",
         };
 
         /// <summary>The words this page used before the identity pass. They are not wrong, but two
@@ -147,6 +145,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             // Round 15 made About a group with its own header at the end of the page, so the page names
             // it once. A heading repeating that name inside the group is the duplicate this keeps out.
             $"About {RetiredTitle}",
+            "Performance and testing",
         };
 
         [Test]
@@ -172,14 +171,12 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             // needs a page, because the drawings follow whatever palette N.I.N.A. is using; the paragraphs
             // and the feature lists live in the manifest's long description, which N.I.N.A. draws under a
             // heading of its own below this template and again, in full, on the store page. The page ends
-            // with one ABOUT group - who maintains it, where the Moon data comes from, how it was measured,
-            // and the comparison table nested inside it.
+            // with one ABOUT group covering development and lunar data sources.
             int heading = IndexOfText(flat, PillarsHeading);
             int firstSettingHeading = IndexOfText(flat, "Observatory location");
             int firstOptionButton = IndexOf(flat, b => b is Button { Content: TextBlock });
             var description = GroupNamed(flat, "DESCRIPTION");
             var about = GroupNamed(flat, "ABOUT");
-            var comparison = GroupNamed(flat, "PERFORMANCE COMPARISON");
             int aboutStart = about == null ? -1 : flat.IndexOf(about);
             int aboutEnd = about == null ? -1 : SubtreeEnd(flat, about);
             Assert.Multiple(() => {
@@ -193,9 +190,6 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 Assert.That(heading, Is.LessThan(aboutStart),
                     "the pillars stand on the open page, above About rather than inside it");
                 Assert.That(aboutEnd, Is.EqualTo(flat.Count - 1), "About is the last section on the page");
-                Assert.That(comparison, Is.Not.Null, "the comparison table is a group of its own");
-                Assert.That(flat.IndexOf(comparison), Is.InRange(aboutStart, aboutEnd),
-                    "and that group is a section inside About, not a block beside it");
                 foreach (var pillar in Pillars) {
                     Assert.That(IndexOfText(flat, pillar.Title), Is.GreaterThan(heading),
                         $"{pillar.Title} is read after the pillars heading");
@@ -339,7 +333,6 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             var descriptions = new Plugin().Descriptions;
 
             Assert.Multiple(() => {
-                // N.I.N.A. displays the tagline and feature summary under the plugin name.
                 const string tagline = "Find the right time for your target, even when your target is the Moon.";
                 Assert.That(descriptions.ShortDescription, Is.EqualTo($"{tagline} {Lede}"));
                 Assert.That(descriptions.ShortDescription.Length, Is.LessThanOrEqualTo(256));
@@ -428,9 +421,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             // content is not in the visual tree at all yet. The words, the drawings and their order
             // are properties of the page's content, not of the state it happens to open in - the
             // launch state is CompositionTests' business - so the groups are opened here and the
-            // whole page becomes walkable. Opening one group can reveal a deeper one, because About
-            // holds the comparison table as a group of its own, so this repeats and lays the page out
-            // again after each pass until no group is still hiding.
+            // whole page becomes walkable. Repeat layout after opening the groups.
             var opened = new HashSet<Zakfo.Unphased.Features.planner.ControlGroup>();
             for (int pass = 0; pass < 4; pass++) {
                 OpenGroups(root, opened);
@@ -438,8 +429,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 root.Arrange(new Rect(0, 0, 900, 1600));
                 root.UpdateLayout();
             }
-            Assert.That(opened.Count, Is.EqualTo(4),
-                "the groups include the performance section nested inside About");
+            Assert.That(opened.Count, Is.EqualTo(3));
 
             root.Measure(new Size(900, 1600));
             root.Arrange(new Rect(0, 0, 900, 1600));
@@ -501,8 +491,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
 
         /// <summary>The last position in a depth-first <see cref="Flatten"/> still belonging to
         /// <paramref name="node"/>. A depth-first walk puts a whole subtree in one contiguous run, so
-        /// that index is where the group's part of the page ends - which is what makes "About is the last
-        /// section on the page, and the comparison table is inside it" an assertion rather than a guess.</summary>
+        /// that index shows where the group ends on the page.</summary>
         private static int SubtreeEnd(List<DependencyObject> flat, DependencyObject node) {
             int end = flat.IndexOf(node);
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) {

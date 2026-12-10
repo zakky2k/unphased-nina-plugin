@@ -39,6 +39,20 @@ and Kaguya coverage snapshot with the release records for the next comparison.
 Add the [machine comparison](LUNAR-RENDER-BENCHMARK.md#machine-comparison)
 to the same report when a second machine's run is available.
 
+## Manually install a published release
+
+Close N.I.N.A. and run from the repository root.
+
+```powershell
+pwsh -NoProfile -File ./build/Install-UnphasedRelease.ps1 -Version 1.0.0.1
+```
+
+The installer verifies the release ZIP against the manifest, checks compatibility with
+the installed N.I.N.A. version, saves the previous plugin directory and installs the
+packaged cache. Use `-StageOnly` to verify and extract the ZIP for inspection, or
+`-InstallerZip` and `-ManifestFile` with local copies. An imported or manually
+deployed cache takes precedence over the bundled cache.
+
 ## Publish on GitHub
 
 1. Tag the exact build commit in the development repo for internal tracking.
@@ -61,13 +75,15 @@ to the same report when a second machine's run is available.
 
 ### Development repository visibility
 
-The existing GitHub beta downloads still use the development repo URL. Before
-making it private, decide whether to retire those historical links or maintain
-public access to them. Moving files to a new repository gives them new URLs.
-Verify that all live N.I.N.A. entries and release-source links intended to remain
-available work anonymously before changing visibility.
+The development repository is private. The public release repository hosts the
+versioned installer, matching source ZIP and release notes. Check these links
+and the logo anonymously before submitting each catalogue manifest.
 
 ## Submit to the N.I.N.A. catalogue
+
+Each new version needs its own manifest update and merge to appear in the official
+storefront. Keep the existing download and checksum valid while the update is reviewed.
+
 
 1. Follow the [N.I.N.A. manifest submission guide](https://github.com/isbeorn/nina.plugin.manifests#readme)
    for the folder path and review process. Use the manifest's
