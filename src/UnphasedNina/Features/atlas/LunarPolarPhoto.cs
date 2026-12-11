@@ -117,8 +117,13 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (tileEncoding is not ("jpeg" or "tiff"))
                     throw new InvalidDataException("The Kaguya imagery encoding is unsupported.");
             }
+            if (wac != null && format == LunarWacProduct.EncodedFormat) {
+                tileEncoding = root.GetProperty("encoding").GetProperty("format").GetString();
+                if (tileEncoding != "jpeg")
+                    throw new InvalidDataException("The WAC_EMP imagery encoding is unsupported.");
+            }
             bool matchingFormat = separateKaguyaProduct ? format == LunarKaguyaProduct.Format || tileEncoding != null
-                : wac != null ? format == LunarWacProduct.Format
+                : wac != null ? format == LunarWacProduct.Format || tileEncoding != null
                 : format == Format || (allowRegional && format == RegionalFormat);
             if (!matchingFormat)
                 throw new InvalidDataException($"Polar photo {sidecar} has an unexpected format.");
@@ -179,7 +184,11 @@ namespace Zakfo.Unphased.Features.atlas {
                     throw new InvalidDataException("The archive does not match the selected Copernicus photo option.");
             }
             if (installedNorth) VerifyNorthManifest(root);
-            if (wac != null) VerifyWacManifest(wac);
+            if (wac != null) {
+                VerifyWacManifest(wac);
+                if (tileEncoding == null && archive.Entries.Count > wac.EntryLimit)
+                    throw new InvalidDataException("The WAC_EMP PNG archive has unexpected entries.");
+            }
             tileColumns = (Width + TileSize - 1) / TileSize;
             if (archive.GetEntry(TileName(0, 0)) == null)
                 throw new InvalidDataException("The photo cache archive is missing its first tile.");
@@ -193,7 +202,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 : wac != null ? wac.FileLimit : installedNorth ? LunarPhotoArchive.NorthFileLimit
                 : regional?.FileLimit;
             var archive = LunarPhotoArchive.Open(path, fileLimit,
-                kaguya.HasValue ? LunarKaguyaProduct.Entries * 2 : wac?.EntryLimit ?? regional?.EntryLimit);
+                kaguya.HasValue ? LunarKaguyaProduct.Entries * 2
+                    : wac != null ? wac.EntryLimit * 2 - 1 : regional?.EntryLimit);
             try {
                 return new LunarPolarPhoto(archive, path, sidecar, installedNorth, allowRegional, regional, wac, kaguya);
             } catch {
@@ -561,7 +571,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private DecodedTile Decode(string name, int width, int height) {
             if (tileEncoding != null) {
                 var extendedPixels = new uint[width * height];
-                var tile = LunarPhotoArchive.ReadEncodedTile(archive, name, width, height, tileEncoding, kaguyaNative: true);
+                var tile = LunarPhotoArchive.ReadEncodedTile(archive, name, width, height, tileEncoding, kaguyaNative: nativeKaguya);
                 Buffer.BlockCopy(tile, 0, extendedPixels, 0, tile.Length);
                 return new DecodedTile(extendedPixels, width);
             }

@@ -170,6 +170,7 @@ internal static class LunarCacheImport {
                 "kaguyaSource" => LunarKaguyaProduct.SupportedVersion,
                 "kaguyaEdition" => LunarKaguyaProduct.SupportedEditionVersion,
                 "compactElevation" => LunarElevation.CompactGridVersion,
+                "wacSector" => LunarWacProduct.SupportedEncodingVersion,
                 _ => 0
             };
             if (version <= 0 || version > supported)

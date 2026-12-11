@@ -7,6 +7,8 @@ namespace Zakfo.Unphased.Features.atlas {
     internal sealed record LunarWacProduct(string Code, int? West, bool North, int Pitch) {
         internal const int TileSize = 512;
         internal const string Format = "unphased-wac-sector-v1";
+        internal const string EncodedFormat = "unphased-wac-sector-v2";
+        internal const int SupportedEncodingVersion = 2;
         internal bool Polar => !West.HasValue;
         internal string Key => $"wac-emp-{Code.ToLowerInvariant()}-{Pitch}";
         internal string Name => Polar ? (North ? "North polar cap" : "South polar cap")
