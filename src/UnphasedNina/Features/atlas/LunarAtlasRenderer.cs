@@ -76,7 +76,8 @@ namespace Zakfo.Unphased.Features.atlas {
             byte[] polarContribution = null, ILunarRegionalPhoto regionalPhoto = null, LunarWacPhoto wacPhoto = null,
             bool daySideDetail = false, bool gpuRelief = false, bool gpuPhoto = false, LunarPhotoBlend? blend = null,
             float detailFloor = 0, bool requireGpuPhoto = false, double recipeZoom = 1, LunarPhotoTone.Grade? displayGrade = null) {
-            if (LunarLayerRecipe.Active != null) {
+            var recipe = LunarLayerRecipe.Active;
+            if (recipe != null) {
                 if (requireGpuPhoto) return default;
                 gpuPhoto = gpuRelief = false;
             }
@@ -90,10 +91,10 @@ namespace Zakfo.Unphased.Features.atlas {
                 return RenderPhoto(projection, bounds, width, height, token, nightVision, null, null,
                     detail, contrast, relief, polarPhoto, polarContribution, regionalPhoto, wacPhoto, daySideDetail,
                     lightingGains, gpuPhoto, blend, detailFloor, requireGpuPhoto, displayGrade: displayGrade);
-            using var terrain = new LunarElevation.RenderTerrain(recipeZoom,
+            using var terrain = recipe?.UsesSphericalTerrain == true ? null : new LunarElevation.RenderTerrain(recipeZoom,
                 Math.Min(bounds.Width / width, bounds.Height / height), detail);
             return RenderPhoto(projection, bounds, width, height, token, nightVision, null,
-                terrain.Grid,
+                terrain?.Grid,
                 detail, contrast, relief, polarPhoto, polarContribution, regionalPhoto, wacPhoto, daySideDetail,
                 gpuPhoto: gpuPhoto, blend: blend, detailFloor: detailFloor, requireGpuPhoto: requireGpuPhoto, recipeZoom: recipeZoom,
                 displayGrade: displayGrade);

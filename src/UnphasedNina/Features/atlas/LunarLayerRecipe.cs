@@ -13,8 +13,9 @@ internal sealed record LunarLayerRecipe(int Version, LunarLayerBand[] Photos, Lu
     LunarZoomBand Polar, string[] ArchiveLayers = null, LunarZoomBand ArchivePhoto = default,
     LunarZoomBand ArchiveTerrain = default, LunarPhotoTone Tone = null, Dictionary<string, LunarLayerTone> LayerTones = null) {
     internal const string FileName = "atlas-layer-recipe.json";
-    internal const int SupportedVersion = 5;
+    internal const int SupportedVersion = 6;
     internal bool VectorBase => Photos is { Length: 0 };
+    internal bool UsesSphericalTerrain => Version >= 6 && Terrain is { Length: 0 };
     internal LunarPhotoTone.Grade? GradeFor(string layer) =>
         LayerTones != null && LayerTones.TryGetValue(layer, out var tone) ? tone.CreateGrade() : null;
     private static readonly object Gate = new();
@@ -48,6 +49,7 @@ internal sealed record LunarLayerRecipe(int Version, LunarLayerBand[] Photos, Lu
             || recipe.Tone is { Valid: false }
             || !(recipe.Version >= 3 && recipe.VectorBase || ValidLayers(recipe.Photos, LunarAtlasAssets.PhotoOptions))
             || !(recipe.Version >= 5 && recipe.Terrain is { Length: 0 } || ValidLayers(recipe.Terrain, LunarAtlasAssets.ElevationOptions))
+            || (recipe.UsesSphericalTerrain && recipe.ArchiveLayers?.Any(LunarArchiveRasterSet.IsTerrain) == true)
             || !recipe.Wac.Valid || !recipe.KaguyaDetail.Valid || !recipe.KaguyaLight.Valid || !recipe.Polar.Valid
             || (recipe.BrightnessReference != null &&
                 !recipe.Photos.Any(layer => layer.File == recipe.BrightnessReference))

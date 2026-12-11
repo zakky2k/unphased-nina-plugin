@@ -2,9 +2,11 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.IO;
+using System.IO.Compression;
 using System.Numerics;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using NUnit.Framework;
 using Zakfo.Unphased.Core;
@@ -79,6 +81,108 @@ public sealed class LunarRecipeTests {
         Assert.That(LunarLayerRecipe.Layers(layers, assets, 2).Single().Asset.Cache, Is.EqualTo("color-8k.jpg"));
         Assert.That(LunarLayerRecipe.Layers(layers, assets, 4.25).Select(layer => layer.Weight), Is.EqualTo(new[] { .5f, .5f }));
         Assert.That(LunarLayerRecipe.Layers(layers, assets, 6.5).Single().Asset.Cache, Is.EqualTo("color-2025-full.tiles"));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void SphericalRecipeRendersVectorAndOptionalRegionalPhoto(bool regionalPhoto) {
+        var root = Directory.CreateTempSubdirectory("atlas-sphere-");
+        string previous = LunarAtlasAssets.FolderPath;
+        try {
+            string path = Path.Combine(root.FullName, LunarLayerRecipe.FileName);
+            string[] archiveLayers = regionalPhoto ? ["nac-max-north"] : [];
+            File.WriteAllText(path, JsonSerializer.Serialize(new {
+                version = 6, photos = Array.Empty<LunarLayerBand>(), terrain = Array.Empty<LunarLayerBand>(), archiveLayers
+            }));
+            if (regionalPhoto) WriteRegionalPhoto(root.FullName);
+            LunarAtlasAssets.FolderPath = root.FullName;
+            LunarLayerRecipe.Invalidate();
+            var recipe = LunarLayerRecipe.Active;
+            Assert.That(recipe, Is.Not.Null);
+            Assert.Multiple(() => {
+                Assert.That(recipe!.UsesSphericalTerrain, Is.True);
+                Assert.That(recipe.VectorBase, Is.True);
+                Assert.That(LunarAtlasAssets.HasPhotoCache, Is.EqualTo(regionalPhoto));
+            });
+
+            var geometry = LunarAtlasGeometry.Calculate(
+                new DateTimeOffset(2026, 1, 27, 18, 0, 0, TimeSpan.Zero), new Site(50.0755, 14.4378, 250));
+            var frame = new LunarProjection(geometry with { Sun = Vector3.UnitX }, false, new LunarGlobeView(0, 0));
+            var crop = new Rect(-.12, -.12, .24, .24);
+            const int size = 96;
+            var photo = LunarAtlasView.RenderViewPhoto(frame, crop, size, size, CancellationToken.None,
+                nightVision: false, usePolarPhoto: false, regionalPhoto: null, contrast: 1,
+                blend: LunarPhotoBlend.AtZoom(1), detail: true);
+            var samples = new byte[size * size * 4];
+            photo.Unlit.CopyPixels(samples, size * 4, 0);
+            const int centreAlpha = ((size / 2) * size + size / 2) * 4 + 3;
+            var withLighting = LunarAtlasRenderer.RenderWithSlopeLighting(frame, crop, size, size, CancellationToken.None,
+                nightVision: false, detail: true, recipeZoom: 1);
+            Assert.Multiple(() => {
+                Assert.That(photo.VectorBase, Is.True);
+                Assert.That(samples[centreAlpha], Is.EqualTo(regionalPhoto ? byte.MaxValue : 0));
+                Assert.That(samples[3], Is.Zero, "Uncovered points should reveal the vector backdrop.");
+                Assert.That(withLighting.Lit, Is.Null, "Spherical illumination does not render a terrain slope layer.");
+            });
+
+            string output = Directory.CreateDirectory(Path.Combine(root.FullName, "preview")).FullName;
+            LunarArchiveCachePreview.RenderRecipe(root.FullName, output, "middle", 0, 0, 1,
+                _ => { }, CancellationToken.None);
+            using var metadata = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "render.json")));
+            var result = metadata.RootElement;
+            Assert.Multiple(() => {
+                Assert.That(result.GetProperty("sphericalLighting").GetBoolean(), Is.True);
+                Assert.That(result.GetProperty("vectorBackdrop").GetBoolean(), Is.True);
+                Assert.That(result.GetProperty("terrain").GetArrayLength(), Is.Zero);
+                Assert.That(result.GetProperty("archivePhotosAtCentre").GetArrayLength(), Is.EqualTo(regionalPhoto ? 1 : 0));
+                foreach (string image in new[] { "base.png", "blend.png", "shadow.png", "lighting.png" })
+                    Assert.That(File.Exists(Path.Combine(output, image)), Is.True, image);
+            });
+        } finally {
+            LunarAtlasAssets.FolderPath = previous;
+            LunarLayerRecipe.Invalidate();
+            root.Delete(recursive: true);
+        }
+    }
+
+    [TestCase(4, false)]
+    [TestCase(5, true)]
+    [TestCase(6, true)]
+    public void ReaderMaintainsLegacyEmptyTerrainRules(int version, bool readable) {
+        var folder = Directory.CreateTempSubdirectory("atlas-layer-policy-");
+        try {
+            string path = Path.Combine(folder.FullName, LunarLayerRecipe.FileName);
+            File.WriteAllText(path, JsonSerializer.Serialize(new {
+                version, photos = Array.Empty<LunarLayerBand>(), terrain = Array.Empty<LunarLayerBand>(),
+                tone = version == 4 ? new { luminance = 0, brightness = 0, contrast = 0, saturation = 100 } : null
+            }));
+            if (readable) {
+                var recipe = LunarLayerRecipe.Read(path, folder.FullName);
+                Assert.That(recipe.UsesSphericalTerrain, Is.EqualTo(version >= 6));
+            } else {
+                Assert.Throws<InvalidDataException>(() => LunarLayerRecipe.Read(path, folder.FullName));
+            }
+        } finally {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    private static void WriteRegionalPhoto(string folder) {
+        const int size = 64;
+        using var archive = ZipFile.Open(Path.Combine(folder, "archive-nac-max-north-fixture.tiles"), ZipArchiveMode.Create);
+        using (var stream = archive.CreateEntry("manifest.json").Open())
+            JsonSerializer.Serialize(stream, new LunarArchiveRaster.Header("unphased-archive-raster-v1", "nac-max-north",
+                "fixture", size, size, 512, "photo",
+                new LunarArchiveRaster.Grid("cylindrical", -2, 2, 4d / (size - 1), -4d / (size - 1), 0, 0, 1737400, 1), null),
+                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        var pixels = Enumerable.Repeat((byte)184, size * size).ToArray();
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(size, size, 96, 96, PixelFormats.Gray8, null, pixels, size)));
+        using var encoded = new MemoryStream();
+        encoder.Save(encoded);
+        encoded.Position = 0;
+        using var image = archive.CreateEntry("0-0.png").Open();
+        encoded.CopyTo(image);
     }
 
     [Test]

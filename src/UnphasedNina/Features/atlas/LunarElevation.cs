@@ -302,6 +302,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     if (LunarLayerRecipe.Active is { } recipe) {
                         var layers = LunarLayerRecipe.Layers(recipe.Terrain, LunarAtlasAssets.ElevationOptions, zoom);
                         Grid = new HeightGrid(layers.Select(layer => (Open(layer.Asset), layer.Weight)).ToArray());
+                        if (recipe.UsesSphericalTerrain) return;
                         float capWeight = recipe.Polar.Weight(zoom);
                         if (capWeight > 0) AttachCaps(capWeight);
                         float archiveWeight = recipe.ArchiveTerrain.Weight(zoom);

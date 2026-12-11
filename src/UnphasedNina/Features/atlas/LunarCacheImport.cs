@@ -14,6 +14,8 @@ internal static class LunarCacheImport {
     private const string Prefix = "lunar-atlas/";
     private const string EncodingName = "atlas-cache-encoding.json";
     private const int MetadataLimit = 32 * 1024 * 1024;
+    private const int RecipeLimit = 64 * 1024;
+    private const int VectorOnlyRecipeVersion = 6;
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly Regex FileName = new(@"\A[a-zA-Z0-9._-]{1,255}\z", RegexOptions.CultureInvariant);
     private static readonly Regex Digest = new(@"\A[0-9a-fA-F]{64}\z", RegexOptions.CultureInvariant);
@@ -48,7 +50,11 @@ internal static class LunarCacheImport {
                 || member.Sha256 == null || !Digest.IsMatch(member.Sha256) || !payload.TryAdd(member.Path, member))
                 throw new InvalidDataException($"Invalid or duplicate cache file in the manifest: {member?.Path}.");
         }
-        if (!payload.Keys.Any(IsRaster)) throw new InvalidDataException("This ZIP contains no prepared Atlas files.");
+        bool vectorOnly = !payload.Keys.Any(IsRaster);
+        if (vectorOnly && (!payload.TryGetValue(LunarLayerRecipe.FileName, out var policyFile) ||
+                policyFile.Bytes is <= 0 or > RecipeLimit ||
+                !manifest.ReaderRequirements.TryGetValue("layerRecipe", out int policyVersion) || policyVersion != VectorOnlyRecipeVersion))
+            throw new InvalidDataException("This ZIP contains neither prepared Atlas rasters nor a vector-only recipe.");
 
         var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "INSTALL.txt", Prefix, Prefix + "kaguya-native/", Prefix + LunarImageCache.SetManifestName,
@@ -91,10 +97,14 @@ internal static class LunarCacheImport {
                 if (legacyEncoding != null) Copy(legacyEncoding, EncodingName);
             } finally { ArrayPool<byte>.Shared.Return(buffer); }
 
-            if (LunarImageCache.ReadDescription(staging)?.Label != manifest.Label)
+            var imageCache = LunarImageCache.ReadDescription(staging);
+            if (imageCache?.Label != manifest.Label || vectorOnly && imageCache.Layers.Length != 0)
                 throw new InvalidDataException("The ZIP has an invalid Image Cache description.");
-            string recipe = Path.Combine(staging, LunarLayerRecipe.FileName);
-            if (File.Exists(recipe)) LunarLayerRecipe.Read(recipe, staging);
+            string recipePath = Path.Combine(staging, LunarLayerRecipe.FileName);
+            var recipe = File.Exists(recipePath) ? LunarLayerRecipe.Read(recipePath, staging) : null;
+            if (vectorOnly && recipe is not { Version: VectorOnlyRecipeVersion, VectorBase: true,
+                Terrain.Length: 0, ArchiveLayers: null or { Length: 0 } })
+                throw new InvalidDataException("This ZIP has an invalid vector-only recipe.");
 
             string previous = Directory.Exists(target)
                 ? Path.Combine(parent, "lunar-atlas-backup-" + Guid.NewGuid().ToString("N")) : null;

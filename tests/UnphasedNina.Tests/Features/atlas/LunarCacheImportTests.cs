@@ -14,6 +14,59 @@ namespace Zakfo.Unphased.Tests.Features.atlas;
 
 [TestFixture]
 public sealed class LunarCacheImportTests {
+    [TestCase(6, 6, false, true)]
+    [TestCase(5, 6, false, false)]
+    [TestCase(6, 0, false, false)]
+    [TestCase(6, 6, true, false)]
+    public void RasterFreeZipRequiresADeclaredVectorOnlyRecipe(int version, int declaredVersion, bool missingTile,
+        bool accepted) {
+        var root = Directory.CreateTempSubdirectory("unphased-vector-import-");
+        try {
+            string installed = Path.Combine(root.FullName, "lunar-atlas");
+            Directory.CreateDirectory(installed);
+            string previous = Path.Combine(installed, "color-16k.jpg");
+            File.WriteAllText(previous, "previous base photo");
+            string zip = Path.Combine(root.FullName, "vector.zip");
+            var band = new { start = 0, end = 0 };
+            byte[] policy = JsonSerializer.SerializeToUtf8Bytes(new {
+                version, photos = Array.Empty<object>(), terrain = Array.Empty<object>(),
+                wac = band, kaguyaDetail = band, kaguyaLight = band, polar = band,
+                archiveLayers = missingTile ? new[] { "nac-max-north" } : Array.Empty<string>(),
+                archivePhoto = band, archiveTerrain = band
+            });
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create)) {
+                Write(LunarLayerRecipe.FileName, policy);
+                Write(LunarImageCache.FileName, JsonSerializer.SerializeToUtf8Bytes(new {
+                    version = 1, label = "Vector", layers = Array.Empty<object>()
+                }));
+                Write(LunarImageCache.SetManifestName, JsonSerializer.SerializeToUtf8Bytes(new {
+                    version = 1, label = "Vector", readerRequirements = declaredVersion == 0 ? new object()
+                        : new { layerRecipe = declaredVersion },
+                    files = new[] { new { path = LunarLayerRecipe.FileName, bytes = policy.Length,
+                        sha256 = Convert.ToHexString(SHA256.HashData(policy)) } }
+                }));
+
+                void Write(string name, byte[] bytes) {
+                    using var output = archive.CreateEntry("lunar-atlas/" + name).Open();
+                    output.Write(bytes);
+                }
+            }
+
+            if (accepted) {
+                var result = LunarCacheImport.Install(zip, installed);
+                Assert.That(result.Label, Is.EqualTo("Vector"));
+                Assert.That(File.ReadAllBytes(Path.Combine(installed, LunarLayerRecipe.FileName)), Is.EqualTo(policy));
+                Assert.That(File.Exists(previous), Is.False);
+                Assert.That(File.Exists(Path.Combine(result.PreviousCache, Path.GetFileName(previous))), Is.True);
+                Assert.That(LunarImageCache.ReadDescription(installed).Layers, Is.Empty);
+            } else {
+                Assert.That(() => LunarCacheImport.Install(zip, installed), Throws.TypeOf<InvalidDataException>());
+                Assert.That(File.ReadAllText(previous), Is.EqualTo("previous base photo"));
+            }
+            Assert.That(root.EnumerateDirectories(".lunar-atlas-import-*"), Is.Empty);
+        } finally { root.Delete(recursive: true); }
+    }
+
     [Test]
     public void DeleteEstimatesTheInstalledCacheAndKeepsSiblingBackups() {
         var root = Directory.CreateTempSubdirectory("unphased-cache-delete-");

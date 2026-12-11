@@ -119,7 +119,12 @@ namespace Zakfo.Unphased.Features.atlas {
             bool dephaseRelief = false, int smoothShadows = 0, MarchSettings march = null, MarchCounters counters = null,
             bool daySideDetail = false, bool includeTerrain = true, GlobeShadowMask previewMask = null, double recipeZoom = 1) {
             token.ThrowIfCancellationRequested();
-            float earliestSun = grazingSunlight
+            bool sphericalTerrain = LunarLayerRecipe.Active?.UsesSphericalTerrain == true;
+            if (sphericalTerrain) {
+                includeTerrain = false;
+                previewMask = null;
+            }
+            float earliestSun = !sphericalTerrain && grazingSunlight
                 ? (grid == null ? HighestPossibleTwilightIncidence : TwilightIncidence(grid.HighestKm)) : 0;
             bool nightOnly = daySideDetail && !frame.MayContainSunAbove(bounds, earliestSun);
             using var terrain = includeTerrain && !nightOnly && grid == null

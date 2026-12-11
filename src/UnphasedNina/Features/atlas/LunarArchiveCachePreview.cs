@@ -195,14 +195,16 @@ internal static class LunarArchiveCachePreview {
         var raw = merged ?? LunarAtlasRenderer.RenderPhoto(frame, crop, width, height, token, false, null, null,
             detail: true, regionalPhoto: regional, wacPhoto: wac, blend: blend, recipeZoom: zoom, applyRecipeTone: false).Unlit;
         Save(raw, output, "blend-raw.png");
-        using var terrain = new LunarElevation.RenderTerrain(zoom, vertical / height, detail: true);
+        using var terrain = recipe.UsesSphericalTerrain
+            ? null : new LunarElevation.RenderTerrain(zoom, vertical / height, detail: true);
         if (lighting) {
-            report("Rendering dynamic shadows from the selected terrain");
+            report(recipe.UsesSphericalTerrain ? "Rendering spherical illumination"
+                : "Rendering dynamic shadows from the selected terrain");
             var image = LunarAtlasRenderer.RenderWithSlopeLighting(frame, crop, width, height, token, nightVision: false,
                 detail: true, regionalPhoto: regional, wacPhoto: wac, blend: blend, recipeZoom: zoom);
             Save(image.Unlit, output, "blend.png");
             var shadow = LunarShadowRelief.Render(frame, crop, width, height, token, refineEdges: true,
-                includeSlope: false, grazingSunlight: true, grid: terrain.Grid, recipeZoom: zoom);
+                includeSlope: false, grazingSunlight: true, grid: terrain?.Grid, recipeZoom: zoom);
             Save(shadow, output, "shadow.png");
             var bounds = new Rect(0, 0, width, height);
             var visual = new DrawingVisual();
@@ -246,12 +248,13 @@ internal static class LunarArchiveCachePreview {
                 tileBudgetMiB = metrics.Count == 0 ? 0 : metrics.Max(item => item.MemoryLimitMiB)
             },
             vectorBackdrop = recipe.VectorBase,
+            sphericalLighting = recipe.UsesSphericalTerrain,
             sunDirection = new[] { geometry.Sun.X, geometry.Sun.Y, geometry.Sun.Z },
             photos = LunarLayerRecipe.Layers(recipe.Photos, LunarAtlasAssets.PhotoOptions, zoom)
                 .Select(layer => new { file = layer.Asset.Cache, weight = layer.Weight, width = layer.Asset.Width }),
             terrain = LunarLayerRecipe.Layers(recipe.Terrain, LunarAtlasAssets.ElevationOptions, zoom)
                 .Select(layer => new { file = layer.Asset.Cache, weight = layer.Weight, width = layer.Asset.Width }),
-            terrainKm = terrain.Grid.SampleKm((float)(.5 + longitude / 360), (float)(.5 - latitude / 180)),
+            terrainKm = terrain?.Grid.SampleKm((float)(.5 + longitude / 360), (float)(.5 - latitude / 180)),
             wacAtCentre = wac?.SampleLayer(latitude, longitude, 0).Weight ?? 0,
             kaguyaAtCentre = regional?.SampleLayer(latitude, longitude, 0, 1).Weight ?? 0,
             archiveLayers = recipe.ArchiveLayers ?? [],
