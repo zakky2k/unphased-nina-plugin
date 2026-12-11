@@ -13,8 +13,10 @@ namespace Zakfo.Unphased.Features.atlas;
 
 /// <summary>Tiles retain their source grid. Coordinates refer to pixel centres.</summary>
 internal sealed class LunarArchiveRaster : IDisposable {
-    internal const int SupportedVersion = 1;
-    private static readonly string Format = FormattableString.Invariant($"unphased-archive-raster-v{SupportedVersion}");
+    internal const int SupportedVersion = 2;
+    private const string Format = "unphased-archive-raster-v1";
+    private const string EncodedFormat = "unphased-archive-raster-v2";
+    internal sealed record EncodingOptions(string Format);
 
     internal sealed record Grid(string Projection, double X, double Y, double Dx, double Dy,
         int Pole, double Longitude, double Radius, double Factor) {
@@ -41,7 +43,7 @@ internal sealed class LunarArchiveRaster : IDisposable {
     }
 
     internal sealed record Header(string Format, string Catalogue, string Key, int Width, int Height,
-        int TileSize, string Kind, Grid Geometry, float? HighestMeters);
+        int TileSize, string Kind, Grid Geometry, float? HighestMeters, EncodingOptions Encoding = null);
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private readonly string path;
@@ -70,7 +72,9 @@ internal sealed class LunarArchiveRaster : IDisposable {
         Metadata = JsonSerializer.Deserialize<Header>(stream, Json);
         if (Metadata is not { TileSize: 512, Width: > 0 and <= 400000,
                 Height: > 0 and <= 400000, Geometry.Valid: true, Key.Length: > 0 }
-            || Metadata.Format != Format || Metadata.Catalogue != catalogue || Metadata.Kind != (photo ? "photo" : "height")
+            || (Metadata.Format != Format && !(photo && Metadata.Format == EncodedFormat &&
+                Metadata.Encoding?.Format is "jpeg" or "tiff" or "geotiff"))
+            || Metadata.Catalogue != catalogue || Metadata.Kind != (photo ? "photo" : "height")
             || (!photo && (Metadata.HighestMeters is not { } max || !float.IsFinite(max)))
             || Path.GetFileName(path) != $"archive-{catalogue}-{Metadata.Key}.tiles")
             throw new InvalidDataException("Archive raster manifest does not match the requested product.");
@@ -111,22 +115,30 @@ internal sealed class LunarArchiveRaster : IDisposable {
         int width = Math.Min(side, Metadata.Width - col * side), height = Math.Min(side, Metadata.Height - row * side);
         archive ??= ZipFile.OpenRead(path);
         bool photo = Metadata.Kind == "photo";
-        var entry = archive.GetEntry($"{col}-{row}.{(photo ? "png" : "f32")}");
+        string encoding = Metadata.Format == EncodedFormat ? Metadata.Encoding.Format : null;
+        string extension = encoding switch { "jpeg" => "jpg", "tiff" or "geotiff" => "tif", _ => photo ? "png" : "f32" };
+        string name = $"{col}-{row}.{extension}";
+        var entry = archive.GetEntry(name);
         if (entry != null) {
-            if (entry.Length > side * side * 4 + 65536) throw new InvalidDataException("Archive raster tile is too large.");
+            if (entry.Length > side * side * 5 + 65536) throw new InvalidDataException("Archive raster tile is too large.");
             using var stream = entry.Open();
             float[] heights = null;
             byte[] values = null, mask = null;
             if (photo) {
-                using var buffer = new MemoryStream((int)entry.Length);
-                stream.CopyTo(buffer);
-                buffer.Position = 0;
-                var frame = BitmapFrame.Create(buffer, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                if (frame.PixelWidth != width || frame.PixelHeight != height)
-                    throw new InvalidDataException("Unexpected archive photo tile dimensions.");
-                var bitmap = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
-                var pixels = new byte[width * height * 4];
-                bitmap.CopyPixels(pixels, width * 4, 0);
+                byte[] pixels;
+                if (encoding != null) {
+                    pixels = LunarPhotoArchive.ReadEncodedTile(archive, name, width, height, encoding);
+                } else {
+                    using var buffer = new MemoryStream((int)entry.Length);
+                    stream.CopyTo(buffer);
+                    buffer.Position = 0;
+                    var frame = BitmapFrame.Create(buffer, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                    if (frame.PixelWidth != width || frame.PixelHeight != height)
+                        throw new InvalidDataException("Unexpected archive photo tile dimensions.");
+                    var bitmap = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+                    pixels = new byte[width * height * 4];
+                    bitmap.CopyPixels(pixels, width * 4, 0);
+                }
                 values = new byte[width * height];
                 mask = new byte[values.Length];
                 for (int i = 0; i < values.Length; i++) {

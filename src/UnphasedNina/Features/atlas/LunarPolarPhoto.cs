@@ -99,6 +99,9 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
+        private readonly string tileEncoding;
+        private string OverviewName => tileEncoding switch { "jpeg" => "overview.jpg", "tiff" => "overview.tif", _ => "overview.png" };
+
         private LunarPolarPhoto(ZipArchive archive, string path, string sidecar, bool installedNorth, bool allowRegional,
             LunarRegionalPhoto regional, LunarWacProduct wac, LunarKaguyaProduct? kaguya) {
             this.path = path;
@@ -109,7 +112,12 @@ namespace Zakfo.Unphased.Features.atlas {
                 : JsonDocument.Parse(LunarPhotoArchive.ReadEntry(archive, "manifest.json", LunarPhotoArchive.ManifestLimit));
             var root = document.RootElement;
             string format = root.GetProperty("format").GetString();
-            bool matchingFormat = separateKaguyaProduct ? format == LunarKaguyaProduct.Format
+            if (kaguya is { Catalogue: "kaguya-source" } && format == LunarKaguyaProduct.EncodedFormat) {
+                tileEncoding = root.GetProperty("encoding").GetProperty("format").GetString();
+                if (tileEncoding is not ("jpeg" or "tiff"))
+                    throw new InvalidDataException("The Kaguya imagery encoding is unsupported.");
+            }
+            bool matchingFormat = separateKaguyaProduct ? format == LunarKaguyaProduct.Format || tileEncoding != null
                 : wac != null ? format == LunarWacProduct.Format
                 : format == Format || (allowRegional && format == RegionalFormat);
             if (!matchingFormat)
@@ -155,7 +163,7 @@ namespace Zakfo.Unphased.Features.atlas {
             if (kaguya is { } product && (Key != product.Key || TileSize != LunarRegionalPhoto.NativeTileSize
                     || Width != LunarKaguyaProduct.Size || Height != LunarKaguyaProduct.Size
                     || westSampleCentre != product.West || northSampleCentre != product.North || regionPpd != 4096
-                    || archive.GetEntry("overview.png") == null || GainRed != 1 || GainGreen != 1 || GainBlue != 1))
+                    || archive.GetEntry(OverviewName) == null || GainRed != 1 || GainGreen != 1 || GainBlue != 1))
                 throw new InvalidDataException("The Kaguya package does not match the requested source tile.");
             if (regional != null) {
                 bool geometryMatches = nativeKaguya
@@ -185,7 +193,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 : wac != null ? wac.FileLimit : installedNorth ? LunarPhotoArchive.NorthFileLimit
                 : regional?.FileLimit;
             var archive = LunarPhotoArchive.Open(path, fileLimit,
-                kaguya.HasValue ? LunarKaguyaProduct.Entries : wac?.EntryLimit ?? regional?.EntryLimit);
+                kaguya.HasValue ? LunarKaguyaProduct.Entries * 2 : wac?.EntryLimit ?? regional?.EntryLimit);
             try {
                 return new LunarPolarPhoto(archive, path, sidecar, installedNorth, allowRegional, regional, wac, kaguya);
             } catch {
@@ -235,7 +243,7 @@ namespace Zakfo.Unphased.Features.atlas {
             int rows = TileRows;
             int midRows = nativeKaguya ? rows / LunarRegionalPhoto.NativeMidReduction : 0;
             int entries = 1 + tileColumns * rows + (nativeKaguya ? 1 + MidColumns * midRows : 0);
-            if (archive.Entries.Count != entries)
+            if (archive.Entries.Count < entries || archive.Entries.Count > (tileEncoding != null ? entries * 2 - 1 : entries))
                 throw new InvalidDataException("The photo cache archive has an unexpected number of entries.");
             if (nativeKaguya) DecodeOverview();
             double totalRows = rows + midRows;
@@ -547,10 +555,16 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private DecodedTile DecodeOverview() {
             const int reduction = LunarRegionalPhoto.NativeOverviewReduction;
-            return Decode("overview.png", Width / reduction, Height / reduction);
+            return Decode(OverviewName, Width / reduction, Height / reduction);
         }
 
         private DecodedTile Decode(string name, int width, int height) {
+            if (tileEncoding != null) {
+                var extendedPixels = new uint[width * height];
+                var tile = LunarPhotoArchive.ReadEncodedTile(archive, name, width, height, tileEncoding, kaguyaNative: true);
+                Buffer.BlockCopy(tile, 0, extendedPixels, 0, tile.Length);
+                return new DecodedTile(extendedPixels, width);
+            }
             byte[] encoded = LunarPhotoArchive.ReadEntry(archive, name, width * 5L * height + 65536);
             LunarPhotoArchive.ValidatePng(encoded, name, width, height);
             using var png = new MemoryStream(encoded, writable: false);

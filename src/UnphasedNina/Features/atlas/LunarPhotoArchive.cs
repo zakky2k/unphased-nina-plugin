@@ -4,6 +4,8 @@
 using System.Buffers.Binary;
 using System.IO;
 using System.IO.Compression;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace Zakfo.Unphased.Features.atlas {
     internal static class LunarPhotoArchive {
@@ -92,5 +94,54 @@ namespace Zakfo.Unphased.Features.atlas {
             }
             throw new InvalidDataException($"Photo cache tile {name} has an invalid PNG chunk layout.");
         }
+
+        internal static byte[] ReadEncodedTile(ZipArchive archive, string name, int width, int height,
+            string encoding, bool kaguyaNative = false) {
+            byte[] encoded = ReadEntry(archive, name, width * 5L * height + 65536);
+            using var stream = new MemoryStream(encoded, writable: false);
+            const BitmapCreateOptions options = BitmapCreateOptions.PreservePixelFormat;
+            const BitmapCacheOption cache = BitmapCacheOption.OnDemand;
+            BitmapDecoder decoder = encoding == "jpeg" ? new JpegBitmapDecoder(stream, options, cache)
+                : new TiffBitmapDecoder(stream, options, cache);
+            if (decoder.Frames.Count != 1 || decoder.Frames[0].PixelWidth != width || decoder.Frames[0].PixelHeight != height)
+                throw new InvalidDataException($"Photo cache tile {name} has unexpected dimensions.");
+            var frame = decoder.Frames[0];
+            var pixels = new byte[width * height * 4];
+            if (kaguyaNative && encoding == "tiff") {
+                if (frame.Format != PixelFormats.Gray16)
+                    throw new InvalidDataException($"Kaguya TIFF tile {name} must preserve unsigned 16-bit samples.");
+                var native = new ushort[width * height];
+                frame.CopyPixels(native, width * 2, 0);
+                for (int i = 0; i < native.Length; i++) {
+                    byte gray = KaguyaDisplayTone[native[i]];
+                    int index = i * 4;
+                    pixels[index] = pixels[index + 1] = pixels[index + 2] = gray;
+                    pixels[index + 3] = 255;
+                }
+            } else {
+                var image = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+                image.CopyPixels(pixels, width * 4, 0);
+            }
+
+            string maskName = name.EndsWith(".jpg", StringComparison.Ordinal) || name.EndsWith(".tif", StringComparison.Ordinal)
+                ? name[..^4] : name;
+            maskName += ".mask.png";
+            if (archive.GetEntry(maskName) != null) {
+                byte[] mask = ReadEntry(archive, maskName, width * 2L * height + 65536);
+                ValidatePng(mask, maskName, width, height);
+                using var maskStream = new MemoryStream(mask, writable: false);
+                var maskFrame = new PngBitmapDecoder(maskStream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+                if (maskFrame.Format != PixelFormats.Gray8)
+                    throw new InvalidDataException($"Photo cache mask {maskName} is not eight-bit grayscale.");
+                var alpha = new byte[width * height];
+                maskFrame.CopyPixels(alpha, width, 0);
+                for (int i = 0; i < alpha.Length; i++) pixels[4 * i + 3] = alpha[i];
+            }
+            return pixels;
+        }
+
+        private static readonly byte[] KaguyaDisplayTone = Enumerable.Range(0, 65536).Select(sample =>
+            (byte)Math.Round(255 * Math.Min(1, Math.Log(1 + Math.Max(0, sample - 204) / 171d)
+                / Math.Log(1 + (1482 - 204) / 171d)))).ToArray();
     }
 }

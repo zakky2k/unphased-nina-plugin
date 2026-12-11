@@ -16,14 +16,15 @@ internal interface ILunarRegionalPhoto : IDisposable {
 }
 
 internal readonly record struct LunarKaguyaProduct(int West, int North, string Catalogue = "kaguya-source") {
-    internal const int SupportedVersion = 1;
+    internal const int SupportedVersion = 2;
     internal const int SupportedEditionVersion = 1;
-    internal static readonly string Format = FormattableString.Invariant($"unphased-kaguya-source-v{SupportedVersion}");
+    internal const string Format = "unphased-kaguya-source-v1";
+    internal const string EncodedFormat = "unphased-kaguya-source-v2";
     internal const int Size = 3 * 4096;
     internal const int Columns = Size / LunarRegionalPhoto.NativeTileSize;
     internal const int MidColumns = Columns / LunarRegionalPhoto.NativeMidReduction;
     internal const int Entries = Columns * Columns + MidColumns * MidColumns + 2;
-    internal const long FileLimit = 256L << 20;
+    internal const long FileLimit = 384L << 20;
     private static readonly Regex NamePattern = new(@"^TCO_MAP(?:_02|m04|e04)_([NS])(\d{2})E(\d{3})[NS]\d{2}E\d{3}SC$",
         RegexOptions.CultureInvariant);
     internal static bool IsVariant(string catalogue) => catalogue is "kaguya-morning" or "kaguya-evening";
