@@ -20,6 +20,8 @@ namespace Zakfo.Unphased.Features.atlas {
     internal enum ReliefKernel { Legacy, Cubic, Filtered }
 
     internal static class LunarElevation {
+        internal const int CompactGridVersion = 1;
+        private const int CompactBlockRows = 128;
         private static readonly object Gate = new();
         private static HeightGrid? current;
         private static readonly Dictionary<string, HeightGrid> RecipeOverviews = new();
@@ -355,18 +357,30 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal static HeightGrid ReadZlibGrid(string path, int width = 0) {
             using var file = File.OpenRead(path);
+            Span<byte> header = stackalloc byte[8];
+            file.ReadExactly(header);
+            if (header.SequenceEqual("UNPHDEM1"u8)) {
+                if (width != 0 && width != LunarAtlasAssets.ElevationWidth)
+                    throw new InvalidDataException($"Compact lunar elevation grid {path} requires the 16 ppd grid.");
+                return ReadZlib(file, path, LunarAtlasAssets.ElevationWidth, compact: true);
+            }
+            file.Position = 0;
             return ReadZlib(file, path, width);
         }
 
-        private static HeightGrid ReadZlib(Stream stream, string name, int width) {
+        private static HeightGrid ReadZlib(Stream stream, string name, int width, bool compact = false) {
             using var compressed = new ZLibStream(stream, CompressionMode.Decompress);
             float[] heights;
             if (width > 0) {
                 heights = new float[width * (width / 2)];
-                var row = new byte[width * 2];
-                for (int y = 0; y < width / 2; y++) {
-                    compressed.ReadExactly(row);
-                    Decode(row, heights.AsSpan(y * width, width));
+                if (compact) {
+                    ReadCompactRows(compressed, heights, width);
+                } else {
+                    var row = new byte[width * 2];
+                    for (int y = 0; y < width / 2; y++) {
+                        compressed.ReadExactly(row);
+                        Decode(row, heights.AsSpan(y * width, width));
+                    }
                 }
                 if (compressed.ReadByte() != -1)
                     throw new InvalidDataException($"Lunar elevation grid {name} has an unexpected length.");
@@ -390,6 +404,25 @@ namespace Zakfo.Unphased.Features.atlas {
                 Smooth(heights, width, above, center, below);
             }
             return new HeightGrid(heights, width, width / 2);
+        }
+
+        private static void ReadCompactRows(Stream stream, float[] heights, int width) {
+            var bytes = new byte[width * CompactBlockRows * 2];
+            for (int top = 0; top < width / 2; top += CompactBlockRows) {
+                int rows = Math.Min(CompactBlockRows, width / 2 - top);
+                int samples = rows * width;
+                stream.ReadExactly(bytes.AsSpan(0, samples * 2));
+                // Each block stores the low bytes first, then the high bytes.
+                for (int row = 0; row < rows; row++) {
+                    int height = 0, start = row * width;
+                    for (int column = 0; column < width; column++) {
+                        int index = start + column;
+                        int delta = bytes[index] | bytes[samples + index] << 8;
+                        height = (height + delta) & ushort.MaxValue;
+                        heights[top * width + index] = height * .0005f;
+                    }
+                }
+            }
         }
 
         private static void Decode(ReadOnlySpan<byte> source, Span<float> destination) {
