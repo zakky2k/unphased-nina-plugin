@@ -75,10 +75,16 @@ internal sealed record LunarImageCache(int Version, string Label, LunarImageCach
             LunarCatalogues.Wac(152) + " · North pole", null,
             [new(Path.GetFileName(LunarPolarPhoto.InstalledPath), LunarPolarPhoto.InstalledBytes)], 1);
         var kaguya = LunarRegionalPhoto.NativeKaguya;
-        var native = LunarKaguyaProduct.Installed()
+        var loose = LunarKaguyaProduct.LooseInstalled("kaguya-source").ToHashSet();
+        var containers = LunarKaguyaProduct.ContainedInstalled();
+        var native = loose
             .Select(product => new FileEntry("kaguya-native/" + Path.GetFileName(product.InstalledPath),
                 LunarAtlasAssets.CacheBytes(product.InstalledPath))).Where(file => file.Bytes > 0).ToList();
-        int tileCount = native.Count;
+        int tileCount = native.Count + containers.Keys.Count(product => !loose.Contains(product));
+        native.AddRange(containers.Values.Distinct().Select(source => new FileEntry(
+            "kaguya-native/" + Path.GetFileName(source.Path), LunarAtlasAssets.CacheBytes(source.Path))));
+        if (containers.Count > 0) native.Add(new("kaguya-native/" + LunarKaguyaContainer.IndexFile,
+            LunarAtlasAssets.CacheBytes(Path.Combine(LunarKaguyaProduct.Folder, LunarKaguyaContainer.IndexFile))));
         if (kaguya.InstalledBytes > 0) native.Add(new(Path.GetFileName(kaguya.InstalledPath), kaguya.InstalledBytes));
         if (native.Count > 0) yield return new("kaguya-source", "detail", kaguya.Name, kaguya.Description,
             native.ToArray(), tileCount);

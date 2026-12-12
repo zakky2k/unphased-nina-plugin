@@ -8,7 +8,8 @@ namespace Zakfo.Unphased.Features.atlas;
 
 internal readonly record struct LunarGpuPhotoTile(uint[] Pixels, int Width, int Height);
 
-internal readonly record struct LunarPhotoSourceVersion(string Path, long Bytes, long Revision, int Level, int CacheRevision = 0) {
+internal readonly record struct LunarPhotoSourceVersion(string Path, long Bytes, long Revision, int Level, int CacheRevision = 0,
+    string Product = null) {
     internal static LunarPhotoSourceVersion Read(string path, int level) {
         var file = new FileInfo(path);
         return new(file.FullName, file.Length, file.LastWriteTimeUtc.Ticks, level);
@@ -41,11 +42,12 @@ internal sealed record LunarGpuPhotoGrid(int Width, int Height, int TileSize, Ve
             (x, y) => (open() ?? throw new InvalidDataException("A WAC sector could not be opened.")).ReadPhotoTile(x, y, 1));
     }
 
-    internal static LunarGpuPhotoGrid Kaguya(LunarKaguyaProduct product, int reduction, Func<LunarPolarPhoto> open) {
+    internal static LunarGpuPhotoGrid Kaguya(LunarKaguyaProduct product, int reduction, LunarKaguyaPhoto source) {
         int size = LunarKaguyaProduct.Size / reduction;
         return new(size, size, TextureTileSize, new(product.West, product.North, 4096, reduction),
-            new(1, 1, 0, 0), new(1, 1, 1, 0), default, () => LunarPhotoSourceVersion.Read(product.InstalledPath, reduction),
-            (x, y) => (open() ?? throw new InvalidDataException("A Kaguya product could not be opened.")).ReadPhotoTile(x, y, reduction));
+            new(1, 1, 0, 0), new(1, 1, 1, 0), default, () => source.VersionFor(product, reduction),
+            (x, y) => (source.OpenProduct(product) ?? throw new InvalidDataException("A Kaguya product could not be opened."))
+                .ReadPhotoTile(x, y, reduction));
     }
 
     internal static LunarGpuPhotoTile ReadBgr(byte[] bytes, int sourceWidth, int width, int height, int col, int row) {
@@ -108,8 +110,7 @@ internal sealed class LunarGpuPhotoSources : IDisposable {
                 if (RegionalId != 0 && product.InCopernicus) continue;
                 int col = (product.West + 180) / 3;
                 int row = (90 - product.North) / 3;
-                Lookup[(row + 2) * LookupWidth + col] = (uint)Add(LunarGpuPhotoGrid.Kaguya(product, reduction,
-                    () => kaguya.OpenProduct(product)));
+                Lookup[(row + 2) * LookupWidth + col] = (uint)Add(LunarGpuPhotoGrid.Kaguya(product, reduction, kaguya));
             }
         } else if (regional != null) {
             throw new NotSupportedException("The selected regional photo does not expose a source grid.");

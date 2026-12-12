@@ -50,6 +50,12 @@ internal static class LunarCacheImport {
                 || member.Sha256 == null || !Digest.IsMatch(member.Sha256) || !payload.TryAdd(member.Path, member))
                 throw new InvalidDataException($"Invalid or duplicate cache file in the manifest: {member?.Path}.");
         }
+        bool hasContainerIndex = payload.ContainsKey("kaguya-native/" + LunarKaguyaContainer.IndexFile);
+        var kaguyaShards = payload.Keys.Where(name => name.StartsWith("kaguya-native/", StringComparison.Ordinal)
+            && LunarKaguyaContainer.IsArchiveName(Path.GetFileName(name))).Select(Path.GetFileName).ToArray();
+        if (hasContainerIndex != (kaguyaShards.Length > 0) || hasContainerIndex &&
+            (!manifest.ReaderRequirements.TryGetValue("kaguyaContainer", out int containerVersion) || containerVersion < 1))
+            throw new InvalidDataException("The ZIP has incomplete native Kaguya container requirements.");
         bool vectorOnly = !payload.Keys.Any(IsRaster);
         if (vectorOnly && (!payload.TryGetValue(LunarLayerRecipe.FileName, out var policyFile) ||
                 policyFile.Bytes is <= 0 or > RecipeLimit ||
@@ -105,6 +111,7 @@ internal static class LunarCacheImport {
             if (vectorOnly && recipe is not { Version: VectorOnlyRecipeVersion, VectorBase: true,
                 Terrain.Length: 0, ArchiveLayers: null or { Length: 0 } })
                 throw new InvalidDataException("This ZIP has an invalid vector-only recipe.");
+            if (hasContainerIndex) LunarKaguyaContainer.VerifySet(Path.Combine(staging, "kaguya-native"), kaguyaShards);
 
             string previous = Directory.Exists(target)
                 ? Path.Combine(parent, "lunar-atlas-backup-" + Guid.NewGuid().ToString("N")) : null;
@@ -154,7 +161,8 @@ internal static class LunarCacheImport {
         if (name == null) return false;
         string[] parts = name.Split('/');
         if (parts.Any(part => !FileName.IsMatch(part) || part.EndsWith('.') || DeviceName.IsMatch(part))) return false;
-        if (parts.Length == 2) return parts[0] == "kaguya-native" && parts[1].EndsWith(".tiles", StringComparison.OrdinalIgnoreCase);
+        if (parts.Length == 2) return parts[0] == "kaguya-native"
+            && (parts[1] == LunarKaguyaContainer.IndexFile || parts[1].EndsWith(".tiles", StringComparison.OrdinalIgnoreCase));
         return parts.Length == 1 && (IsRaster(name) || name is
             LunarLayerRecipe.FileName or EncodingName or LunarPhotoCalibration.FileName or "wac-emp-north-152.json" or
             "photo-selected.txt" or "elevation-selected.txt" or "polar-selected.txt" or "regional-photo-selected.txt" or
@@ -169,6 +177,7 @@ internal static class LunarCacheImport {
                 "archiveRaster" => LunarArchiveRaster.SupportedVersion,
                 "kaguyaSource" => LunarKaguyaProduct.SupportedVersion,
                 "kaguyaEdition" => LunarKaguyaProduct.SupportedEditionVersion,
+                "kaguyaContainer" => LunarKaguyaContainer.SupportedVersion,
                 "compactElevation" => LunarElevation.CompactGridVersion,
                 "wacSector" => LunarWacProduct.SupportedEncodingVersion,
                 _ => 0

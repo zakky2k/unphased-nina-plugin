@@ -53,6 +53,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private const int TileLimit = 16;
 
         private readonly ZipArchive archive;
+        private readonly string memberPrefix;
         private readonly string path;
         private readonly Dictionary<int, DecodedTile> tiles = new();
         private readonly Queue<int> order = new();
@@ -103,13 +104,14 @@ namespace Zakfo.Unphased.Features.atlas {
         private string OverviewName => tileEncoding switch { "jpeg" => "overview.jpg", "tiff" => "overview.tif", _ => "overview.png" };
 
         private LunarPolarPhoto(ZipArchive archive, string path, string sidecar, bool installedNorth, bool allowRegional,
-            LunarRegionalPhoto regional, LunarWacProduct wac, LunarKaguyaProduct? kaguya) {
+            LunarRegionalPhoto regional, LunarWacProduct wac, LunarKaguyaProduct? kaguya, string memberPrefix = "") {
             this.path = path;
+            this.memberPrefix = memberPrefix;
             this.wac = wac;
             separateKaguyaProduct = kaguya.HasValue;
             tolerateUnreadableTiles = installedNorth || regional != null || wac != null || separateKaguyaProduct;
             using var document = sidecar != null ? JsonDocument.Parse(File.ReadAllText(sidecar))
-                : JsonDocument.Parse(LunarPhotoArchive.ReadEntry(archive, "manifest.json", LunarPhotoArchive.ManifestLimit));
+                : JsonDocument.Parse(LunarPhotoArchive.ReadEntry(archive, memberPrefix + "manifest.json", LunarPhotoArchive.ManifestLimit));
             var root = document.RootElement;
             string format = root.GetProperty("format").GetString();
             if (kaguya is { Catalogue: "kaguya-source" } && format == LunarKaguyaProduct.EncodedFormat) {
@@ -168,7 +170,7 @@ namespace Zakfo.Unphased.Features.atlas {
             if (kaguya is { } product && (Key != product.Key || TileSize != LunarRegionalPhoto.NativeTileSize
                     || Width != LunarKaguyaProduct.Size || Height != LunarKaguyaProduct.Size
                     || westSampleCentre != product.West || northSampleCentre != product.North || regionPpd != 4096
-                    || archive.GetEntry(OverviewName) == null || GainRed != 1 || GainGreen != 1 || GainBlue != 1))
+                    || archive.GetEntry(memberPrefix + OverviewName) == null || GainRed != 1 || GainGreen != 1 || GainBlue != 1))
                 throw new InvalidDataException("The Kaguya package does not match the requested source tile.");
             if (regional != null) {
                 bool geometryMatches = nativeKaguya
@@ -190,7 +192,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     throw new InvalidDataException("The WAC_EMP PNG archive has unexpected entries.");
             }
             tileColumns = (Width + TileSize - 1) / TileSize;
-            if (archive.GetEntry(TileName(0, 0)) == null)
+            if (archive.GetEntry(memberPrefix + TileName(0, 0)) == null)
                 throw new InvalidDataException("The photo cache archive is missing its first tile.");
             this.archive = archive;
         }
@@ -223,6 +225,9 @@ namespace Zakfo.Unphased.Features.atlas {
                 return null;
             }
         }
+
+        internal static LunarPolarPhoto OpenContainedKaguya(ZipArchive container, string path, LunarKaguyaProduct product) =>
+            new(container, path, null, false, false, null, null, product, product.Key + "/");
 
         internal static void VerifyKaguya(LunarKaguyaProduct product, CancellationToken token) {
             using var photo = Open(product.InstalledPath, null, kaguya: product);
@@ -569,6 +574,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private DecodedTile Decode(string name, int width, int height) {
+            name = memberPrefix + name;
             if (tileEncoding != null) {
                 var extendedPixels = new uint[width * height];
                 var tile = LunarPhotoArchive.ReadEncodedTile(archive, name, width, height, tileEncoding, kaguyaNative: nativeKaguya);
@@ -597,7 +603,9 @@ namespace Zakfo.Unphased.Features.atlas {
         private static string TileName(int column, int row, int reduction = 1) =>
             reduction == 1 ? $"{column}-{row}" : $"m-{column}-{row}";
 
-        public void Dispose() => archive.Dispose();
+        public void Dispose() {
+            if (memberPrefix.Length == 0) archive.Dispose();
+        }
 
         private readonly record struct DecodedTile(uint[] Pixels, int Width);
     }

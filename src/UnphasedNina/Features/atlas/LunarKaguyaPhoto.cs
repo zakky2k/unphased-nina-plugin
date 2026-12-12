@@ -3,6 +3,8 @@
 
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Zakfo.Unphased.Features.atlas;
@@ -43,12 +45,30 @@ internal readonly record struct LunarKaguyaProduct(int West, int North, string C
         : Path.Combine(Folder, Key + ".tiles");
 
     internal static IEnumerable<LunarKaguyaProduct> Installed(string catalogue = "kaguya-source") {
-        string prefix = IsVariant(catalogue) ? $"archive-{catalogue}-" : "";
-        string folder = prefix.Length == 0 ? Folder : LunarAtlasAssets.FolderPath;
+        var loose = LooseInstalled(catalogue);
+        if (catalogue != "kaguya-source") return loose;
+        return loose.Union(ContainedInstalled().Keys);
+    }
+
+    private static IEnumerable<LunarKaguyaProduct> LooseInstalled(string catalogue, string prefix, string folder) {
         if (!Directory.Exists(folder)) yield break;
         foreach (string path in Directory.EnumerateFiles(folder, prefix + "*.tiles"))
             if (TryParse(Path.GetFileNameWithoutExtension(path)[prefix.Length..], out var product)
                 && product.Catalogue == catalogue) yield return product;
+    }
+
+    internal static Dictionary<LunarKaguyaProduct, LunarKaguyaContainer> ContainedInstalled() {
+        try {
+            return LunarKaguyaContainer.Read(Folder, allowMissingArchives: true);
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException) {
+            LunarRasterDiagnostics.Error("Unphased could not read the native Kaguya container index.", ex);
+            return [];
+        }
+    }
+
+    internal static IEnumerable<LunarKaguyaProduct> LooseInstalled(string catalogue) {
+        string prefix = IsVariant(catalogue) ? $"archive-{catalogue}-" : "";
+        return LooseInstalled(catalogue, prefix, prefix.Length == 0 ? Folder : LunarAtlasAssets.FolderPath);
     }
 
     internal static bool HasInstalled() {
@@ -85,8 +105,14 @@ internal sealed class LunarKaguyaPhoto : ILunarRegionalPhoto {
     private readonly LunarPolarPhoto pilot;
     private readonly string catalogue;
     private readonly HashSet<LunarKaguyaProduct> available = new();
+    private readonly Dictionary<LunarKaguyaProduct, LunarKaguyaContainer> contained = new();
     private readonly Dictionary<LunarKaguyaProduct, LunarPolarPhoto> readers = new();
+    private readonly Dictionary<string, ContainerReader> containers = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<LunarKaguyaProduct> order = new();
+    private sealed class ContainerReader(ZipArchive archive) {
+        internal ZipArchive Archive { get; } = archive;
+        internal int Readers { get; set; }
+    }
     internal LunarPolarPhoto Pilot => pilot;
     internal IEnumerable<LunarKaguyaProduct> Available => available;
 
@@ -94,7 +120,10 @@ internal sealed class LunarKaguyaPhoto : ILunarRegionalPhoto {
         this.pilot = pilot;
         this.catalogue = catalogue;
         try {
-            available.UnionWith(LunarKaguyaProduct.Installed(catalogue));
+            available.UnionWith(LunarKaguyaProduct.LooseInstalled(catalogue));
+            if (catalogue == "kaguya-source")
+                foreach (var (product, container) in LunarKaguyaProduct.ContainedInstalled())
+                    if (available.Add(product)) contained.Add(product, container);
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
             LunarRasterDiagnostics.Error("Unphased could not enumerate the installed Kaguya source tiles.", ex);
         }
@@ -133,15 +162,46 @@ internal sealed class LunarKaguyaPhoto : ILunarRegionalPhoto {
         if (!readers.TryGetValue(product, out var photo)) {
             if (readers.Count == ReaderLimit) {
                 var previous = order.Dequeue();
-                readers.Remove(previous, out var retired);
-                retired?.Dispose();
+                if (readers.Remove(previous, out var retired) && retired != null) {
+                    retired.Dispose();
+                    if (contained.TryGetValue(previous, out var container) && --containers[container.Path].Readers == 0) {
+                        containers.Remove(container.Path, out var closed);
+                        closed.Archive.Dispose();
+                    }
+                }
             }
-            photo = LunarPolarPhoto.TryOpenKaguya(product);
+            photo = contained.TryGetValue(product, out var source)
+                ? TryOpenContainedProduct(product, source) : LunarPolarPhoto.TryOpenKaguya(product);
             readers.Add(product, photo);
             order.Enqueue(product);
         }
         return photo;
     }
+
+    private LunarPolarPhoto TryOpenContainedProduct(LunarKaguyaProduct product, LunarKaguyaContainer source) {
+        try {
+            if (!containers.TryGetValue(source.Path, out var reader)) {
+                reader = new(source.Open());
+                containers.Add(source.Path, reader);
+            }
+            var photo = LunarPolarPhoto.OpenContainedKaguya(reader.Archive, source.Path, product);
+            reader.Readers++;
+            return photo;
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException
+            or KeyNotFoundException or FormatException or InvalidOperationException or OverflowException) {
+            if (containers.TryGetValue(source.Path, out var reader) && reader.Readers == 0) {
+                containers.Remove(source.Path);
+                reader.Archive.Dispose();
+            }
+            LunarRasterDiagnostics.Error($"Unphased could not open Kaguya source {product.Key} in its container.", ex);
+            return null;
+        }
+    }
+
+    internal LunarPhotoSourceVersion VersionFor(LunarKaguyaProduct product, int reduction) =>
+        contained.TryGetValue(product, out var source)
+            ? LunarPhotoSourceVersion.Read(source.Path, reduction) with { Product = product.Key }
+            : LunarPhotoSourceVersion.Read(product.InstalledPath, reduction);
 
     private bool Covered(int west, int north) {
         var neighbour = new LunarKaguyaProduct((west + 540) % 360 - 180, north, catalogue);
@@ -151,5 +211,6 @@ internal sealed class LunarKaguyaPhoto : ILunarRegionalPhoto {
     public void Dispose() {
         pilot?.Dispose();
         foreach (var reader in readers.Values) reader?.Dispose();
+        foreach (var container in containers.Values) container.Archive.Dispose();
     }
 }
