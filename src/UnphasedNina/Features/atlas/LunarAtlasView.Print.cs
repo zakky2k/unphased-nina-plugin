@@ -140,7 +140,7 @@ namespace Zakfo.Unphased.Features.atlas {
             BitmapSource basePhoto = null, slopes = null, shadows = null;
             bool vectorBase = false;
             if (photo) {
-                var scene = RenderViewPhoto(view, crop, width, height, token, nightVision, usePolarPhoto,
+                var scene = LunarAtlasScene.RenderPhoto(view, crop, width, height, token, nightVision, usePolarPhoto,
                     regionalPhoto, contrast, blend, detail: true, useWacPhoto: useWacPhoto, slopeLighting: shadowStrength > 0,
                     recipeZoom: recipeZoom, displayGrade: displayGrade);
                 basePhoto = scene.Unlit;

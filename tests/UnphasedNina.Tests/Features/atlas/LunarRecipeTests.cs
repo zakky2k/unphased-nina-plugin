@@ -110,7 +110,7 @@ public sealed class LunarRecipeTests {
             var frame = new LunarProjection(geometry with { Sun = Vector3.UnitX }, false, new LunarGlobeView(0, 0));
             var crop = new Rect(-.12, -.12, .24, .24);
             const int size = 96;
-            var photo = LunarAtlasView.RenderViewPhoto(frame, crop, size, size, CancellationToken.None,
+            var photo = LunarAtlasScene.RenderPhoto(frame, crop, size, size, CancellationToken.None,
                 nightVision: false, usePolarPhoto: false, regionalPhoto: null, contrast: 1,
                 blend: LunarPhotoBlend.AtZoom(1), detail: true);
             var samples = new byte[size * size * 4];
@@ -238,7 +238,7 @@ public sealed class LunarRecipeTests {
                 grid: fine.Grid, includeSlope: false, grazingSunlight: true);
             Assert.That(Pixels(lowerShadow).AsSpan().SequenceEqual(Pixels(upperShadow)), Is.False);
 
-            byte[] Draw(double zoom, bool gpu = false) => Pixels(LunarAtlasView.RenderViewPhoto(frame, crop, size, size,
+            byte[] Draw(double zoom, bool gpu = false) => Pixels(LunarAtlasScene.RenderPhoto(frame, crop, size, size,
                 CancellationToken.None, false, false, null, 1, LunarPhotoBlend.AtZoom(zoom), detail: true,
                 slopeLighting: false, gpuPhoto: gpu, recipeZoom: zoom).Unlit);
 

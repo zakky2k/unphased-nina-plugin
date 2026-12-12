@@ -1,0 +1,273 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.Diagnostics;
+using System.IO;
+using System.Numerics;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Zakfo.Unphased.Core;
+using Zakfo.Unphased.Features.planner;
+using Point = System.Windows.Point;
+
+namespace Zakfo.Unphased.Features.atlas;
+
+/// <summary>One desktop rendering session for an immutable Inventory revision.</summary>
+internal sealed class LunarViewerRenderer {
+    private sealed record Frame(
+        string Action, string Staging, DateTimeOffset? Instant,
+        double SiteLatitude = 0, double SiteLongitude = 0, double SiteElevation = 0,
+        string Mode = "atlas", bool GlobePhoto = false, bool HorizonUp = true,
+        double? Latitude = null, double? Longitude = null,
+        double Zoom = 1, double PanX = 0, double PanY = 0, int Width = 768, int Height = 768, double DisplayScale = 1,
+        bool Preview = false, bool UseGpu = true, bool Grid = false,
+        bool NightLabels = false, bool InvertNight = true, bool Landings = true, bool NamedFeatures = true,
+        bool Robbins = false, double OverlayDetail = .2, int LabelSize = 0, bool HighContrastLabels = false,
+        double ShadowIntensity = .7, bool FullResolutionShadows = false,
+        double Contrast = 1, double Brightness = 0, double Saturation = 1, double ColorPassthrough = 1,
+        double LuminosityPassthrough = .35, double DetailPassthrough = .45, bool NightVision = false,
+        string SurfaceColor = null, string MareColor = null, string OverlayColor = null,
+        string GridColor = null, string BackgroundColor = null);
+
+    private readonly string cache;
+    private readonly bool hasPhoto, hasElevation, hasRobbins, hasPolarPhoto, hasWacPhoto, recipeBacked;
+    private readonly LunarRegionalPhoto regionalPhoto;
+    private readonly int? recipeLuminosity;
+    private readonly double maxAtlasZoom, maxPhotoZoom;
+    private LunarCraterCatalog robbins;
+    private (DateTimeOffset Instant, Site Site, LunarAtlasGeometry Geometry)? previousGeometry;
+    private (PhotoRequest Request, PhotoRaster Raster)? previousPhoto;
+    private (ShadowRequest Request, ShadowRaster Raster)? previousShadow;
+    private (double Zoom, LunarShadowRelief.GlobeShadowMask Mask)? previousGlobeShadow;
+
+    private readonly record struct PhotoRequest(LunarProjection Projection, Rect Crop, int Width, int Height,
+        double Zoom, bool Preview, bool NightVision, double Contrast, LunarPhotoTone.Grade? Grade, LunarPhotoBlend Blend,
+        bool SlopeLighting, bool UseGpu, bool UseReliefGpu, string PhotoAdapter, string ReliefAdapter);
+    private readonly record struct PhotoRaster(LunarAtlasRenderer.PhotoFrame Image, bool SlopeGpu);
+
+    private readonly record struct ShadowRequest(LunarProjection Projection, Rect Crop, int Width, int Height,
+        double Zoom, double FitDiameter, bool Preview, bool FullResolution, bool Photo, bool UseGpu, string ReliefAdapter);
+    private readonly record struct ShadowRaster(BitmapSource Mask, Rect Crop, bool Gpu);
+
+    private LunarViewerRenderer(string cache) {
+        this.cache = Path.GetFullPath(cache);
+        if (!Directory.Exists(this.cache)) throw new DirectoryNotFoundException("The selected Atlas cache is unavailable.");
+        LunarAtlasAssets.FolderPath = this.cache;
+        var recipe = LunarLayerRecipe.Active;
+        recipeBacked = recipe != null;
+        hasPhoto = LunarAtlasAssets.HasPhotoCache;
+        hasElevation = recipe != null ? recipe.Terrain.Length > 0 : LunarAtlasAssets.Selected(true) != null;
+        hasRobbins = File.Exists(LunarAtlasAssets.RobbinsCachePath);
+        hasPolarPhoto = LunarPolarPhoto.Enabled;
+        hasWacPhoto = LunarWacPhoto.Enabled;
+        regionalPhoto = LunarRegionalPhoto.Selected();
+        recipeLuminosity = recipe?.Tone?.Luminance;
+        maxAtlasZoom = LunarAtlasScene.ZoomCap(globe: false, photo: false);
+        maxPhotoZoom = LunarAtlasScene.ZoomCap(globe: false, photo: true);
+    }
+
+    // The launcher attaches the same entry point from the plug-in assembly without loading the N.I.N.A. application.
+    internal static (string Capabilities, Action<string, CancellationToken> Render) Open(string cache, Action<string> report) {
+        LunarRasterDiagnostics.StandaloneReport = report;
+        var viewer = new LunarViewerRenderer(cache);
+        return (JsonSerializer.Serialize(new {
+            viewer.hasPhoto, viewer.hasElevation, viewer.hasRobbins, viewer.maxAtlasZoom, viewer.maxPhotoZoom,
+            hasBlendSource = viewer.hasPolarPhoto || viewer.hasWacPhoto || viewer.regionalPhoto != null,
+            hasKaguya = viewer.regionalPhoto?.IsKaguya == true, viewer.recipeLuminosity
+        }), viewer.Render);
+    }
+
+    private void Render(string json, CancellationToken token) {
+        var elapsed = Stopwatch.StartNew();
+        var request = JsonSerializer.Deserialize<Frame>(json) ?? throw new InvalidDataException("A Viewer frame is required.");
+        Validate(request);
+        var staging = Path.GetFullPath(request.Staging);
+        var relative = Path.GetRelativePath(cache, staging);
+        if (relative == "." || (relative != ".." && !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+            && !Path.IsPathRooted(relative)))
+            throw new InvalidDataException("Viewer frames must be written outside the selected cache.");
+
+        var instant = request.Instant?.ToUniversalTime() ?? DateTimeOffset.UtcNow;
+        var site = new Site(request.SiteLatitude, request.SiteLongitude, request.SiteElevation);
+        var geometry = previousGeometry is { } known && known.Instant == instant && known.Site == site
+            ? known.Geometry : LunarAtlasGeometry.Calculate(instant, site);
+        previousGeometry = (instant, site, geometry);
+        var observer = LunarGlobeView.FromObserver(geometry.Observer);
+        bool globe = request.Mode == "globe";
+        bool photo = hasPhoto && (request.Mode == "photo" || (globe && request.GlobePhoto));
+        string mode = request.Mode == "photo" && !photo ? "atlas" : request.Mode;
+        var frame = new LunarProjection(geometry, request.HorizonUp, globe
+            ? new LunarGlobeView(request.Latitude ?? observer.Latitude, request.Longitude ?? observer.Longitude) : null);
+        double maxZoom = globe ? LunarAtlasScene.ZoomCap(globe: true, photo: photo) : photo ? maxPhotoZoom : maxAtlasZoom;
+        double zoom = Math.Min(request.Zoom, maxZoom);
+        var bounds = new Rect(0, 0, request.Width, request.Height);
+        double scale = request.DisplayScale;
+        var displaySize = new Size(bounds.Width / scale, bounds.Height / scale);
+        double fitDiameter = LunarAtlasScene.FitDiameter(displaySize.Width, displaySize.Height);
+        double radius = fitDiameter / 2 * zoom;
+        var crop = new Rect(request.PanX - displaySize.Width / (2 * radius), request.PanY - displaySize.Height / (2 * radius),
+            displaySize.Width / radius, displaySize.Height / radius);
+
+        bool usePhotoGpu = request.UseGpu && photo && !globe && !recipeBacked && !request.Preview;
+        bool useReliefGpu = usePhotoGpu && hasElevation && request.ShadowIntensity > 0;
+        if (usePhotoGpu) _ = LunarGpuPhoto.Warm(tileLimitMiB: 512);
+        if (useReliefGpu) LunarGpuRelief.Warm();
+        var grade = request.Brightness == 0 && request.Saturation == 1 ? (LunarPhotoTone.Grade?)null :
+            new LunarPhotoTone.Grade(Math.Pow(2, request.Brightness), 1, request.Saturation);
+        var (imagery, usedGpuSlopes) = photo ? RenderPhoto(new(frame, crop, request.Width, request.Height, zoom,
+            request.Preview, request.NightVision, request.Contrast, grade,
+            LunarPhotoBlend.AtZoom(zoom, request.ColorPassthrough, request.LuminosityPassthrough, request.DetailPassthrough),
+            hasElevation && request.ShadowIntensity > 0 && !request.Preview, usePhotoGpu, useReliefGpu,
+            usePhotoGpu ? LunarGpuPhoto.Adapter : null, useReliefGpu ? LunarGpuRelief.Adapter : null), token) : default;
+        var (shadow, shadowCrop, usedGpuShadow) = request.ShadowIntensity > 0 ? RenderShadows(new(
+            frame, crop, request.Width, request.Height, zoom, fitDiameter * scale, request.Preview, request.FullResolutionShadows,
+            photo, useReliefGpu, useReliefGpu ? LunarGpuRelief.Adapter : null), token) : default;
+
+        var map = new LunarVectorMap();
+        map.SetFrame(frame, atlas: !photo, request.NightVision, movingGlobe: request.Preview && globe);
+        map.SetViewport(new Point(-crop.X * radius, -crop.Y * radius), radius);
+        map.SetOverlays(request.Grid, request.ShadowIntensity, request.NightLabels,
+            PlannerPalette.ParseHex(request.OverlayColor)?.Color ?? PlannerPalette.AtlasOverlayDefault.Color,
+            PlannerPalette.ParseHex(request.GridColor)?.Color ?? PlannerPalette.AtlasGridDefault.Color,
+            request.InvertNight, request.Landings, PlannerPalette.ParseHex(request.SurfaceColor),
+            PlannerPalette.ParseHex(request.MareColor), request.NamedFeatures);
+        map.SetLevels(request.OverlayDetail);
+        map.SetLabelStyle(request.LabelSize, request.HighContrastLabels);
+        if (shadow != null) map.SetShadowDetail((shadowCrop, shadow));
+        if (request.Robbins && hasRobbins && !request.Preview && zoom >= 2 && LunarVectorMap.CatalogueAtDetail(request.OverlayDetail)) {
+            robbins ??= LunarCraterCatalog.Load(LunarAtlasAssets.RobbinsCachePath, token);
+            map.SetCraterCatalog(robbins);
+        }
+
+        var visual = new DrawingVisual();
+        using (var drawing = visual.RenderOpen()) {
+            if (PlannerPalette.ParseHex(request.BackgroundColor) is { } background) drawing.DrawRectangle(background, null, bounds);
+            var displayTransform = new ScaleTransform(scale, scale);
+            if (photo) {
+                if (imagery.VectorBase) {
+                    drawing.PushTransform(displayTransform);
+                    drawing.DrawDrawing(map.CaptureBackdrop());
+                    drawing.Pop();
+                }
+                if (imagery.Unlit != null) drawing.DrawImage(imagery.Unlit, bounds);
+                if (imagery.Lit != null) {
+                    drawing.PushOpacity(request.ShadowIntensity);
+                    drawing.DrawImage(imagery.Lit, bounds);
+                    drawing.Pop();
+                }
+            }
+            drawing.PushTransform(displayTransform);
+            map.DrawFrame(drawing, displaySize);
+            drawing.Pop();
+        }
+        token.ThrowIfCancellationRequested();
+        var bitmap = new RenderTargetBitmap(request.Width, request.Height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using (var output = new FileStream(Path.Combine(staging, "frame.png"), FileMode.CreateNew, FileAccess.Write)) encoder.Save(output);
+
+        var console = LunarAtlasScene.ConsoleReadouts(instant, site, geometry);
+        using var metadata = new FileStream(Path.Combine(staging, "frame.json"), FileMode.CreateNew, FileAccess.Write);
+        JsonSerializer.Serialize(metadata, new {
+            width = request.Width, height = request.Height, mode, photo, preview = request.Preview, zoom, maxZoom,
+            backend = imagery.UsedGpu || usedGpuShadow || usedGpuSlopes ? "GPU" : "CPU",
+            photoBackend = !photo ? null : imagery.UsedGpu ? "GPU" : "CPU",
+            shadowBackend = shadow == null ? null : usedGpuShadow ? "GPU" : "CPU",
+            slopeBackend = imagery.Lit == null ? null : usedGpuSlopes ? "GPU" : "CPU",
+            adapter = imagery.UsedGpu ? LunarGpuPhoto.Adapter : usedGpuShadow || usedGpuSlopes ? LunarGpuRelief.Adapter : null,
+            photoFallback = !request.UseGpu || !photo || imagery.UsedGpu ? null : request.Preview ? "Motion preview" :
+                globe ? "Globe photo" : recipeBacked ? "Layer recipe composition" :
+                LunarGpuPhoto.Adapter == null ? "GPU not ready" : "Viewport rendered on CPU",
+            elapsedMs = elapsed.Elapsed.TotalMilliseconds,
+            crop = Rectangle(crop),
+            projection = new { view = Vector(frame.ViewDirection), up = Vector(frame.Up), right = Vector(frame.Right),
+                distanceKm = geometry.ObserverDistanceKm },
+            console = new { ra = console.Ra, dec = console.Dec, alt = console.Alt, az = console.Az, phase = console.Phase },
+            features = map.Targets.Select(hit => new { name = hit.Feature.Name, kind = hit.Feature.Kind,
+                latitude = hit.Feature.Latitude, longitude = hit.Feature.Longitude, diameter = hit.Feature.Diameter,
+                x = hit.Point.X * scale, y = hit.Point.Y * scale, label = hit.Label.IsEmpty ? null : Rectangle(hit.Label, scale) })
+        });
+    }
+
+    private PhotoRaster RenderPhoto(PhotoRequest request, CancellationToken token) {
+        if (previousPhoto is { } known && known.Request == request) return known.Raster;
+        long previousGpuSlopes = LunarGpuRelief.CompletedRenders.Slopes;
+        var image = LunarAtlasScene.RenderPhoto(request.Projection, request.Crop, request.Width, request.Height, token,
+            request.NightVision, hasPolarPhoto, regionalPhoto, request.Contrast, request.Blend,
+            detail: !request.Preview || request.Zoom > 1, useWacPhoto: hasWacPhoto,
+            slopeLighting: request.SlopeLighting, gpuPhoto: request.UseGpu, gpuRelief: request.UseReliefGpu,
+            recipeZoom: request.Zoom, displayGrade: request.Grade);
+        var result = new PhotoRaster(image, LunarGpuRelief.CompletedRenders.Slopes > previousGpuSlopes);
+        previousPhoto = (request, result);
+        return result;
+    }
+
+    private ShadowRaster RenderShadows(ShadowRequest request, CancellationToken token) {
+        if (!request.Crop.IntersectsWith(LunarAtlasScene.FullDisc)) return default;
+        var frame = request.Projection;
+        var diameter = request.FitDiameter;
+        bool overview = frame.IsGlobe || request.Preview || (request.Zoom <= 1.05 && diameter <= LunarAtlasScene.MaxReliefSize);
+        if (overview) {
+            int size = frame.IsGlobe ? LunarAtlasScene.GlobeShadowSize : request.Preview ? LunarAtlasScene.GlobeShadowPreviewSize
+                : LunarAtlasScene.ShadowOverviewResolution(diameter * request.Zoom, request.FullResolution);
+            request = request with { Crop = LunarAtlasScene.FullDisc, Width = size, Height = size, FitDiameter = 0,
+                FullResolution = false, Photo = !frame.IsGlobe && request.Photo, UseGpu = false, ReliefAdapter = null };
+        }
+        if (previousShadow is { } known && known.Request == request) return known.Raster;
+        var result = overview ? ShadowOverview(request, token) : ShadowDetail(request, token);
+        previousShadow = (request, result);
+        return result;
+    }
+
+    private ShadowRaster ShadowOverview(ShadowRequest request, CancellationToken token) {
+        var frame = request.Projection;
+        BitmapSource bitmap;
+        if (request.Preview && frame.IsGlobe) {
+            bitmap = LunarAtlasScene.RotatingGlobeShadow(frame,
+                previousGlobeShadow is { } previous && previous.Zoom == request.Zoom ? previous.Mask : null, token, request.Zoom);
+        } else if (request.Preview || !hasElevation) {
+            bitmap = LunarShadowRelief.Render(frame, LunarAtlasScene.FullDisc, request.Width, request.Height, token,
+                includeTerrain: false, recipeZoom: request.Zoom);
+        } else {
+            bitmap = LunarAtlasScene.ShadowOverview(frame, request.Width, !request.Photo, request.Zoom, token);
+            if (frame.IsGlobe) previousGlobeShadow = (request.Zoom, new(frame, bitmap));
+        }
+        return new(bitmap, LunarAtlasScene.FullDisc, false);
+    }
+
+    private ShadowRaster ShadowDetail(ShadowRequest request, CancellationToken token) {
+        var raster = AtlasRenderCoordinator.ShadowCrop(request.Crop, request.Width, request.Height, request.FullResolution);
+        if (request.UseGpu && LunarGpuRelief.TryRender(request.Projection, raster.Bounds, raster.Width, raster.Height, token) is { } accelerated)
+            return new(accelerated, raster.Bounds, true);
+        var cpu = LunarShadowRelief.Render(request.Projection, raster.Bounds, raster.Width, raster.Height, token,
+            refineEdges: hasElevation, includeSlope: !request.Photo, grazingSunlight: hasElevation,
+            daySideDetail: true, includeTerrain: hasElevation, recipeZoom: request.Zoom);
+        return new(cpu, raster.Bounds, false);
+    }
+
+    private static double[] Rectangle(Rect bounds, double scale = 1) =>
+        [bounds.X * scale, bounds.Y * scale, bounds.Width * scale, bounds.Height * scale];
+    private static float[] Vector(Vector3 vector) => [vector.X, vector.Y, vector.Z];
+
+    private static void Validate(Frame request) {
+        if (request.Action != "render-viewer" || string.IsNullOrEmpty(request.Staging) ||
+            request.Mode is not ("atlas" or "photo" or "globe") ||
+            request.Width is < 32 or > 4096 || request.Height is < 32 or > 4096 || request.Width * request.Height > 9_000_000 ||
+            !Within(request.DisplayScale, .01, 8) || Math.Min(request.Width, request.Height) <= 16 * request.DisplayScale ||
+            !Within(request.Latitude ?? 0, -90, 90) || !Within(request.Longitude ?? 0, -180, 180) ||
+            !Within(request.SiteLatitude, -90, 90) || !Within(request.SiteLongitude, -180, 180) ||
+            !Within(request.SiteElevation, -12000, 12000) || !Within(request.Zoom, .5, 192) ||
+            !Within(request.PanX, -4, 4) || !Within(request.PanY, -4, 4) ||
+            !Within(request.Contrast, .5, 1.5) || !Within(request.Brightness, -1, 1) ||
+            !Within(request.Saturation, 0, 2) || !Within(request.ShadowIntensity, 0, 1) ||
+            !Within(request.OverlayDetail, 0, 1) || request.LabelSize is < 0 or > 7 ||
+            !Within(request.ColorPassthrough, 0, 1) || !Within(request.LuminosityPassthrough, 0, 1) ||
+            !Within(request.DetailPassthrough, 0, 1))
+            throw new InvalidDataException("Viewer scene settings are outside the supported range.");
+
+        static bool Within(double value, double minimum, double maximum) => value >= minimum && value <= maximum;
+    }
+}

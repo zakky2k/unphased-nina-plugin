@@ -6,7 +6,6 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using NINA.Core.Utility;
 using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Features.atlas;
@@ -24,6 +23,8 @@ internal static class LunarGpuRelief {
         (Interlocked.Read(ref completedShadows), Interlocked.Read(ref completedSlopes));
     internal static float? ReadyTwilightIncidence => Volatile.Read(ref loading) is { IsCompletedSuccessfully: true } prepared
         ? prepared.Result.Session?.TwilightIncidence : null;
+    internal static string Adapter => Volatile.Read(ref loading) is { IsCompletedSuccessfully: true } prepared
+        ? prepared.Result.Session?.Adapter : null;
 
     private sealed record Source(LunarAtlasAssets.NasaAsset Asset, string Path, long Bytes, DateTime Written) {
         internal static Source From(LunarAtlasAssets.NasaAsset asset) {
@@ -74,7 +75,7 @@ internal static class LunarGpuRelief {
                 token.ThrowIfCancellationRequested();
                 return mask;
             } catch (Exception ex) when (CanFallback(ex)) {
-                Logger.Error("Unphased reverted to CPU lunar shadows.", ex);
+                LunarRasterDiagnostics.Error("Unphased reverted to CPU lunar shadows.", ex);
                 Retire();
                 loading = Task.FromResult(LoadResult.FromFailure(ex));
                 ReportDriverFailure(ex);
@@ -103,7 +104,7 @@ internal static class LunarGpuRelief {
             }
             return true;
         } catch (Exception ex) when (CanFallback(ex)) {
-            Logger.Error("Unphased could not select GPU lunar elevation. Using CPU.", ex);
+            LunarRasterDiagnostics.Error("Unphased could not select GPU lunar elevation. Using CPU.", ex);
             return false;
         }
     }
@@ -137,15 +138,15 @@ internal static class LunarGpuRelief {
             entered = true;
             var session = new LunarGpuReliefSession(set.Base.Asset, set.Base.Path,
                 set.North?.Asset, set.North?.Path, set.South?.Asset, set.South?.Path, set.PolarMetres, token);
-            Logger.Info("Unphased lunar GPU shadows ready on " + session.Adapter);
+            LunarRasterDiagnostics.Info("Unphased lunar GPU shadows ready on " + session.Adapter);
             return new(session);
         } catch (OperationCanceledException) when (token.IsCancellationRequested) {
             return default;
         } catch (NotSupportedException ex) {
-            Logger.Info("Unphased using CPU lunar relief. " + ex.Message);
+            LunarRasterDiagnostics.Info("Unphased using CPU lunar relief. " + ex.Message);
             return default;
         } catch (Exception ex) when (CanFallback(ex)) {
-            Logger.Error("Unphased could not prepare GPU lunar shadows. Using CPU.", ex);
+            LunarRasterDiagnostics.Error("Unphased could not prepare GPU lunar shadows. Using CPU.", ex);
             if (!token.IsCancellationRequested) ReportDriverFailure(ex);
             return LoadResult.FromFailure(ex);
         } finally {

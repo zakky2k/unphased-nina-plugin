@@ -29,7 +29,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private LunarProjection? projection;
         private Point center;
         private double radius;
-        private bool atlas, night, labels = true, outlines = true, grid, landings = true;
+        private bool atlas, night, labels = true, outlines = true, grid, landings = true, namedFeatures = true;
         private double shadowStrength = 1;
         private bool nightFeatures;
         private Color overlayColour = PlannerPalette.AtlasOverlayDefault.Color, gridColour = PlannerPalette.AtlasGridDefault.Color;
@@ -142,9 +142,10 @@ namespace Zakfo.Unphased.Features.atlas {
         /// </summary>
         internal void SetOverlays(bool grid, double shadowStrength, bool nightFeatures,
             Color overlayColour, Color gridColour, bool invertNight, bool landings,
-            Brush surfaceFill = null, Brush mareFill = null) {
+            Brush surfaceFill = null, Brush mareFill = null, bool namedFeatures = true) {
             this.grid = grid;
             this.landings = landings;
+            this.namedFeatures = namedFeatures;
             if (!landings) {
                 if (selected is { } choice && IsHumanSite(choice.Kind)) selected = null;
                 hitTargets.RemoveAll(target => IsHumanSite(target.Feature.Kind));
@@ -268,11 +269,17 @@ namespace Zakfo.Unphased.Features.atlas {
             resizePreview.SaveAndDraw(drawing, DiskBounds, DrawMap, RenderSize);
         }
 
+        internal void DrawFrame(DrawingContext drawing, Size size) {
+            Measure(size);
+            Arrange(new Rect(size));
+            DrawMap(drawing, false);
+        }
+
         // The detached map reuses the visible styles and selection, with its own cropped
         // layout and catalog drawing. Print shades the rendered ground before adding ink.
         internal LunarVectorMap CopyForPrint() => new() {
             projection = projection, atlas = atlas, night = night, labels = labels, outlines = outlines,
-            grid = grid, landings = landings, nightFeatures = nightFeatures, overlayColour = overlayColour,
+            grid = grid, landings = landings, namedFeatures = namedFeatures, nightFeatures = nightFeatures, overlayColour = overlayColour,
             gridColour = gridColour, surfaceFill = surfaceFill, mareFill = mareFill, invertNight = invertNight,
             nameLevel = nameLevel, outlineLevel = outlineLevel, selected = selected, robbins = robbins,
             labelSize = labelSize, highContrastLabels = highContrastLabels
@@ -323,7 +330,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 }
             }
             // The on-screen pass uses the cached mask. Printing supplies a fresh mask for the paper's crop.
-            if (layer == PrintLayer.All && shadowStrength > 0 && ShadowMask is { } mask) {
+            if (layer == PrintLayer.All && shadowStrength > 0 && (ShadowMask != null || ShadowDetail.HasValue)) {
                 var disk = DiskBounds;
                 drawing.PushOpacity(shadowStrength);
                 if (ShadowDetail is { } detail) {
@@ -331,13 +338,15 @@ namespace Zakfo.Unphased.Features.atlas {
                         detail.Bounds.Width * radius, detail.Bounds.Height * radius);
                     // Refined pixels replace the preview in their rectangle so the
                     // two masks never stack opacity at intermediate slider values.
-                    drawing.PushClip(new CombinedGeometry(GeometryCombineMode.Exclude,
-                        new RectangleGeometry(disk), new RectangleGeometry(bounds)));
-                    drawing.DrawImage(mask, disk);
-                    drawing.Pop();
+                    if (ShadowMask is { } baseMask) {
+                        drawing.PushClip(new CombinedGeometry(GeometryCombineMode.Exclude,
+                            new RectangleGeometry(disk), new RectangleGeometry(bounds)));
+                        drawing.DrawImage(baseMask, disk);
+                        drawing.Pop();
+                    }
                     drawing.DrawImage(detail.Mask, bounds);
                 } else {
-                    drawing.DrawImage(mask, disk);
+                    drawing.DrawImage(ShadowMask, disk);
                 }
                 drawing.Pop();
             }
@@ -394,7 +403,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 bool Landing, FormattedText Text, Rect Chip)>();
             foreach (var feature in Data.Value.Features) {
                 bool isHumanSite = IsHumanSite(feature.Kind);
-                if (isHumanSite && !landings) continue;
+                if (isHumanSite ? !landings : !namedFeatures) continue;
                 bool showLandingSite = isHumanSite;
                 double diameter = radius * feature.Diameter / LunarAtlasGeometry.RadiusKm;
                 // The landing layer follows its own toggle instead of a zoom floor,
@@ -480,7 +489,7 @@ namespace Zakfo.Unphased.Features.atlas {
             double minDiameter = (3 + (1 - outlineLevel) * 22) * LunarAtlasGeometry.RadiusKm / radius;
             double scale = Math.Max(.15, 2 - 2 * outlineLevel);
             double namedFloor = Math.Max(Math.Max(2, 8 * scale), (radius <= fitRadiusPixels * 1.2 ? 26 : 12) * scale);
-            var namedRings = Data.Value.Features.Where(named => named.Kind == "Crater" &&
+            var namedRings = Data.Value.Features.Where(named => namedFeatures && named.Kind == "Crater" &&
                 named.Diameter * radius / LunarAtlasGeometry.RadiusKm >= (named.Major ? 2 : namedFloor) &&
                 (nightFeatures || !IsNightSide(named.Direction, frame)) &&
                 frame.TryProject(named.Direction, out var projected) && bounds.Contains(projected)).ToArray();
