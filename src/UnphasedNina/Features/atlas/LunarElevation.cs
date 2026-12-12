@@ -62,6 +62,7 @@ namespace Zakfo.Unphased.Features.atlas {
             internal int Height { get; }
             internal float HighestKm { get; private set; }
             internal float CellKm => (float)LunarAtlasGeometry.RadiusKm * MathF.Tau / Width;
+            internal ReadOnlySpan<float> OverviewSamples => heights;
 
             // Who owns the caps is the caller's business: Load attaches the pair it owns and Invalidate
             // disposes that pair when the grid is retired, while a deep-zoom grid borrows the pair a render
@@ -329,16 +330,7 @@ namespace Zakfo.Unphased.Features.atlas {
                         opened.Add(reader);
                         return new HeightGrid(reader);
                     }
-                    lock (Gate) {
-                        if (!RecipeOverviews.TryGetValue(asset.Path, out var overview)) {
-                            overview = asset.Tiled
-                                ? LunarRasterCache.ReadPreview(asset.Path, stream =>
-                                    ReadZlib(stream, asset.Cache, asset.Width / 4))
-                                : ReadZlibGrid(asset.Path, asset.Width);
-                            RecipeOverviews.Add(asset.Path, overview);
-                        }
-                        return overview;
-                    }
+                    return ReadRecipeOverview(asset);
                 }
 
                 void AttachCaps(float weight) {
@@ -352,6 +344,18 @@ namespace Zakfo.Unphased.Features.atlas {
             public void Dispose() {
                 foreach (var item in opened) item.Dispose();
                 opened.Clear();
+            }
+        }
+
+        internal static HeightGrid ReadRecipeOverview(LunarAtlasAssets.NasaAsset asset) {
+            lock (Gate) {
+                if (!RecipeOverviews.TryGetValue(asset.Path, out var overview)) {
+                    overview = asset.Tiled
+                        ? LunarRasterCache.ReadPreview(asset.Path, stream => ReadZlib(stream, asset.Cache, asset.Width / 4))
+                        : ReadZlibGrid(asset.Path, asset.Width);
+                    RecipeOverviews.Add(asset.Path, overview);
+                }
+                return overview;
             }
         }
 

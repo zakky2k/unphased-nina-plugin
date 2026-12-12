@@ -1,0 +1,78 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.IO;
+using System.Text.Json;
+using NINA.Astrometry;
+using NUnit.Framework;
+using Zakfo.Unphased.Core;
+using Zakfo.Unphased.Features.planner;
+
+namespace Zakfo.Unphased.Tests.Features.planner;
+
+public class StandaloneNightPlannerTests {
+    private static JsonElement Plan(string date, int nights, double latitude = 50.0755, string zone = "Europe/Prague") {
+        var input = JsonSerializer.Serialize(new {
+            Date = date, Nights = nights, TimeZone = zone, SiteLatitude = latitude, SiteLongitude = 14.4378, SiteElevation = 0,
+            Planets = new[] { "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune" },
+            Targets = new[] { new { Name = "M 42", RaHours = 5.588, DecDegrees = -5.39 } }
+        });
+        return JsonSerializer.Deserialize<JsonElement>(StandaloneNightPlanner.Compute(input, CancellationToken.None));
+    }
+
+    [TestCase("2026-03-29",23)]
+    [TestCase("2026-10-25",25)]
+    public void NightEndingDateAndDstSeamsMatchPlugin(string date, int localDayLength) {
+        var result = Plan(date,2);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Prague");
+        var morning = DateTime.ParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var noon = NightFrame.NoonForMorning(morning,zone);
+        var secondNoon = NightFrame.NoonForMorning(morning.AddDays(1),zone);
+        Assert.That((secondNoon-noon).TotalHours,Is.EqualTo(localDayLength));
+        var expected = new NightCalculator(new Site(50.0755,14.4378),zone).Compute(noon);
+        var expectedRow = new NightRowVM(expected);
+        var rows = result.GetProperty("rows");
+        Assert.That(rows.GetArrayLength(),Is.EqualTo(2));
+        Assert.That(rows[0].GetProperty("date").GetString(),Is.EqualTo(date));
+        Assert.That(rows[0].GetProperty("sunset").GetDateTimeOffset(),Is.EqualTo(expected.Sunset));
+        Assert.That(rows[0].GetProperty("moonlessMinutes").GetInt32(),Is.EqualTo(NightRowVM.WholeMinutes(
+            expectedRow.MoonlessDarkIntervals.Sum(i => i.End-i.Start))));
+        var times = result.GetProperty("times").EnumerateArray().Select(e=>e.GetDateTimeOffset()).ToArray();
+        Assert.That(times[0],Is.EqualTo(noon));
+        Assert.That(times.Count(t => t==secondNoon),Is.EqualTo(1));
+        Assert.That(times.Zip(times.Skip(1), (a,b) => (b-a).TotalMinutes), Is.All.EqualTo(10));
+        Assert.That(result.GetProperty("tracks").GetArrayLength(),Is.EqualTo(8));
+        Assert.That(result.GetProperty("tracks").EnumerateArray().Select(t=>t.GetProperty("altitudes").GetArrayLength()),
+            Is.All.EqualTo(times.Length));
+        Assert.That(result.GetProperty("moon").GetArrayLength(),Is.EqualTo(times.Length));
+        Assert.That(result.GetProperty("sun")[0].GetDouble(),Is.EqualTo(expected.SunSeries[0].Altitude));
+    }
+
+    [Test]
+    public void PolarAndInvalidInputsAreReported() {
+        var result = Plan("2026-06-22",1,latitude:89);
+        Assert.That(result.GetProperty("warning").GetString(),Does.Contain("no sunset-to-sunrise"));
+        Assert.That(result.GetProperty("rows").GetArrayLength(),Is.Zero);
+        Assert.That(result.GetProperty("times").GetArrayLength(),Is.Zero);
+        Assert.Throws<InvalidDataException>(()=>Plan("2026-01-28",8));
+        Assert.Throws<InvalidDataException>(()=>Plan("2026-01-28",1,zone:"missing-planet-zone"));
+    }
+
+    [Test, NonParallelizable, Apartment(ApartmentState.STA), Explicit("Requires the installed N.I.N.A. NOVAS, SOFA and JPLEPH files.")]
+    public void StandaloneTracksMatchNinaNovasAndSofa() {
+        WpfHost.Ensure();
+        var result = Plan("2026-11-27", 1);
+        var site = new Site(50.0755, 14.4378);
+        var instant = new DateTimeOffset(2026, 11, 26, 23, 0, 0, TimeSpan.Zero);
+        var times = result.GetProperty("times").EnumerateArray().Select(e => e.GetDateTimeOffset()).ToArray();
+        int index = Array.IndexOf(times, instant);
+        Assert.That(index, Is.GreaterThanOrEqualTo(0));
+        var target = new FramingTarget("M 42", "M 42", 5.588, -5.39);
+        foreach (var track in result.GetProperty("tracks").EnumerateArray()) {
+            string name = track.GetProperty("name").GetString();
+            double native = name == target.Name ? OverlayEphemeris.TargetAltitude(target, site, instant)
+                : OverlayEphemeris.PlanetAltitude(Enum.Parse<NOVAS.Body>(name), site, instant);
+            Assert.That(track.GetProperty("altitudes")[index].GetDouble(), Is.EqualTo(native).Within(.05), name);
+        }
+    }
+}

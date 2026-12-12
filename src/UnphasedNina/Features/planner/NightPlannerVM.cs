@@ -574,10 +574,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// The night frame pivot follows the Unphased convention: local noon of (day - 1
         /// day), so the frame covers the night that starts on that day's evening.
         /// </summary>
-        internal static DateTimeOffset FrameNoonFor(DateTime day, TimeZoneInfo tz) {
-            var localNoon = new DateTime(day.Year, day.Month, day.Day, 12, 0, 0) - TimeSpan.FromDays(1);
-            return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localNoon, tz), TimeSpan.Zero);
-        }
+        internal static DateTimeOffset FrameNoonFor(DateTime day, TimeZoneInfo tz) => NightFrame.NoonForMorning(day, tz);
 
         /// <summary>Site the currently shown nights were computed for (null before first compute).</summary>
         public Site? ComputedSite => computedSite;

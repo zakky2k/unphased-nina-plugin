@@ -25,6 +25,15 @@ internal static class LunarGpuRelief {
         ? prepared.Result.Session?.TwilightIncidence : null;
     internal static string Adapter => Volatile.Read(ref loading) is { IsCompletedSuccessfully: true } prepared
         ? prepared.Result.Session?.Adapter : null;
+    internal static ulong ResidentTerrainBytes => Volatile.Read(ref loading) is { IsCompletedSuccessfully: true } prepared
+        ? prepared.Result.Session?.TerrainBytes ?? 0 : 0;
+
+    internal static LunarAtlasAssets.NasaAsset ViewerRecipeElevation(LunarLayerRecipe recipe) =>
+        recipe?.Terrain is [{ Start: 0, End: 0 } terrain]
+        && recipe.ArchiveLayers?.Any(LunarArchiveRasterSet.IsTerrain) != true
+        && LunarAtlasAssets.SelectedPolar() == null
+            ? LunarAtlasAssets.ElevationOptions.FirstOrDefault(asset => !asset.Tiled && asset.Cache == terrain.File)
+            : null;
 
     private sealed record Source(LunarAtlasAssets.NasaAsset Asset, string Path, long Bytes, DateTime Written) {
         internal static Source From(LunarAtlasAssets.NasaAsset asset) {
@@ -41,25 +50,30 @@ internal static class LunarGpuRelief {
             ? new(null, Environment.TickCount64 + 5000) : default;
     }
 
-    internal static BitmapSource TryRender(LunarProjection frame, Rect bounds, int width, int height, CancellationToken token) {
-        var bitmap = TryCompute(frame, bounds, width, height, token, session => session.Render(frame, bounds, width, height));
+    internal static BitmapSource TryRender(LunarProjection frame, Rect bounds, int width, int height, CancellationToken token,
+        LunarAtlasAssets.NasaAsset recipeElevation = null) {
+        var bitmap = TryCompute(frame, bounds, width, height, token, recipeElevation, session => session.Render(frame, bounds, width, height));
         if (bitmap != null) Interlocked.Increment(ref completedShadows);
         return bitmap;
     }
 
-    internal static uint[] TryRenderSlopes(LunarProjection frame, Rect bounds, int width, int height, CancellationToken token) {
-        var gains = TryCompute(frame, bounds, width, height, token, session => session.RenderSlopes(frame, bounds, width, height));
+    internal static uint[] TryRenderSlopes(LunarProjection frame, Rect bounds, int width, int height, CancellationToken token,
+        LunarAtlasAssets.NasaAsset recipeElevation = null) {
+        var gains = TryCompute(frame, bounds, width, height, token, recipeElevation, session => session.RenderSlopes(frame, bounds, width, height));
         if (gains != null) Interlocked.Increment(ref completedSlopes);
         return gains;
     }
 
-    internal static void Warm() {
+    internal static void Warm() => Warm(null);
+
+    internal static void Warm(LunarAtlasAssets.NasaAsset recipeElevation) {
         lock (Gate) {
-            PrepareIfNeeded();
+            PrepareIfNeeded(recipeElevation);
         }
     }
 
     private static T TryCompute<T>(LunarProjection frame, Rect bounds, int width, int height, CancellationToken token,
+        LunarAtlasAssets.NasaAsset recipeElevation,
         Func<LunarGpuReliefSession, T> compute) where T : class {
         token.ThrowIfCancellationRequested();
         if (width > 4096 || height > 4096 || !frame.MayContainSunAbove(bounds, -.26f)
@@ -68,7 +82,7 @@ internal static class LunarGpuRelief {
 
         lock (Gate) {
             token.ThrowIfCancellationRequested();
-            if (!PrepareIfNeeded() || loading is not { IsCompletedSuccessfully: true } prepared
+            if (!PrepareIfNeeded(recipeElevation) || loading is not { IsCompletedSuccessfully: true } prepared
                 || prepared.Result.Session is not { } session) return null;
             try {
                 var mask = compute(session);
@@ -84,15 +98,16 @@ internal static class LunarGpuRelief {
         }
     }
 
-    private static bool PrepareIfNeeded() {
+    private static bool PrepareIfNeeded(LunarAtlasAssets.NasaAsset recipeElevation) {
         try {
-            if (LunarAtlasAssets.Selected(true) is not { Tiled: true } elevation) {
+            var elevation = recipeElevation ?? LunarAtlasAssets.Selected(true);
+            if (elevation == null || (!elevation.Tiled && recipeElevation == null)) {
                 Retire();
                 active = null;
                 loading = null;
                 return false;
             }
-            var caps = LunarAtlasAssets.SelectedPolar();
+            var caps = recipeElevation == null ? LunarAtlasAssets.SelectedPolar() : null;
             var input = new InputSet(Source.From(elevation), caps == null ? null : Source.From(caps.North),
                 caps == null ? null : Source.From(caps.South), caps?.PixelMetres ?? 0);
             if (input != active || (loading is { IsCompletedSuccessfully: true } && loading.Result.CanRetry)) {
@@ -165,6 +180,7 @@ internal sealed class LunarGpuReliefSession : IDisposable {
     private readonly float cellKm, peak, capPitch, twilight;
     internal float TwilightIncidence => twilight;
     internal string Adapter => device.Adapter;
+    internal ulong TerrainBytes { get; }
 
     internal LunarGpuReliefSession(LunarAtlasAssets.NasaAsset elevation, string path,
         LunarAtlasAssets.NasaAsset north, string northPath, LunarAtlasAssets.NasaAsset south, string southPath, int polarMetres,
@@ -175,10 +191,17 @@ internal sealed class LunarGpuReliefSession : IDisposable {
         capSize = north?.Width ?? 0;
         capPitch = polarMetres / 1000f;
         using var shader = new StreamReader(typeof(LunarGpuReliefSession).Assembly.GetManifestResourceStream("LunarAtlas.GpuShadow.hlsl"));
-        var terrainBytes = 2UL * ((ulong)demWidth * (ulong)demHeight + 2UL * (ulong)capSize * (ulong)capSize);
-        device = new LunarGpuShadowDevice(shader.ReadToEnd(), terrainBytes);
+        bool floatOverview = !elevation.Tiled;
+        TerrainBytes = (floatOverview ? sizeof(float) : 2UL) * (ulong)demWidth * (ulong)demHeight
+            + 4UL * (ulong)capSize * (ulong)capSize;
+        device = new LunarGpuShadowDevice(shader.ReadToEnd(), TerrainBytes, floatOverview);
         try {
-            peak = Upload(0, path, elevation, token);
+            if (floatOverview) {
+                var overview = LunarElevation.ReadRecipeOverview(elevation);
+                token.ThrowIfCancellationRequested();
+                device.UploadOverview(overview.OverviewSamples, demWidth, demHeight);
+                peak = overview.HighestKm;
+            } else peak = Upload(0, path, elevation, token);
             if (capSize > 0) {
                 peak = Math.Max(peak, Upload(1, northPath, north, token));
                 peak = Math.Max(peak, Upload(2, southPath, south, token));

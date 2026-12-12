@@ -11,15 +11,18 @@ internal unsafe sealed class LunarGpuShadowDevice : IDisposable {
     private readonly nint[] terrains = new nint[3], views = new nint[4];
     internal string Adapter { get; }
 
-    internal LunarGpuShadowDevice(string code, ulong terrainBytes) {
+    internal LunarGpuShadowDevice(string code, ulong terrainBytes, bool floatOverview = false) {
         try {
             Adapter = CreateDevice(out device, out context, out memoryAdapter, out ulong dedicatedBytes);
             if (!TryQueryMemory(memoryAdapter, out var memory) || memory.CurrentUsage > Math.Min(dedicatedBytes, memory.Budget)
                 || Math.Min(dedicatedBytes, memory.Budget) - memory.CurrentUsage < terrainBytes + (128UL << 20))
                 throw new OutOfMemoryException("Insufficient local GPU memory for the selected lunar elevation maps.");
-            shader = Compile(device, code, "main");
-            refineShader = Compile(device, code, "refine");
-            slopeShader = Compile(device, code, "slopes");
+            if (floatOverview) code = "#define FLOAT_OVERVIEW\n" + code;
+            // The compact Viewer grid dispatches quickly at the default optimization level.
+            // Higher optimization substantially delays the first GPU frame when opening a cache.
+            shader = Compile(device, code, "main", optimizeForThroughput: !floatOverview);
+            refineShader = Compile(device, code, "refine", optimizeForThroughput: !floatOverview);
+            slopeShader = Compile(device, code, "slopes", optimizeForThroughput: !floatOverview);
         } catch {
             Dispose();
             throw;
@@ -33,6 +36,14 @@ internal unsafe sealed class LunarGpuShadowDevice : IDisposable {
             terrains[index] = Texture(device, width / 2, height, R32Uint, ShaderResource, usage: 1,
                 data: bytes, pitch: width * 2);
         views[index] = View(device, terrains[index]);
+    }
+
+    internal void UploadOverview(ReadOnlySpan<float> heights, int width, int height) {
+        if (heights.Length != width * height) throw new ArgumentException("Expected one float height per sample.");
+        fixed (float* samples = heights)
+            terrains[0] = Texture(device, width, height, R32Uint, ShaderResource, usage: 1,
+                data: samples, pitch: width * sizeof(float));
+        views[0] = View(device, terrains[0]);
     }
 
     internal uint[] Render(ReadOnlySpan<float> constants, int width, int height, bool slopes = false) {

@@ -187,9 +187,11 @@ internal static unsafe class LunarD3D11 {
         }
     }
 
-    internal static nint Compile(nint device, string code, string entry) {
+    internal static nint Compile(nint device, string code, string entry, bool optimizeForThroughput = true) {
         var bytes = Encoding.UTF8.GetBytes(code);
-        int hr = D3DCompile(bytes, (nuint)bytes.Length, null, 0, 0, entry, "cs_5_0", 0x8000, 0, out nint blob, out nint errors);
+        const uint optimizationLevel3 = 0x8000;
+        int hr = D3DCompile(bytes, (nuint)bytes.Length, null, 0, 0, entry, "cs_5_0",
+            optimizeForThroughput ? optimizationLevel3 : 0, 0, out nint blob, out nint errors);
         try {
             if (hr < 0 && errors != 0)
                 throw new InvalidOperationException(Marshal.PtrToStringAnsi((nint)BlobData(errors)));

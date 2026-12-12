@@ -12,7 +12,7 @@ cbuffer Scene : register(b0) {
     float4 camera;    // distance, tangent, step, highest km
     float4 shape;     // output width/height, DEM width/height
     float4 settings;  // radius datum, lunar radius, near reach, near field enabled
-    float4 polar;     // cap size, pitch, twilight min incidence, slope shading
+    float4 polar;     // cap size, pitch, twilight min incidence
 };
 static const float Pi = 3.14159265358979323846;
 static const float Solar = .00465;
@@ -36,8 +36,13 @@ float PreciseAtan2(float y, float x) {
 float Node(int2 p) {
     int w = (int)shape.z;
     int x = (p.x + w) % w;
-    uint pair = elevation.Load(int3(x / 2, clamp(p.y, 0, (int)shape.w - 1), 0));
+    int y = clamp(p.y, 0, (int)shape.w - 1);
+#ifdef FLOAT_OVERVIEW
+    return asfloat(elevation.Load(int3(x, y, 0)));
+#else
+    uint pair = elevation.Load(int3(x / 2, y, 0));
     return ((pair >> ((x & 1) * 16)) & 65535) * .0005;
+#endif
 }
 
 float CapNode(int2 p, bool north) {
@@ -58,7 +63,13 @@ float CapHeight(float latitude, float longitude) {
         lerp(CapNode(cell + int2(0,1), north), CapNode(cell + 1, north), f.x), f.y);
 }
 
-float CapWeight(float v) { return polar.x > 0 ? smoothstep(75, 79, abs((.5 - v) * 180)) : 0; }
+float CapWeight(float v) {
+#ifdef FLOAT_OVERVIEW
+    return 0;
+#else
+    return polar.x > 0 ? smoothstep(75, 79, abs((.5 - v) * 180)) : 0;
+#endif
+}
 
 float HeightUv(float u, float v) {
     float2 pos = float2(u * shape.z - .5, clamp(v * shape.w - .5, 0.0, shape.w - 1));

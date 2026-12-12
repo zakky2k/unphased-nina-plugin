@@ -63,6 +63,7 @@ internal sealed unsafe class LunarGpuPhotoTileCache(nint device, nint context, u
         var pageSlots = new uint[tableEntries];
         var versions = new Dictionary<int, LunarPhotoSourceVersion>();
         var missing = new List<(int Page, LunarGpuPhotoGrid Grid, TileKey Key)>();
+        int viewportHits = 0;
         long current = ++frame;
         for (int i = 0; i < requestedPages.Length; i++) {
             uint remaining = requestedPages[i];
@@ -77,6 +78,7 @@ internal sealed unsafe class LunarGpuPhotoTileCache(nint device, nint context, u
                 }
                 var key = new TileKey(version, x, y);
                 if (viewport.TryGetValue(key, out int slot)) {
+                    viewportHits++;
                     slots[slot] = new(key, current);
                     pageSlots[page] = (uint)slot + 1;
                     if (history.TryGetValue(key, out var saved)) saved.Bank.Used = current;
@@ -111,16 +113,19 @@ internal sealed unsafe class LunarGpuPhotoTileCache(nint device, nint context, u
         }
 
         int historyLimit = (limit - slots.Length) / BankSize;
+        ulong uploadBytes = 0;
         foreach (var load in loads) {
             token.ThrowIfCancellationRequested();
             var tile = load.Grid.ReadTile(load.Key.X, load.Key.Y);
             if (tile.Width is <= 0 or > TileSide || tile.Height is <= 0 or > TileSide || tile.Pixels.Length != tile.Width * tile.Height)
                 throw new InvalidDataException("A GPU photo tile has unexpected dimensions.");
             UploadTile(context, drawTexture, load.Slot, tile.Pixels, tile.Width, tile.Height);
+            uploadBytes += (ulong)tile.Pixels.Length * sizeof(uint);
             CommitDrawSlot(load.Slot, load.Key, current);
             if (historyLimit > 0) SaveTile(load, historyLimit, current);
         }
-        stats = new(needed, loads.Count, HistoryHits: copies, MemoryLimitMiB: limit, AllocatedMiB: AllocatedSlots);
+        stats = new(needed, loads.Count, HistoryHits: copies, MemoryLimitMiB: limit, AllocatedMiB: AllocatedSlots,
+            ViewportHits: viewportHits, UploadBytes: uploadBytes);
         return pageSlots;
     }
 

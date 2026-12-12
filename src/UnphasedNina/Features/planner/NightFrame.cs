@@ -18,6 +18,11 @@ namespace Zakfo.Unphased.Features.planner {
     /// the phase glyph all describe the night the user picked, not the whole frame.
     /// </summary>
     public static class NightFrame {
+        internal static DateTimeOffset NoonForMorning(DateTime day, TimeZoneInfo zone) {
+            var localNoon = day.Date.AddDays(-1).AddHours(12);
+            return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localNoon, DateTimeKind.Unspecified), zone);
+        }
+
         /// <summary>
         /// The payload the chart draws at the given zoom: the selected night itself
         /// when zoomed to one night, otherwise that night plus the following

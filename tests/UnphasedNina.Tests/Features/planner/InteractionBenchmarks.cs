@@ -124,7 +124,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }, loadPlanner: true);
 
         [Test, Explicit("Replays a fixed drag on Photo Globe at 200% zoom with Compact - MedDetail.")]
-        public void BenchmarkPhotoGlobeRotation() => RunInteractionBenchmark((panel, _, atlas) => {
+        public void BenchmarkPhotoGlobeRotation() => MeasurePhotoGlobeRotation(requireCompact: true);
+
+        [Test, Explicit("Replay the same rotation on the saved detailed cache specified by UNPHASED_LUNAR_PERF_CACHE.")]
+        public void BenchmarkSavedCachePhotoGlobeRotation() => MeasurePhotoGlobeRotation(requireCompact: false);
+
+        private void MeasurePhotoGlobeRotation(bool requireCompact) => RunInteractionBenchmark((panel, _, atlas) => {
             panel.ShowAtlasCommand.Execute(null);
             panel.AtlasInstant = InteractionInstant;
             WaitInteraction(() => atlas.Map.ShadowMask != null, atlas, "initial Atlas frame");
@@ -177,10 +182,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 new("Photo Globe 200% preview frames", counts.ToArray(), "frames"),
                 new("Photo Globe 200% release to settled", settled.ToArray()),
             ];
-        }, loadPlanner: false);
+        }, loadPlanner: false, requireCompact: requireCompact);
 
         private void RunInteractionBenchmark(Func<PlannerDockableVM, FrameworkElement, LunarAtlasView, IReadOnlyList<InteractionSamples>> measure,
-            bool loadPlanner) {
+            bool loadPlanner, bool requireCompact = true) {
             var cache = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_PERF_CACHE")
                 ?? throw new InvalidOperationException("Set UNPHASED_LUNAR_PERF_CACHE to Compact - MedDetail.");
             var output = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_ACCEL_OUTPUT")
@@ -190,8 +195,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var target = HwndSource.FromHwnd(new WindowInteropHelper(host).Handle).CompositionTarget;
             var previousMode = target.RenderMode;
             try {
-                Assert.That(LunarAtlasAssets.Selected(false)?.Cache, Is.AnyOf("color-8k.jpg", "color-16k.jpg"));
-                Assert.That(LunarAtlasAssets.Selected(true)?.Cache, Is.EqualTo("elevation-16.zlib"));
+                if (requireCompact) {
+                    Assert.That(LunarAtlasAssets.Selected(false)?.Cache, Is.AnyOf("color-8k.jpg", "color-16k.jpg"));
+                    Assert.That(LunarAtlasAssets.Selected(true)?.Cache, Is.EqualTo("elevation-16.zlib"));
+                } else {
+                    Assert.That(LunarAtlasAssets.HasPhotoCache, Is.True, "The selected cache must contain photography.");
+                }
                 target.RenderMode = RenderMode.SoftwareOnly;
                 var dpi = VisualTreeHelper.GetDpi(host);
                 host.Width = (InteractionWidth + 48) / dpi.DpiScaleX;

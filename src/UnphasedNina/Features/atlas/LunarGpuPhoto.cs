@@ -16,9 +16,11 @@ internal static class LunarGpuPhoto {
     private static int sourceRevision;
     private static long retryAfter;
     private static long completedFrames;
+    private static long attemptedFrames;
     internal static event Action DriverFailed;
     internal static LunarGpuPhotoStatistics LastFrame { get; private set; }
     internal static long CompletedFrames => Interlocked.Read(ref completedFrames);
+    internal static long AttemptedFrames => Interlocked.Read(ref attemptedFrames);
     internal static int SourceRevision => Volatile.Read(ref sourceRevision);
     internal static int AvailableMemoryMiB => Volatile.Read(ref preparation) is { IsCompletedSuccessfully: true } prepared
         && Environment.TickCount64 >= Volatile.Read(ref retryAfter) ? prepared.Result?.MemoryLimitMiB ?? 0 : 0;
@@ -49,6 +51,7 @@ internal static class LunarGpuPhoto {
             token.ThrowIfCancellationRequested();
             preparation ??= StartPreparation();
             if (!preparation.IsCompletedSuccessfully || preparation.Result == null || Environment.TickCount64 < retryAfter) return null;
+            Interlocked.Increment(ref attemptedFrames);
             var device = preparation.Result;
             try {
                 using var sources = new LunarGpuPhotoSources(overview, detail, tone, wac, polar, regional, reduction, broad, calibration);

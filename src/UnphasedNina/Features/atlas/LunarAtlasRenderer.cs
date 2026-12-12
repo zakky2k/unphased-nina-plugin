@@ -75,29 +75,33 @@ namespace Zakfo.Unphased.Features.atlas {
             ReliefKernel relief = ReliefKernel.Legacy, LunarPolarPhoto polarPhoto = null,
             byte[] polarContribution = null, ILunarRegionalPhoto regionalPhoto = null, LunarWacPhoto wacPhoto = null,
             bool daySideDetail = false, bool gpuRelief = false, bool gpuPhoto = false, LunarPhotoBlend? blend = null,
-            float detailFloor = 0, bool requireGpuPhoto = false, double recipeZoom = 1, LunarPhotoTone.Grade? displayGrade = null) {
+            float detailFloor = 0, bool requireGpuPhoto = false, double recipeZoom = 1,
+            LunarPhotoTone.Grade? displayGrade = null, bool allowViewerRecipeGpu = false,
+            LunarAtlasAssets.NasaAsset viewerRecipeElevation = null) {
             var recipe = LunarLayerRecipe.Active;
             if (recipe != null) {
                 if (requireGpuPhoto) return default;
-                gpuPhoto = gpuRelief = false;
+                gpuPhoto &= allowViewerRecipeGpu;
+                gpuRelief &= viewerRecipeElevation != null;
             }
             if (daySideDetail && !projection.MayContainSunAbove(bounds, detailFloor))
                 return requireGpuPhoto ? default
                     : RenderPhoto(projection, bounds, width, height, token, nightVision, null, null,
                         contrast: contrast, recipeZoom: recipeZoom, displayGrade: displayGrade);
             var lightingGains = gpuRelief && detail && daySideDetail && !projection.IsGlobe && relief == ReliefKernel.Legacy
-                ? LunarGpuRelief.TryRenderSlopes(projection, bounds, width, height, token) : null;
+                ? LunarGpuRelief.TryRenderSlopes(projection, bounds, width, height, token, viewerRecipeElevation) : null;
             if (lightingGains != null)
                 return RenderPhoto(projection, bounds, width, height, token, nightVision, null, null,
                     detail, contrast, relief, polarPhoto, polarContribution, regionalPhoto, wacPhoto, daySideDetail,
-                    lightingGains, gpuPhoto, blend, detailFloor, requireGpuPhoto, displayGrade: displayGrade);
+                    lightingGains, gpuPhoto, blend, detailFloor, requireGpuPhoto, recipeZoom, displayGrade: displayGrade,
+                    allowViewerRecipeGpu: allowViewerRecipeGpu);
             using var terrain = recipe?.UsesSphericalTerrain == true ? null : new LunarElevation.RenderTerrain(recipeZoom,
                 Math.Min(bounds.Width / width, bounds.Height / height), detail);
             return RenderPhoto(projection, bounds, width, height, token, nightVision, null,
                 terrain?.Grid,
                 detail, contrast, relief, polarPhoto, polarContribution, regionalPhoto, wacPhoto, daySideDetail,
                 gpuPhoto: gpuPhoto, blend: blend, detailFloor: detailFloor, requireGpuPhoto: requireGpuPhoto, recipeZoom: recipeZoom,
-                displayGrade: displayGrade);
+                displayGrade: displayGrade, allowViewerRecipeGpu: allowViewerRecipeGpu);
         }
 
         internal static PhotoFrame RenderPhoto(LunarProjection projection, Rect bounds, int width, int height,
@@ -107,7 +111,7 @@ namespace Zakfo.Unphased.Features.atlas {
             LunarWacPhoto wacPhoto = null, bool daySideDetail = false, uint[] lightingGains = null, bool gpuPhoto = false,
             LunarPhotoBlend? blend = null, float detailFloor = 0, bool requireGpuPhoto = false, double recipeZoom = 1,
             bool applyRecipeTone = true, LunarPhotoTone.Grade? displayGrade = null, bool allowGlobeGpu = false,
-            bool allowPreviewRecipeGpu = false) {
+            bool allowPreviewRecipeGpu = false, bool allowViewerRecipeGpu = false) {
             token.ThrowIfCancellationRequested();
             var recipe = source == null ? LunarLayerRecipe.Active : null;
             var grade = applyRecipeTone ? recipe?.Tone?.CreateGrade() : null;
@@ -150,25 +154,27 @@ namespace Zakfo.Unphased.Features.atlas {
             var calibration = !vectorBase && hasOverlays && blend.HasValue
                 ? LunarPhotoCalibration.For(composition == null ? texture.DetailAsset : composition.ReferenceAsset)
                 : null;
-            // Preview recipes can use the existing regional shader when a single ungraded
-            // global source supplies both the base and brightness reference.
-            bool previewRecipeGpu = allowPreviewRecipeGpu && !applyRecipeTone && !daySideDetail && blend.HasValue
+            // The regional shader blends one global source with WAC and native Kaguya.
+            // A different reference, per-layer tone or additional regional rasters need the CPU compositor.
+            bool singleSourceGpu = (allowViewerRecipeGpu || (allowPreviewRecipeGpu && !applyRecipeTone && !daySideDetail)) && blend.HasValue
                 && archivePhoto == null && composition is { CanProjectSingleSource: true }
                 && wacGrade == null && kaguyaGrade == null;
-            var projected = !vectorBase && (composition == null || previewRecipeGpu) && detail && gpuPhoto && polarContribution == null
+            bool postGrade = grade != null || displayGrade != null;
+            var projected = !vectorBase && (composition == null || singleSourceGpu) && detail && gpuPhoto && polarContribution == null
                 ? LunarGpuPhoto.TryRender(projection, bounds, width, height, texture,
-                    previewRecipeGpu ? composition.GpuDetail : asset, blend.HasValue ? contrastTone : tone,
-                    wacPhoto, polarPhoto, regionalPhoto, regionalReduction, daySideDetail, nightVision && displayGrade == null, token, blend,
+                    singleSourceGpu ? composition.GpuDetail : asset, blend.HasValue ? contrastTone : tone,
+                    wacPhoto, polarPhoto, regionalPhoto, regionalReduction, daySideDetail, nightVision && !postGrade, token, blend,
                     filterDegrees, broadNasa, calibration, detailFloor, allowGlobeGpu)
                 : null;
             if (requireGpuPhoto && projected == null) return default;
-            if (projected != null && displayGrade is { } display) {
+            if (projected != null && postGrade) {
                 var raw = MemoryMarshal.AsBytes(projected.AsSpan());
                 for (int y = 0; y < height; y++) {
                     token.ThrowIfCancellationRequested();
                     int row = y * width * 4;
                     for (int i = row; i < row + 4 * width; i += 4) {
-                        display.Apply(raw, i);
+                        grade?.Apply(raw, i);
+                        displayGrade?.Apply(raw, i);
                         if (nightVision) ApplyNightVision(raw, i);
                     }
                 }

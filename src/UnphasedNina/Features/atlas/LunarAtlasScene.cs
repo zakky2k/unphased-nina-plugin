@@ -59,7 +59,8 @@ internal static class LunarAtlasScene {
         int width, int height, CancellationToken token, bool nightVision, bool usePolarPhoto,
         LunarRegionalPhoto regionalPhoto, double contrast, LunarPhotoBlend blend, bool detail = false,
         bool useWacPhoto = false, bool slopeLighting = true, bool gpuRelief = false, bool gpuPhoto = false,
-        float detailFloor = 0, bool requireGpuPhoto = false, double recipeZoom = 1, LunarPhotoTone.Grade? displayGrade = null) {
+        float detailFloor = 0, bool requireGpuPhoto = false, double recipeZoom = 1, LunarPhotoTone.Grade? displayGrade = null,
+        bool allowViewerRecipeGpu = false, LunarAtlasAssets.NasaAsset viewerRecipeElevation = null) {
         bool includeDetail = frame.MayContainSunAbove(bounds, detailFloor);
         bool wacActive = includeDetail && blend.Wac > 0;
         using var polar = wacActive && usePolarPhoto ? LunarPolarPhoto.TryOpenInstalled() : null;
@@ -70,11 +71,13 @@ internal static class LunarAtlasScene {
             return LunarAtlasRenderer.RenderPhoto(frame, bounds, width, height, token, nightVision, null, null,
                 detail: detail && includeDetail, contrast: contrast, polarPhoto: polar, regionalPhoto: regional,
                 wacPhoto: wac, daySideDetail: !frame.IsGlobe && includeDetail, gpuPhoto: gpuPhoto, blend: blend,
-                detailFloor: detailFloor, requireGpuPhoto: requireGpuPhoto, recipeZoom: recipeZoom, displayGrade: displayGrade);
+                detailFloor: detailFloor, requireGpuPhoto: requireGpuPhoto, recipeZoom: recipeZoom, displayGrade: displayGrade,
+                allowGlobeGpu: allowViewerRecipeGpu, allowViewerRecipeGpu: allowViewerRecipeGpu);
         return LunarAtlasRenderer.RenderWithSlopeLighting(frame, bounds, width, height, token, nightVision,
             detail: detail, contrast: contrast, polarPhoto: polar, regionalPhoto: regional, wacPhoto: wac,
             daySideDetail: true, gpuRelief: gpuRelief, gpuPhoto: gpuPhoto, blend: blend,
-            detailFloor: detailFloor, requireGpuPhoto: requireGpuPhoto, recipeZoom: recipeZoom, displayGrade: displayGrade);
+            detailFloor: detailFloor, requireGpuPhoto: requireGpuPhoto, recipeZoom: recipeZoom, displayGrade: displayGrade,
+            allowViewerRecipeGpu: allowViewerRecipeGpu, viewerRecipeElevation: viewerRecipeElevation);
     }
 
     internal static (string Ra, string Dec, string Alt, string Az, string Phase) ConsoleReadouts(

@@ -9,7 +9,8 @@ namespace Zakfo.Unphased.Features.atlas;
 
 internal readonly record struct LunarGpuPhotoStatistics(int RequestedTiles, int UploadedTiles,
     double VisibilityMs = 0, double PageLoadMs = 0, double DrawMs = 0,
-    int HistoryHits = 0, int MemoryLimitMiB = 0, int AllocatedMiB = 0);
+    int HistoryHits = 0, int MemoryLimitMiB = 0, int AllocatedMiB = 0, int ViewportHits = 0,
+    ulong UploadBytes = 0, ulong ReadbackBytes = 0, ulong AdapterUsageBytes = 0, ulong AdapterBudgetBytes = 0);
 
 internal sealed unsafe class LunarGpuPhotoDevice : IDisposable {
     private const int TableSide = 1024;
@@ -89,7 +90,8 @@ internal sealed unsafe class LunarGpuPhotoDevice : IDisposable {
             int limit = TrimCache();
             var pageSlots = cache.Populate(sources, pages, checked(slotRows * TableSide), limit, token, out var stats);
             double pageLoadMs = watch.Elapsed.TotalMilliseconds;
-            LastFrame = stats;
+            LastFrame = stats with { VisibilityMs = visibilityMs, PageLoadMs = pageLoadMs,
+                ReadbackBytes = (ulong)TableSide * (ulong)requestRows * sizeof(uint) };
             if (pageSlots == null) return null;
             watch.Restart();
             inputs[0] = cache.DrawView;
@@ -102,8 +104,11 @@ internal sealed unsafe class LunarGpuPhotoDevice : IDisposable {
             staging = Texture(device, width, height, R32Uint, 0, usage: 3, cpu: CpuRead);
             Run(renderShader, inputs, uav, 0, width, height);
             var result = Read(context, target, staging, width, height);
-            LastFrame = LastFrame with { VisibilityMs = visibilityMs, PageLoadMs = pageLoadMs,
-                DrawMs = watch.Elapsed.TotalMilliseconds };
+            double drawMs = watch.Elapsed.TotalMilliseconds;
+            TryQueryMemory(memoryAdapter, out var memory);
+            LastFrame = LastFrame with { DrawMs = drawMs,
+                ReadbackBytes = LastFrame.ReadbackBytes + (ulong)width * (ulong)height * sizeof(uint),
+                AdapterUsageBytes = memory.CurrentUsage, AdapterBudgetBytes = memory.Budget };
             return result;
         } finally {
             nint empty = 0;

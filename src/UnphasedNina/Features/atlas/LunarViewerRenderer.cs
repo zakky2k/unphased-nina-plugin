@@ -35,6 +35,7 @@ internal sealed class LunarViewerRenderer {
     private readonly string cache;
     private readonly bool hasPhoto, hasElevation, hasRobbins, hasPolarPhoto, hasWacPhoto, recipeBacked;
     private readonly LunarRegionalPhoto regionalPhoto;
+    private readonly LunarAtlasAssets.NasaAsset recipeElevation;
     private readonly int? recipeLuminosity;
     private readonly double maxAtlasZoom, maxPhotoZoom;
     private LunarCraterCatalog robbins;
@@ -46,7 +47,8 @@ internal sealed class LunarViewerRenderer {
     private readonly record struct PhotoRequest(LunarProjection Projection, Rect Crop, int Width, int Height,
         double Zoom, bool Preview, bool NightVision, double Contrast, LunarPhotoTone.Grade? Grade, LunarPhotoBlend Blend,
         bool SlopeLighting, bool UseGpu, bool UseReliefGpu, string PhotoAdapter, string ReliefAdapter);
-    private readonly record struct PhotoRaster(LunarAtlasRenderer.PhotoFrame Image, bool SlopeGpu);
+    private readonly record struct PhotoRaster(LunarAtlasRenderer.PhotoFrame Image, bool SlopeGpu,
+        LunarGpuPhotoStatistics? GpuTiles, bool Reused = false);
 
     private readonly record struct ShadowRequest(LunarProjection Projection, Rect Crop, int Width, int Height,
         double Zoom, double FitDiameter, bool Preview, bool FullResolution, bool Photo, bool UseGpu, string ReliefAdapter);
@@ -58,6 +60,7 @@ internal sealed class LunarViewerRenderer {
         LunarAtlasAssets.FolderPath = this.cache;
         var recipe = LunarLayerRecipe.Active;
         recipeBacked = recipe != null;
+        recipeElevation = LunarGpuRelief.ViewerRecipeElevation(recipe);
         hasPhoto = LunarAtlasAssets.HasPhotoCache;
         hasElevation = recipe != null ? recipe.Terrain.Length > 0 : LunarAtlasAssets.Selected(true) != null;
         hasRobbins = File.Exists(LunarAtlasAssets.RobbinsCachePath);
@@ -76,7 +79,8 @@ internal sealed class LunarViewerRenderer {
         return (JsonSerializer.Serialize(new {
             viewer.hasPhoto, viewer.hasElevation, viewer.hasRobbins, viewer.maxAtlasZoom, viewer.maxPhotoZoom,
             hasBlendSource = viewer.hasPolarPhoto || viewer.hasWacPhoto || viewer.regionalPhoto != null,
-            hasKaguya = viewer.regionalPhoto?.IsKaguya == true, viewer.recipeLuminosity
+            hasKaguya = viewer.regionalPhoto?.IsKaguya == true, viewer.recipeLuminosity,
+            gpuTerrainSupported = viewer.recipeBacked ? viewer.recipeElevation != null : LunarAtlasAssets.Selected(true)?.Tiled == true
         }), viewer.Render);
     }
 
@@ -115,24 +119,31 @@ internal sealed class LunarViewerRenderer {
             radius = displaySize.Width / crop.Width;
         }
 
-        bool usePhotoGpu = request.UseGpu && photo && !globe && !recipeBacked && !request.Preview && !request.PrintProof;
-        bool useReliefGpu = usePhotoGpu && hasElevation && request.ShadowIntensity > 0;
-        if (usePhotoGpu) _ = LunarGpuPhoto.Warm(tileLimitMiB: 512);
-        if (useReliefGpu) LunarGpuRelief.Warm();
+        bool photoGpuAllowed = request.UseGpu && photo && !request.PrintProof;
+        bool usePhotoGpu = photoGpuAllowed && (recipeBacked ? zoom >= 2 : !globe && !request.Preview);
+        bool reliefGpuAllowed = photoGpuAllowed && !globe && hasElevation && request.ShadowIntensity > 0
+            && (!recipeBacked || recipeElevation != null);
+        bool useReliefGpu = reliefGpuAllowed && usePhotoGpu && !request.Preview;
+        if (photoGpuAllowed && (recipeBacked || usePhotoGpu)) _ = LunarGpuPhoto.Warm(tileLimitMiB: 512);
+        if (reliefGpuAllowed) LunarGpuRelief.Warm(recipeElevation);
+        string photoAdapter = usePhotoGpu ? LunarGpuPhoto.Adapter : null;
+        string reliefAdapter = useReliefGpu ? LunarGpuRelief.Adapter : null;
         var grade = request.Brightness == 0 && request.Saturation == 1 ? (LunarPhotoTone.Grade?)null :
             new LunarPhotoTone.Grade(Math.Pow(2, request.Brightness), 1, request.Saturation);
-        var (imagery, usedGpuSlopes) = photo ? RenderPhoto(new(frame, crop, request.Width, request.Height, zoom,
+        var (imagery, usedGpuSlopes, gpuTiles, reusedPhoto) = photo ? RenderPhoto(new(frame, crop, request.Width, request.Height, zoom,
             request.Preview, request.NightVision, request.Contrast, grade,
             LunarPhotoBlend.AtZoom(zoom, request.ColorPassthrough, request.LuminosityPassthrough, request.DetailPassthrough),
             (hasElevation || request.PrintProof) && request.ShadowIntensity > 0 && !request.Preview, usePhotoGpu, useReliefGpu,
-            usePhotoGpu ? LunarGpuPhoto.Adapter : null, useReliefGpu ? LunarGpuRelief.Adapter : null), token) : default;
+            photoAdapter, reliefAdapter), token) : default;
+        double photoMs = elapsed.Elapsed.TotalMilliseconds;
         var (shadow, shadowCrop, usedGpuShadow) = default(ShadowRaster);
         if (request.ShadowIntensity > 0) {
             (shadow, shadowCrop, usedGpuShadow) = request.PrintProof
                 ? new(LunarAtlasPrintSurface.RenderShadows(frame, crop, displaySize, scale, photo, request.FullResolutionShadows, token), crop, false)
                 : RenderShadows(new(frame, crop, request.Width, request.Height, zoom, fitDiameter * scale, request.Preview,
-                    request.FullResolutionShadows, photo, useReliefGpu, useReliefGpu ? LunarGpuRelief.Adapter : null), token);
+                    request.FullResolutionShadows, photo, useReliefGpu, reliefAdapter), token);
         }
+        double shadowMs = elapsed.Elapsed.TotalMilliseconds - photoMs;
 
         var map = new LunarVectorMap();
         map.SetFrame(frame, atlas: !photo, request.NightVision, movingGlobe: request.Preview && globe);
@@ -155,10 +166,12 @@ internal sealed class LunarViewerRenderer {
         var bitmap = request.PrintProof
             ? ComposePrintProof(request, map, imagery, shadow, crop, displaySize, background)
             : ComposeFrame(request, map, imagery, bounds, displaySize, photo, background);
+        double composeEnd = elapsed.Elapsed.TotalMilliseconds;
         token.ThrowIfCancellationRequested();
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using (var output = new FileStream(Path.Combine(staging, "frame.png"), FileMode.CreateNew, FileAccess.Write)) encoder.Save(output);
+        double encodeMs = elapsed.Elapsed.TotalMilliseconds - composeEnd;
 
         var console = LunarAtlasScene.ConsoleReadouts(instant, site, geometry);
         using var metadata = new FileStream(Path.Combine(staging, "frame.json"), FileMode.CreateNew, FileAccess.Write);
@@ -170,10 +183,24 @@ internal sealed class LunarViewerRenderer {
             shadowBackend = shadow == null ? null : usedGpuShadow ? "GPU" : "CPU",
             slopeBackend = imagery.Lit == null ? null : usedGpuSlopes ? "GPU" : "CPU",
             adapter = imagery.UsedGpu ? LunarGpuPhoto.Adapter : usedGpuShadow || usedGpuSlopes ? LunarGpuRelief.Adapter : null,
-            photoFallback = !request.UseGpu || !photo || imagery.UsedGpu ? null : request.Preview ? "Motion preview" :
-                request.PrintProof ? "Print proof" : globe ? "Globe photo" : recipeBacked ? "Layer recipe composition" :
-                LunarGpuPhoto.Adapter == null ? "GPU not ready" : "Viewport rendered on CPU",
-            elapsedMs = elapsed.Elapsed.TotalMilliseconds,
+            photoFallback = !photoGpuAllowed || imagery.UsedGpu ? null
+                : !usePhotoGpu ? (recipeBacked ? "Full-disk composition" : globe ? "Globe photo" : "Motion preview")
+                : photoAdapter == null ? "GPU unavailable or initializing"
+                : gpuTiles?.RequestedTiles > gpuTiles?.MemoryLimitMiB ? "Viewport exceeds the GPU tile budget"
+                : recipeBacked ? "Unsupported layer combination or viewport" : "Viewport rendered on CPU",
+            photoMs, shadowMs, composeMs = composeEnd - photoMs - shadowMs, encodeMs, elapsedMs = elapsed.Elapsed.TotalMilliseconds,
+            gpuPhoto = gpuTiles is { } tiles ? new {
+                reusedFrame = reusedPhoto,
+                requestedTiles = tiles.RequestedTiles, uploadedTiles = reusedPhoto ? 0 : tiles.UploadedTiles,
+                viewportHits = tiles.ViewportHits, historyHits = tiles.HistoryHits,
+                uploadBytes = reusedPhoto ? 0 : tiles.UploadBytes, readbackBytes = reusedPhoto ? 0 : tiles.ReadbackBytes,
+                tileBudgetBytes = (ulong)tiles.MemoryLimitMiB * LunarGpuPhotoTileCache.BytesPerTile,
+                tileAllocatedBytes = (ulong)tiles.AllocatedMiB * LunarGpuPhotoTileCache.BytesPerTile,
+                adapterUsageBytes = tiles.AdapterUsageBytes, adapterBudgetBytes = tiles.AdapterBudgetBytes,
+                visibilityMs = reusedPhoto ? 0 : tiles.VisibilityMs, pageLoadMs = reusedPhoto ? 0 : tiles.PageLoadMs,
+                drawMs = reusedPhoto ? 0 : tiles.DrawMs
+            } : null,
+            gpuTerrainBytes = LunarGpuRelief.ResidentTerrainBytes,
             crop = Rectangle(crop),
             projection = new { view = Vector(frame.ViewDirection), up = Vector(frame.Up), right = Vector(frame.Right),
                 distanceKm = geometry.ObserverDistanceKm },
@@ -221,14 +248,17 @@ internal sealed class LunarViewerRenderer {
     }
 
     private PhotoRaster RenderPhoto(PhotoRequest request, CancellationToken token) {
-        if (previousPhoto is { } known && known.Request == request) return known.Raster;
+        if (previousPhoto is { } known && known.Request == request) return known.Raster with { Reused = true };
         long previousGpuSlopes = LunarGpuRelief.CompletedRenders.Slopes;
+        long previousGpuPhotos = LunarGpuPhoto.AttemptedFrames;
         var image = LunarAtlasScene.RenderPhoto(request.Projection, request.Crop, request.Width, request.Height, token,
             request.NightVision, hasPolarPhoto, regionalPhoto, request.Contrast, request.Blend,
             detail: !request.Preview || request.Zoom > 1, useWacPhoto: hasWacPhoto,
             slopeLighting: request.SlopeLighting, gpuPhoto: request.UseGpu, gpuRelief: request.UseReliefGpu,
-            recipeZoom: request.Zoom, displayGrade: request.Grade);
-        var result = new PhotoRaster(image, LunarGpuRelief.CompletedRenders.Slopes > previousGpuSlopes);
+            recipeZoom: request.Zoom, displayGrade: request.Grade, allowViewerRecipeGpu: recipeBacked && request.UseGpu,
+            viewerRecipeElevation: recipeElevation);
+        var result = new PhotoRaster(image, LunarGpuRelief.CompletedRenders.Slopes > previousGpuSlopes,
+            LunarGpuPhoto.AttemptedFrames > previousGpuPhotos ? LunarGpuPhoto.LastFrame : null);
         previousPhoto = (request, result);
         return result;
     }
@@ -268,7 +298,8 @@ internal sealed class LunarViewerRenderer {
 
     private ShadowRaster ShadowDetail(ShadowRequest request, CancellationToken token) {
         var raster = AtlasRenderCoordinator.ShadowCrop(request.Crop, request.Width, request.Height, request.FullResolution);
-        if (request.UseGpu && LunarGpuRelief.TryRender(request.Projection, raster.Bounds, raster.Width, raster.Height, token) is { } accelerated)
+        if (request.UseGpu && LunarGpuRelief.TryRender(request.Projection, raster.Bounds, raster.Width, raster.Height, token,
+                recipeElevation) is { } accelerated)
             return new(accelerated, raster.Bounds, true);
         var cpu = LunarShadowRelief.Render(request.Projection, raster.Bounds, raster.Width, raster.Height, token,
             refineEdges: hasElevation, includeSlope: !request.Photo, grazingSunlight: hasElevation,
