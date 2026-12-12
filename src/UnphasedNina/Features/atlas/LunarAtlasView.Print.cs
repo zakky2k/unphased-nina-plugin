@@ -75,9 +75,10 @@ namespace Zakfo.Unphased.Features.atlas {
                 var rasters = RenderPrintRasters(view, crop, bounds.Size, scale, frame.Photo, frame.NightVision,
                     frame.PolarPhoto, frame.RegionalPhoto, frame.WacPhoto, contrast, blend, shadowStrength,
                     fullShadows, CancellationToken.None, zoom, displayGrade);
-                var terrain = PrintGround(printMap, crop, bounds.Size, scale, rasters, shadowStrength);
-                dc.DrawImage(ComposePrintSurface(printMap, terrain, rasters.Shadows, bounds.Size, scale,
-                    shadowStrength, options), bounds);
+                var terrain = LunarAtlasPrintSurface.Ground(printMap, crop, bounds.Size, scale, rasters.Photo,
+                    rasters.Slopes, rasters.VectorBase, shadowStrength);
+                dc.DrawImage(LunarAtlasPrintSurface.Compose(printMap, terrain, rasters.Shadows, bounds.Size, scale,
+                    shadowStrength, options.Level), bounds);
             });
 
             const double previewScale = .625;
@@ -106,18 +107,19 @@ namespace Zakfo.Unphased.Features.atlas {
                         shadowStrength, fullShadows,
                         token, zoom, displayGrade), token);
                     token.ThrowIfCancellationRequested();
-                    previewGround = PrintGround(printMap, crop, mapBounds.Size, previewScale, rasters, shadowStrength);
+                    previewGround = LunarAtlasPrintSurface.Ground(printMap, crop, mapBounds.Size, previewScale,
+                        rasters.Photo, rasters.Slopes, rasters.VectorBase, shadowStrength);
                     previewShadows = rasters.Shadows;
                 }
-                var image = ComposePrintSurface(printMap, previewGround, previewShadows, mapBounds.Size, previewScale,
-                    shadowStrength, options);
+                var image = LunarAtlasPrintSurface.Compose(printMap, previewGround, previewShadows, mapBounds.Size, previewScale,
+                    shadowStrength, options.Level);
                 var visual = new DrawingVisual();
                 using (var dc = visual.RenderOpen()) {
                     dc.DrawRectangle(Brushes.White, null, paper);
                     dc.DrawDrawing(pageLayout);
                     dc.DrawImage(image, mapBounds);
                 }
-                return Rasterize(visual, paper.Size, previewScale);
+                return LunarAtlasPrintSurface.Rasterize(visual, paper.Size, previewScale);
             }
 
             return new AtlasPrintJob(reference, Page, Preview);
@@ -125,12 +127,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         // Fit the reference view uniformly, then expand the shorter dimension around
         // the same lunar point until it reaches the edge of the page's map area.
-        internal static Rect ExpandPrintBounds(Rect reference, Size paper) {
-            double scale = Math.Min(paper.Width / reference.Width, paper.Height / reference.Height);
-            double width = paper.Width / scale, height = paper.Height / scale;
-            return new Rect(reference.X + (reference.Width - width) / 2, reference.Y + (reference.Height - height) / 2,
-                width, height);
-        }
+        internal static Rect ExpandPrintBounds(Rect reference, Size paper) => LunarAtlasPrintSurface.ExpandBounds(reference, paper);
 
         private static PrintRasters RenderPrintRasters(LunarProjection view, Rect crop, Size paper, double scale,
             bool photo, bool nightVision, bool usePolarPhoto, LunarRegionalPhoto regionalPhoto, bool useWacPhoto,
@@ -147,70 +144,9 @@ namespace Zakfo.Unphased.Features.atlas {
                 slopes = scene.Lit;
                 vectorBase = scene.VectorBase;
             }
-            if (shadowStrength > 0) {
-                double shadowLimit = view.IsGlobe ? GlobeShadowSize / Math.Max(paper.Width, paper.Height)
-                    : fullShadows ? 3200 / Math.Max(paper.Width, paper.Height)
-                    : Math.Sqrt(AtlasRenderCoordinator.BalancedShadowPixels / (paper.Width * paper.Height));
-                double shadowScale = Math.Min(Math.Min(1, scale), shadowLimit);
-                int shadowWidth = Math.Max(1, (int)(paper.Width * shadowScale));
-                int shadowHeight = Math.Max(1, (int)(paper.Height * shadowScale));
-                shadows = view.IsGlobe ? LunarShadowRelief.RenderGlobe(view, crop, shadowWidth, shadowHeight, token)
-                    : LunarShadowRelief.Render(view, crop, shadowWidth, shadowHeight, token,
-                        refineEdges: true, includeSlope: !photo, grazingSunlight: true, daySideDetail: true);
-            }
+            if (shadowStrength > 0)
+                shadows = LunarAtlasPrintSurface.RenderShadows(view, crop, paper, scale, photo, fullShadows, token);
             return new PrintRasters(basePhoto, slopes, shadows, vectorBase);
-        }
-
-        private static BitmapSource PrintGround(LunarVectorMap map, Rect crop, Size paper, double scale,
-            PrintRasters rasters, double shadowStrength) {
-            var target = new Rect(paper);
-            double radius = paper.Width / crop.Width;
-            map.Measure(paper);
-            map.Arrange(target);
-            map.SetViewport(new Point(-crop.X * radius, -crop.Y * radius), radius);
-            var ground = new DrawingVisual();
-            using (var dc = ground.RenderOpen()) {
-                if (rasters.Photo == null) {
-                    dc.DrawDrawing(map.CapturePrint(LunarVectorMap.PrintLayer.Terrain));
-                } else {
-                    if (rasters.VectorBase) dc.DrawDrawing(map.CaptureBackdrop());
-                    dc.DrawImage(rasters.Photo, target);
-                    if (rasters.Slopes != null) {
-                        dc.PushOpacity(shadowStrength);
-                        dc.DrawImage(rasters.Slopes, target);
-                        dc.Pop();
-                    }
-                }
-            }
-            return Rasterize(ground, paper, scale);
-        }
-
-        private static BitmapSource ComposePrintSurface(LunarVectorMap map, BitmapSource terrain, BitmapSource shadows,
-            Size paper, double scale, double shadowStrength, PrintOptions options) {
-            var target = new Rect(paper);
-            var printed = new DrawingVisual();
-            using (var dc = printed.RenderOpen()) {
-                dc.PushClip(new RectangleGeometry(target));
-                dc.DrawImage(PrintPicture.Lighten(terrain, options.Level), target);
-                if (shadows != null) {
-                    // Brightened highlights can clip, while the night side and cast
-                    // shadows still receive the same attenuation.
-                    dc.PushOpacity(shadowStrength);
-                    dc.DrawImage(shadows, target);
-                    dc.Pop();
-                }
-                dc.DrawDrawing(map.CapturePrint(LunarVectorMap.PrintLayer.Ink));
-                dc.Pop();
-            }
-            return Rasterize(printed, paper, scale);
-        }
-
-        private static BitmapSource Rasterize(DrawingVisual visual, Size paper, double scale) {
-            var result = new RenderTargetBitmap((int)Math.Ceiling(paper.Width * scale), (int)Math.Ceiling(paper.Height * scale),
-                96 * scale, 96 * scale, PixelFormats.Pbgra32);
-            result.Render(visual);
-            result.Freeze();
-            return result;
         }
     }
 }

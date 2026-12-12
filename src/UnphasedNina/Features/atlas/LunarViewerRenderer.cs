@@ -29,7 +29,8 @@ internal sealed class LunarViewerRenderer {
         double Contrast = 1, double Brightness = 0, double Saturation = 1, double ColorPassthrough = 1,
         double LuminosityPassthrough = .35, double DetailPassthrough = .45, bool NightVision = false,
         string SurfaceColor = null, string MareColor = null, string OverlayColor = null,
-        string GridColor = null, string BackgroundColor = null);
+        string GridColor = null, string BackgroundColor = null, bool PrintProof = false, int PrintBrighten = 0,
+        bool PrintLabelOverride = false, double[] PrintCrop = null);
 
     private readonly string cache;
     private readonly bool hasPhoto, hasElevation, hasRobbins, hasPolarPhoto, hasWacPhoto, recipeBacked;
@@ -109,8 +110,12 @@ internal sealed class LunarViewerRenderer {
         double radius = fitDiameter / 2 * zoom;
         var crop = new Rect(request.PanX - displaySize.Width / (2 * radius), request.PanY - displaySize.Height / (2 * radius),
             displaySize.Width / radius, displaySize.Height / radius);
+        if (request.PrintCrop is { } printCrop) {
+            crop = LunarAtlasPrintSurface.ExpandBounds(new(printCrop[0], printCrop[1], printCrop[2], printCrop[3]), displaySize);
+            radius = displaySize.Width / crop.Width;
+        }
 
-        bool usePhotoGpu = request.UseGpu && photo && !globe && !recipeBacked && !request.Preview;
+        bool usePhotoGpu = request.UseGpu && photo && !globe && !recipeBacked && !request.Preview && !request.PrintProof;
         bool useReliefGpu = usePhotoGpu && hasElevation && request.ShadowIntensity > 0;
         if (usePhotoGpu) _ = LunarGpuPhoto.Warm(tileLimitMiB: 512);
         if (useReliefGpu) LunarGpuRelief.Warm();
@@ -119,11 +124,15 @@ internal sealed class LunarViewerRenderer {
         var (imagery, usedGpuSlopes) = photo ? RenderPhoto(new(frame, crop, request.Width, request.Height, zoom,
             request.Preview, request.NightVision, request.Contrast, grade,
             LunarPhotoBlend.AtZoom(zoom, request.ColorPassthrough, request.LuminosityPassthrough, request.DetailPassthrough),
-            hasElevation && request.ShadowIntensity > 0 && !request.Preview, usePhotoGpu, useReliefGpu,
+            (hasElevation || request.PrintProof) && request.ShadowIntensity > 0 && !request.Preview, usePhotoGpu, useReliefGpu,
             usePhotoGpu ? LunarGpuPhoto.Adapter : null, useReliefGpu ? LunarGpuRelief.Adapter : null), token) : default;
-        var (shadow, shadowCrop, usedGpuShadow) = request.ShadowIntensity > 0 ? RenderShadows(new(
-            frame, crop, request.Width, request.Height, zoom, fitDiameter * scale, request.Preview, request.FullResolutionShadows,
-            photo, useReliefGpu, useReliefGpu ? LunarGpuRelief.Adapter : null), token) : default;
+        var (shadow, shadowCrop, usedGpuShadow) = default(ShadowRaster);
+        if (request.ShadowIntensity > 0) {
+            (shadow, shadowCrop, usedGpuShadow) = request.PrintProof
+                ? new(LunarAtlasPrintSurface.RenderShadows(frame, crop, displaySize, scale, photo, request.FullResolutionShadows, token), crop, false)
+                : RenderShadows(new(frame, crop, request.Width, request.Height, zoom, fitDiameter * scale, request.Preview,
+                    request.FullResolutionShadows, photo, useReliefGpu, useReliefGpu ? LunarGpuRelief.Adapter : null), token);
+        }
 
         var map = new LunarVectorMap();
         map.SetFrame(frame, atlas: !photo, request.NightVision, movingGlobe: request.Preview && globe);
@@ -134,17 +143,61 @@ internal sealed class LunarViewerRenderer {
             request.InvertNight, request.Landings, PlannerPalette.ParseHex(request.SurfaceColor),
             PlannerPalette.ParseHex(request.MareColor), request.NamedFeatures);
         map.SetLevels(request.OverlayDetail);
-        map.SetLabelStyle(request.LabelSize, request.HighContrastLabels);
-        if (shadow != null) map.SetShadowDetail((shadowCrop, shadow));
+        map.SetLabelStyle(request.PrintLabelOverride ? Math.Max(3, request.LabelSize) : request.LabelSize,
+            request.PrintLabelOverride || request.HighContrastLabels);
+        if (shadow != null && !request.PrintProof) map.SetShadowDetail((shadowCrop, shadow));
         if (request.Robbins && hasRobbins && !request.Preview && zoom >= 2 && LunarVectorMap.CatalogueAtDetail(request.OverlayDetail)) {
             robbins ??= LunarCraterCatalog.Load(LunarAtlasAssets.RobbinsCachePath, token);
             map.SetCraterCatalog(robbins);
         }
 
+        var background = PlannerPalette.ParseHex(request.BackgroundColor);
+        var bitmap = request.PrintProof
+            ? ComposePrintProof(request, map, imagery, shadow, crop, displaySize, background)
+            : ComposeFrame(request, map, imagery, bounds, displaySize, photo, background);
+        token.ThrowIfCancellationRequested();
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using (var output = new FileStream(Path.Combine(staging, "frame.png"), FileMode.CreateNew, FileAccess.Write)) encoder.Save(output);
+
+        var console = LunarAtlasScene.ConsoleReadouts(instant, site, geometry);
+        using var metadata = new FileStream(Path.Combine(staging, "frame.json"), FileMode.CreateNew, FileAccess.Write);
+        JsonSerializer.Serialize(metadata, new {
+            width = request.Width, height = request.Height, mode, photo, preview = request.Preview, zoom, maxZoom,
+            printProof = request.PrintProof, printBrighten = request.PrintBrighten, printLabelOverride = request.PrintLabelOverride,
+            backend = imagery.UsedGpu || usedGpuShadow || usedGpuSlopes ? "GPU" : "CPU",
+            photoBackend = !photo ? null : imagery.UsedGpu ? "GPU" : "CPU",
+            shadowBackend = shadow == null ? null : usedGpuShadow ? "GPU" : "CPU",
+            slopeBackend = imagery.Lit == null ? null : usedGpuSlopes ? "GPU" : "CPU",
+            adapter = imagery.UsedGpu ? LunarGpuPhoto.Adapter : usedGpuShadow || usedGpuSlopes ? LunarGpuRelief.Adapter : null,
+            photoFallback = !request.UseGpu || !photo || imagery.UsedGpu ? null : request.Preview ? "Motion preview" :
+                request.PrintProof ? "Print proof" : globe ? "Globe photo" : recipeBacked ? "Layer recipe composition" :
+                LunarGpuPhoto.Adapter == null ? "GPU not ready" : "Viewport rendered on CPU",
+            elapsedMs = elapsed.Elapsed.TotalMilliseconds,
+            crop = Rectangle(crop),
+            projection = new { view = Vector(frame.ViewDirection), up = Vector(frame.Up), right = Vector(frame.Right),
+                distanceKm = geometry.ObserverDistanceKm },
+            console = new { ra = console.Ra, dec = console.Dec, alt = console.Alt, az = console.Az, phase = console.Phase },
+            features = map.Targets.Select(hit => new { name = hit.Feature.Name, kind = hit.Feature.Kind,
+                latitude = hit.Feature.Latitude, longitude = hit.Feature.Longitude, diameter = hit.Feature.Diameter,
+                x = hit.Point.X * scale, y = hit.Point.Y * scale, label = hit.Label.IsEmpty ? null : Rectangle(hit.Label, scale) })
+        });
+    }
+
+    private static BitmapSource ComposePrintProof(Frame request, LunarVectorMap map, LunarAtlasRenderer.PhotoFrame imagery,
+        BitmapSource shadows, Rect crop, Size displaySize, Brush background) {
+        var ground = LunarAtlasPrintSurface.Ground(map, crop, displaySize, request.DisplayScale, imagery.Unlit,
+            imagery.Lit, imagery.VectorBase, request.ShadowIntensity, request.Width, request.Height);
+        return LunarAtlasPrintSurface.Compose(map, ground, shadows, displaySize, request.DisplayScale,
+            request.ShadowIntensity, request.PrintBrighten / 100d, background, request.Width, request.Height);
+    }
+
+    private static BitmapSource ComposeFrame(Frame request, LunarVectorMap map, LunarAtlasRenderer.PhotoFrame imagery,
+        Rect bounds, Size displaySize, bool photo, Brush background) {
         var visual = new DrawingVisual();
         using (var drawing = visual.RenderOpen()) {
-            if (PlannerPalette.ParseHex(request.BackgroundColor) is { } background) drawing.DrawRectangle(background, null, bounds);
-            var displayTransform = new ScaleTransform(scale, scale);
+            if (background != null) drawing.DrawRectangle(background, null, bounds);
+            var displayTransform = new ScaleTransform(request.DisplayScale, request.DisplayScale);
             if (photo) {
                 if (imagery.VectorBase) {
                     drawing.PushTransform(displayTransform);
@@ -162,34 +215,9 @@ internal sealed class LunarViewerRenderer {
             map.DrawFrame(drawing, displaySize);
             drawing.Pop();
         }
-        token.ThrowIfCancellationRequested();
         var bitmap = new RenderTargetBitmap(request.Width, request.Height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        using (var output = new FileStream(Path.Combine(staging, "frame.png"), FileMode.CreateNew, FileAccess.Write)) encoder.Save(output);
-
-        var console = LunarAtlasScene.ConsoleReadouts(instant, site, geometry);
-        using var metadata = new FileStream(Path.Combine(staging, "frame.json"), FileMode.CreateNew, FileAccess.Write);
-        JsonSerializer.Serialize(metadata, new {
-            width = request.Width, height = request.Height, mode, photo, preview = request.Preview, zoom, maxZoom,
-            backend = imagery.UsedGpu || usedGpuShadow || usedGpuSlopes ? "GPU" : "CPU",
-            photoBackend = !photo ? null : imagery.UsedGpu ? "GPU" : "CPU",
-            shadowBackend = shadow == null ? null : usedGpuShadow ? "GPU" : "CPU",
-            slopeBackend = imagery.Lit == null ? null : usedGpuSlopes ? "GPU" : "CPU",
-            adapter = imagery.UsedGpu ? LunarGpuPhoto.Adapter : usedGpuShadow || usedGpuSlopes ? LunarGpuRelief.Adapter : null,
-            photoFallback = !request.UseGpu || !photo || imagery.UsedGpu ? null : request.Preview ? "Motion preview" :
-                globe ? "Globe photo" : recipeBacked ? "Layer recipe composition" :
-                LunarGpuPhoto.Adapter == null ? "GPU not ready" : "Viewport rendered on CPU",
-            elapsedMs = elapsed.Elapsed.TotalMilliseconds,
-            crop = Rectangle(crop),
-            projection = new { view = Vector(frame.ViewDirection), up = Vector(frame.Up), right = Vector(frame.Right),
-                distanceKm = geometry.ObserverDistanceKm },
-            console = new { ra = console.Ra, dec = console.Dec, alt = console.Alt, az = console.Az, phase = console.Phase },
-            features = map.Targets.Select(hit => new { name = hit.Feature.Name, kind = hit.Feature.Kind,
-                latitude = hit.Feature.Latitude, longitude = hit.Feature.Longitude, diameter = hit.Feature.Diameter,
-                x = hit.Point.X * scale, y = hit.Point.Y * scale, label = hit.Label.IsEmpty ? null : Rectangle(hit.Label, scale) })
-        });
+        return bitmap;
     }
 
     private PhotoRaster RenderPhoto(PhotoRequest request, CancellationToken token) {
@@ -265,7 +293,12 @@ internal sealed class LunarViewerRenderer {
             !Within(request.Saturation, 0, 2) || !Within(request.ShadowIntensity, 0, 1) ||
             !Within(request.OverlayDetail, 0, 1) || request.LabelSize is < 0 or > 7 ||
             !Within(request.ColorPassthrough, 0, 1) || !Within(request.LuminosityPassthrough, 0, 1) ||
-            !Within(request.DetailPassthrough, 0, 1))
+            !Within(request.DetailPassthrough, 0, 1) || request.PrintBrighten is not (0 or 12 or 25) ||
+            (request.PrintProof && request.Preview) ||
+            (!request.PrintProof && (request.PrintBrighten != 0 || request.PrintLabelOverride || request.PrintCrop != null)) ||
+            (request.PrintCrop != null && (request.PrintCrop is not [var x, var y, var width, var height] ||
+                !Within(x, -1024, 1024) || !Within(y, -1024, 1024) ||
+                !Within(width, .001, 1024) || !Within(height, .001, 1024))))
             throw new InvalidDataException("Viewer scene settings are outside the supported range.");
 
         static bool Within(double value, double minimum, double maximum) => value >= minimum && value <= maximum;
