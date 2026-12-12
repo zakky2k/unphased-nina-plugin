@@ -2,6 +2,7 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using NINA.Astrometry;
+using Body = CosineKitty.Body;
 using System.IO;
 using System.IO.Compression;
 using System.Windows;
@@ -37,16 +38,21 @@ namespace Zakfo.Unphased.Features.planner {
 
         internal static bool DrawBody(DrawingContext dc, NOVAS.Body body, Point centre, double radius,
             Brush ink, Brush background, BodyIllumination? phase, bool night, double altitude = double.PositiveInfinity) {
+            return DrawSolarBody(dc, NightChartControl.SolarBody(body), centre, radius, ink, background, phase, night, altitude);
+        }
+
+        internal static bool DrawSolarBody(DrawingContext dc, Body body, Point centre, double radius,
+            Brush ink, Brush background, BodyIllumination? phase, bool night, double altitude) {
             int index = body switch {
-                NOVAS.Body.Sun => 0,
-                NOVAS.Body.Moon => MoonSprite,
-                NOVAS.Body.Mercury => 2,
-                NOVAS.Body.Venus => 3,
-                NOVAS.Body.Mars => 4,
-                NOVAS.Body.Jupiter => 5,
-                NOVAS.Body.Saturn => 6,
-                NOVAS.Body.Uranus => 7,
-                NOVAS.Body.Neptune => 8,
+                Body.Sun => 0,
+                Body.Moon => MoonSprite,
+                Body.Mercury => 2,
+                Body.Venus => 3,
+                Body.Mars => 4,
+                Body.Jupiter => 5,
+                Body.Saturn => 6,
+                Body.Uranus => 7,
+                Body.Neptune => 8,
                 _ => -1
             };
             if (index < 0) return false;

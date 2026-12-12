@@ -170,16 +170,14 @@ namespace Zakfo.Unphased.Features.planner {
 
     internal static class OverlayEphemeris {
         internal static BodyIllumination? Phase(NOVAS.Body planet, Site site, DateTimeOffset time) {
-            var body = planet switch {
-                NOVAS.Body.Mercury => Body.Mercury,
-                NOVAS.Body.Venus => Body.Venus,
-                NOVAS.Body.Moon => Body.Moon,
-                _ => (Body?)null
-            };
-            if (!body.HasValue) return null;
+            var body = NightChartControl.SolarBody(planet);
+            return body is Body.Mercury or Body.Venus or Body.Moon ? PhaseAt(body, site, time) : null;
+        }
+
+        internal static BodyIllumination PhaseAt(Body body, Site site, DateTimeOffset time) {
             var at = new AstroTime(time.UtcDateTime);
             var observer = new Observer(site.Lat, site.Lon, site.Elev);
-            var target = Astronomy.Equator(body.Value, at, observer, EquatorEpoch.OfDate, Aberration.Corrected);
+            var target = Astronomy.Equator(body, at, observer, EquatorEpoch.OfDate, Aberration.Corrected);
             var sunPosition = Astronomy.Equator(Body.Sun, at, observer, EquatorEpoch.OfDate, Aberration.Corrected);
             var planetPosition = Astronomy.Horizon(at, observer, target.ra, target.dec, Refraction.None);
             var sun = Astronomy.Horizon(at, observer, sunPosition.ra, sunPosition.dec, Refraction.None);
@@ -196,7 +194,7 @@ namespace Zakfo.Unphased.Features.planner {
             // The observer-to-Moon vector points away from the observer, reversing the cosine.
             double fraction = body == Body.Moon
                 ? (1 - Math.Cos(Astronomy.AngleBetween(target.vec, sunPosition.vec - target.vec) * radians)) / 2
-                : Astronomy.Illumination(body.Value, at).phase_fraction;
+                : Astronomy.Illumination(body, at).phase_fraction;
             return new BodyIllumination(fraction, Math.Atan2(-up, right) / radians);
         }
 

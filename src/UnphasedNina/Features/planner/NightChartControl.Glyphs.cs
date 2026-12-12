@@ -2,6 +2,7 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using NINA.Astrometry;
+using Body = CosineKitty.Body;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
@@ -15,7 +16,6 @@ namespace Zakfo.Unphased.Features.planner {
         private readonly record struct ScrubMarker(NOVAS.Body? Body, double Y, Brush Ink, bool ShowGlyph,
             string Label, BodyIllumination? Phase = null, DashStyle Dash = null, string ObjectType = null,
             double Altitude = double.PositiveInfinity);
-        private static readonly Typeface SymbolTypeface = new("Segoe UI Symbol");
 
         private void DrawScrubGlyphs(DrawingContext dc, double width, double height, double sy,
             double x, DateTimeOffset instant, Rect legend, Rect readout, BodyIllumination? moonPhase) {
@@ -165,8 +165,40 @@ namespace Zakfo.Unphased.Features.planner {
         internal static void DrawPlanetGlyph(DrawingContext dc, NOVAS.Body body, Point centre, double radius,
             Brush ink, Brush background, PlanetGlyphStyle style, BodyIllumination? phase, bool night, double pixelsPerDip,
             double altitude = double.PositiveInfinity) {
+            PlanetArtwork.Draw(dc, SolarBody(body), centre, radius, ink, background, style, phase, night, pixelsPerDip, altitude);
+        }
+
+        internal static Body SolarBody(NOVAS.Body body) => body switch {
+            NOVAS.Body.Sun => Body.Sun,
+            NOVAS.Body.Moon => Body.Moon,
+            NOVAS.Body.Mercury => Body.Mercury,
+            NOVAS.Body.Venus => Body.Venus,
+            NOVAS.Body.Mars => Body.Mars,
+            NOVAS.Body.Jupiter => Body.Jupiter,
+            NOVAS.Body.Saturn => Body.Saturn,
+            NOVAS.Body.Uranus => Body.Uranus,
+            NOVAS.Body.Neptune => Body.Neptune,
+            _ => Body.Invalid
+        };
+
+        internal static Geometry IlluminatedDisc(Point centre, double radius, BodyIllumination? phase) {
+            if (phase == null || phase.Value.Fraction >= .999) return new EllipseGeometry(centre, radius, radius);
+            if (phase.Value.Fraction <= .01) return null;
+            var mask = MoonPhaseGeometry(centre.X, centre.Y, radius, phase.Value.Fraction, true).Clone();
+            mask.Transform = new RotateTransform(phase.Value.BrightSideDegrees, centre.X, centre.Y);
+            return mask;
+        }
+    }
+
+    // The standalone helper can render the same artwork without loading N.I.N.A. astrometry.
+    internal static class PlanetArtwork {
+        private static readonly Typeface SymbolTypeface = new("Segoe UI Symbol");
+
+        internal static void Draw(DrawingContext dc, Body body, Point centre, double radius,
+            Brush ink, Brush background, PlanetGlyphStyle style, BodyIllumination? phase, bool night, double pixelsPerDip,
+            double altitude = double.PositiveInfinity) {
             if (style == PlanetGlyphStyle.Photorealistic && radius >= 6 &&
-                PhotorealisticGlyphs.DrawBody(dc, body, centre, radius, ink, background, phase, night, altitude)) return;
+                PhotorealisticGlyphs.DrawSolarBody(dc, body, centre, radius, ink, background, phase, night, altitude)) return;
             if (style is PlanetGlyphStyle.Basic or PlanetGlyphStyle.Photorealistic) {
                 DrawSymbol(dc, body, centre, radius, ink, background, pixelsPerDip);
                 return;
@@ -174,9 +206,9 @@ namespace Zakfo.Unphased.Features.planner {
             bool detailed = style == PlanetGlyphStyle.Detailed;
             var (surface, feature, highlight) = detailed ? BodyColours(body, night) : (ink, background, ink);
             var outline = new Pen(ink, 0.75);
-            if (body == NOVAS.Body.Saturn) DrawRings(dc, centre, radius, highlight, false);
+            if (body == Body.Saturn) DrawRings(dc, centre, radius, highlight, false);
             dc.DrawEllipse(background, outline, centre, radius, radius);
-            var lit = IlluminatedDisc(centre, radius, phase);
+            var lit = NightChartControl.IlluminatedDisc(centre, radius, phase);
             if (lit != null) {
                 dc.DrawGeometry(surface, null, lit);
                 if (detailed) {
@@ -185,20 +217,20 @@ namespace Zakfo.Unphased.Features.planner {
                     dc.Pop();
                 }
             }
-            if (body == NOVAS.Body.Saturn) DrawRings(dc, centre, radius, highlight, true);
+            if (body == Body.Saturn) DrawRings(dc, centre, radius, highlight, true);
         }
 
-        private static void DrawSymbol(DrawingContext dc, NOVAS.Body body, Point centre, double radius,
+        private static void DrawSymbol(DrawingContext dc, Body body, Point centre, double radius,
             Brush ink, Brush background, double pixelsPerDip) {
             string symbol = body switch {
-                NOVAS.Body.Sun => "☉",
-                NOVAS.Body.Mercury => "☿",
-                NOVAS.Body.Venus => "♀",
-                NOVAS.Body.Mars => "♂",
-                NOVAS.Body.Jupiter => "♃",
-                NOVAS.Body.Saturn => "♄",
-                NOVAS.Body.Uranus => "♅",
-                NOVAS.Body.Neptune => "♆",
+                Body.Sun => "☉",
+                Body.Mercury => "☿",
+                Body.Venus => "♀",
+                Body.Mars => "♂",
+                Body.Jupiter => "♃",
+                Body.Saturn => "♄",
+                Body.Uranus => "♅",
+                Body.Neptune => "♆",
                 _ => "☽"
             };
             var text = new FormattedText(symbol, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
@@ -214,14 +246,6 @@ namespace Zakfo.Unphased.Features.planner {
             dc.Pop();
         }
 
-        internal static Geometry IlluminatedDisc(Point centre, double radius, BodyIllumination? phase) {
-            if (phase == null || phase.Value.Fraction >= .999) return new EllipseGeometry(centre, radius, radius);
-            if (phase.Value.Fraction <= .01) return null;
-            var mask = MoonPhaseGeometry(centre.X, centre.Y, radius, phase.Value.Fraction, true).Clone();
-            mask.Transform = new RotateTransform(phase.Value.BrightSideDegrees, centre.X, centre.Y);
-            return mask;
-        }
-
         private static void DrawRings(DrawingContext dc, Point centre, double radius, Brush ink, bool front) {
             dc.PushTransform(new RotateTransform(-23, centre.X, centre.Y));
             if (front) dc.PushClip(new RectangleGeometry(new Rect(centre.X - 1.65 * radius, centre.Y, 3.3 * radius, radius)));
@@ -230,16 +254,16 @@ namespace Zakfo.Unphased.Features.planner {
             dc.Pop();
         }
 
-        private static (Brush Surface, Brush Feature, Brush Highlight) BodyColours(NOVAS.Body body, bool night) {
+        private static (Brush Surface, Brush Feature, Brush Highlight) BodyColours(Body body, bool night) {
             var (surface, feature, highlight) = body switch {
-                NOVAS.Body.Sun => (0xF6AB40, 0xA65320, 0xFFD97A),
-                NOVAS.Body.Mercury => (0xACA299, 0x716560, 0xD8CEC3),
-                NOVAS.Body.Venus => (0xE7C998, 0xBC925E, 0xFFF0C6),
-                NOVAS.Body.Mars => (0xCA714A, 0x854739, 0xF5E9D9),
-                NOVAS.Body.Jupiter => (0xE7BE96, 0xAA694D, 0xF4DDC0),
-                NOVAS.Body.Saturn => (0xD9B178, 0x9F794F, 0xF5DEB0),
-                NOVAS.Body.Uranus => (0x8BD4D1, 0x5BA6A8, 0xCCF0E9),
-                NOVAS.Body.Neptune => (0x5983C4, 0x365A91, 0x9DBDE9),
+                Body.Sun => (0xF6AB40, 0xA65320, 0xFFD97A),
+                Body.Mercury => (0xACA299, 0x716560, 0xD8CEC3),
+                Body.Venus => (0xE7C998, 0xBC925E, 0xFFF0C6),
+                Body.Mars => (0xCA714A, 0x854739, 0xF5E9D9),
+                Body.Jupiter => (0xE7BE96, 0xAA694D, 0xF4DDC0),
+                Body.Saturn => (0xD9B178, 0x9F794F, 0xF5DEB0),
+                Body.Uranus => (0x8BD4D1, 0x5BA6A8, 0xCCF0E9),
+                Body.Neptune => (0x5983C4, 0x365A91, 0x9DBDE9),
                 _ => (0xCDCDCF, 0x858690, 0xEBEBEE)
             };
             return (ArtworkBrush(surface, night), ArtworkBrush(feature, night), ArtworkBrush(highlight, night));
@@ -254,43 +278,43 @@ namespace Zakfo.Unphased.Features.planner {
             return new SolidColorBrush(Color.FromRgb(red, green, blue));
         }
 
-        private static void DrawDiscDetails(DrawingContext dc, NOVAS.Body body, Point centre, double radius,
+        private static void DrawDiscDetails(DrawingContext dc, Body body, Point centre, double radius,
             Brush feature, Brush highlight) {
             void Spot(Brush brush, double x, double y, double rx, double ry) =>
                 dc.DrawEllipse(brush, null, new Point(centre.X + x * radius, centre.Y + y * radius), rx * radius, ry * radius);
             switch (body) {
-                case NOVAS.Body.Sun:
+                case Body.Sun:
                     Spot(highlight, -.24, -.26, .48, .40);
                     Spot(feature, .30, .16, .13, .10);
                     Spot(feature, .47, .26, .08, .07);
                     Spot(highlight, -.31, .45, .19, .11);
                     break;
-                case NOVAS.Body.Moon:
-                case NOVAS.Body.Mercury:
+                case Body.Moon:
+                case Body.Mercury:
                     Spot(feature, -.28, -.24, .32, .24);
                     Spot(feature, .34, .37, .20, .17);
                     Spot(feature, -.48, .48, .13, .11);
                     Spot(highlight, .32, -.42, .17, .13);
                     Spot(highlight, .31, .31, .11, .06);
                     break;
-                case NOVAS.Body.Venus:
+                case Body.Venus:
                     Spot(feature, -.15, -.29, 1.12, .13);
                     Spot(highlight, .12, -.20, 1.02, .12);
                     Spot(feature, -.18, .33, 1.05, .10);
                     Spot(highlight, .32, .4, .9, .09);
                     break;
-                case NOVAS.Body.Mars:
+                case Body.Mars:
                     Spot(feature, -.36, .20, .57, .21);
                     Spot(feature, .29, .40, .34, .14);
                     Spot(highlight, .05, -.87, .47, .19);
                     break;
-                case NOVAS.Body.Jupiter:
+                case Body.Jupiter:
                     Spot(feature, 0, -.36, 1.2, .12);
                     Spot(highlight, 0, -.08, 1.2, .10);
                     Spot(feature, 0, .28, 1.2, .15);
                     Spot(feature, .43, .41, .22, .12);
                     break;
-                case NOVAS.Body.Saturn:
+                case Body.Saturn:
                     Spot(feature, 0, -.40, 1.2, .12);
                     Spot(highlight, 0, .28, 1.2, .10);
                     break;

@@ -49,6 +49,22 @@ public class StandaloneNightPlannerTests {
     }
 
     [Test]
+    public void CursorPhasesMatchPluginAtTheSameSiteAndTime() {
+        var result = Plan("2026-12-17", 1);
+        var times = result.GetProperty("times");
+        var site = new Site(50.0755, 14.4378);
+        foreach (var body in new[] { NOVAS.Body.Moon, NOVAS.Body.Mercury, NOVAS.Body.Venus }) {
+            var phases = result.GetProperty("phases").GetProperty(body.ToString());
+            Assert.That(phases.GetArrayLength(), Is.EqualTo(times.GetArrayLength()));
+            foreach (int i in new[] { 0, times.GetArrayLength() - 1 }) {
+                var expected = OverlayEphemeris.Phase(body, site, times[i].GetDateTimeOffset()).Value;
+                Assert.That(phases[i].GetProperty("fraction").GetDouble(), Is.EqualTo(expected.Fraction).Within(.00001));
+                Assert.That(phases[i].GetProperty("angle").GetDouble(), Is.EqualTo(expected.BrightSideDegrees).Within(.01));
+            }
+        }
+    }
+
+    [Test]
     public void PolarAndInvalidInputsAreReported() {
         var result = Plan("2026-06-22",1,latitude:89);
         Assert.That(result.GetProperty("warning").GetString(),Does.Contain("no sunset-to-sunrise"));
