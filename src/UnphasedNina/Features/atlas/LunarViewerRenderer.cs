@@ -121,9 +121,10 @@ internal sealed class LunarViewerRenderer {
 
         bool photoGpuAllowed = request.UseGpu && photo && !request.PrintProof;
         bool usePhotoGpu = photoGpuAllowed && (recipeBacked ? zoom >= 2 : !globe && !request.Preview);
-        bool reliefGpuAllowed = photoGpuAllowed && !globe && hasElevation && request.ShadowIntensity > 0
+        bool reliefGpuAllowed = photoGpuAllowed && (!globe || request.FullResolutionShadows || zoom > 1.05)
+            && hasElevation && request.ShadowIntensity > 0
             && (!recipeBacked || recipeElevation != null);
-        bool useReliefGpu = reliefGpuAllowed && usePhotoGpu && !request.Preview;
+        bool useReliefGpu = reliefGpuAllowed && (usePhotoGpu || globe) && !request.Preview;
         if (photoGpuAllowed && (recipeBacked || usePhotoGpu)) _ = LunarGpuPhoto.Warm(tileLimitMiB: 512);
         if (reliefGpuAllowed) LunarGpuRelief.Warm(recipeElevation);
         string photoAdapter = usePhotoGpu ? LunarGpuPhoto.Adapter : null;
@@ -181,6 +182,7 @@ internal sealed class LunarViewerRenderer {
             backend = imagery.UsedGpu || usedGpuShadow || usedGpuSlopes ? "GPU" : "CPU",
             photoBackend = !photo ? null : imagery.UsedGpu ? "GPU" : "CPU",
             shadowBackend = shadow == null ? null : usedGpuShadow ? "GPU" : "CPU",
+            shadowWidth = shadow?.PixelWidth, shadowHeight = shadow?.PixelHeight,
             slopeBackend = imagery.Lit == null ? null : usedGpuSlopes ? "GPU" : "CPU",
             adapter = imagery.UsedGpu ? LunarGpuPhoto.Adapter : usedGpuShadow || usedGpuSlopes ? LunarGpuRelief.Adapter : null,
             photoFallback = !photoGpuAllowed || imagery.UsedGpu ? null
@@ -267,7 +269,11 @@ internal sealed class LunarViewerRenderer {
         if (!request.Crop.IntersectsWith(LunarAtlasScene.FullDisc)) return default;
         var frame = request.Projection;
         var diameter = request.FitDiameter;
-        bool overview = frame.IsGlobe || request.Preview || (request.Zoom <= 1.05 && diameter <= LunarAtlasScene.MaxReliefSize);
+        // Full-disc masks are for motion and fit views. A zoomed globe needs
+        // the same visible-crop terrain sampling as Photo.
+        bool overview = request.Preview || (frame.IsGlobe
+            ? !hasElevation || (!request.FullResolution && request.Zoom <= 1.05)
+            : request.Zoom <= 1.05 && diameter <= LunarAtlasScene.MaxReliefSize);
         if (overview) {
             int size = frame.IsGlobe ? LunarAtlasScene.GlobeShadowSize : request.Preview ? LunarAtlasScene.GlobeShadowPreviewSize
                 : LunarAtlasScene.ShadowOverviewResolution(diameter * request.Zoom, request.FullResolution);
