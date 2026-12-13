@@ -30,7 +30,8 @@ internal static class LunarCacheImport {
         return Install(archive, target, progress);
     }
 
-    internal static Result Install(ZipArchive archive, string target, IProgress<string> progress) {
+    internal static Result Install(ZipArchive archive, string target, IProgress<string> progress,
+        Func<string, bool> confirm = null) {
         var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in archive.Entries) {
             if (!entries.TryAdd(entry.FullName, entry))
@@ -96,6 +97,7 @@ internal static class LunarCacheImport {
         }
         using var cacheLock = LunarCacheStorage.LockForChange(target);
         if (File.Exists(target)) throw new IOException($"A file occupies the cache folder: {target}");
+        if (confirm != null && !confirm(manifest.Label)) return null;
         string staging = Path.Combine(parent, ".lunar-atlas-import-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(staging);
         try {

@@ -27,9 +27,8 @@ public partial class LunarAtlasView {
     private Camera CaptureCamera() => new(globe, IsPhoto, horizonUp, pan, dock.AtlasZoom, ImageContrast.Value,
         ImageBrightness.Value, ImageSaturation.Value, ShadowLevel.Value, FeatureDetail.Value);
 
-    private void OnAtlasBodyChanged(object sender, SelectionChangedEventArgs args) {
-        if (dock == null || switchingBody || changingCache || AtlasBodyChoice == null) return;
-        bool next = AtlasBodyChoice.SelectedIndex == 1;
+    internal void SwitchBody(bool next) {
+        if (dock == null || switchingBody || changingCache) return;
         if (next == mars) return;
         switchingBody = true;
         try {

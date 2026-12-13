@@ -118,7 +118,7 @@ public partial class PlannerPanelWiringTests {
             panel.ShowAtlasCommand.Execute(null);
             panel.AtlasInstant = new DateTimeOffset(2026, 12, 13, 6, 0, 0, TimeSpan.Zero);
             WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
-            atlas.AtlasBodyChoice.SelectedIndex = 1;
+            atlas.SwitchBody(true);
             WaitForAtlas(() => atlas.CapturePrintJob() != null, atlas);
             Assert.That(atlas.MarsTiles.Items.Count, Is.EqualTo(3));
             atlas.OverlayOptions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -146,12 +146,109 @@ public partial class PlannerPanelWiringTests {
             using var stream = File.Open(Path.Combine(Environment.GetEnvironmentVariable("UNPHASED_VIEW_OUTPUT"),
                 "mars-dock-print.png"), FileMode.CreateNew);
             encoder.Save(stream);
-            atlas.AtlasBodyChoice.SelectedIndex = 0;
+            atlas.SwitchBody(false);
             WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0 && !panel.AtlasConsolePhase.Contains("MSD"), atlas);
             Assert.That(atlas.CreatePrintPage().Title, Is.EqualTo("Lunar Atlas"));
         } finally {
             host.Content = null;
             root.Delete(true);
+        }
+    }
+
+    [TestCase(true, true)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public void ImportPromptCombinesBodyAndBackupChoices(bool toMars, bool replacing) {
+        var atlas = new LunarAtlasView();
+        var request = new AtlasCachePackage.ImportRequest(toMars, "New", replacing ? "Old" : null,
+            replacing ? 2L << 30 : null);
+        var dialog = atlas.CreateImportDialog(host, request, out var backup);
+        try {
+            var content = ((StackPanel)dialog.Content).Children;
+            Assert.That(content.Contains(backup), Is.EqualTo(replacing));
+            Assert.That(backup.IsChecked, Is.False);
+            if (replacing) Assert.That(backup.Content.ToString(), Does.Contain("GiB"));
+            var actions = content.OfType<StackPanel>().Single().Children.OfType<Button>().ToArray();
+            Assert.That(actions[0].Content, Is.EqualTo(toMars ? "Import and switch to Mars" : "Import"));
+            Assert.That(actions[1].IsCancel, Is.True);
+        } finally { dialog.Close(); }
+    }
+
+    [Test]
+    public void ImportFromPlannerSwitchesOnlyAfterSuccessfulActivation() {
+        var temp = Directory.CreateTempSubdirectory("atlas-header-");
+        try {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            var root = Panel(panel);
+            var atlas = Only<LunarAtlasView>(root);
+            atlas.MarsFolder = Path.Combine(temp.FullName, "mars-atlas");
+            var (zip, _) = Zakfo.Unphased.Tests.Features.atlas.MarsCacheTests.Package(temp.FullName, "mars-viking");
+            var cancelled = atlas.ImportZipAsync(zip, request => {
+                Assert.That(request.Mars, Is.True);
+                Assert.That(request.PreviousBytes, Is.Null);
+                return AtlasCachePackage.ImportChoice.Cancel;
+            });
+            WaitForAtlas(() => cancelled.IsCompleted, atlas);
+            Assert.That(cancelled.GetAwaiter().GetResult(), Is.Null);
+            Assert.That(panel.IsPlannerActive, Is.True);
+            Assert.That(Directory.Exists(atlas.MarsFolder), Is.False);
+            string bad = Path.Combine(temp.FullName, "invalid.zip");
+            File.WriteAllText(bad, "Not a ZIP");
+            var invalid = atlas.ImportZipAsync(bad, _ => throw new InvalidOperationException());
+            WaitForAtlas(() => invalid.IsCompleted, atlas);
+            Assert.Throws<InvalidDataException>(() => invalid.GetAwaiter().GetResult());
+            Assert.That(panel.IsPlannerActive, Is.True);
+            Assert.That(Directory.Exists(atlas.MarsFolder), Is.False);
+            var imported = atlas.ImportZipAsync(zip, request => {
+                Assert.That(panel.IsPlannerActive, Is.True);
+                return AtlasCachePackage.ImportChoice.Replace;
+            });
+            WaitForAtlas(() => imported.IsCompleted, atlas);
+            var result = imported.GetAwaiter().GetResult();
+            Assert.That(panel.IsAtlasActive, Is.True);
+            Assert.That(panel.AtlasTitle, Is.EqualTo("Mars Atlas"));
+            Assert.That(AtlasCachePackage.CacheLabel(atlas.MarsFolder, true), Is.EqualTo(result.Label));
+            panel.ShowPlannerCommand.Execute(null);
+            host.UpdateLayout();
+        } finally { temp.Delete(true); }
+    }
+
+    [TestCase(480)]
+    [TestCase(1100)]
+    public void AtlasHeaderMenuOpensFromPlannerAndAtlas(int width) {
+        PluginSettings.Shared?.Dispose();
+        var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+        using var settings = panel.AtlasSettings;
+        var root = Panel(panel);
+        root.Width = width;
+        host.UpdateLayout();
+        var atlas = Only<LunarAtlasView>(root);
+        atlas.MarsFolder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var arrow = (Button)root.FindName("AtlasBodyMenu");
+        Assert.That(arrow.Focusable, Is.True);
+        Assert.That(arrow.IsVisible, Is.True);
+        foreach (bool toMars in new[] { true, false }) {
+            arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var menu = arrow.ContextMenu;
+            Assert.That(menu.IsOpen, Is.True);
+            var entries = menu.Items.OfType<MenuItem>().ToArray();
+            Assert.That(entries.Length, Is.EqualTo(3));
+            Assert.That(entries[toMars ? 0 : 1].IsChecked, Is.True);
+            Assert.That(((TextBlock)((StackPanel)entries[1].Header).Children[1]).Text, Is.EqualTo("No cache installed"));
+            Assert.That(entries[2].Header, Is.EqualTo("Import…"));
+            entries[toMars ? 1 : 0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.IsOpen = false;
+            host.UpdateLayout();
+            Assert.That(panel.IsAtlasActive, Is.True);
+            Assert.That(panel.AtlasTitle, Is.EqualTo(toMars ? "Mars Atlas" : "Lunar Atlas"));
+            if (toMars) {
+                panel.ShowPlannerCommand.Execute(null);
+                ChooseViewMode(root, "Mars Atlas");
+                Assert.That(panel.IsAtlasActive, Is.True);
+                Assert.That(panel.AtlasTitle, Is.EqualTo("Mars Atlas"));
+            }
         }
     }
 
@@ -168,10 +265,10 @@ public partial class PlannerPanelWiringTests {
         panel.AtlasInstant = new DateTimeOffset(2026, 12, 13, 6, 0, 0, TimeSpan.Zero);
         WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
         double moonStrength = atlas.ShadowLevel.Value;
-        Assert.That(atlas.AtlasBodyChoice.SelectedIndex, Is.Zero);
+        Assert.That(panel.AtlasTitle, Is.EqualTo("Lunar Atlas"));
         panel.SetAtlasZoom(3);
         string moon = panel.AtlasConsoleRa;
-        atlas.AtlasBodyChoice.SelectedIndex = 1;
+        atlas.SwitchBody(true);
         WaitForAtlas(() => atlas.Detail.Source != null && panel.AtlasConsolePhase.Contains("MSD"), atlas);
         Assert.That(panel.AtlasZoom, Is.EqualTo(1));
         Assert.That(panel.AtlasConsoleRa, Is.Not.EqualTo(moon));
@@ -195,12 +292,12 @@ public partial class PlannerPanelWiringTests {
         WaitForAtlas(() => atlas.CapturePrintJob() != null, atlas);
         Assert.That(atlas.Orientation.IsEnabled, Is.True);
         panel.AtlasInstant = panel.AtlasInstant.AddHours(1);
-        atlas.AtlasBodyChoice.SelectedIndex = 0;
+        atlas.SwitchBody(false);
         WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0 && !panel.AtlasConsolePhase.Contains("MSD"), atlas);
         Assert.That(panel.AtlasZoom, Is.EqualTo(3));
         Assert.That(atlas.Detail.Source, Is.Null);
         Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(moonStrength));
-        atlas.AtlasBodyChoice.SelectedIndex = 1;
+        atlas.SwitchBody(true);
         WaitForAtlas(() => atlas.CapturePrintJob() != null, atlas);
         Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(.4).Within(.0001));
         Assert.That(panel.AtlasZoom, Is.EqualTo(2));

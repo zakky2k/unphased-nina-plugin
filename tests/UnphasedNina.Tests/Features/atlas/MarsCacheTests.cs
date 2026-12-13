@@ -52,6 +52,74 @@ public sealed class MarsCacheTests {
         }
     }
 
+    [Test]
+    public void MenuLabelsDistinguishMissingUnnamedAndNamedCaches() {
+        var root = Directory.CreateTempSubdirectory("atlas-label-");
+        try {
+            foreach (bool mars in new[] { false, true }) {
+                string folder = root.CreateSubdirectory(mars ? "mars" : "moon").FullName;
+                string file = Path.Combine(folder, mars ? MarsCache.ManifestName : LunarImageCache.SetManifestName);
+                Assert.That(AtlasCachePackage.CacheLabel(folder, mars), Is.EqualTo("No cache installed"));
+                File.WriteAllText(file, "{}");
+                Assert.That(AtlasCachePackage.CacheLabel(folder, mars), Is.EqualTo("Cache installed"));
+                string label = new string('A', 250);
+                File.WriteAllText(file, JsonSerializer.Serialize(new { label }));
+                Assert.That(AtlasCachePackage.CacheLabel(folder, mars), Is.EqualTo(label));
+            }
+        } finally { root.Delete(true); }
+    }
+
+    [TestCase("Cancel")]
+    [TestCase("KeepBackup")]
+    [TestCase("Replace")]
+    [TestCase("CleanupFailure")]
+    public void ReplacementOnlyChangesTheSelectedInstallation(string action) {
+        var root = Directory.CreateTempSubdirectory("atlas-choice-");
+        try {
+            string target = root.CreateSubdirectory("mars-atlas").FullName;
+            string moon = root.CreateSubdirectory("lunar-atlas").FullName;
+            string other = root.CreateSubdirectory("mars-atlas-backup-existing").FullName;
+            string old = Path.Combine(target, "previous");
+            File.WriteAllText(old, "saved");
+            if (action == "CleanupFailure") File.SetAttributes(old, FileAttributes.ReadOnly);
+            var (zip, _) = Package(root.FullName, "mars-viking");
+            var result = AtlasCachePackage.Install(zip, moon, target, confirm: request => {
+                Assert.That(request.Mars, Is.True);
+                Assert.That(request.PreviousBytes, Is.EqualTo(5));
+                Assert.That(request.PreviousLabel, Is.EqualTo("Cache installed"));
+                Assert.That(File.Exists(old), Is.True);
+                return action == "CleanupFailure" ? AtlasCachePackage.ImportChoice.Replace
+                    : Enum.Parse<AtlasCachePackage.ImportChoice>(action);
+            });
+            Assert.That(Directory.Exists(other) && Directory.Exists(moon) && File.Exists(zip), Is.True);
+            if (action == "Cancel") {
+                Assert.That(result, Is.Null);
+                Assert.That(File.ReadAllText(old), Is.EqualTo("saved"));
+                return;
+            }
+            Assert.That(AtlasCachePackage.CacheLabel(target, true), Is.EqualTo(result.Label));
+            Assert.That(result.CleanupWarning != null, Is.EqualTo(action == "CleanupFailure"));
+            Assert.That(result.PreviousCache != null, Is.EqualTo(action == "KeepBackup"));
+            Assert.That(root.GetDirectories("mars-atlas-backup-*").Length, Is.EqualTo(action == "Replace" ? 1 : 2));
+        } finally {
+            foreach (var file in root.GetFiles("previous", SearchOption.AllDirectories)) file.IsReadOnly = false;
+            root.Delete(true);
+        }
+    }
+
+    [Test]
+    public void FailedActivationRestoresDetachedCache() {
+        var root = Directory.CreateTempSubdirectory("atlas-rollback-");
+        try {
+            string target = root.CreateSubdirectory("mars-atlas").FullName;
+            string previous = Path.Combine(target, "previous");
+            File.WriteAllText(previous, "saved");
+            Assert.Catch<IOException>(() => AtlasCachePackage.Activate(
+                Path.Combine(root.FullName, "missing-stage"), target, "mars-atlas"));
+            Assert.That(File.ReadAllText(previous), Is.EqualTo("saved"));
+        } finally { root.Delete(true); }
+    }
+
     [TestCase("mars-viking")]
     [TestCase("mars-ctx-jezero")]
     [TestCase("mars-mola")]
@@ -132,7 +200,7 @@ public sealed class MarsCacheTests {
         Assert.Throws<InvalidDataException>(() => MarsRasterReader.DecodeHeights([0, 0, 0], 1, 1, true));
     }
 
-    private static (string Zip, string Key) Package(string folder, string catalogue, string problem = "") {
+    internal static (string Zip, string Key) Package(string folder, string catalogue, string problem = "") {
         bool hrsc = catalogue.StartsWith("mars-hrsc-", StringComparison.Ordinal);
         bool terrain = catalogue is "mars-mola" or "mars-hrsc-areoid";
         string key = catalogue + ":" + (hrsc ? "13E10" : catalogue == "mars-ctx-jezero" ? "E072_N16" : "global");

@@ -170,6 +170,13 @@ public sealed class LunarCacheImportTests {
             }
 
             if (variant == "valid") {
+                var cancelled = AtlasCachePackage.Install(zip, installed, Path.Combine(root.FullName, "mars"), confirm: request => {
+                    Assert.That(request.Mars, Is.False);
+                    Assert.That(request.Label, Is.EqualTo("Compact"));
+                    return AtlasCachePackage.ImportChoice.Cancel;
+                });
+                Assert.That(cancelled, Is.Null);
+                Assert.That(File.Exists(previous), Is.True);
                 var result = LunarCacheImport.Install(zip, installed);
                 Assert.That(result.Label, Is.EqualTo("Compact"));
                 Assert.That(File.ReadAllBytes(Path.Combine(installed, photo)), Is.EqualTo(prepared));

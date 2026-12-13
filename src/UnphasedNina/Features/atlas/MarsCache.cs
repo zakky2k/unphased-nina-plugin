@@ -70,7 +70,8 @@ internal sealed class MarsCache : IDisposable {
         return new(folder, Parse(bytes));
     }
 
-    internal static LunarCacheImport.Result Install(ZipArchive archive, string target, IProgress<string> progress) {
+    internal static LunarCacheImport.Result Install(ZipArchive archive, string target, IProgress<string> progress,
+        Func<string, bool> confirm = null) {
         var index = LunarPhotoArchive.ReadEntry(archive, Prefix + ManifestName, ManifestLimit);
         var manifest = Parse(index);
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -85,6 +86,7 @@ internal sealed class MarsCache : IDisposable {
             if ((remaining -= member.Bytes) < 0) throw new IOException("Insufficient space to stage the Mars cache.");
         }
         using var cacheLock = LunarCacheStorage.LockForChange(target);
+        if (confirm != null && !confirm(manifest.Label)) return null;
         string staging = Path.Combine(parent, ".mars-atlas-import-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(staging);
         var buffer = ArrayPool<byte>.Shared.Rent(1024 * 1024);

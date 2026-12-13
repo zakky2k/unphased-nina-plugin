@@ -8,14 +8,69 @@ using System.Security.Cryptography;
 namespace Zakfo.Unphased.Features.atlas;
 
 internal static class AtlasCachePackage {
-    internal sealed record Result(string Label, string PreviousCache, bool Mars);
+    internal sealed record Result(string Label, string PreviousCache, bool Mars, string CleanupWarning = null);
+    internal sealed record ImportRequest(bool Mars, string Label, string PreviousLabel, long? PreviousBytes);
+    internal enum ImportChoice { Cancel, Replace, KeepBackup }
 
-    internal static Result Install(string zipPath, string moonFolder, string marsFolder, IProgress<string> progress = null) {
+    internal static Result Install(string zipPath, string moonFolder, string marsFolder, IProgress<string> progress = null,
+        Func<ImportRequest, ImportChoice> confirm = null) {
         using var archive = ZipFile.OpenRead(zipPath);
         bool mars = archive.GetEntry("mars-atlas/" + MarsCache.ManifestName) != null;
-        var installed = mars ? MarsCache.Install(archive, marsFolder, progress)
-                             : LunarCacheImport.Install(archive, moonFolder, progress);
-        return new(installed.Label, installed.PreviousCache, mars);
+        string target = mars ? marsFolder : moonFolder;
+        var choice = ImportChoice.KeepBackup;
+
+        // Both readers call this under the target lock, after checking the manifest and before staging.
+        bool Confirm(string label) {
+            if (confirm == null) return true;
+            bool replacing = Directory.Exists(target);
+            var request = new ImportRequest(mars, label, replacing ? CacheLabel(target, mars) : null,
+                replacing ? LunarCacheStorage.Measure(target) : null);
+            choice = confirm(request);
+            if (choice == ImportChoice.Replace && replacing &&
+                Path.GetFullPath(zipPath).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(target)) +
+                    Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Move the source ZIP outside the installed cache folder before replacing it.");
+            return choice != ImportChoice.Cancel;
+        }
+
+        var installed = mars ? MarsCache.Install(archive, target, progress, Confirm)
+                             : LunarCacheImport.Install(archive, target, progress, Confirm);
+        if (installed == null) return null;
+        string previous = installed.PreviousCache;
+        if (choice == ImportChoice.Replace && previous != null) {
+            // Activation succeeded. Only the newly detached directory may be removed.
+            try {
+                LunarCacheStorage.RejectLink(previous);
+                Directory.Delete(previous, recursive: true);
+                previous = null;
+            } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+                return new(installed.Label, null, mars,
+                    $"The new cache is active, but cleanup was incomplete at {previous}.\n{error.Message}");
+            }
+        }
+        return new(installed.Label, previous, mars);
+    }
+
+    internal static string CacheLabel(string folder, bool mars) {
+        if (!Directory.Exists(folder)) return "No cache installed";
+        try {
+            LunarCacheStorage.RejectLink(folder);
+            string file = Path.Combine(folder, mars ? MarsCache.ManifestName : LunarImageCache.SetManifestName);
+            if (!mars && !File.Exists(file)) file = Path.Combine(folder, LunarImageCache.FileName);
+            if (!File.Exists(file)) return Directory.EnumerateFileSystemEntries(folder).Any()
+                ? "Cache installed" : "No cache installed";
+            LunarCacheStorage.RejectLink(file);
+            using var stream = File.OpenRead(file);
+            if (stream.Length > 32 << 20) return "Cache installed";
+            using var json = System.Text.Json.JsonDocument.Parse(stream);
+            if (json.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                json.RootElement.TryGetProperty("label", out var label) &&
+                label.ValueKind == System.Text.Json.JsonValueKind.String &&
+                !string.IsNullOrWhiteSpace(label.GetString())) return label.GetString();
+            return "Cache installed";
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {
+            return "Cache unavailable";
+        }
     }
 
     internal static void Copy(string staging, ZipArchiveEntry entry, string name, byte[] buffer, string checksum = null) {

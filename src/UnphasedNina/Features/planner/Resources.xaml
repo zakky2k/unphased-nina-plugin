@@ -131,6 +131,19 @@
                         <TextBlock x:Name="Label" Text="{TemplateBinding Content}" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="Name" Value="AtlasTitleButton">
+                            <Setter TargetName="Frame" Property="CornerRadius" Value="3,0,0,3"/>
+                        </Trigger>
+                        <Trigger Property="Name" Value="AtlasBodyMenu">
+                            <Setter TargetName="Frame" Property="CornerRadius" Value="0,3,3,0"/>
+                        </Trigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding Name, RelativeSource={RelativeSource TemplatedParent}}" Value="AtlasBodyMenu"/>
+                                <Condition Binding="{Binding IsAtlasActive}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+                        </MultiDataTrigger>
                         <Trigger Property="Selector.IsSelected" Value="True">
                             <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
                         </Trigger>
@@ -177,10 +190,15 @@
                             Selector.IsSelected="{Binding IsPlannerActive, Mode=OneWay}"
                             Command="{Binding ShowPlannerCommand}"
                             ToolTip="Plan observing nights with altitude curves, darkness windows, and the objects you select."/>
-                    <Button Style="{StaticResource ViewModeChoiceStyle}" Content="{Binding AtlasTitle}"
+                    <Button x:Name="AtlasTitleButton" Style="{StaticResource ViewModeChoiceStyle}" Content="{Binding AtlasTitle}"
                             Selector.IsSelected="{Binding IsAtlasActive, Mode=OneWay}"
                             Command="{Binding ShowAtlasCommand}"
-                            ToolTip="Explore the Moon at the selected time in the vector atlas or with cached imagery."/>
+                            ToolTip="Return to the last Atlas view."/>
+                    <Button x:Name="AtlasBodyMenu" Style="{StaticResource ViewModeChoiceStyle}" Content="▼"
+                            FontSize="10" Padding="6,2" Margin="-1,0,0,0"
+                            AutomationProperties.Name="Choose Atlas body or import cache"
+                            ToolTip="Choose an Atlas body or import a cache."
+                            CommandParameter="{Binding ElementName=AtlasView}" Click="OnAtlasBodyMenu"/>
                 </StackPanel>
                 <!-- Each group's expansion rides on the persisted per-group state; a group nobody
                      has toggled yet opens expanded on a >=1080 display and collapsed below it. -->

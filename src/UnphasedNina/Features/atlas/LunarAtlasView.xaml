@@ -66,12 +66,6 @@
                 <StackPanel>
                     <WrapPanel Margin="0,0,0,4" TextElement.Foreground="{DynamicResource PrimaryBrush}">
                         <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
-                            <ComboBox x:Name="AtlasBodyChoice" SelectedIndex="0" MinWidth="84" Height="24" Margin="0,0,10,0"
-                                      ToolTip="Switch between the Moon and Mars. Each keeps its own view and local image cache."
-                                      AutomationProperties.Name="Atlas body" SelectionChanged="OnAtlasBodyChanged">
-                                <ComboBoxItem Content="Moon"/>
-                                <ComboBoxItem Content="Mars"/>
-                            </ComboBox>
                             <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,4,0"/>
                             <CheckBox IsChecked="{Binding AtlasSettings.AtlasGrid, Mode=TwoWay}"
                                       AutomationProperties.Name="Lunar grid"

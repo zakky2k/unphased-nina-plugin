@@ -4,11 +4,97 @@
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Zakfo.Unphased.Features.planner;
 
 namespace Zakfo.Unphased.Features.atlas;
 
 public partial class LunarAtlasView {
     private bool changingCache;
+
+    internal void OpenBodyMenu(Button button) {
+        if (changingCache) return;
+        var menu = new ContextMenu();
+        foreach (var body in new[] {
+            (Title: "Lunar Atlas", Mars: false, Folder: LunarAtlasAssets.FolderPath),
+            (Title: "Mars Atlas", Mars: true, Folder: MarsFolder)
+        }) {
+            string label = AtlasCachePackage.CacheLabel(body.Folder, body.Mars);
+            var row = MenuAction(body.Title, label, () => ShowBody(body.Mars));
+            row.IsCheckable = true;
+            row.IsChecked = mars == body.Mars;
+            System.Windows.Automation.AutomationProperties.SetName(row, $"{body.Title}, {label}");
+            var header = new StackPanel { MaxWidth = 300, Margin = new Thickness(0, 3, 0, 3) };
+            header.Children.Add(new TextBlock { Text = body.Title, FontWeight = FontWeights.SemiBold });
+            header.Children.Add(new TextBlock { Text = label, FontSize = 11, Opacity = .8,
+                TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 18 });
+            row.Header = header;
+            menu.Items.Add(row);
+        }
+        menu.Items.Add(new Separator());
+        AddImport(menu);
+        menu.Closed += (_, _) => button.ContextMenu = null;
+        OpenMenu(button, menu);
+    }
+
+    private void ShowBody(bool next) {
+        if (changingCache || DataContext is not PlannerDockableVM panel) return;
+        panel.ShowAtlasCommand.Execute(null);
+        Connect();
+        SwitchBody(next);
+    }
+
+    private static string SizeLabel(long bytes) => bytes switch {
+        >= 1L << 30 => $"{bytes / 1073741824d:N2} GiB",
+        >= 1L << 20 => $"{bytes / 1048576d:N2} MiB",
+        _ => $"{bytes:N0} bytes"
+    };
+
+    private AtlasCachePackage.ImportChoice ConfirmImport(Window owner, AtlasCachePackage.ImportRequest request) {
+        bool switching = mars != request.Mars;
+        if (!switching && request.PreviousBytes == null) return AtlasCachePackage.ImportChoice.Replace;
+        var dialog = CreateImportDialog(owner, request, out var keep);
+        if (dialog.ShowDialog() != true) return AtlasCachePackage.ImportChoice.Cancel;
+        return keep.IsChecked == true ? AtlasCachePackage.ImportChoice.KeepBackup : AtlasCachePackage.ImportChoice.Replace;
+    }
+
+    internal Window CreateImportDialog(Window owner, AtlasCachePackage.ImportRequest request, out CheckBox keep) {
+        bool switching = mars != request.Mars;
+        string body = request.Mars ? "Mars" : "Moon";
+        string current = mars ? "Mars" : "the Moon";
+        var dialog = new Window {
+            Owner = owner, Title = $"Import {body} cache?", ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
+            Width = 440, SizeToContent = SizeToContent.Height,
+            Background = TryFindResource("BackgroundBrush") as Brush ?? SystemColors.WindowBrush,
+            Foreground = TryFindResource("PrimaryBrush") as Brush ?? SystemColors.WindowTextBrush
+        };
+        var layout = new StackPanel { Margin = new Thickness(20) };
+        dialog.Content = layout;
+        void Line(string text) => layout.Children.Add(new TextBlock {
+            Text = text, TextWrapping = TextWrapping.Wrap, Foreground = dialog.Foreground,
+            Margin = new Thickness(0, 0, 0, 10), MaxHeight = 80, TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        if (switching) Line($"You are currently viewing {current}. Import this cache and switch to {body}?");
+        Line($"New cache: {request.Label}");
+        keep = new CheckBox { IsChecked = false, Foreground = dialog.Foreground };
+        if (request.PreviousBytes is long bytes) {
+            Line($"Existing cache: {request.PreviousLabel}");
+            Line("The existing cache will be removed after successful import unless you keep a backup.");
+            keep.Content = $"Keep previous cache as backup (+{SizeLabel(bytes)})";
+            layout.Children.Add(keep);
+        }
+        var buttons = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 20, 0, 0) };
+        var accept = new Button { Content = switching ? $"Import and switch to {body}" : "Import",
+            Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0) };
+        accept.Click += (_, _) => dialog.DialogResult = true;
+        buttons.Children.Add(accept);
+        buttons.Children.Add(new Button { Content = "Cancel", IsCancel = true, Padding = new Thickness(12, 5, 12, 5) });
+        layout.Children.Add(buttons);
+        return dialog;
+    }
 
     private async void OnImportCache(object sender, RoutedEventArgs args) {
         if (changingCache) return;
@@ -19,28 +105,44 @@ public partial class LunarAtlasView {
         };
         var owner = Window.GetWindow(this);
         if ((owner == null ? picker.ShowDialog() : picker.ShowDialog(owner)) != true) return;
-        string zipPath = picker.FileName;
-
-        BeginCacheChange("Verifying image cache ZIP…");
-        var progress = new Progress<string>(name => {
-            if (changingCache) Status.Text = $"Verifying cache file {name}…";
-        });
         AtlasCachePackage.Result result;
         try {
-            result = await ChangeCache(() => AtlasCachePackage.Install(zipPath, LunarAtlasAssets.InstalledFolder,
-                MarsCache.InstalledFolder, progress));
+            result = await ImportZipAsync(picker.FileName, request => ConfirmImport(owner, request));
         } catch (Exception error) when (IsCacheError(error)) {
             ReportCacheError(owner, "Image cache import failed", error);
             return;
-        } finally {
-            EndCacheChange(refreshCache: true);
         }
-        string message = result.Mars
-            ? $"Imported “{result.Label}” into the Mars cache. Choose Mars in Atlas Options to view it."
-            : $"“{result.Label}” is now the active image cache.";
+        if (result == null) return;
+        string message = $"“{result.Label}” is now the active {(result.Mars ? "Mars" : "Moon")} cache.";
         if (result.PreviousCache != null)
             message += $"\n\nThe previous cache was saved at:\n{result.PreviousCache}";
-        ShowCacheMessage(owner, message, "Import image cache", MessageBoxImage.Information);
+        if (result.CleanupWarning != null) message += "\n\n" + result.CleanupWarning;
+        ShowCacheMessage(owner, message, "Import image cache",
+            result.CleanupWarning == null ? MessageBoxImage.Information : MessageBoxImage.Warning);
+    }
+
+    internal async Task<AtlasCachePackage.Result> ImportZipAsync(string zipPath,
+        Func<AtlasCachePackage.ImportRequest, AtlasCachePackage.ImportChoice> confirm) {
+        if (changingCache) return null;
+        BeginCacheChange("Verifying image cache ZIP…");
+        var progress = new Progress<string>(name => {
+            void UpdateStatus() {
+                if (changingCache) Status.Text = $"Verifying cache file {name}…";
+            }
+            if (Dispatcher.CheckAccess()) UpdateStatus();
+            else Dispatcher.InvokeAsync(UpdateStatus);
+        });
+        AtlasCachePackage.Result result = null;
+        try {
+            result = await ChangeCache(() => AtlasCachePackage.Install(zipPath, LunarAtlasAssets.InstalledFolder,
+                MarsFolder, progress, request => Dispatcher.Invoke(() => confirm(request))));
+        } finally {
+            await Dispatcher.InvokeAsync(() => {
+                EndCacheChange(refreshCache: result != null);
+                if (result != null) ShowBody(result.Mars);
+            });
+        }
+        return result;
     }
 
     private async void OnDeleteCache(object sender, RoutedEventArgs args) {
@@ -54,11 +156,7 @@ public partial class LunarAtlasView {
         try {
             using var deletion = await Task.Run(() => LunarCacheStorage.PrepareDeletion(LunarAtlasAssets.InstalledFolder));
             string cache = string.IsNullOrWhiteSpace(label) ? "the installed image cache" : $"“{label}”";
-            estimate = deletion.Bytes switch {
-                >= 1L << 30 => $"{deletion.Bytes / 1073741824d:N2} GiB",
-                >= 1L << 20 => $"{deletion.Bytes / 1048576d:N2} MiB",
-                _ => $"{deletion.Bytes:N0} bytes"
-            };
+            estimate = SizeLabel(deletion.Bytes);
             confirmed = ShowCacheMessage(owner,
                 $"Permanently delete {cache}?\n\nEstimated space to recover: {estimate}.", title,
                 MessageBoxImage.Warning, MessageBoxButton.YesNo, MessageBoxResult.No) == MessageBoxResult.Yes;
@@ -80,7 +178,7 @@ public partial class LunarAtlasView {
 
     private void BeginCacheChange(string status) {
         changingCache = true;
-        ImageCache.IsEnabled = AtlasBodyChoice.IsEnabled = false;
+        ImageCache.IsEnabled = false;
         ReleaseMars();
         pending?.Cancel();
         detailPending?.Cancel();
@@ -108,7 +206,7 @@ public partial class LunarAtlasView {
 
     private void EndCacheChange(bool refreshCache) {
         changingCache = false;
-        ImageCache.IsEnabled = AtlasBodyChoice.IsEnabled = true;
+        ImageCache.IsEnabled = true;
         if (refreshCache) {
             clearGpuOnFrame = true;
             globeShadow = null;

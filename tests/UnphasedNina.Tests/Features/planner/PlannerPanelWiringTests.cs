@@ -247,8 +247,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var now = Visual<Button>(Group(root, "DATE")).Single(b => ContentOf(b) == "Tonight");
             var modeSelector = (StackPanel)root.FindName("ViewMode");
             var modes = modeSelector.Children.OfType<Button>().ToArray();
-            Assert.That(modes.Select(button => button.Content), Is.EqualTo(new[] { "Night Planner", "Lunar Atlas" }));
-            Assert.That(modes.Select(Selector.GetIsSelected), Is.EqualTo(new[] { true, false }));
+            Assert.That(modes.Select(button => button.Content), Is.EqualTo(new[] { "Night Planner", "Lunar Atlas", "▼" }));
+            Assert.That(modes.Select(Selector.GetIsSelected), Is.EqualTo(new[] { true, false, false }));
             Assert.That(((WrapPanel)root.FindName("HeaderGroups")).Children[0], Is.SameAs(modeSelector));
             var modeCaption = Visual<TextBlock>(modes[0]).Single(label => label.Text == "Night Planner");
             var dateCaption = Visual<TextBlock>(Group(root, "DATE")).Single(label => label.Text == "DATE");
@@ -262,7 +262,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             host.Width = 260;
             host.UpdateLayout();
             Assert.Multiple(() => {
-                Assert.That(modes.Select(Selector.GetIsSelected), Is.EqualTo(new[] { false, true }));
+                Assert.That(modes.Select(Selector.GetIsSelected), Is.EqualTo(new[] { false, true, false }));
                 Assert.That(modes.Select(button => button.IsVisible), Is.All.True);
                 Assert.That(modeSelector.ActualWidth, Is.LessThan(260));
                 Assert.That(modes[0].TranslatePoint(new Point(), root).Y,
@@ -1511,8 +1511,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     && row.Children.OfType<System.Windows.Controls.TextBlock>()
                         .Any(t => !string.IsNullOrWhiteSpace(t.Text));
             Assert.That(Visual<ComboBox>(atlas.OptionsGroup).Where(c => c.IsVisible),
-                Is.EqualTo(new[] { atlas.AtlasBodyChoice }), "Only the body selector appears for the Moon.");
-            Assert.That(atlas.AtlasBodyChoice.SelectedIndex, Is.Zero);
+                Is.Empty, "Body selection belongs in the Atlas header.");
 
             var headerGroups = Visual<ControlGroup>(root).Where(g => g.IsVisible && g.Status != null).ToList();
             Assert.That(headerGroups, Has.Count.EqualTo(6), "four planner clusters, the colour seat and the console");

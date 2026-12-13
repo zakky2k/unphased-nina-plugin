@@ -2,6 +2,16 @@
 
 Unphased Nights provides its own dock in N.I.N.A.'s Imaging tab. Night Planner can compare observing windows and multiple altitude curves, including a target selected in the Framing Assistant. Lunar Atlas draws a time-dependent, observer-specific Moon globe from local data. The plugin reads the active profile and framing target. Equipment and sequence operations remain with N.I.N.A.
 
+## Atlas header and cache import
+
+In the Imaging dock, select the Atlas title beside Night Planner to return to the last body. Use the arrow beside it from either view to select a body or **Import…**. The check marks the current body. The second line shows its cache name or **No cache installed**. Both basic globes remain available without imagery.
+
+For verification, use a test profile with disposable cache installations. Check the following in a narrow and a wide dock.
+
+1. Navigate to the title and arrow with Tab. Open the menu with Enter, select a body with the arrow keys and Enter, then reopen and dismiss with Escape. Check zoom and camera restoration across rapid switches.
+2. Import a ZIP for the other body. Cancel first and verify the current body and both installations are unchanged. Confirm the second time and check that Atlas switches only after success. Repeat in the reverse direction and verify both labels.
+3. When replacing an installed cache, verify the estimated backup size and that **Keep previous cache as backup** starts unchecked. Leaving it unchecked removes the previous installation after activation. Enable it to retain a backup. Verify both choices and confirm that a damaged ZIP leaves the original usable.
+
 ## Astrometry
 
 Planet altitude and azimuth use N.I.N.A.'s `NOVAS.Place` with an Earth-surface observer and its `AstroUtil` coordinate utilities. Deep-sky target overlays use N.I.N.A.'s SOFA topocentric conversion after the Framing Assistant coordinates are normalized to J2000.

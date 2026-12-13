@@ -41,23 +41,28 @@ internal static class LunarCacheStorage {
             throw new IOException($"This cache location is a link or junction: {path.FullName}");
     }
 
+    internal static long Measure(string target) {
+        var folder = new DirectoryInfo(target);
+        if (!folder.Exists) throw new IOException("There is no installed Atlas cache to delete.");
+        long bytes = 0;
+        var directories = new Stack<DirectoryInfo>();
+        directories.Push(folder);
+        while (directories.TryPop(out var directory)) {
+            RejectLink(directory);
+            foreach (var entry in directory.EnumerateFileSystemInfos()) {
+                RejectLink(entry);
+                if (entry is DirectoryInfo child) directories.Push(child);
+                else bytes += ((FileInfo)entry).Length;
+            }
+        }
+        return bytes;
+    }
+
     internal static Deletion PrepareDeletion(string target) {
         target = Path.GetFullPath(target);
         var cacheLock = LockForChange(target);
         try {
-            var folder = new DirectoryInfo(target);
-            if (!folder.Exists) throw new IOException("There is no installed Atlas cache to delete.");
-            long bytes = 0;
-            var directories = new Stack<DirectoryInfo>();
-            directories.Push(folder);
-            while (directories.TryPop(out var directory)) {
-                RejectLink(directory);
-                foreach (var entry in directory.EnumerateFileSystemInfos()) {
-                    RejectLink(entry);
-                    if (entry is DirectoryInfo child) directories.Push(child);
-                    else bytes += ((FileInfo)entry).Length;
-                }
-            }
+            long bytes = Measure(target);
             return new(target, bytes, cacheLock);
         } catch {
             cacheLock.Dispose();
