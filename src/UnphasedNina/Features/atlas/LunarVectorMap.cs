@@ -21,7 +21,31 @@ namespace Zakfo.Unphased.Features.atlas {
         private const string RobbinsKind = "Catalogued crater";
         private static readonly string[] HumanSiteKinds = ["Landing site", "Impact site", "Crash site"];
         private static bool IsHumanSite(string kind) => Array.IndexOf(HumanSiteKinds, kind) >= 0;
-        private static readonly Lazy<(LunarFeature[] Features, Vector3[][] Maria)> Data = new(Load);
+        private static readonly Lazy<(LunarFeature[] Features, Vector3[][] Maria)> Embedded = new(Load);
+        private static readonly object OverlayLock = new();
+        private static string overlayFolder;
+        private static (LunarFeature[] Features, Vector3[][] Maria) current;
+
+        internal static void InvalidateOverlays() {
+            lock (OverlayLock) {
+                overlayFolder = null;
+                current = default;
+            }
+        }
+
+        private static (LunarFeature[] Features, Vector3[][] Maria) Data {
+            get {
+                lock (OverlayLock) {
+                    string folder = LunarAtlasAssets.FolderPath;
+                    if (overlayFolder != folder) {
+                        current = File.Exists(Path.Combine(folder, LunarOverlaySnapshot.FileName))
+                            ? LunarOverlaySnapshot.Read(folder) : Embedded.Value;
+                        overlayFolder = folder;
+                    }
+                    return current;
+                }
+            }
+        }
         private static readonly Typeface LabelTypeface = new("Segoe UI");
         private readonly List<(LunarFeature Feature, Point Point, Rect Label)> hitTargets = new();
         private readonly ResizePreview resizePreview = new();
@@ -323,7 +347,7 @@ namespace Zakfo.Unphased.Features.atlas {
             var gridDay = new Pen(Brush(gridColour), .8);
             var gridNight = invertNight ? new Pen(Brush(Invert(gridColour)), .8) : null;
             if (atlas || (outlines && (!movingGlobe || print))) {
-                foreach (var polygon in Data.Value.Maria) {
+                foreach (var polygon in Data.Maria) {
                     if (layer != PrintLayer.Terrain && (!movingGlobe || print))
                         DrawPolygon(drawing, frame, polygon, null,
                             !atlas || outlines ? ink.Rim : null, nightInk.Rim);
@@ -375,7 +399,7 @@ namespace Zakfo.Unphased.Features.atlas {
             var land = surfaceFill ?? PlannerPalette.AtlasSurfaceDefault(night);
             var mare = mareFill ?? PlannerPalette.AtlasMareDefault(night);
             drawing.DrawEllipse(land, null, center, radius, radius);
-            foreach (var polygon in Data.Value.Maria)
+            foreach (var polygon in Data.Maria)
                 DrawPolygon(drawing, frame, polygon, mare, null, null);
         }
 
@@ -401,7 +425,7 @@ namespace Zakfo.Unphased.Features.atlas {
             var (normal, emphasis, padX, padY) = LabelMetrics(labelSize);
             var marked = new List<(LunarFeature Feature, Point Point, OverlayPens Side, bool Ring,
                 bool Landing, FormattedText Text, Rect Chip)>();
-            foreach (var feature in Data.Value.Features) {
+            foreach (var feature in Data.Features) {
                 bool isHumanSite = IsHumanSite(feature.Kind);
                 if (isHumanSite ? !landings : !namedFeatures) continue;
                 bool showLandingSite = isHumanSite;
@@ -489,7 +513,7 @@ namespace Zakfo.Unphased.Features.atlas {
             double minDiameter = (3 + (1 - outlineLevel) * 22) * LunarAtlasGeometry.RadiusKm / radius;
             double scale = Math.Max(.15, 2 - 2 * outlineLevel);
             double namedFloor = Math.Max(Math.Max(2, 8 * scale), (radius <= fitRadiusPixels * 1.2 ? 26 : 12) * scale);
-            var namedRings = Data.Value.Features.Where(named => namedFeatures && named.Kind == "Crater" &&
+            var namedRings = Data.Features.Where(named => namedFeatures && named.Kind == "Crater" &&
                 named.Diameter * radius / LunarAtlasGeometry.RadiusKm >= (named.Major ? 2 : namedFloor) &&
                 (nightFeatures || !IsNightSide(named.Direction, frame)) &&
                 frame.TryProject(named.Direction, out var projected) && bounds.Contains(projected)).ToArray();

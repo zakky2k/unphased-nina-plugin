@@ -94,6 +94,7 @@ public partial class LunarAtlasView {
             return change();
         } finally {
             LunarAtlasAssets.FolderPath = LunarAtlasAssets.ResolveActiveCacheFolder();
+            LunarVectorMap.InvalidateOverlays();
             LunarLayerRecipe.Invalidate();
             LunarAtlasRenderer.InvalidateColor();
             LunarElevation.Invalidate();

@@ -50,6 +50,10 @@ internal static class LunarCacheImport {
                 || member.Sha256 == null || !Digest.IsMatch(member.Sha256) || !payload.TryAdd(member.Path, member))
                 throw new InvalidDataException($"Invalid or duplicate cache file in the manifest: {member?.Path}.");
         }
+        bool hasOverlays = payload.TryGetValue(LunarOverlaySnapshot.FileName, out var overlays);
+        if (hasOverlays != manifest.ReaderRequirements.ContainsKey("overlaySnapshot")
+            || hasOverlays && overlays.Bytes is <= 0 or > LunarOverlaySnapshot.Limit)
+            throw new InvalidDataException("This ZIP has an invalid overlay declaration.");
         bool hasContainerIndex = payload.ContainsKey("kaguya-native/" + LunarKaguyaContainer.IndexFile);
         var kaguyaShards = payload.Keys.Where(name => name.StartsWith("kaguya-native/", StringComparison.Ordinal)
             && LunarKaguyaContainer.IsArchiveName(Path.GetFileName(name))).Select(Path.GetFileName).ToArray();
@@ -103,6 +107,7 @@ internal static class LunarCacheImport {
                 if (legacyEncoding != null) Copy(legacyEncoding, EncodingName);
             } finally { ArrayPool<byte>.Shared.Return(buffer); }
 
+            if (hasOverlays) LunarOverlaySnapshot.Read(staging);
             var imageCache = LunarImageCache.ReadDescription(staging);
             if (imageCache?.Label != manifest.Label || vectorOnly && imageCache.Layers.Length != 0)
                 throw new InvalidDataException("The ZIP has an invalid Image Cache description.");
@@ -164,7 +169,7 @@ internal static class LunarCacheImport {
         if (parts.Length == 2) return parts[0] == "kaguya-native"
             && (parts[1] == LunarKaguyaContainer.IndexFile || parts[1].EndsWith(".tiles", StringComparison.OrdinalIgnoreCase));
         return parts.Length == 1 && (IsRaster(name) || name is
-            LunarLayerRecipe.FileName or EncodingName or LunarPhotoCalibration.FileName or "wac-emp-north-152.json" or
+            LunarOverlaySnapshot.FileName or LunarLayerRecipe.FileName or EncodingName or LunarPhotoCalibration.FileName or "wac-emp-north-152.json" or
             "photo-selected.txt" or "elevation-selected.txt" or "polar-selected.txt" or "regional-photo-selected.txt" or
             "wac-photo.enabled" or "wac-emp-north-152-installed.tiles.enabled");
     }
@@ -173,6 +178,7 @@ internal static class LunarCacheImport {
         if (required == null) throw new InvalidDataException("The ZIP does not declare its cache reader requirements.");
         foreach (var (reader, version) in required) {
             int supported = reader switch {
+                "overlaySnapshot" => LunarOverlaySnapshot.SupportedVersion,
                 "layerRecipe" => LunarLayerRecipe.SupportedVersion,
                 "archiveRaster" => LunarArchiveRaster.SupportedVersion,
                 "kaguyaSource" => LunarKaguyaProduct.SupportedVersion,

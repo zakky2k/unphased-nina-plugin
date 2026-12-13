@@ -14,12 +14,17 @@ namespace Zakfo.Unphased.Tests.Features.atlas;
 
 [TestFixture]
 public sealed class LunarCacheImportTests {
+    [TestCase(6, 6, false, true, "moon")]
+    [TestCase(6, 6, false, false, "mars")]
+    [TestCase(6, 6, false, false, "bad-coordinate")]
+    [TestCase(6, 6, false, false, "undeclared")]
+    [TestCase(6, 6, false, false, "missing")]
     [TestCase(6, 6, false, true)]
     [TestCase(5, 6, false, false)]
     [TestCase(6, 0, false, false)]
     [TestCase(6, 6, true, false)]
     public void RasterFreeZipRequiresADeclaredVectorOnlyRecipe(int version, int declaredVersion, bool missingTile,
-        bool accepted) {
+        bool accepted, string snapshot = null) {
         var root = Directory.CreateTempSubdirectory("unphased-vector-import-");
         try {
             string installed = Path.Combine(root.FullName, "lunar-atlas");
@@ -39,11 +44,30 @@ public sealed class LunarCacheImportTests {
                 Write(LunarImageCache.FileName, JsonSerializer.SerializeToUtf8Bytes(new {
                     version = 1, label = "Vector", layers = Array.Empty<object>()
                 }));
+                var requirements = new System.Collections.Generic.Dictionary<string, int>();
+                if (declaredVersion != 0) requirements["layerRecipe"] = declaredVersion;
+                var files = new System.Collections.Generic.List<object>();
+                void Declare(string path, byte[] payload) => files.Add(new {
+                    path, bytes = payload.Length, sha256 = Convert.ToHexString(SHA256.HashData(payload))
+                });
+                Declare(LunarLayerRecipe.FileName, policy);
+                if (snapshot != null) {
+                    var vectors = new System.Collections.Generic.Dictionary<string, object[]> {
+                        ["iau-features"] = [new object[] { "Test crater", "Crater", 1, 2, 3, true }],
+                        ["landing-sites"] = [new object[] { "Test site", "Landing site", 0, 0, 0, false }],
+                        ["lroc-maria"] = [new[] { snapshot == "bad-coordinate" ? 91 : 1, 2, 3, 4, 5, 6 }]
+                    };
+                    byte[] data = JsonSerializer.SerializeToUtf8Bytes(new {
+                        version = 1, body = snapshot == "mars" ? "mars" : "moon",
+                        coordinates = "latitude-eastLongitude-degrees", vectors,
+                        layers = vectors.Keys.Select(id => new { id, featureCount = 1 })
+                    });
+                    if (snapshot != "undeclared") requirements["overlaySnapshot"] = 1;
+                    if (snapshot != "missing") Write(LunarOverlaySnapshot.FileName, data);
+                    Declare(LunarOverlaySnapshot.FileName, data);
+                }
                 Write(LunarImageCache.SetManifestName, JsonSerializer.SerializeToUtf8Bytes(new {
-                    version = 1, label = "Vector", readerRequirements = declaredVersion == 0 ? new object()
-                        : new { layerRecipe = declaredVersion },
-                    files = new[] { new { path = LunarLayerRecipe.FileName, bytes = policy.Length,
-                        sha256 = Convert.ToHexString(SHA256.HashData(policy)) } }
+                    version = 1, label = "Vector", readerRequirements = requirements, files
                 }));
 
                 void Write(string name, byte[] bytes) {
@@ -59,6 +83,11 @@ public sealed class LunarCacheImportTests {
                 Assert.That(File.Exists(previous), Is.False);
                 Assert.That(File.Exists(Path.Combine(result.PreviousCache, Path.GetFileName(previous))), Is.True);
                 Assert.That(LunarImageCache.ReadDescription(installed).Layers, Is.Empty);
+                if (snapshot != null) {
+                    var data = LunarOverlaySnapshot.Read(installed);
+                    Assert.That(data.Features[0].Name, Is.EqualTo("Test crater"));
+                    Assert.That(data.Maria.Single().Length, Is.EqualTo(3));
+                }
             } else {
                 Assert.That(() => LunarCacheImport.Install(zip, installed), Throws.TypeOf<InvalidDataException>());
                 Assert.That(File.ReadAllText(previous), Is.EqualTo("previous base photo"));
