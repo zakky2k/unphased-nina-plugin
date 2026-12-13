@@ -103,6 +103,11 @@ public partial class LunarAtlasView {
             Filter = "Unphased cache ZIP (*.zip)|*.zip",
             CheckFileExists = true
         };
+        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        if (!string.IsNullOrEmpty(documents)) {
+            var exports = System.IO.Path.Combine(documents, "UnphasedAtlasCacheBuilder", "Exports");
+            if (System.IO.Directory.Exists(exports)) picker.InitialDirectory = exports;
+        }
         var owner = Window.GetWindow(this);
         if ((owner == null ? picker.ShowDialog() : picker.ShowDialog(owner)) != true) return;
         AtlasCachePackage.Result result;
