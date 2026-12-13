@@ -35,6 +35,7 @@ internal sealed class MarsCache : IDisposable {
         AtlasLayer[] Layers, Preview[] Previews, Settings Draft, JsonElement Overlays);
     internal sealed record Settings(AtlasTransition ArchivePhoto, AtlasTransition ArchiveTerrain, double BaseColour);
 
+    internal string Id { get; }
     internal string Label { get; }
     internal Settings Draft { get; }
     internal IReadOnlyDictionary<string, AtlasLayer> Layers { get; }
@@ -42,6 +43,7 @@ internal sealed class MarsCache : IDisposable {
     private readonly MarsRasterReader reader;
 
     private MarsCache(string folder, Manifest manifest) {
+        Id = manifest.Id;
         Label = manifest.Label;
         Draft = manifest.Draft ?? new(null, null, 0);
         Layers = manifest.Layers.ToDictionary(layer => layer.Key);
@@ -52,6 +54,7 @@ internal sealed class MarsCache : IDisposable {
 
     internal MarsRasterReader.Sample Read(string key, double latitude, double longitude, double degreesPerPixel = 0) =>
         reader.Read(Layers[key], latitude, longitude, degreesPerPixel);
+    internal MarsRasterReader.Sampler Sampler(AtlasLayer layer, double pitch) => new(reader, layer, pitch);
     public void Dispose() => reader.Dispose();
 
     // Installation verifies every digest once. Reopening a large installed set reads only

@@ -25,10 +25,14 @@ namespace Zakfo.Unphased.Features.atlas {
         internal bool IsGlobe { get; }
         internal Vector3 Up { get; }
         internal Vector3 Right { get; }
+        internal double RadiusKm { get; }
+        internal float DistanceRadii => distance;
         private readonly float distance;
         private readonly float tangent;
 
-        internal LunarProjection(LunarAtlasGeometry geometry, bool horizonUp, LunarGlobeView? globe = null) {
+        internal LunarProjection(LunarAtlasGeometry geometry, bool horizonUp, LunarGlobeView? globe = null,
+            double radiusKm = LunarAtlasGeometry.RadiusKm) {
+            RadiusKm = radiusKm;
             Geometry = geometry;
             IsGlobe = globe.HasValue;
             if (globe is { } view) {
@@ -40,7 +44,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 Up = horizonUp ? geometry.Horizon : geometry.North;
             }
             Right = Vector3.Cross(Up, ViewDirection);
-            distance = (float)(geometry.ObserverDistanceKm / LunarAtlasGeometry.RadiusKm);
+            distance = (float)(geometry.ObserverDistanceKm / radiusKm);
             tangent = 1 / MathF.Sqrt(distance * distance - 1);
         }
 

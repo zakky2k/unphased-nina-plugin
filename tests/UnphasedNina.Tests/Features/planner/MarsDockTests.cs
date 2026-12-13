@@ -1,0 +1,265 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using System.Windows.Media;
+using System.Diagnostics;
+using System.Windows.Threading;
+using Zakfo.Unphased.Features;
+using Moq;
+using NUnit.Framework;
+using Zakfo.Unphased.Core;
+using Zakfo.Unphased.Features.atlas;
+using Zakfo.Unphased.Features.planner;
+using Zakfo.Unphased.Features.settings;
+
+namespace Zakfo.Unphased.Tests.Features.planner;
+
+public partial class PlannerPanelWiringTests {
+    [Test, Explicit("Supply local Inventory roots and an empty scratch output folder")]
+    public void RenderMoonAndMarsInventory() {
+        string mars = Environment.GetEnvironmentVariable("UNPHASED_MARS_ROOT");
+        string moon = Environment.GetEnvironmentVariable("UNPHASED_MOON_ROOT");
+        string output = Environment.GetEnvironmentVariable("UNPHASED_VIEW_OUTPUT");
+        var site = new Site(50.0755, 14.4378, 200);
+        var instant = new DateTimeOffset(2026, 12, 13, 2, 36, 0, TimeSpan.Zero);
+        var geometry = LunarAtlasGeometry.CalculateMars(instant, site, out var solar);
+        var local = LunarAtlasGeometry.CalculateMars(instant, site, out var localSolar, true);
+        var globe = new LunarProjection(local, false, new LunarGlobeView(-5, 137.5), MarsRenderer.Radius);
+        var earth = new LunarProjection(geometry, true, null, MarsRenderer.Radius);
+        var tile = new LunarProjection(local, false, new LunarGlobeView(18.38, 77.45), MarsRenderer.Radius);
+        var options = new MarsRenderer.Options(1, .6, .78, new(1,1,1), false, true, true, []);
+        var sets = Directory.GetDirectories(mars).Where(d => File.Exists(Path.Combine(d, MarsCache.ManifestName))).Order().ToList();
+        Assert.That(sets.Count, Is.Positive);
+        foreach (var folder in sets) {
+            var clock = Stopwatch.StartNew();
+            using var renderer = new MarsRenderer(folder);
+            string id = Path.GetFileName(folder)[..8];
+            var surface = renderer.Render(globe, LunarAtlasScene.FullDisc, 384, 384, (float)localSolar, options, default);
+            Save("globe-" + id, surface.Image);
+            var photo = renderer.Render(earth, LunarAtlasScene.FullDisc, 384, 384, (float)solar, options, default);
+            Save("photo-" + id, photo.Image);
+            var fallback = renderer.Render(earth, LunarAtlasScene.FullDisc, 384, 384, (float)solar, options with { Gpu = false }, default);
+            var cpu = Pixels(fallback.Image);
+            var gpu = Pixels(photo.Image);
+            double diff = cpu.Zip(gpu, (a,b) => Math.Abs(a-b)).Average();
+            Assert.That(diff, Is.LessThan(5));
+            var area = new Rect(-.02, -.02, .04, .04);
+            var detail = renderer.Render(tile, area, 256, 256, (float)localSolar, options with { Zoom = 50, Shadow = 0 }, default);
+            Save("jezero-" + id, detail.Image);
+            var noCtx = renderer.Render(tile, area, 256, 256, (float)localSolar,
+                options with { Zoom = 50, Shadow = 0, Hidden = ["mars-ctx-jezero"] }, default);
+            Assert.That(Pixels(detail.Image), Is.Not.EqualTo(Pixels(noCtx.Image)));
+            TestContext.Progress.WriteLine($"{id}: {renderer.Cache.Layers.Count} layers, GPU {surface.UsedGpu}, mean delta {diff:F3}, {clock.ElapsedMilliseconds} ms");
+        }
+        var previousFolder = LunarAtlasAssets.FolderPath;
+        try {
+            var lunar = LunarAtlasGeometry.Calculate(instant, site);
+            var folders = Directory.GetDirectories(moon).Where(d => File.Exists(Path.Combine(d, "atlas-cache-set.json"))).ToArray();
+            Assert.That(folders.Length, Is.Positive);
+            foreach (var folder in folders) {
+                LunarAtlasAssets.FolderPath = folder;
+                LunarLayerRecipe.Invalidate();
+                LunarAtlasRenderer.InvalidateColor();
+                LunarElevation.Invalidate();
+                if (!LunarAtlasAssets.HasPhotoCache) continue;
+                foreach (var camera in new LunarGlobeView?[] { null, new LunarGlobeView(9.62, -20.08) }) {
+                    var projection = new LunarProjection(lunar, true, camera);
+                    var frame = LunarAtlasScene.RenderPhoto(projection, LunarAtlasScene.FullDisc, 256, 256,
+                        default, false, false, null, 1, LunarPhotoBlend.AtZoom(1), slopeLighting: false);
+                    Save((camera.HasValue ? "moon-globe-" : "moon-photo-") + Path.GetFileName(folder), frame.Unlit);
+                }
+                TestContext.Progress.WriteLine("Moon: " + Path.GetFileName(folder));
+            }
+        } finally {
+            LunarAtlasAssets.FolderPath = previousFolder;
+            LunarLayerRecipe.Invalidate();
+            LunarAtlasRenderer.InvalidateColor();
+            LunarElevation.Invalidate();
+        }
+
+        static byte[] Pixels(BitmapSource image) {
+            var raw = new byte[image.PixelWidth * image.PixelHeight * 4];
+            image.CopyPixels(raw, image.PixelWidth * 4, 0);
+            return raw;
+        }
+        void Save(string name, BitmapSource image) {
+            Assert.That(image, Is.Not.Null);
+            Assert.That(Pixels(image).Distinct().Count(), Is.GreaterThan(15));
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(image));
+            using var stream = File.Open(Path.Combine(output, name + ".png"), FileMode.CreateNew);
+            encoder.Save(stream);
+        }
+    }
+
+    [Test, Explicit("Supply a scratch Mars ZIP with the six local overlay layers and Jezero CTX tiles")]
+    public void MarsInventoryDockAndPrint() {
+        var root = Directory.CreateTempSubdirectory("mars-dock-");
+        try {
+            string target = Path.Combine(root.FullName, "mars-atlas");
+            var result = AtlasCachePackage.Install(Environment.GetEnvironmentVariable("UNPHASED_MARS_DOCK_ZIP"),
+                Path.Combine(root.FullName, "lunar-atlas"), target);
+            Assert.That(result.Mars, Is.True);
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            settings.SiteLatOverride = "50.0755";
+            settings.SiteLonOverride = "14.4378";
+            var atlas = Only<LunarAtlasView>(Panel(panel));
+            atlas.MarsFolder = target;
+            panel.ShowAtlasCommand.Execute(null);
+            panel.AtlasInstant = new DateTimeOffset(2026, 12, 13, 6, 0, 0, TimeSpan.Zero);
+            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
+            atlas.AtlasBodyChoice.SelectedIndex = 1;
+            WaitForAtlas(() => atlas.CapturePrintJob() != null, atlas);
+            Assert.That(atlas.MarsTiles.Items.Count, Is.EqualTo(3));
+            atlas.OverlayOptions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var overlays = atlas.OverlayOptions.ContextMenu;
+            Assert.That(overlays.Items.OfType<MenuItem>().Count(i => i.IsEnabled && i.IsChecked), Is.EqualTo(6));
+            overlays.IsOpen = false;
+            atlas.MarsBoundaries.IsChecked = true;
+            atlas.MarsBoundaries.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            atlas.MarsTiles.SelectedIndex = 2;
+            WaitForAtlas(() => atlas.CapturePrintJob() != null, atlas);
+            Assert.That(panel.AtlasZoom, Is.GreaterThan(10));
+            var image = atlas.Detail.Source;
+            atlas.MarsColour.Value = 1;
+            WaitForAtlas(() => atlas.Detail.Source != image && atlas.CapturePrintJob() != null, atlas);
+            var page = atlas.CreatePrintPage();
+            Assert.That(page.Title, Is.EqualTo("Mars Atlas"));
+            Assert.That(page.Legend.Select(x => x.Label), Does.Contain("Tile boundaries"));
+            Assert.That(page.Legend.Select(x => x.Label), Does.Contain("Rover tracks"));
+            var drawing = new DrawingVisual();
+            using (var dc = drawing.RenderOpen()) page.DrawChart(dc, new Rect(0, 0, 540, 540));
+            var print = new RenderTargetBitmap(540, 540, 96, 96, PixelFormats.Pbgra32);
+            print.Render(drawing);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(print));
+            using var stream = File.Open(Path.Combine(Environment.GetEnvironmentVariable("UNPHASED_VIEW_OUTPUT"),
+                "mars-dock-print.png"), FileMode.CreateNew);
+            encoder.Save(stream);
+            atlas.AtlasBodyChoice.SelectedIndex = 0;
+            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0 && !panel.AtlasConsolePhase.Contains("MSD"), atlas);
+            Assert.That(atlas.CreatePrintPage().Title, Is.EqualTo("Lunar Atlas"));
+        } finally {
+            host.Content = null;
+            root.Delete(true);
+        }
+    }
+
+    [Test]
+    public void MoonMarsSwitchKeepsCamerasAndCancelsStaleFrames() {
+        PluginSettings.Shared?.Dispose();
+        var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+        using var settings = panel.AtlasSettings;
+        settings.SiteLatOverride = "50.0755";
+        settings.SiteLonOverride = "14.4378";
+        var atlas = Only<LunarAtlasView>(Panel(panel));
+        atlas.MarsFolder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        panel.ShowAtlasCommand.Execute(null);
+        panel.AtlasInstant = new DateTimeOffset(2026, 12, 13, 6, 0, 0, TimeSpan.Zero);
+        WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
+        double moonStrength = atlas.ShadowLevel.Value;
+        Assert.That(atlas.AtlasBodyChoice.SelectedIndex, Is.Zero);
+        panel.SetAtlasZoom(3);
+        string moon = panel.AtlasConsoleRa;
+        atlas.AtlasBodyChoice.SelectedIndex = 1;
+        WaitForAtlas(() => atlas.Detail.Source != null && panel.AtlasConsolePhase.Contains("MSD"), atlas);
+        Assert.That(panel.AtlasZoom, Is.EqualTo(1));
+        Assert.That(panel.AtlasConsoleRa, Is.Not.EqualTo(moon));
+        Assert.That(atlas.MarsTiles.IsEnabled, Is.False);
+        Assert.That(atlas.Map.Targets, Is.Empty);
+        var utc = panel.AtlasInstant;
+        atlas.MarsSolScrub.Value = atlas.MarsSolScrub.Value < 720 ? 1220 : 100;
+        Assert.That(panel.AtlasInstant, Is.Not.EqualTo(utc));
+        panel.AtlasInstant = utc;
+        atlas.ShadowLevel.Value = .4;
+        var previous = atlas.Detail.Source;
+        atlas.BeginDrag(new Point(120, 110), true);
+        atlas.MoveDrag(new Point(148, 105));
+        atlas.EndDrag();
+        WaitForAtlas(() => atlas.Detail.Source != previous && atlas.CapturePrintJob() != null, atlas);
+        atlas.DisplayMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var menu = atlas.DisplayMode.ContextMenu;
+        menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Photo")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.IsOpen = false;
+        panel.SetAtlasZoom(2);
+        WaitForAtlas(() => atlas.CapturePrintJob() != null, atlas);
+        Assert.That(atlas.Orientation.IsEnabled, Is.True);
+        panel.AtlasInstant = panel.AtlasInstant.AddHours(1);
+        atlas.AtlasBodyChoice.SelectedIndex = 0;
+        WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0 && !panel.AtlasConsolePhase.Contains("MSD"), atlas);
+        Assert.That(panel.AtlasZoom, Is.EqualTo(3));
+        Assert.That(atlas.Detail.Source, Is.Null);
+        Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(moonStrength));
+        atlas.AtlasBodyChoice.SelectedIndex = 1;
+        WaitForAtlas(() => atlas.CapturePrintJob() != null, atlas);
+        Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(.4).Within(.0001));
+        Assert.That(panel.AtlasZoom, Is.EqualTo(2));
+        Assert.That(atlas.Orientation.IsEnabled, Is.True);
+    }
+}
+
+[TestFixture]
+public class MarsViewTests {
+    // Same independent JPL Horizons DE441 records as tools/test_mars_viewer.py.
+    [TestCase(0, -57.049338, 90.65422, 8.92192179, 17.28)]
+    [TestCase(6, -144.699960, 90.67597, 8.90374242, 48.89)]
+    [TestCase(12, 127.649839, 90.69752, 8.88599587, 1.08)]
+    public void GeometryAtGreenwich(int hour, double east, double illuminated, double minutes, double altitude) {
+        var instant = new DateTimeOffset(2026, 12, 13, hour, 0, 0, TimeSpan.Zero);
+        var site = new Site(51.4773207, 0, 67.0693);
+        var geometry = LunarAtlasGeometry.CalculateMars(instant, site, out var solar);
+        var center = LunarGlobeView.FromObserver(geometry.Observer);
+        Assert.That(center.Longitude, Is.EqualTo(east).Within(.15));
+        Assert.That(geometry.IlluminatedFraction * 100, Is.EqualTo(illuminated).Within(.05));
+        Assert.That(geometry.ObserverDistanceKm / 299792.458 / 60, Is.EqualTo(minutes).Within(.003));
+        Assert.That(solar, Is.InRange(.002, .004));
+        var console = LunarAtlasScene.ConsoleReadouts(instant, site, geometry, CosineKitty.Body.Mars);
+        Assert.That(console.Alt, Is.EqualTo(FormattableString.Invariant($"{altitude:F1}°")));
+        var view = new LunarProjection(geometry, true, null, MarsRenderer.Radius);
+        Assert.That(view.TryNormalAt(0, 0, out var n, out _), Is.True);
+        Assert.That(Vector3.Dot(n, geometry.Observer), Is.EqualTo(1).Within(1e-5));
+        Assert.That(Vector3.Dot(view.Up, geometry.Horizon), Is.EqualTo(1).Within(1e-5));
+        Assert.That(LunarAtlasScene.ConsoleReadouts(instant, site, geometry, CosineKitty.Body.Mars, _ => 75).Phase,
+            Does.Contain("Below horizon"));
+    }
+
+    [Test]
+    public void FreeGlobeUsesMarsTimeAtGaleAndPhotoUsesLightTime() {
+        var time = new DateTimeOffset(2026, 12, 13, 2, 36, 0, TimeSpan.Zero);
+        var local = LunarAtlasGeometry.CalculateMars(time, default, out _, true);
+        var photo = LunarAtlasGeometry.CalculateMars(time, default, out _);
+        var sun = LunarGlobeView.FromObserver(local.Sun);
+        Assert.That(sun.Longitude, Is.EqualTo(-133.69475).Within(.15));
+        Assert.That(sun.Latitude, Is.EqualTo(14.1272).Within(.25));
+        Assert.That(LunarGlobeView.FromObserver(photo.Sun).Longitude - sun.Longitude, Is.InRange(2, 2.4));
+    }
+
+    [Test]
+    public void CtxIndexWrapsTheDateLineAndKeepsAdjacentCellsDistinct() {
+        Assert.That(MarsRenderer.CtxCell(-179, -2), Is.EqualTo(MarsRenderer.CtxCell(181, -2)));
+        Assert.That(MarsRenderer.CtxCell(-.1, -2), Is.EqualTo(MarsRenderer.CtxCell(359.9, -2)));
+        Assert.That(MarsRenderer.CtxCell(-.1, -2), Is.Not.EqualTo(MarsRenderer.CtxCell(.1, -2)));
+    }
+
+    [Test]
+    public void ColourAndRimLightPreserveDetailAndNightFloor() {
+        var gray = new Vector3(80);
+        var baseMap = new Vector3(140, 80, 60);
+        var rgb = MarsRenderer.Colour(gray, baseMap, 1);
+        Assert.That(MarsRenderer.Colour(gray, baseMap, 0), Is.EqualTo(gray));
+        Assert.That(rgb.X, Is.GreaterThan(rgb.Z));
+        Assert.That(MarsRenderer.Colour(gray, baseMap, .5f).X, Is.EqualTo((rgb.X + 80) / 2).Within(.001));
+        Assert.That(MarsRenderer.Light(-.01f, .22f, 0, .003f), Is.GreaterThan(.3));
+        Assert.That(MarsRenderer.Light(.001f, .22f, 1, .003f), Is.EqualTo(MarsRenderer.Light(-.1f, 0, 0, .003f)));
+    }
+}

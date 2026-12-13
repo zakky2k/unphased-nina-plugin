@@ -1,0 +1,242 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.IO;
+using System.Numerics;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Zakfo.Unphased.Core;
+
+namespace Zakfo.Unphased.Features.atlas;
+
+// A session belongs to one cache revision. The dock scheduler serializes its frames.
+internal sealed class MarsRenderer : IDisposable {
+    internal sealed record Options(double Zoom, double Colour, double Shadow, LunarPhotoTone.Grade Grade,
+        bool Night, bool Gpu, bool Full, string[] Hidden, bool Moving = false);
+    internal sealed record Frame(BitmapSource Image, bool UsedGpu);
+    internal const float Radius = 3396.19f;
+    private const float Degrees = 180 / MathF.PI;
+    private const float Grazing = .035f;
+    internal MarsCache Cache { get; }
+    private readonly Dictionary<string, Terrain> grids = new();
+    private (string Adapter, Action<int, float[], int, int> Upload, Func<float[], int, int, uint[]> Render, IDisposable Device) gpu;
+    private bool unavailable;
+    private readonly Terrain[] uploads = new Terrain[2];
+
+    internal MarsRenderer(string folder) {
+        if (File.Exists(Path.Combine(folder, MarsCache.ManifestName))) Cache = MarsCache.Open(folder);
+    }
+
+    private sealed class Terrain {
+        internal readonly float[] Heights;
+        internal readonly int Width, Height;
+        internal readonly float West, South, East, North, Step, Peak;
+        private readonly bool global;
+
+        internal Terrain(MarsCache cache, AtlasLayer layer, CancellationToken token) {
+            var bounds = layer.Bounds;
+            West = (float)bounds[0]; South = (float)bounds[1];
+            East = (float)bounds[2]; North = (float)bounds[3];
+            global = East - West >= 359.925f;
+            // Keep a bounded, reusable relief grid on small imaging PCs.
+            double scale = Math.Max(1, layer.Samples.Max() / 4096d);
+            Width = Math.Max(1, (int)Math.Round(layer.Samples[0] / scale));
+            Height = Math.Max(1, (int)Math.Round(layer.Samples[1] / scale));
+            double dx = (bounds[2] - bounds[0]) / Width, dy = (bounds[3] - bounds[1]) / Height;
+            Step = Math.Max(.00001f, (float)Math.Min(dx, dy) / Degrees);
+            Heights = new float[Width * Height];
+            var source = cache.Sampler(layer, Math.Max(dx, dy));
+            for (int left = 0; left < Width; left += 128) {
+                for (int y = 0; y < Height; y++) {
+                    token.ThrowIfCancellationRequested();
+                    for (int x = left; x < Math.Min(left + 128, Width); x++) {
+                        float km = source.At(bounds[3] - (y + .5) * dy, bounds[0] + (x + .5) * dx).Metres * .001f;
+                        Heights[y * Width + x] = km;
+                        if (float.IsFinite(km)) Peak = Math.Max(Peak, km);
+                    }
+                }
+            }
+        }
+
+        internal float HeightAt(float lat, float lon) {
+            float across = lon - West;
+            if (across < 0) across += 360;
+            if (lat > North || lat < South || !global && across >= East - West) return float.NaN;
+            float x = across * Width / (East - West) - .5f;
+            float y = Math.Clamp((North - lat) * Height / (North - South) - .5f, 0, Height - 1);
+            int i = (int)MathF.Floor(x), j = (int)y;
+            float u = x - i, v = y - j;
+            int a = global ? (i + Width) % Width : Math.Clamp(i, 0, Width - 1);
+            int b = global ? (a + 1) % Width : Math.Min(Width - 1, a + 1);
+            int top = j * Width, bottom = Math.Min(j + 1, Height - 1) * Width;
+            return (Heights[top + a] * (1 - u) + Heights[top + b] * u) * (1 - v)
+                + (Heights[bottom + a] * (1 - u) + Heights[bottom + b] * u) * v;
+        }
+
+        internal float Incidence(Vector3 normal, Vector3 sun, float lat, float lon, float mu) {
+            float step = Step * Degrees;
+            float eastSlope = (HeightAt(lat, lon + step) - HeightAt(lat, lon - step)) /
+                (2 * Step * Radius * Math.Max(.01f, MathF.Cos(lat / Degrees)));
+            float northSlope = (HeightAt(lat + step, lon) - HeightAt(lat - step, lon)) / (2 * Step * Radius);
+            if (!float.IsFinite(eastSlope + northSlope)) return mu;
+            var east = new Vector3(-MathF.Sin(lon / Degrees), MathF.Cos(lon / Degrees), 0);
+            var slope = normal - east * eastSlope - Vector3.Cross(normal, east) * northSlope;
+            return Vector3.Dot(Vector3.Normalize(slope), sun);
+        }
+
+        internal float Occlusion(Vector3 n, Vector3 sun, float mu, float km, float solar, bool coarse) {
+            if (mu <= -Grazing || mu >= .7f) return 0;
+            float start = Radius + km, shade = 0;
+            float step = Radius * Step * (coarse ? 3 : 1);
+            for (float d = step; d < .15f * Radius; d += step) {
+                Vector3 ray = start * n + d * sun;
+                float r = ray.Length(), half = d * solar * MathF.Sqrt(1 - mu * mu);
+                if (r - Radius > Peak + half && d + start * mu > 0) break;
+                float terrain = HeightAt(MathF.Asin(Math.Clamp(ray.Z / r, -1, 1)) * Degrees,
+                    MathF.Atan2(ray.Y, ray.X) * Degrees);
+                if (!float.IsFinite(terrain)) continue;
+                shade = Math.Max(shade, .5f + (terrain - (r - Radius)) / (2 * half));
+                if (shade >= 1) return 1;
+            }
+            return shade;
+        }
+    }
+
+    private uint[] Shadows(Terrain t, int slot, LunarProjection p, Rect crop, int w, int h, float solar, bool full) {
+        if (unavailable || t == null) return null;
+        try {
+            if (gpu.Device == null)
+                gpu = LunarGpuShadowDevice.OpenPlanet((ulong)grids.Values.Sum(grid => grid.Heights.LongLength * 4));
+            if (uploads[slot] != t) {
+                gpu.Upload(slot, t.Heights, t.Width, t.Height);
+                uploads[slot] = t;
+            }
+            var v = p.ViewDirection; var right = p.Right; var up = p.Up; var sun = p.Geometry.Sun;
+            float d = p.DistanceRadii;
+            return gpu.Render([v.X, v.Y, v.Z, solar, right.X, right.Y, right.Z, slot,
+                up.X, up.Y, up.Z, t.East - t.West >= 359.925 ? 1 : 0, sun.X, sun.Y, sun.Z, -Grazing,
+                (float)crop.X, (float)crop.Y, (float)crop.Width / w, (float)crop.Height / h,
+                d, 1 / MathF.Sqrt(d * d - 1), t.Step, t.Peak, w, h, t.Width, t.Height,
+                Radius, Radius, 0, full ? 1 : 0, t.West, t.South, t.East, t.North], w, h);
+        } catch (Exception ex) when (ex is not OperationCanceledException) {
+            unavailable = true;
+            gpu.Device?.Dispose();
+            gpu = default;
+            LunarRasterDiagnostics.Error("Mars terrain will use CPU shadows.", ex);
+            return null;
+        }
+    }
+
+    private static float Smooth(float x) {
+        x = Math.Clamp(x, 0, 1);
+        return x * x * (3 - 2 * x);
+    }
+
+    internal static float Light(float mu, float local, float shade, float solar) {
+        float grazing = Math.Clamp(local * 5, 0, 1) * Smooth((mu + Grazing) / .008f);
+        float sunlight = grazing + Smooth(mu / (2 * solar)) * (1 - grazing);
+        float lit = .30f + .70f * MathF.Sqrt(Math.Max(local, 0));
+        return .19f + (lit - .19f) * sunlight * (1 - shade);
+    }
+
+    internal static Vector3 Colour(Vector3 detail, Vector3 backdrop, float amount) {
+        float gray = Vector3.Dot(backdrop, new Vector3(.2126f, .7152f, .0722f));
+        return gray < 1 ? detail : Vector3.Lerp(detail, detail * (backdrop / gray), amount);
+    }
+
+    // Treat east-positive and signed longitudes as the same 4° CTX cell at the seam.
+    internal static (int, int) CtxCell(double longitude, double latitude) =>
+        (((int)Math.Floor(longitude / 4) + 90) % 90, (int)Math.Floor(latitude / 4));
+
+    internal Frame Render(LunarProjection p, Rect crop, int w, int h, float solar, Options options, CancellationToken token) {
+        token.ThrowIfCancellationRequested();
+        var layers = Cache?.Layers.Values.Where(l => !options.Hidden.Contains(l.Catalogue)).ToArray() ?? [];
+        AtlasLayer Find(string id) => layers.FirstOrDefault(l => l.Catalogue == id);
+        float Transition(AtlasTransition band) => band == null ? 1 :
+            Smooth((float)((options.Zoom * 100 - band.Start) / Math.Max(1, band.End - band.Start)));
+        float detailWeight = Find("mars-viking") == null ? 1 : Transition(Cache.Draft.ArchivePhoto);
+        float reliefWeight = Find("mars-mola") == null ? 1 : Transition(Cache.Draft.ArchiveTerrain);
+        Terrain Grid(string id) {
+            if (options.Shadow <= 0 || Find(id) is not { } l) return null;
+            if (!grids.TryGetValue(id, out var grid)) grids[id] = grid = new(Cache, l, token);
+            return grid;
+        }
+        var mola = Grid("mars-mola");
+        var dtm = reliefWeight > 0 ? Grid("mars-hrsc-areoid") : null;
+        bool gpuOn = options.Gpu && !options.Moving;
+        var globalMask = gpuOn ? Shadows(mola, 0, p, crop, w, h, solar, options.Full) : null;
+        var localMask = gpuOn ? Shadows(dtm, 1, p, crop, w, h, solar, options.Full) : null;
+        var sun = p.Geometry.Sun;
+        double pitch = Math.Max(crop.Width / w, crop.Height / h) * Degrees;
+        byte[] output = new byte[checked(w * h * 4)];
+        var worker = new ParallelOptions { CancellationToken = token, MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 6) };
+        var ctx = layers.Where(l => l.Catalogue == "mars-ctx-jezero").ToDictionary(l =>
+            CtxCell((l.Bounds[0] + l.Bounds[2]) / 2, (l.Bounds[1] + l.Bounds[3]) / 2));
+        Parallel.For(0, (h + 31) / 32, worker, block => {
+            var samplers = new Dictionary<AtlasLayer, MarsRasterReader.Sampler>();
+            MarsRasterReader.Sample At(AtlasLayer l, float lat, float lon) {
+                if (l == null) return MarsRasterReader.Sample.Missing;
+                if (!samplers.TryGetValue(l, out var sampler)) samplers[l] = sampler = Cache.Sampler(l, pitch);
+                return sampler.At(lat, lon);
+            }
+            var viking = Find("mars-viking"); var hrsc = Find("mars-hrsc-colour");
+            for (int left = 0; left < w; left += 64)
+            for (int y = block * 32; y < Math.Min(h, block * 32 + 32); y++) {
+                token.ThrowIfCancellationRequested();
+                for (int x = left; x < Math.Min(w, left + 64); x++) {
+                    if (!p.TryNormalAt((float)(crop.X + (x + .5) * crop.Width / w),
+                            (float)(crop.Y + (y + .5) * crop.Height / h), out var n, out _)) continue;
+                    float lat = MathF.Asin(Math.Clamp(n.Z, -1, 1)) * Degrees, lon = MathF.Atan2(n.Y, n.X) * Degrees;
+                    var basis = At(viking, lat, lon);
+                    Vector3 colour = basis.Alpha == 0 ? new(174, 98, 68) : new(basis.Red, basis.Green, basis.Blue);
+                    if (detailWeight > 0) {
+                        var regional = At(hrsc, lat, lon);
+                        if (regional.Alpha > 0) colour = Vector3.Lerp(colour, new(regional.Red, regional.Green, regional.Blue),
+                            detailWeight * regional.Alpha / 255);
+                        if (ctx.TryGetValue(CtxCell(lon, lat), out var layer)) {
+                            var tile = At(layer, lat, lon);
+                            if (tile.Alpha > 0) {
+                                var rgb = new Vector3(tile.Red, tile.Green, tile.Blue);
+                                if (basis.Alpha > 0) rgb = Colour(rgb, colour, (float)options.Colour);
+                                colour = Vector3.Lerp(colour, rgb, detailWeight * tile.Alpha / 255);
+                            }
+                        }
+                    }
+                    int i = y * w + x;
+                    float mu = Vector3.Dot(n, sun);
+                    float Lit(Terrain terrain, uint[] mask) {
+                        if (terrain == null) return Light(mu, mu, 0, solar);
+                        float km = terrain.HeightAt(lat, lon);
+                        if (!float.IsFinite(km)) return float.NaN;
+                        float slope = terrain.Incidence(n, sun, lat, lon, mu);
+                        float shade = mask == null ? terrain.Occlusion(n, sun, mu, km, solar, options.Moving || !options.Full)
+                            : (mask[i] >> 24) / 255f;
+                        return Light(mu, slope, shade, solar);
+                    }
+                    float light = Lit(mola, globalMask);
+                    if (!float.IsFinite(light)) light = Light(mu, mu, 0, solar);
+                    if (dtm != null) {
+                        float regionalLight = Lit(dtm, localMask);
+                        if (float.IsFinite(regionalLight)) light += (regionalLight - light) * reliefWeight;
+                    }
+                    colour = options.Grade.Apply(colour) * (float)(1 - options.Shadow * (1 - light));
+                    if (options.Night) colour = new(Vector3.Dot(colour, new Vector3(.299f, .587f, .114f)), 0, 0);
+                    colour = Vector3.Clamp(colour, Vector3.Zero, new Vector3(255));
+                    output[i * 4] = (byte)colour.Z;
+                    output[i * 4 + 1] = (byte)colour.Y;
+                    output[i * 4 + 2] = (byte)colour.X;
+                    output[i * 4 + 3] = 255;
+                }
+            }
+        });
+        var bitmap = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, output, w * 4);
+        bitmap.Freeze();
+        return new(bitmap, globalMask != null || localMask != null);
+    }
+
+    public void Dispose() {
+        gpu.Device?.Dispose();
+        Cache?.Dispose();
+    }
+}

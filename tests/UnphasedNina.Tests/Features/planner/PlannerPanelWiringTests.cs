@@ -1479,7 +1479,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(Visual<TextBox>(console).Select(t => t.Text),
                 Is.SupersetOf(new[] { "COORDS", "TARGET", "PHASE", "RA", "Dec", "Alt", "Az" }),
                 "three captioned sub-boxes: the Moon's place, the click-selected target, and the cycle");
-            var toggles = Visual<CheckBox>(atlas.OptionsGroup).ToList();
+            Assert.That(atlas.MarsTools.Visibility, Is.EqualTo(Visibility.Collapsed));
+            var toggles = Visual<CheckBox>(atlas.OptionsGroup).Where(c => c != atlas.MarsBoundaries).ToList();
             Assert.That(toggles.Select(AutomationProperties.GetName), Is.SupersetOf(new[] {
                 "Lunar grid", "Names and outlines on the shaded side", "Invert colour on the night side",
                 "Landing and impact sites", "Full-resolution shadows" }),
@@ -1509,9 +1510,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 System.Windows.Media.VisualTreeHelper.GetParent(toggle) is System.Windows.Controls.Panel row
                     && row.Children.OfType<System.Windows.Controls.TextBlock>()
                         .Any(t => !string.IsNullOrWhiteSpace(t.Text));
-            Assert.That(Visual<ComboBox>(atlas.OptionsGroup), Is.Empty,
-                "a shadow smoothing radius was offered and withdrawn: it cost under ten milliseconds "
-                    + "and halved the mask texture figure, but did not read as removing the ribbing");
+            Assert.That(Visual<ComboBox>(atlas.OptionsGroup).Where(c => c.IsVisible),
+                Is.EqualTo(new[] { atlas.AtlasBodyChoice }), "Only the body selector appears for the Moon.");
+            Assert.That(atlas.AtlasBodyChoice.SelectedIndex, Is.Zero);
 
             var headerGroups = Visual<ControlGroup>(root).Where(g => g.IsVisible && g.Status != null).ToList();
             Assert.That(headerGroups, Has.Count.EqualTo(6), "four planner clusters, the colour seat and the console");

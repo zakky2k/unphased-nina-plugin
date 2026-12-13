@@ -18,6 +18,20 @@ namespace Zakfo.Unphased.Features.atlas {
     }
 
     public sealed class LunarVectorMap : FrameworkElement {
+        // Null selects the embedded/installed Moon catalogue. Empty means the
+        // selected planet has no offline vectors, never fall back to Moon names.
+        private LunarFeature[] planetFeatures;
+        private Vector3[][] tracks = [], boundaries = [];
+        internal void SetPlanetMap(LunarFeature[] features, Vector3[][] paths, Vector3[][] boxes) {
+            planetFeatures = features;
+            tracks = paths;
+            boundaries = boxes;
+            if (selected != null && (features == null || !features.Contains(selected))) selected = null;
+            hitTargets.Clear();
+            resizePreview.Clear();
+            InvalidateVisual();
+        }
+
         private const string RobbinsKind = "Catalogued crater";
         private static readonly string[] HumanSiteKinds = ["Landing site", "Impact site", "Crash site"];
         private static bool IsHumanSite(string kind) => Array.IndexOf(HumanSiteKinds, kind) >= 0;
@@ -104,7 +118,9 @@ namespace Zakfo.Unphased.Features.atlas {
             if (selected != null) key.Add(PrintLegendItem.Symbol("Selected feature", "◎"));
             if (grid) key.Add(PrintLegendItem.Symbol("Latitude and longitude", "┼"));
             if (atlas) key.Add(PrintLegendItem.Patch("Lunar mare", mareFill ?? PlannerPalette.AtlasMareDefault(night)));
-            else if (outlines) key.Add(PrintLegendItem.Line("Mare outline", Brushes.Gray));
+            else if (planetFeatures == null && outlines) key.Add(PrintLegendItem.Line("Mare outline", Brushes.Gray));
+            if (tracks.Length > 0) key.Add(PrintLegendItem.Line("Rover tracks", Brushes.Gold));
+            if (boundaries.Length > 0) key.Add(PrintLegendItem.Line("Tile boundaries", Brushes.Aquamarine));
             if (hasShadows)
                 key.Add(PrintLegendItem.Patch("Night side and terrain shadow", Brushes.DimGray));
             return key;
@@ -302,6 +318,7 @@ namespace Zakfo.Unphased.Features.atlas {
         // The detached map reuses the visible styles and selection, with its own cropped
         // layout and catalog drawing. Print shades the rendered ground before adding ink.
         internal LunarVectorMap CopyForPrint() => new() {
+            planetFeatures = planetFeatures, tracks = tracks, boundaries = boundaries,
             projection = projection, atlas = atlas, night = night, labels = labels, outlines = outlines,
             grid = grid, landings = landings, namedFeatures = namedFeatures, nightFeatures = nightFeatures, overlayColour = overlayColour,
             gridColour = gridColour, surfaceFill = surfaceFill, mareFill = mareFill, invertNight = invertNight,
@@ -346,7 +363,7 @@ namespace Zakfo.Unphased.Features.atlas {
             var nightInk = invertNight ? PensFor(Invert(overlayColour)) : ink;
             var gridDay = new Pen(Brush(gridColour), .8);
             var gridNight = invertNight ? new Pen(Brush(Invert(gridColour)), .8) : null;
-            if (atlas || (outlines && (!movingGlobe || print))) {
+            if (planetFeatures == null && (atlas || (outlines && (!movingGlobe || print)))) {
                 foreach (var polygon in Data.Maria) {
                     if (layer != PrintLayer.Terrain && (!movingGlobe || print))
                         DrawPolygon(drawing, frame, polygon, null,
@@ -377,6 +394,17 @@ namespace Zakfo.Unphased.Features.atlas {
             if (layer != PrintLayer.Terrain) drawing.DrawEllipse(null, line, center, radius, radius);
 
             if (movingGlobe && !print) return;
+            if (layer != PrintLayer.Terrain && (!movingGlobe || print)) {
+                DrawPaths(tracks, night ? Brushes.Red : Brushes.Gold);
+                DrawPaths(boundaries, night ? Brushes.IndianRed : Brushes.Aquamarine);
+            }
+            void DrawPaths(Vector3[][] lines, Brush colour) {
+                if (lines.Length == 0) return;
+                var path = new StreamGeometry();
+                using (var context = path.Open())
+                    foreach (var line in lines) AppendLine(context, frame, line);
+                drawing.DrawGeometry(null, new Pen(colour, 1.4), path);
+            }
             if (grid && layer != PrintLayer.Terrain) DrawGrid(drawing, frame, gridDay, gridNight);
             var visible = new Rect(0, 0, ActualWidth, ActualHeight);
             var padded = visible;
@@ -425,11 +453,11 @@ namespace Zakfo.Unphased.Features.atlas {
             var (normal, emphasis, padX, padY) = LabelMetrics(labelSize);
             var marked = new List<(LunarFeature Feature, Point Point, OverlayPens Side, bool Ring,
                 bool Landing, FormattedText Text, Rect Chip)>();
-            foreach (var feature in Data.Features) {
+            foreach (var feature in planetFeatures ?? Data.Features) {
                 bool isHumanSite = IsHumanSite(feature.Kind);
                 if (isHumanSite ? !landings : !namedFeatures) continue;
                 bool showLandingSite = isHumanSite;
-                double diameter = radius * feature.Diameter / LunarAtlasGeometry.RadiusKm;
+                double diameter = radius * feature.Diameter / frame.RadiusKm;
                 // The landing layer follows its own toggle instead of a zoom floor,
                 // so the human footprint stays visible on the whole-disc view.
                 if (!feature.Major && !showLandingSite && feature != selected && diameter < gate) continue;
@@ -470,7 +498,7 @@ namespace Zakfo.Unphased.Features.atlas {
             // text being crossed out.
             foreach (var mark in marked) {
                 if (mark.Ring)
-                    DrawSplitLine(drawing, frame, CraterRing(mark.Feature.Direction, mark.Feature.Diameter, 36),
+                    DrawSplitLine(drawing, frame, CraterRing(mark.Feature.Direction, mark.Feature.Diameter, 36, frame.RadiusKm),
                         ink.Rim, nightInk.Rim);
                 if (mark.Landing) drawing.DrawEllipse(mark.Side.Ink, null, mark.Point, 2, 2);
                 if (mark.Feature == selected)
@@ -684,11 +712,11 @@ namespace Zakfo.Unphased.Features.atlas {
             if (stroke != null) DrawSplitLine(drawing, frame, ring.Append(ring[0]), stroke, nightStroke);
         }
 
-        private static IEnumerable<Vector3> CraterRing(Vector3 direction, double diameter, int vertices) {
+        private static IEnumerable<Vector3> CraterRing(Vector3 direction, double diameter, int vertices, double radiusKm = LunarAtlasGeometry.RadiusKm) {
             var east = Vector3.Normalize(Vector3.Cross(Vector3.UnitZ, direction));
             if (!float.IsFinite(east.X)) east = Vector3.UnitX;
             var north = Vector3.Cross(direction, east);
-            float angle = (float)(diameter / (2 * LunarAtlasGeometry.RadiusKm));
+            float angle = (float)(diameter / (2 * radiusKm));
             var basePoint = direction * MathF.Cos(angle);
             east *= MathF.Sin(angle);
             north *= MathF.Sin(angle);

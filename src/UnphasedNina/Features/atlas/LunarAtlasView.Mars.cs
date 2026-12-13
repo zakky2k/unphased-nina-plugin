@@ -1,0 +1,313 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using NINA.Core.Utility;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using Zakfo.Unphased.Core;
+using Zakfo.Unphased.Features.planner;
+using Vector3 = System.Numerics.Vector3;
+
+namespace Zakfo.Unphased.Features.atlas;
+
+public partial class LunarAtlasView {
+    private bool mars, switchingBody;
+    internal string MarsFolder { get; set; } = MarsCache.InstalledFolder;
+    private MarsRenderer marsRenderer;
+    private readonly HashSet<string> hiddenMars = new();
+    private readonly HashSet<string> hiddenVectors = new();
+    private AtlasLayer[] regions = [];
+    private string selectedRegion, marsCacheId;
+    private float solarRadius;
+    private sealed record Camera(LunarGlobeView? Globe, bool Photo, bool Horizon, Vector Pan, double Zoom,
+        double Contrast, double Brightness, double Saturation, double Shadow, double Detail);
+    private Camera moonCamera, marsCamera;
+
+    private Camera CaptureCamera() => new(globe, IsPhoto, horizonUp, pan, dock.AtlasZoom, ImageContrast.Value,
+        ImageBrightness.Value, ImageSaturation.Value, ShadowLevel.Value, FeatureDetail.Value);
+
+    private void OnAtlasBodyChanged(object sender, SelectionChangedEventArgs args) {
+        if (dock == null || switchingBody || changingCache || AtlasBodyChoice == null) return;
+        bool next = AtlasBodyChoice.SelectedIndex == 1;
+        if (next == mars) return;
+        switchingBody = true;
+        try {
+            if (mars) marsCamera = CaptureCamera();
+            else moonCamera = CaptureCamera();
+            if (Viewport.IsMouseCaptured) Viewport.ReleaseMouseCapture();
+            pending?.Cancel();
+            pending = null;
+            contrastTimer.Stop();
+            passthroughTimer.Stop();
+            reliefTimer.Stop();
+            shadowPending?.Cancel();
+            imagePending?.Cancel();
+            ClearDetail();
+            photoHistory.Clear();
+            shadowHistory.Clear();
+            projection = shadowProjection = null;
+            globeShadow = null;
+            displayed = null;
+            Map.SetFrame(null, false, false);
+            Map.SetShadowMask(null);
+            Map.SetShadowDetail(null);
+            Map.SetPlanetMap(next ? [] : null, [], []);
+            VectorFallback.SetFrame(null, false, false);
+            Surface.Source = SlopeSurface.Source = null;
+            DiskLayer.Visibility = Visibility.Collapsed;
+            dock.SetAtlasConsole("", "", "", "", "");
+            dock.SetAtlasConsoleCursor("");
+            mars = next;
+            dock.SelectMars(mars);
+            if (!mars) ReleaseMars();
+            else _ = renders.RunAsync(() => { LunarGpuRelief.Clear(); LunarGpuPhoto.Clear(); });
+            Map.SetCraterCatalog(mars ? null : craterCatalog);
+            MarsTools.Visibility = mars ? Visibility.Visible : Visibility.Collapsed;
+            var saved = mars ? marsCamera : moonCamera;
+            saved ??= new(new LunarGlobeView(0, 0), true, true, default, 1, 1, 0, 1, .8, FeatureDetail.Value);
+            horizonUp = saved.Horizon;
+            SetDisplayMode(saved.Globe, saved.Photo);
+            dock.SetAtlasZoom(saved.Zoom);
+            pan = saved.Pan;
+            ImageContrast.Value = saved.Contrast;
+            ImageBrightness.Value = saved.Brightness;
+            ImageSaturation.Value = saved.Saturation;
+            ShadowLevel.Value = saved.Shadow;
+            FeatureDetail.Value = saved.Detail;
+            UpdateOverlays();
+        } finally { switchingBody = false; }
+        UpdateViewport();
+        if (!mars) RequestFrame();
+    }
+
+    private void ReleaseMars() {
+        var old = marsRenderer;
+        marsRenderer = null;
+        if (old != null) _ = renders.RunAsync(old.Dispose);
+    }
+
+    private void ResetMarsOptions() {
+        ImageContrast.Value = ImageSaturation.Value = 1;
+        ImageBrightness.Value = 0;
+        ShadowLevel.Value = .8;
+        FeatureDetail.Value = DefaultOverlayDetail;
+        MarsColour.Value = (marsRenderer?.Cache?.Draft.BaseColour ?? 0) / 100;
+        hiddenMars.Clear();
+        hiddenVectors.Clear();
+        MarsBoundaries.IsChecked = false;
+        SetMarsVectors();
+        RequestMars();
+    }
+
+    private void LoadMarsControls() {
+        var cache = marsRenderer.Cache;
+        if (marsCacheId != cache?.Id) {
+            hiddenMars.Clear();
+            hiddenVectors.Clear();
+            selectedRegion = null;
+            marsCacheId = cache?.Id;
+            MarsColour.Value = (cache?.Draft.BaseColour ?? 0) / 100;
+        }
+        var layers = cache?.Layers.Values.ToArray() ?? [];
+        regions = layers.Where(l => l.Bounds[2] - l.Bounds[0] < 359.925).OrderBy(l => l.Key).ToArray();
+        // Restoring a saved target must not recenter a panned camera.
+        MarsTiles.SelectionChanged -= OnMarsTile;
+        try {
+            MarsTiles.ItemsSource = new[] { "Go to tile…" }.Concat(regions.Select(l => l.Key.Replace("mars-", ""))).ToArray();
+            MarsTiles.SelectedIndex = Array.FindIndex(regions, l => l.Key == selectedRegion) + 1;
+        } finally { MarsTiles.SelectionChanged += OnMarsTile; }
+        MarsBoundaries.IsEnabled = MarsTiles.IsEnabled = regions.Length > 0;
+        MarsColourRow.Visibility = layers.Any(l => l.Catalogue == "mars-viking") && layers.Any(l => l.Catalogue == "mars-ctx-jezero")
+            ? Visibility.Visible : Visibility.Collapsed;
+        MarsColourLabel.Text = $"{MarsColour.Value:P0}";
+        SetMarsVectors();
+    }
+
+    internal static Vector3[] TileOutline(AtlasLayer layer) {
+        var b = layer.Bounds;
+        var line = new List<Vector3>();
+        for (int side = 0; side < 4; side++) {
+            for (int i = 0; i < 32; i++) {
+                double t = i / 32d;
+                double x = side switch { 0 => t, 1 => 1, 2 => 1 - t, _ => 0 };
+                double y = side switch { 0 => 0, 1 => t, 2 => 1, _ => 1 - t };
+                line.Add(LunarProjection.Direction(b[1] + y * (b[3] - b[1]), b[0] + x * (b[2] - b[0])));
+            }
+        }
+        line.Add(line[0]);
+        return line.ToArray();
+    }
+
+    private void SetMarsVectors() {
+        if (!mars) return;
+        var layers = marsRenderer?.Cache?.Overlays.Where(l => !hiddenVectors.Contains(l.Id)).ToArray() ?? [];
+        Map.SetPlanetMap(layers.SelectMany(l => l.Features).Select(p => new LunarFeature(p.Name, p.Kind,
+            p.Latitude, p.Longitude, p.Diameter, p.Major)).ToArray(),
+            layers.SelectMany(l => l.Paths).Select(path => path.Select(p => LunarProjection.Direction(p.Latitude, p.Longitude)).ToArray()).ToArray(),
+            MarsBoundaries.IsChecked == true ? regions.Where(l => !hiddenMars.Contains(l.Catalogue)).Select(TileOutline).ToArray() : []);
+        ShowFeature(Map.Selected);
+    }
+
+    private void OnMarsBoundaries(object sender, RoutedEventArgs args) => SetMarsVectors();
+
+    private void OnMarsTile(object sender, SelectionChangedEventArgs args) {
+        if (!mars || dock == null || MarsTiles.SelectedIndex < 0) return;
+        if (MarsTiles.SelectedIndex == 0) { selectedRegion = null; return; }
+        var layer = regions[MarsTiles.SelectedIndex - 1];
+        selectedRegion = layer.Key;
+        var b = layer.Bounds;
+        pan = default;
+        SetDisplayMode(new((b[1] + b[3]) / 2, (b[0] + b[2]) / 2), true);
+        dock.SetAtlasZoom(Math.Clamp(90 / Math.Max(b[2] - b[0], b[3] - b[1]), 1, 192));
+        RequestFrame();
+    }
+
+    private bool syncingMars;
+    private void SyncSol() {
+        double date = LunarAtlasScene.MarsDay(new CosineKitty.AstroTime(dock.AtlasInstant.UtcDateTime));
+        syncingMars = true;
+        try { MarsSolScrub.Value = Math.Floor((date - Math.Floor(date)) * 1440); }
+        finally { syncingMars = false; }
+    }
+
+    private void OnMarsScrub(object sender, RoutedPropertyChangedEventArgs<double> args) {
+        if (syncingMars || !mars || dock == null) return;
+        double date = LunarAtlasScene.MarsDay(new CosineKitty.AstroTime(dock.AtlasInstant.UtcDateTime));
+        // Aim at the middle of the selected minute so round-off cannot change the sol.
+        dock.AtlasInstant = dock.AtlasInstant.AddDays((Math.Floor(date) + (args.NewValue + .5) / 1440 - date) * LunarAtlasScene.SolDays);
+    }
+
+    private void OnMarsSol(object sender, RoutedEventArgs args) {
+        if (mars && dock != null && sender is Button button)
+            dock.AtlasInstant = dock.AtlasInstant.AddDays(button.Tag as string == "-1" ? -LunarAtlasScene.SolDays : LunarAtlasScene.SolDays);
+    }
+
+    private void MarsMenu(bool overlays) {
+        var menu = new ContextMenu();
+        var cache = marsRenderer?.Cache;
+        if (overlays) {
+            foreach (var (id, label) in new[] {
+                ("mars-iau-features", "Named features"), ("mars-landing-sites", "Landing and impact sites"),
+                ("mars-curiosity-track", "Curiosity"), ("mars-perseverance-track", "Perseverance"),
+                ("mars-opportunity-track", "Opportunity"), ("mars-spirit-track", "Spirit") }) {
+                bool present = cache?.Overlays.Any(l => l.Id == id) == true;
+                var entry = MenuEntry(label, present ? "Toggle the local overlay. Site markers also use the Landings switch."
+                    : "Build a Mars cache with this overlay in Atlas and import the new ZIP.");
+                entry.IsEnabled = present;
+                entry.IsCheckable = true;
+                entry.IsChecked = present && !hiddenVectors.Contains(id);
+                entry.Click += (_, _) => {
+                    if (entry.IsChecked) hiddenVectors.Remove(id);
+                    else hiddenVectors.Add(id);
+                    SetMarsVectors();
+                };
+                menu.Items.Add(entry);
+            }
+        } else {
+            menu.Items.Add(CacheMapRow(cache?.Label ?? "Mars · shaded sphere", "Import a Mars ZIP to change the offline cache."));
+            foreach (var group in (cache?.Layers.Values ?? []).GroupBy(l => l.Catalogue)) {
+                string name = group.Key switch {
+                    "mars-viking" => "Viking colour", "mars-mola" => "MOLA elevation", "mars-ctx-jezero" => "CTX detail",
+                    "mars-hrsc-colour" => "HRSC colour", _ => "HRSC elevation"
+                };
+                var entry = MenuEntry($"{name} · {group.Count()} {(group.Count() == 1 ? "tile" : "tiles")}",
+                    group.First().HeightDatum ?? "Toggle this imagery layer.");
+                entry.IsCheckable = true;
+                entry.IsChecked = !hiddenMars.Contains(group.Key);
+                entry.Click += (_, _) => {
+                    if (entry.IsChecked) hiddenMars.Remove(group.Key);
+                    else hiddenMars.Add(group.Key);
+                    SetMarsVectors();
+                    RequestFrame();
+                };
+                menu.Items.Add(entry);
+            }
+            menu.Items.Add(new Separator());
+            AddImport(menu);
+        }
+        OpenMenu(overlays ? OverlayOptions : ImageCache, menu);
+    }
+
+    private MarsRenderer.Options MarsOptions(double zoom) => new(zoom, MarsColour.Value, ShadowLevel.Value,
+        new(Math.Pow(2, ImageBrightness.Value), ImageContrast.Value, ImageSaturation.Value),
+        dock.AtlasSettings.Scheme == ChartScheme.Night, dock.AtlasSettings.AtlasGpuRelief,
+        dock.AtlasFullShadowResolution, hiddenMars.ToArray(), GlobePreview);
+
+    private async void RequestMars() {
+        if (changingCache || switchingBody || dock == null || !mars || VisibleRaster() is not { } raster) return;
+        SyncSol();
+        pending?.Cancel();
+        using var job = new CancellationTokenSource();
+        pending = job;
+        var camera = globe;
+        var instant = dock.AtlasInstant;
+        var site = dock.AtlasSettings.EffectiveAtlasSite();
+        var settings = MarsOptions(dock.AtlasZoom);
+        var horizon = dock.AtlasSettings.ActiveHorizon;
+        bool align = horizonUp;
+        displayed = null;
+        try {
+            if (site == null && !camera.HasValue) {
+                ClearDetail();
+                projection = null;
+                Map.SetFrame(null, false, false);
+                dock.SetAtlasConsole("", "", "", "", "");
+                Status.Text = "Set an observing location in N.I.N.A. for the Earth-facing view.";
+                return;
+            }
+            var renderer = marsRenderer;
+            if (renderer == null) {
+                Status.Text = "Opening Mars…";
+                string folder = MarsFolder;
+                var session = await renders.RunAsync(() => new MarsRenderer(folder), job.Token);
+                await PublishOnUi(() => {
+                    if (pending != job || job.IsCancellationRequested) { session.Dispose(); return; }
+                    marsRenderer = session;
+                    LoadMarsControls();
+                    if (pending == job) RequestMars();
+                });
+                return;
+            }
+            if (!settings.Moving) await Task.Delay(55, job.Token);
+            var (frame, radius, image, console) = await renders.RunAsync(() => {
+                var geometry = LunarAtlasGeometry.CalculateMars(instant, site.GetValueOrDefault(), out double solar, camera.HasValue);
+                var view = new LunarProjection(geometry, align, camera, MarsRenderer.Radius);
+                var readout = LunarAtlasScene.ConsoleReadouts(instant, site.GetValueOrDefault(), geometry, CosineKitty.Body.Mars,
+                    az => horizon?.GetAltitude(az) ?? 0, camera?.Longitude);
+                double scale = Math.Min(1, (settings.Moving ? 384d : 2048d) / Math.Max(raster.Width, raster.Height));
+                var image = renderer.Render(view, raster.Bounds, Math.Max(1, (int)(raster.Width * scale)),
+                    Math.Max(1, (int)(raster.Height * scale)), (float)solar, settings, job.Token);
+                return (view, (float)solar, image, readout);
+            }, job.Token);
+            await PublishOnUi(() => {
+                if (pending != job || job.IsCancellationRequested || !mars) return;
+                projection = frame;
+                solarRadius = radius;
+                displayed = (instant, site.GetValueOrDefault(), align, settings.Night, true, false, null, false, camera, settings.Moving);
+                Detail.Source = image.Image;
+                detailPlacement = (raster.Bounds, settings.Zoom);
+                PlaceDetailCrop(raster.Bounds);
+                Map.SetFrame(frame, false, settings.Night, settings.Moving);
+                dock.SetAtlasConsole(site.HasValue ? console.Ra : "", site.HasValue ? console.Dec : "",
+                    site.HasValue ? console.Alt : "", site.HasValue ? console.Az : "", site.HasValue ? console.Phase : "Set a site for altitude");
+                Status.Text = "";
+            });
+        } catch (OperationCanceledException) when (job.IsCancellationRequested) {
+        } catch (Exception ex) {
+            await PublishOnUi(() => {
+                if (pending == job) {
+                    Status.Text = "Could not render Mars. Check the installed Mars cache.";
+                    Logger.Error(Status.Text, ex);
+                }
+            });
+        } finally {
+            await PublishOnUi(() => {
+                if (pending == job) {
+                    pending = null;
+                    if (mars && camera != globe && !job.IsCancellationRequested) RequestFrame();
+                }
+            });
+        }
+    }
+}

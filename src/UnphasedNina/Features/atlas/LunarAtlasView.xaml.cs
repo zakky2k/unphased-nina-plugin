@@ -144,14 +144,17 @@ namespace Zakfo.Unphased.Features.atlas {
             Disconnect();
             dock = visibleDock;
             if (dock == null) return;
+            dock.SelectMars(mars);
             if (craterCatalogRevision == 0) RefreshCraterCatalog();
             dock.PropertyChanged += OnDockChanged;
             dock.AtlasFitRequested += OnFit;
             dock.AtlasSettings.PropertyChanged += OnSiteChanged;
             // The panel opens with the settings the observer last used.
-            FeatureDetail.Value = dock.AtlasSettings.AtlasOverlayDetail;
-            ShadowLevel.Value = dock.AtlasSettings.AtlasShadowIntensity;
-            ImageContrast.Value = dock.AtlasSettings.AtlasPhotoContrast;
+            if (!mars) {
+                FeatureDetail.Value = dock.AtlasSettings.AtlasOverlayDetail;
+                ShadowLevel.Value = dock.AtlasSettings.AtlasShadowIntensity;
+                ImageContrast.Value = dock.AtlasSettings.AtlasPhotoContrast;
+            }
             UpdateOverlays();
             ObserveAstrometry();
             UpdateZoomCap();
@@ -169,6 +172,7 @@ namespace Zakfo.Unphased.Features.atlas {
             ObserveAstrometry();
             pending?.Cancel();
             pending = null;
+            ReleaseMars();
             detailTimer?.Stop();
             detailPending?.Cancel();
             reliefTimer?.Stop();
@@ -191,8 +195,13 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void OnSiteChanged(object sender, PropertyChangedEventArgs e) {
+            if (mars && e.PropertyName is nameof(PluginSettings.AtlasGpuRelief) or nameof(PluginSettings.ActiveHorizon)) {
+                Dispatcher.InvokeAsync(RequestFrame);
+                return;
+            }
             if (e.PropertyName == nameof(PluginSettings.AtlasGpuPhoto)) {
                 Dispatcher.InvokeAsync(async () => {
+                    if (mars) return;
                     photoHistory.Clear();
                     if (displayed is not { Photo: true, Globe: null }) return;
                     if (dock?.AtlasSettings.AtlasGpuPhoto == true) {
@@ -244,7 +253,10 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnDockChanged(object sender, PropertyChangedEventArgs e) {
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasInstant)) RequestFrame();
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasZoom)) UpdateViewport();
-            if (e.PropertyName == nameof(PlannerDockableVM.AtlasFullShadowResolution)) RefreshShadowQuality();
+            if (e.PropertyName == nameof(PlannerDockableVM.AtlasFullShadowResolution)) {
+                if (mars) RequestFrame();
+                else RefreshShadowQuality();
+            }
         }
 
         // The "Smooth shadow relief" experiment averaged elevations during each ray march.
@@ -262,7 +274,8 @@ namespace Zakfo.Unphased.Features.atlas {
             dock?.AtlasFullShadowResolution == true);
 
         private async void RequestFrame() {
-            if (dock == null || changingCache) return;
+            if (dock == null || changingCache || switchingBody) return;
+            if (mars) { RequestMars(); return; }
             var site = dock.AtlasSettings.EffectiveAtlasSite();
             var request = (Instant: dock.AtlasInstant, Site: site.GetValueOrDefault(), Horizon: horizonUp,
                 NightVision: dock.AtlasSettings.Scheme == ChartScheme.Night, Photo: IsPhoto,
@@ -420,12 +433,19 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnOrientationMenu(object sender, RoutedEventArgs e) {
             var menu = new ContextMenu();
             menu.Items.Add(ModeOption("Horizon Up", "Aligns the view with the local sky at the selected site and time.", horizonUp, () => horizonUp = true));
-            menu.Items.Add(ModeOption("Moon North Up", "Keeps the Moon’s north pole at the top for comparing features with lunar maps.", !horizonUp, () => horizonUp = false));
+            menu.Items.Add(ModeOption(mars ? "Mars North Up" : "Moon North Up", "Keep the north pole at the top for comparison with maps.", !horizonUp, () => horizonUp = false));
             OpenMenu(Orientation, menu);
         }
 
         private void OnDisplayMode(object sender, RoutedEventArgs e) {
             var menu = new ContextMenu();
+            if (mars) {
+                menu.Items.Add(ModeOption("Photo", "View Mars from the selected observing site.", !globe.HasValue,
+                    () => { pan = default; SetDisplayMode(null, true); UpdateViewport(); }));
+                menu.Items.Add(ModeOption("Globe", "Drag to rotate. Shift-drag to pan.", globe.HasValue, () => OpenGlobe(true)));
+                OpenMenu(DisplayMode, menu);
+                return;
+            }
             bool hasPhoto = LunarAtlasAssets.HasPhotoCache;
             const string installPhoto = "Deploy a cache with imagery from Atlas Cache Builder.";
             menu.Items.Add(ModeOption("Atlas", "Draws Earth's view with surface and mare colours, feature outlines and labels.", !photoMode && !globe.HasValue, () => SetDisplayMode(null, photo: false)));
@@ -465,14 +485,17 @@ namespace Zakfo.Unphased.Features.atlas {
             }
             globe = view;
             ((TextBlock)DisplayMode.Content).Text = view.HasValue ? (globePhoto ? "Globe photo ▾" : "Globe ▾") : "Display mode ▾";
+            if (mars) ((TextBlock)DisplayMode.Content).Text = view.HasValue ? "Globe ▾" : "Photo ▾";
             Orientation.IsEnabled = !view.HasValue;
-            PhotoPassthrough.Visibility = PhotoContrast.Visibility = PhotoBrightness.Visibility = PhotoSaturation.Visibility =
+            PhotoPassthrough.Visibility = IsPhoto && !mars ? Visibility.Visible : Visibility.Collapsed;
+            PhotoContrast.Visibility = PhotoBrightness.Visibility = PhotoSaturation.Visibility =
                 IsPhoto ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
             UpdateZoomCap();
         }
 
         private void OnResetOptions(object sender, RoutedEventArgs e) {
             if (dock == null) return;
+            if (mars) { ResetMarsOptions(); return; }
             // The button returns the Atlas to the values recorded as defaults on the Options
             // page, which start out as the shipped ones. What it does not touch is the mode, the
             // orientation and the chosen maps: those are how the view was left, not a default.
@@ -511,6 +534,8 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnShadowStrengthChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
             // The initial XAML value fires this handler before the rest of the view exists.
             if (Map == null || ShadowLevel == null) return;
+            if (switchingBody) return;
+            if (mars) { RequestFrame(); return; }
             if (dock != null) dock.AtlasSettings.AtlasShadowIntensity = ShadowLevel.Value;
             UpdateOverlays();
             if (ShadowLevel.Value == 0) shadowPending?.Cancel();
@@ -520,12 +545,13 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnDetailLevelChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
             // The initial XAML value fires this handler before the rest of the view exists.
             if (Map == null || FeatureDetail == null) return;
-            if (dock != null) dock.AtlasSettings.AtlasOverlayDetail = FeatureDetail.Value;
+            if (dock != null && !mars && !switchingBody) dock.AtlasSettings.AtlasOverlayDetail = FeatureDetail.Value;
             Map.SetLevels(FeatureDetail.Value);
             if (FeatureDetail.Value == 0) ShowFeature(Map.Selected);
         }
 
         private void OnImageCache(object sender, RoutedEventArgs e) {
+            if (mars) { MarsMenu(false); return; }
             var recipe = LunarLayerRecipe.Active;
             var deployed = LunarImageCache.ReadInstalled();
             var layers = deployed?.Layers ?? LunarImageCache.DescribeLegacy(recipe).ToArray();
@@ -539,10 +565,7 @@ namespace Zakfo.Unphased.Features.atlas {
             menu.Items.Add(ImageCacheCategory("detail", "Detail layer", "Regional imagery used at closer zoom.", layers, recipe));
             menu.Items.Add(ImageCacheCategory("elevation", "Elevation map", "Terrain used for lighting and shadows.", layers, recipe));
             menu.Items.Add(new Separator());
-            var import = MenuEntry("Import…", "Select an Unphased cache ZIP and install it as the active image cache.");
-            import.IsEnabled = !changingCache;
-            import.Click += OnImportCache;
-            menu.Items.Add(import);
+            AddImport(menu);
             bool installed = Directory.Exists(LunarAtlasAssets.InstalledFolder);
             var delete = MenuEntry("Delete installed cache…", installed
                 ? "See the estimated space to recover and confirm deletion."
@@ -551,6 +574,13 @@ namespace Zakfo.Unphased.Features.atlas {
             delete.Click += OnDeleteCache;
             menu.Items.Add(delete);
             OpenMenu(ImageCache, menu);
+        }
+
+        private void AddImport(ContextMenu menu) {
+            var import = MenuEntry("Import…", "Select an Unphased cache ZIP and install it as the active image cache.");
+            import.IsEnabled = !changingCache;
+            import.Click += OnImportCache;
+            menu.Items.Add(import);
         }
 
         private MenuItem ImageCacheCategory(string category, string title, string description,
@@ -595,6 +625,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void OnOverlayOptions(object sender, RoutedEventArgs e) {
+            if (mars) { MarsMenu(true); return; }
             var menu = new ContextMenu();
             var settings = dock?.AtlasSettings;
             const string sliderHint = "Adjust the Overlay Details slider.\nOff hides this layer.";
@@ -659,6 +690,7 @@ namespace Zakfo.Unphased.Features.atlas {
         // Deep zoom is only useful while a NASA map finer than the bundled ones is active.
         private void UpdateZoomCap() {
             if (dock == null) return;
+            if (mars) { dock.SetAtlasZoomCap(192, true); return; }
             double limit = LunarAtlasScene.ZoomCap(globe.HasValue, IsPhoto);
             dock.SetAtlasZoomCap(limit, regionalPhoto: limit > 48);
         }
@@ -685,6 +717,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void ApplyCraterCatalog() {
+            if (mars) return;
             Map.SetCraterCatalog(craterCatalog);
             ShowFeature(Map.Selected);
         }
@@ -694,7 +727,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnFit(object sender, EventArgs e) {
             pan = default;
-            if (globe.HasValue) {
+            if (globe.HasValue && !mars) {
                 SetDisplayMode(null, photoMode);
                 if (Viewport.IsMouseCaptured) Viewport.ReleaseMouseCapture();
                 RequestFrame();
@@ -718,7 +751,12 @@ namespace Zakfo.Unphased.Features.atlas {
             DiskPosition.Y = center.Y + pan.Y - radius;
             Map.SetViewport(center + pan, radius, resizing);
             VectorFallback.SetViewport(center + pan, radius, resizing);
-            if (resizing) return;
+            if (mars) {
+                if (detailPlacement is { } placed) PlaceDetailCrop(placed.Bounds);
+                if (!resizing) RequestMars();
+                return;
+            }
+            if (resizing || switchingBody) return;
             ScheduleShadowRefresh();
             bool needsDetail = NeedsPhotoDetail(zoom, diameter);
             bool keepPreview = needsDetail && detailPlacement is { } preview &&
@@ -801,6 +839,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void RefreshShadowQuality() {
+            if (mars || switchingBody) return;
             refinedShadow = null;
             shadowHistory.Clear();
             shadowPending?.Cancel();
@@ -808,6 +847,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private async void RefreshShadowMask() {
+            if (mars || switchingBody) return;
             if (changingCache || projection is not { } frame || NeededShadow() is not { } request) return;
             if (pendingShadow == request && shadowPending is { IsCancellationRequested: false }) return;
             shadowPending?.Cancel();
@@ -872,6 +912,8 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void OnContrastChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
+            if (switchingBody) return;
+            if (mars) { RequestFrame(); return; }
             if (dock != null && sender == ImageContrast) dock.AtlasSettings.AtlasPhotoContrast = ImageContrast.Value;
             if (dock == null || !IsPhoto || displayed is not { Photo: true } || projection == null) return;
             imagePending?.Cancel();
@@ -885,6 +927,12 @@ namespace Zakfo.Unphased.Features.atlas {
                 : new LunarPhotoTone.Grade(Math.Pow(2, ImageBrightness.Value), 1, ImageSaturation.Value);
 
         private void OnPhotoPassthroughChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
+            if (switchingBody) return;
+            if (mars) {
+                MarsColourLabel.Text = $"{MarsColour.Value:P0}";
+                if (sender == MarsColour && projection.HasValue) RequestFrame();
+                return;
+            }
             if (dock?.AtlasZoom > LunarPhotoBlend.DetailStartZoom && displayed is { Photo: true } && projection.HasValue)
                 passthroughTimer.Start();
         }
@@ -897,6 +945,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         // Recolor the photo layers with the current tone curve without touching the shadow mask.
         private async void RefreshImage() {
+            if (mars || switchingBody) return;
             if (changingCache || displayed is not { Photo: true } key || projection is not { } frame) return;
             imagePending?.Cancel();
             using var job = new CancellationTokenSource();
@@ -950,6 +999,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private async void RequestDetail() {
+            if (mars || switchingBody) return;
             if (changingCache || dock == null || projection is not { } frame || displayed is not { Photo: true } key ||
                 VisibleRaster() is not { } crop) return;
             detailPending?.Cancel();
@@ -1050,7 +1100,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 UpdateViewport();
                 return;
             }
-            if (!resizeTimer.IsEnabled) {
+            if (!mars && !resizeTimer.IsEnabled) {
                 ClearDetail();
                 reliefTimer.Stop();
                 shadowPending?.Cancel();
@@ -1106,7 +1156,13 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnPanEnd(object sender, MouseButtonEventArgs e) {
             if (!Viewport.IsMouseCaptured) return;
-            if (!movedDuringDrag) ShowFeature(Map.Select(e.GetPosition(Viewport)));
+            if (!movedDuringDrag) {
+                var point = e.GetPosition(Viewport);
+                var feature = Map.Select(point);
+                if (mars && feature == null && Map.CoordinatesAt(point) is { } location)
+                    dock?.SetAtlasConsoleTarget(LunarCoordinates(location.Latitude, location.Longitude));
+                else ShowFeature(feature);
+            }
             Viewport.ReleaseMouseCapture();
         }
 

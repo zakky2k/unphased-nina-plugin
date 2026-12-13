@@ -66,6 +66,12 @@
                 <StackPanel>
                     <WrapPanel Margin="0,0,0,4" TextElement.Foreground="{DynamicResource PrimaryBrush}">
                         <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                            <ComboBox x:Name="AtlasBodyChoice" SelectedIndex="0" MinWidth="84" Height="24" Margin="0,0,10,0"
+                                      ToolTip="Switch between the Moon and Mars. Each keeps its own view and local image cache."
+                                      AutomationProperties.Name="Atlas body" SelectionChanged="OnAtlasBodyChanged">
+                                <ComboBoxItem Content="Moon"/>
+                                <ComboBoxItem Content="Mars"/>
+                            </ComboBox>
                             <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,4,0"/>
                             <CheckBox IsChecked="{Binding AtlasSettings.AtlasGrid, Mode=TwoWay}"
                                       AutomationProperties.Name="Lunar grid"
@@ -109,7 +115,7 @@
                             still in LunarShadowRelief with the measurement beside it.
                         -->
                         <Button x:Name="ResetAtlasOptions" Click="OnResetOptions" Padding="0,2"
-                                ToolTip="Restore the saved Lunar Atlas defaults, default photo blending, standard label size and contrast, and default Atlas colours.">
+                                ToolTip="Reset the display controls for this view.">
                             <TextBlock Text="Reset All" Margin="5,0"/>
                         </Button>
                     </WrapPanel>
@@ -131,7 +137,7 @@
                         </Border>
                         <Border Style="{StaticResource AtlasSelectorFrame}">
                             <Button x:Name="Orientation" Height="24" Padding="0" Click="OnOrientationMenu"
-                                    AutomationProperties.Name="Orientation" ToolTip="Choose Horizon Up or Moon North Up.">
+                                    AutomationProperties.Name="Orientation" ToolTip="Choose Horizon Up or North Up.">
                                 <TextBlock Text="Orientation ▾" Margin="5,0"/>
                             </Button>
                         </Border>
@@ -226,6 +232,24 @@
                             </WrapPanel>
                         </Border>
                     </WrapPanel>
+                    <WrapPanel x:Name="MarsTools" Visibility="Collapsed" Margin="0,0,0,4">
+                        <Button Click="OnMarsSol" Tag="-1" ToolTip="Step back one Martian day (24 h 39 min 35 s)." Margin="0,0,4,0" Padding="6,2">− sol</Button>
+                        <Slider x:Name="MarsSolScrub" Minimum="0" Maximum="1439" Width="140" TickFrequency="1" IsSnapToTickEnabled="True"
+                                ValueChanged="OnMarsScrub" VerticalAlignment="Center" Margin="4,0,4,0" ToolTip="Scrub a Mars sol in mean solar minutes at the prime meridian."
+                                AutomationProperties.Name="Mars sol"/>
+                        <Button Click="OnMarsSol" Tag="1" ToolTip="Step forward one Martian day." Margin="0,0,10,0" Padding="6,2">+ sol</Button>
+                        <ComboBox x:Name="MarsTiles" MinWidth="140" MaxDropDownHeight="300" Margin="0,0,8,0" SelectionChanged="OnMarsTile"
+                                  ToolTip="Centre the globe on a prepared regional tile." AutomationProperties.Name="Go to Mars tile"/>
+                        <TextBlock Text="Tile boundaries" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <CheckBox x:Name="MarsBoundaries" AutomationProperties.Name="Tile boundaries" VerticalAlignment="Center" Margin="0,0,10,0"
+                                  ToolTip="Outline regional layers from the installed Mars cache." Click="OnMarsBoundaries"/>
+                        <StackPanel x:Name="MarsColourRow" Orientation="Horizontal">
+                            <TextBlock Text="Viking colour" VerticalAlignment="Center"/>
+                            <Slider x:Name="MarsColour" Style="{StaticResource PhotoPassthroughSlider}" ValueChanged="OnPhotoPassthroughChanged"
+                                    AutomationProperties.Name="Viking colour" ToolTip="Retain Viking colour over monochrome CTX detail."/>
+                            <TextBlock x:Name="MarsColourLabel" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </WrapPanel>
                     <WrapPanel x:Name="PhotoPassthrough" Margin="0,0,0,4"
                                TextElement.Foreground="{DynamicResource PrimaryBrush}" Visibility="Collapsed">
                         <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
@@ -298,7 +322,7 @@
                             </TransformGroup>
                         </Grid.RenderTransform>
                         <Image x:Name="Surface" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"
-                               AutomationProperties.Name="Lunar disk"/>
+                               AutomationProperties.Name="Atlas disk"/>
                         <Image x:Name="SlopeSurface" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"
                                Opacity="{Binding Value, ElementName=ShadowLevel}"/>
                     </Grid>

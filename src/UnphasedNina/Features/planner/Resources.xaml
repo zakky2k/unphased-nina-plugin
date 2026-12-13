@@ -177,7 +177,7 @@
                             Selector.IsSelected="{Binding IsPlannerActive, Mode=OneWay}"
                             Command="{Binding ShowPlannerCommand}"
                             ToolTip="Plan observing nights with altitude curves, darkness windows, and the objects you select."/>
-                    <Button Style="{StaticResource ViewModeChoiceStyle}" Content="Lunar Atlas"
+                    <Button Style="{StaticResource ViewModeChoiceStyle}" Content="{Binding AtlasTitle}"
                             Selector.IsSelected="{Binding IsAtlasActive, Mode=OneWay}"
                             Command="{Binding ShowAtlasCommand}"
                             ToolTip="Explore the Moon at the selected time in the vector atlas or with cached imagery."/>
@@ -237,7 +237,7 @@
                 </planner:ControlGroup>
 
                 <planner:ControlGroup Header="ZOOM" planner:ControlGroupDock.GroupKey="ZOOM" Margin="0,0,12,6"
-                                      ToolTip="Change the number of nights shown in Planner or the magnification in Lunar Atlas."
+                                      ToolTip="Change the number of nights shown in Planner or the magnification in Atlas."
                                       IsExpanded="{Binding AtlasSettings.Groups.ZOOM, Mode=TwoWay}">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
@@ -270,7 +270,7 @@
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             IsEnabled="{Binding CanResetZoom}"
                             Command="{Binding ResetZoomCommand}"
-                            ToolTip="Show one night in Planner. In Lunar Atlas, centre the Moon and fit the whole disc."><TextBlock Text="{Binding ZoomResetLabel}" Margin="5,0"/></Button>
+                            ToolTip="Show one night in Planner. In Atlas, centre the view and fit the whole disc."><TextBlock Text="{Binding ZoomResetLabel}" Margin="5,0"/></Button>
                         <Button Grid.Column="4" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
@@ -282,7 +282,7 @@
                 </planner:ControlGroup>
 
                 <planner:ControlGroup Header="TIME SCRUB" planner:ControlGroupDock.GroupKey="TIME" Margin="0,0,12,6"
-                                      ToolTip="Step through the selected view by the hour. Lunar Atlas also accepts a UTC time."
+                                      ToolTip="Step through the selected view by the hour. Atlas also accepts a UTC time."
                                       IsExpanded="{Binding AtlasSettings.Groups.TIME, Mode=TwoWay}">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
@@ -345,7 +345,7 @@
                      cluster's buttons and status box are level with. -->
                 <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="DISPLAY PALETTE" Margin="0,0,12,6"
                                       planner:ControlGroupDock.GroupKey="PALETTE"
-                                      ToolTip="Choose how the chart is coloured. Lunar Atlas also has separate map colour controls here."
+                                      ToolTip="Choose how the chart is coloured. Atlas also has separate map colour controls here."
                                       IsExpanded="{Binding AtlasSettings.Groups.PALETTE, Mode=TwoWay}"
                     Status="{Binding Planner.SchemeLabel}">
                     <planner:ControlGroup.FooterContent>
@@ -435,7 +435,7 @@
                     </UniformGrid>
                 </planner:ControlGroup>
 
-                <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="LUNAR CONSOLE"
+                <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="{Binding AtlasConsoleTitle}"
                                       planner:ControlGroupDock.GroupKey="CONSOLE"
                                       ToolTip="Read or copy the Moon’s coordinates, phase, and selected feature at the current Atlas time."
                                       Margin="0,0,12,6"
@@ -447,7 +447,7 @@
                     <WrapPanel VerticalAlignment="Center">
                         <Border BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
                                 Padding="4,1" Margin="0,0,6,0"
-                                ToolTip="The Moon's centre against the stars, apparent and topocentric for the profile site at the scrub time, with its altitude and azimuth above that site's horizon.">
+                                ToolTip="The selected body's centre against the stars, apparent and topocentric for the profile site at the scrub time, with its altitude and azimuth above that site's horizon.">
                             <StackPanel>
                                 <TextBox Style="{StaticResource ConsoleCaption}" Text="COORDS"/>
                                 <Grid>
@@ -482,7 +482,7 @@
                         </Border>
                         <Border BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
                                 Padding="4,1" Margin="0,0,6,0" MaxWidth="210"
-                                ToolTip="The feature selected by clicking the disc: name, kind, selenographic position and diameter where it has one.">
+                                ToolTip="The feature selected by clicking the disc: name, kind, surface coordinates and diameter where it has one.">
                             <StackPanel>
                                 <TextBox Style="{StaticResource ConsoleCaption}" Text="TARGET"/>
                                 <TextBox Style="{StaticResource ConsoleValue}" MaxWidth="200" TextWrapping="Wrap"
@@ -491,7 +491,7 @@
                         </Border>
                         <Border BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
                                 Padding="4,1"
-                                ToolTip="How much of the disc is sunlit and the named phase, then the age since new moon, the distance from Earth, and how wide the Moon looks in the sky.">
+                                ToolTip="Illumination and lunar phase or Mars horizon visibility, Mars Sol Date and local true solar time at the centre of the view.">
                             <StackPanel>
                                 <TextBox Style="{StaticResource ConsoleCaption}" Text="PHASE"/>
                                 <TextBox Style="{StaticResource ConsoleValue}" Text="{Binding AtlasConsolePhase, Mode=OneWay}"/>
@@ -953,7 +953,7 @@
                         <TextBlock Margin="0,0,0,8" TextWrapping="Wrap" FontStyle="Italic"
                                    Text="Find the right time for your target, even when your target is the Moon."/>
                         <TextBlock TextWrapping="Wrap">
-                            <Run FontWeight="SemiBold" Text="Choose a view. "/><Run Text="Use Night Planner to plan an observing session or Lunar Atlas to explore the Moon."/>
+                            <Run FontWeight="SemiBold" Text="Choose a view. "/><Run Text="Use Night Planner to plan an observing session or Atlas to explore the Moon and Mars."/>
                         </TextBlock>
                         <TextBlock Margin="0,5,0,0" TextWrapping="Wrap">
                             <Run FontWeight="SemiBold" Text="Open the tools. "/><Run Text="Click the arrow beside a group title to show or hide its options."/>

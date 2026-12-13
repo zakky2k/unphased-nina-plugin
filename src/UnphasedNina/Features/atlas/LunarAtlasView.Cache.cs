@@ -36,7 +36,7 @@ public partial class LunarAtlasView {
             EndCacheChange(refreshCache: true);
         }
         string message = result.Mars
-            ? $"Imported “{result.Label}” into the separate Mars cache. This build displays the Moon only."
+            ? $"Imported “{result.Label}” into the Mars cache. Choose Mars in Atlas Options to view it."
             : $"“{result.Label}” is now the active image cache.";
         if (result.PreviousCache != null)
             message += $"\n\nThe previous cache was saved at:\n{result.PreviousCache}";
@@ -80,7 +80,8 @@ public partial class LunarAtlasView {
 
     private void BeginCacheChange(string status) {
         changingCache = true;
-        ImageCache.IsEnabled = false;
+        ImageCache.IsEnabled = AtlasBodyChoice.IsEnabled = false;
+        ReleaseMars();
         pending?.Cancel();
         detailPending?.Cancel();
         shadowPending?.Cancel();
@@ -107,7 +108,7 @@ public partial class LunarAtlasView {
 
     private void EndCacheChange(bool refreshCache) {
         changingCache = false;
-        ImageCache.IsEnabled = true;
+        ImageCache.IsEnabled = AtlasBodyChoice.IsEnabled = true;
         if (refreshCache) {
             clearGpuOnFrame = true;
             globeShadow = null;
@@ -115,7 +116,7 @@ public partial class LunarAtlasView {
             shadowPreviewCurrent = false;
             Map.SetShadowMask(null);
             ClearDetail();
-            if (IsPhoto && !LunarAtlasAssets.HasPhotoCache) SetDisplayMode(globe, photo: false);
+            if (!mars && IsPhoto && !LunarAtlasAssets.HasPhotoCache) SetDisplayMode(globe, photo: false);
             if (dock != null) UpdateZoomCap();
             RefreshCraterCatalog();
         }

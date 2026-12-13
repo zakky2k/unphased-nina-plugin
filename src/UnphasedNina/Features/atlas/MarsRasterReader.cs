@@ -91,23 +91,48 @@ internal sealed class MarsRasterReader(string folder) : IDisposable {
         new($"Invalid Mars raster {level.File}: {reason}.");
 
     internal Sample Read(AtlasLayer layer, double latitude, double longitude, double pitch) {
-        ObjectDisposedException.ThrowIf(disposed, this);
-        var b = layer.Bounds;
-        if (!double.IsFinite(latitude) || !double.IsFinite(longitude) || Math.Abs(latitude) > 90 ||
-            latitude < b[1] - 1e-9 || latitude > b[3] + 1e-9) return Sample.Missing;
-        // MOLA has a slight overlap at the seam. Prefer the actual grid column
-        // inside its published bounds before wrapping an out-of-range longitude.
-        double across = longitude - b[0];
-        if (across < -1e-9 || across >= b[2] - b[0]) {
-            across %= 360;
-            if (across < -1e-9) across += 360;
+        return new Sampler(this, layer, pitch).At(latitude, longitude);
+    }
+
+    // One sampler per render worker. Resolve the level once and keep the last tile
+    // locally so adjacent pixels require neither a dictionary lookup nor a lock.
+    internal sealed class Sampler(MarsRasterReader owner, AtlasLayer layer, double pitch) {
+        internal readonly AtlasLevel Level = layer.SelectLevel(pitch);
+        private readonly double[] b = layer.Bounds;
+        private int lastX = -1, lastY = -1;
+        private Tile tile;
+
+        internal Sample At(double latitude, double longitude) {
+            if (!double.IsFinite(latitude) || !double.IsFinite(longitude) || Math.Abs(latitude) > 90 ||
+                latitude < b[1] - 1e-9 || latitude > b[3] + 1e-9) return Sample.Missing;
+            // MOLA has a slight overlap at the seam. Prefer the actual grid column
+            // inside its published bounds before wrapping an out-of-range longitude.
+            double across = longitude - b[0];
+            if (across < -1e-9 || across >= b[2] - b[0]) {
+                across %= 360;
+                if (across < -1e-9) across += 360;
+            }
+            if (across >= b[2] - b[0] && b[2] - b[0] < 359.925) return Sample.Missing;
+            int w = Level.Samples[0], h = Level.Samples[1];
+            int x = Math.Clamp((int)(across * (w / (b[2] - b[0]))), 0, w - 1);
+            int y = Math.Clamp((int)((b[3] - latitude) * (h / (b[3] - b[1]))), 0, h - 1);
+            if (lastX != x / Side || lastY != y / Side) {
+                tile = owner.Get(layer, Level, x / Side, y / Side);
+                lastX = x / Side;
+                lastY = y / Side;
+            }
+            if (tile == null) return Sample.Missing;
+            int index = (y % Side) * tile.Width + x % Side;
+            if (tile.Heights != null)
+                return float.IsFinite(tile.Heights[index]) ? new(0, 0, 0, 255, tile.Heights[index]) : Sample.Missing;
+            index *= 4;
+            var p = tile.Pixels;
+            return p[index + 3] == 0 ? Sample.Missing : new(p[index + 2], p[index + 1], p[index], p[index + 3], float.NaN);
         }
-        if (across >= b[2] - b[0] && b[2] - b[0] < 359.925) return Sample.Missing;
-        var level = layer.SelectLevel(pitch);
-        int w = level.Samples[0], h = level.Samples[1];
-        int x = Math.Clamp((int)(across * (w / (b[2] - b[0]))), 0, w - 1);
-        int y = Math.Clamp((int)((b[3] - latitude) * (h / (b[3] - b[1]))), 0, h - 1);
-        var key = (level.File, x / Side, y / Side);
+    }
+
+    private Tile Get(AtlasLayer layer, AtlasLevel level, int x, int y) {
+        var key = (level.File, x, y);
         lock (archives) {
             ObjectDisposedException.ThrowIf(disposed, this);
             if (!tiles.TryGetValue(key, out var tile)) {
@@ -119,18 +144,12 @@ internal sealed class MarsRasterReader(string folder) : IDisposable {
                     archives[level.File] = archive = Open(folder, layer, level, out _);
                     archiveOrder.Enqueue(level.File);
                 }
-                tile = Decode(archive, layer, level, x / Side, y / Side);
+                tile = Decode(archive, layer, level, x, y);
                 if (tiles.Count >= 32) tiles.Remove(tileOrder.Dequeue());
                 tileOrder.Enqueue(key);
                 tiles[key] = tile;
             }
-            if (tile == null) return Sample.Missing;
-            int index = (y % Side) * tile.Width + x % Side;
-            if (tile.Heights != null)
-                return float.IsFinite(tile.Heights[index]) ? new(0, 0, 0, 255, tile.Heights[index]) : Sample.Missing;
-            index *= 4;
-            var p = tile.Pixels;
-            return p[index + 3] == 0 ? Sample.Missing : new(p[index + 2], p[index + 1], p[index], p[index + 3], float.NaN);
+            return tile;
         }
     }
 

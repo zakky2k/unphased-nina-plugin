@@ -53,10 +53,14 @@ namespace Zakfo.Unphased.Features.atlas {
             double shadowStrength = ShadowLevel.Value, contrast = ImageContrast.Value;
             var displayGrade = DisplayPhotoGrade();
             double zoom = fullDisk ? 1 : dock.AtlasZoom;
-            var blend = PhotoBlendAt(zoom);
+            var blend = mars ? default : PhotoBlendAt(zoom);
+            var marsSettings = mars ? MarsOptions(zoom) : null;
+            string title = dock.AtlasTitle;
+            string folder = MarsFolder;
+            float solar = solarRadius;
             bool fullShadows = dock.AtlasFullShadowResolution;
             string mode = view.IsGlobe ? "Globe" : frame.Photo ? "Photo" : "Atlas";
-            string orientation = frame.Horizon && !view.IsGlobe ? "Horizon up" : "Moon north up";
+            string orientation = frame.Horizon && !view.IsGlobe ? "Horizon up" : mars ? "Mars north up" : "Moon north up";
             var details = new List<string> {
                 $"{frame.Instant.UtcDateTime:ddd d MMM yyyy HH:mm:ss 'UTC'}  ·  " +
                     $"{mode}  ·  {orientation}  ·  {zoom:P0}",
@@ -69,12 +73,12 @@ namespace Zakfo.Unphased.Features.atlas {
             if (frame.RegionalPhoto != null) details.Add(frame.RegionalPhoto.Credit);
 
             var legend = printMap.PrintLegend(shadowStrength > 0);
-            ChartPrintPage Page(PrintOptions options) => new("Lunar Atlas", details, legend, (dc, bounds) => {
+            ChartPrintPage Page(PrintOptions options) => new(title, details, legend, (dc, bounds) => {
                 var crop = ExpandPrintBounds(reference, bounds.Size);
                 double scale = Math.Min(2, 3200 / Math.Max(bounds.Width, bounds.Height));
                 var rasters = RenderPrintRasters(view, crop, bounds.Size, scale, frame.Photo, frame.NightVision,
                     frame.PolarPhoto, frame.RegionalPhoto, frame.WacPhoto, contrast, blend, shadowStrength,
-                    fullShadows, CancellationToken.None, zoom, displayGrade);
+                    fullShadows, CancellationToken.None, zoom, displayGrade, marsSettings, folder, solar);
                 var terrain = LunarAtlasPrintSurface.Ground(printMap, crop, bounds.Size, scale, rasters.Photo,
                     rasters.Slopes, rasters.VectorBase, shadowStrength);
                 dc.DrawImage(LunarAtlasPrintSurface.Compose(printMap, terrain, rasters.Shadows, bounds.Size, scale,
@@ -95,7 +99,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     laidOutOn = options.Paper;
                     previewGround = null;
                     previewShadows = null;
-                    var layout = new ChartPrintPage("Lunar Atlas", details, legend, (_, bounds) => mapBounds = bounds);
+                    var layout = new ChartPrintPage(title, details, legend, (_, bounds) => mapBounds = bounds);
                     var printableArea = paper;
                     printableArea.Inflate(-8, -8);
                     pageLayout = ChartPrint.PageContent(layout, printableArea);
@@ -105,7 +109,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     var rasters = await Task.Run(() => RenderPrintRasters(view, crop, mapBounds.Size, previewScale,
                         frame.Photo, frame.NightVision, frame.PolarPhoto, frame.RegionalPhoto, frame.WacPhoto, contrast, blend,
                         shadowStrength, fullShadows,
-                        token, zoom, displayGrade), token);
+                        token, zoom, displayGrade, marsSettings, folder, solar), token);
                     token.ThrowIfCancellationRequested();
                     previewGround = LunarAtlasPrintSurface.Ground(printMap, crop, mapBounds.Size, previewScale,
                         rasters.Photo, rasters.Slopes, rasters.VectorBase, shadowStrength);
@@ -132,8 +136,14 @@ namespace Zakfo.Unphased.Features.atlas {
         private static PrintRasters RenderPrintRasters(LunarProjection view, Rect crop, Size paper, double scale,
             bool photo, bool nightVision, bool usePolarPhoto, LunarRegionalPhoto regionalPhoto, bool useWacPhoto,
             double contrast, LunarPhotoBlend blend, double shadowStrength,
-            bool fullShadows, CancellationToken token, double recipeZoom, LunarPhotoTone.Grade? displayGrade) {
+            bool fullShadows, CancellationToken token, double recipeZoom, LunarPhotoTone.Grade? displayGrade,
+            MarsRenderer.Options marsSettings, string folder, float solar) {
             int width = (int)Math.Ceiling(paper.Width * scale), height = (int)Math.Ceiling(paper.Height * scale);
+            if (marsSettings != null) {
+                using var session = new MarsRenderer(folder);
+                var frame = session.Render(view, crop, width, height, solar, marsSettings, token);
+                return new(frame.Image, null, null, false);
+            }
             BitmapSource basePhoto = null, slopes = null, shadows = null;
             bool vectorBase = false;
             if (photo) {

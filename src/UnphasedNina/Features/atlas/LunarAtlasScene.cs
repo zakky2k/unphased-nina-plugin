@@ -81,11 +81,20 @@ internal static class LunarAtlasScene {
     }
 
     internal static (string Ra, string Dec, string Alt, string Az, string Phase) ConsoleReadouts(
-        DateTimeOffset instant, Site site, LunarAtlasGeometry geometry) {
+        DateTimeOffset instant, Site site, LunarAtlasGeometry geometry, Body body = Body.Moon,
+        Func<double, double> horizonAt = null, double? centreLongitude = null) {
         var at = new AstroTime(instant.UtcDateTime);
         var observer = new Observer(site.Lat, site.Lon, site.Elev);
-        var equator = Astronomy.Equator(Body.Moon, at, observer, EquatorEpoch.OfDate, Aberration.Corrected);
+        var equator = Astronomy.Equator(body, at, observer, EquatorEpoch.OfDate, Aberration.Corrected);
         var horizon = Astronomy.Horizon(at, observer, equator.ra, equator.dec, Refraction.None);
+        string mars = null;
+        if (body == Body.Mars) {
+            double solarLongitude = Math.Atan2(geometry.Sun.Y, geometry.Sun.X) * 180 / Math.PI;
+            double longitude = centreLongitude ?? Math.Atan2(geometry.Observer.Y, geometry.Observer.X) * 180 / Math.PI;
+            double hours = (36 + (longitude - solarLongitude) / 15) % 24;
+            string visibility = horizon.altitude > (horizonAt?.Invoke(horizon.azimuth) ?? 0) ? "Above" : "Below";
+            mars = FormattableString.Invariant($"{geometry.IlluminatedFraction:P1} lit · {visibility} horizon\nMSD {MarsDay(at):F3} · {TimeSpan.FromHours(hours):hh\\:mm} local solar");
+        }
         int ra = (int)Math.Round(equator.ra * 3600) % 86400;
         int dec = (int)Math.Round(Math.Abs(equator.dec) * 3600);
         return (
@@ -94,8 +103,11 @@ internal static class LunarAtlasScene {
                 $"{(equator.dec < 0 ? "−" : "+")}{dec / 3600:00}° {dec / 60 % 60:00}′ {dec % 60:00}″"),
             string.Create(CultureInfo.InvariantCulture, $"{horizon.altitude:0.0}°"),
             string.Create(CultureInfo.InvariantCulture, $"{horizon.azimuth:0.0}°"),
-            string.Create(CultureInfo.InvariantCulture,
+            mars ?? string.Create(CultureInfo.InvariantCulture,
                 $"{geometry.IlluminatedFraction:P1} lit · {geometry.PhaseName}\n" +
                 $"{geometry.PhaseAgeDays:0.0} d old · {geometry.ObserverDistanceKm:N0} km · ⌀ {geometry.AngularDiameterArcMinutes:0.0}′"));
     }
+
+    internal const double SolDays = 1.0274912517;
+    internal static double MarsDay(AstroTime instant) => (instant.tt - 4.5) / SolDays + 44796 - .0009626;
 }

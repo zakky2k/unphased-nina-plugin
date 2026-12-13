@@ -216,6 +216,14 @@ namespace Zakfo.Unphased.Features.planner {
             atlasConsoleAlt = string.Empty, atlasConsoleAz = string.Empty,
             atlasConsoleTarget = "Click atlas to select",
             atlasConsolePhase = string.Empty, atlasConsoleCursor = string.Empty;
+        private bool marsSelected;
+        public string AtlasTitle => marsSelected ? "Mars Atlas" : "Lunar Atlas";
+        public string AtlasConsoleTitle => marsSelected ? "MARS CONSOLE" : "LUNAR CONSOLE";
+        internal void SelectMars(bool mars) {
+            marsSelected = mars;
+            RaisePropertyChanged(nameof(AtlasTitle));
+            RaisePropertyChanged(nameof(AtlasConsoleTitle));
+        }
         public string AtlasConsoleRa => atlasConsoleRa;
         public string AtlasConsoleDec => atlasConsoleDec;
         public string AtlasConsoleAlt => atlasConsoleAlt;
@@ -252,7 +260,7 @@ namespace Zakfo.Unphased.Features.planner {
         public IRelayCommand CopyAtlasConsoleCommand => copyAtlasConsole ??= new RelayCommand(() => {
             var text = string.Join(Environment.NewLine,
                 $"{AtlasDateLabel} {AtlasTimeLabel}",
-                $"Moon  RA {atlasConsoleRa}  Dec {atlasConsoleDec}  Alt {atlasConsoleAlt}  Az {atlasConsoleAz}",
+                $"{(marsSelected ? "Mars" : "Moon")}  RA {atlasConsoleRa}  Dec {atlasConsoleDec}  Alt {atlasConsoleAlt}  Az {atlasConsoleAz}",
                 $"Target  {atlasConsoleTarget}",
                 $"Phase  {atlasConsolePhase}",
                 $"Cursor  {atlasConsoleCursor}");
