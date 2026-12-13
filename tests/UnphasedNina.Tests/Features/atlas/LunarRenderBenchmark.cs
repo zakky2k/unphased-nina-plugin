@@ -235,6 +235,8 @@ public sealed class LunarRenderBenchmark {
                         string capId = cap?.Key ?? "off";
                         string folder = Path.Combine(output, scene.Name, elevationId, capId);
                         Directory.CreateDirectory(folder);
+                        if (Environment.GetEnvironmentVariable("UNPHASED_LIGHTING_EVIDENCE") == "1")
+                            SaveFootprint(scene, frame, crop, geometry.Sun, cap, folder);
                         results.Add(RenderCombination(plan, scene, frame, crop, shown, folder,
                             elevationId, capId, variants, polar, offSlopes, offMasks));
                         File.WriteAllText(Path.Combine(output, "results.json"),
@@ -446,6 +448,33 @@ public sealed class LunarRenderBenchmark {
                 polarContribution: diagnostic, regionalPhoto: regional ? overlay : null, wacPhoto: wac);
         }
         return new Combination(scene.Name, elevationId, capId, shadowResults, photoResults.ToArray());
+    }
+
+    // Export independent geometric coverage outside the measured render passes.
+    private static void SaveFootprint(Scene scene, LunarProjection frame, Rect crop, Vector3 sun,
+                                      LunarAtlasAssets.PolarTier? cap, string folder) {
+        using var terrain = cap == null ? null : LunarPolarTerrain.TryOpen(cap);
+        if (cap != null) Assert.That(terrain, Is.Not.Null, "Polar DEM did not open.");
+        var valid = new byte[scene.Width * scene.Height];
+        var daylight = new byte[valid.Length];
+        int covered = 0;
+        for (int i = 0; i < valid.Length; i++) {
+            if (!frame.TryNormalAt((float)(crop.X + (i % scene.Width + .5) * crop.Width / scene.Width),
+                    (float)(crop.Y + (i / scene.Width + .5) * crop.Height / scene.Height), out var n, out _)) continue;
+            valid[i] = 255;
+            if (Vector3.Dot(n, sun) > 0) daylight[i] = 255;
+            if (terrain == null) continue;
+            double lat = Math.Asin(Math.Clamp(n.Z, -1, 1)) * 180 / Math.PI;
+            double lon = Math.Atan2(n.Y, n.X) * 180 / Math.PI;
+            if (LunarPolarTerrain.BlendWeight((float)lat) > 0 && float.IsFinite(terrain.Sample(lat, lon))) covered++;
+        }
+        BitmapSource Mask(byte[] bytes) => BitmapSource.Create(scene.Width, scene.Height, 96, 96,
+            PixelFormats.Gray8, null, bytes, scene.Width);
+        Save(Mask(valid), folder, "valid");
+        Save(Mask(daylight), folder, "daylight");
+        File.WriteAllText(Path.Combine(folder, "geometry.json"), JsonSerializer.Serialize(new {
+            crop = new[] { crop.X, crop.Y, crop.Width, crop.Height }, polarPixels = covered,
+            sun = new[] { sun.X, sun.Y, sun.Z }, horizonUp = false }, Json));
     }
 
     private static bool[] VisiblePixels(Scene scene, LunarProjection frame, Rect crop) {
