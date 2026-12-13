@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using System.IO;
 using static Zakfo.Unphased.Features.atlas.LunarD3D11;
 
 namespace Zakfo.Unphased.Features.atlas;
@@ -11,18 +12,29 @@ internal unsafe sealed class LunarGpuShadowDevice : IDisposable {
     private readonly nint[] terrains = new nint[3], views = new nint[4];
     internal string Adapter { get; }
 
-    internal LunarGpuShadowDevice(string code, ulong terrainBytes, bool floatOverview = false) {
+    // The standalone helper loads the same device and embedded shader as the Moon.
+    // Only the descriptor and height units change for other spherical bodies.
+    internal static (string, Action<int, float[], int, int>, Func<float[], int, int, uint[]>, IDisposable)
+        OpenPlanet(ulong bytes) {
+        using var source = new StreamReader(typeof(LunarGpuShadowDevice).Assembly.GetManifestResourceStream("LunarAtlas.GpuShadow.hlsl"));
+        var gpu = new LunarGpuShadowDevice(source.ReadToEnd(), bytes, floatOverview: true, maskOnly: true);
+        return (gpu.Adapter, (slot, data, w, h) => gpu.UploadOverview(data, w, h, slot),
+            (scene, w, h) => gpu.Render(scene, w, h), gpu);
+    }
+
+    internal LunarGpuShadowDevice(string code, ulong terrainBytes, bool floatOverview = false, bool maskOnly = false) {
         try {
             Adapter = CreateDevice(out device, out context, out memoryAdapter, out ulong dedicatedBytes);
             if (!TryQueryMemory(memoryAdapter, out var memory) || memory.CurrentUsage > Math.Min(dedicatedBytes, memory.Budget)
                 || Math.Min(dedicatedBytes, memory.Budget) - memory.CurrentUsage < terrainBytes + (128UL << 20))
-                throw new OutOfMemoryException("Insufficient local GPU memory for the selected lunar elevation maps.");
+                throw new OutOfMemoryException("Insufficient local GPU memory for the selected elevation maps.");
+            if (maskOnly) code = "#define PLANET_TERRAIN\n" + code;
             if (floatOverview) code = "#define FLOAT_OVERVIEW\n" + code;
             // The compact Viewer grid dispatches quickly at the default optimization level.
             // Higher optimization substantially delays the first GPU frame when opening a cache.
             shader = Compile(device, code, "main", optimizeForThroughput: !floatOverview);
             refineShader = Compile(device, code, "refine", optimizeForThroughput: !floatOverview);
-            slopeShader = Compile(device, code, "slopes", optimizeForThroughput: !floatOverview);
+            if (!maskOnly) slopeShader = Compile(device, code, "slopes", optimizeForThroughput: !floatOverview);
         } catch {
             Dispose();
             throw;
@@ -38,12 +50,12 @@ internal unsafe sealed class LunarGpuShadowDevice : IDisposable {
         views[index] = View(device, terrains[index]);
     }
 
-    internal void UploadOverview(ReadOnlySpan<float> heights, int width, int height) {
+    internal void UploadOverview(ReadOnlySpan<float> heights, int width, int height, int index = 0) {
         if (heights.Length != width * height) throw new ArgumentException("Expected one float height per sample.");
         fixed (float* samples = heights)
-            terrains[0] = Texture(device, width, height, R32Uint, ShaderResource, usage: 1,
+            terrains[index] = Texture(device, width, height, R32Uint, ShaderResource, usage: 1,
                 data: samples, pitch: width * sizeof(float));
-        views[0] = View(device, terrains[0]);
+        views[index] = View(device, terrains[index]);
     }
 
     internal uint[] Render(ReadOnlySpan<float> constants, int width, int height, bool slopes = false) {

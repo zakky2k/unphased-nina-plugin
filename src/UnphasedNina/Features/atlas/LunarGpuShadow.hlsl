@@ -15,7 +15,13 @@ cbuffer Scene : register(b0) {
     float4 polar;     // cap size, pitch, twilight min incidence
 };
 static const float Pi = 3.14159265358979323846;
+#ifdef PLANET_TERRAIN
+// The standalone renderer composites the resulting occlusion with native
+// slopes, regional transitions and night brightness. All distances are km.
+#define Solar (observer.w)
+#else
 static const float Solar = .00465;
+#endif
 
 // HLSL's built-in inverse trig approximations can shift native DEM samples.
 // Reduce the atan argument to [-tan(pi/8), tan(pi/8)] before evaluating.
@@ -37,7 +43,11 @@ float Node(int2 p) {
     int w = (int)shape.z;
     int x = (p.x + w) % w;
     int y = clamp(p.y, 0, (int)shape.w - 1);
-#ifdef FLOAT_OVERVIEW
+#ifdef PLANET_TERRAIN
+    if (up.w == 0) x = clamp(p.x, 0, w - 1);
+    uint bits = right.w == 0 ? elevation.Load(int3(x, y, 0)) : northCap.Load(int3(x, y, 0));
+    return asfloat(bits);
+#elif defined(FLOAT_OVERVIEW)
     return asfloat(elevation.Load(int3(x, y, 0)));
 #else
     uint pair = elevation.Load(int3(x / 2, y, 0));
@@ -89,7 +99,16 @@ float2 Coordinates(float3 n) {
 
 float Height(float3 n) {
     float2 uv = Coordinates(n);
+#ifdef PLANET_TERRAIN
+    // polar carries west/south/east/north bounds in degrees for geographic grids.
+    float2 offset = float2(frac(uv.x - .5 - polar.x / 360) * 360, polar.w - (.5 - uv.y) * 180);
+    float2 cell = offset / (polar.zw - polar.xy);
+    if (any(cell < 0) || any(cell > 1)) return -1e6;
+    float height = HeightUv(cell.x, cell.y);
+    return (asuint(height) & 0x7f800000) == 0x7f800000 ? -1e6 : height;
+#else
     return HeightUv(uv.x, uv.y);
+#endif
 }
 
 float LocalIncidence(float3 n) {
@@ -118,6 +137,9 @@ float Obstruction(float arc, float3 n, float3 toward, float localKm, float tanEl
     float s, c;
     sincos(arc, s, c);
     float sampleKm = Height(n * c + toward * s);
+#ifdef PLANET_TERRAIN
+    if (sampleKm < -1e5) return -1;
+#endif
     float radius = settings.x + sampleKm;
     float horizontal = radius * s;
     float sinHalf = sin(arc * .5);
@@ -126,6 +148,9 @@ float Obstruction(float arc, float3 n, float3 toward, float localKm, float tanEl
 
 float Occlusion(float3 n, float incidence, float pixel, bool signedHorizon) {
     float localKm = Height(n), step = camera.z;
+#ifdef PLANET_TERRAIN
+    if (localKm < -1e5) return 0;
+#endif
     float room = (camera.w - localKm) / settings.x;
     float cosine = sqrt(max(0.0, 1 - incidence * incidence));
     if (cosine < 1e-6) return 0;
@@ -191,6 +216,12 @@ float Coverage(float2 p, float footprint) {
     float pixel = max(crop.z, crop.w);
     float3 n = SurfaceNormal(p, r2);
     float incidence = dot(n, sun.xyz);
+#ifdef PLANET_TERRAIN
+    // Return the shadow fraction only. The caller applies the grazing-light
+    // blend once, after combining all terrain layers at this location.
+    if (incidence <= sun.w || incidence >= .7) return 0;
+    return Occlusion(n, incidence, pixel, true);
+#else
     float coverage = 1;
     if (incidence > polar.z && incidence < 2 * Solar) {
         float tanSun = incidence / sqrt(1 - incidence * incidence);
@@ -216,6 +247,7 @@ float Coverage(float2 p, float footprint) {
         coverage = 1 - daylight * (1 - Occlusion(n, incidence, pixel, false));
     }
     return coverage * saturate((1 - sqrt(r2)) / (pixel * footprint) + .5);
+#endif
 }
 
 [numthreads(8, 8, 1)]
