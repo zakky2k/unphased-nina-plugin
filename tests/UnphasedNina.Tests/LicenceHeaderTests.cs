@@ -62,11 +62,18 @@ namespace Zakfo.Unphased.Tests {
             Assert.That(missing, Is.Empty, "files without the MPL-2.0 notice in them");
         }
 
-        private static IEnumerable<string> SourceFiles(string root) =>
-            Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories)
-                .Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
-                    || f.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase))
-                .Where(f => !NotSource.IsMatch(f));
+        private static IEnumerable<string> SourceFiles(string root) {
+            foreach (var file in Directory.EnumerateFiles(root))
+                if (file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                    || file.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase))
+                    yield return file;
+
+            // Skip excluded trees before traversal. Retired build artifacts can have private subdirectories.
+            foreach (var directory in Directory.EnumerateDirectories(root)) {
+                if (NotSource.IsMatch(directory + Path.DirectorySeparatorChar)) continue;
+                foreach (var file in SourceFiles(directory)) yield return file;
+            }
+        }
 
         /// <summary>
         /// Find the checkout this test was built from by walking up from the binary - the pair
