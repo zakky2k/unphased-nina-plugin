@@ -25,6 +25,7 @@
     <PluginPackageFile Include="$(PluginRoot)/THIRD-PARTY-NOTICES.txt" Destination="THIRD-PARTY-NOTICES.txt" />
   </ItemGroup>
   <Target Name="StagePlugin" DependsOnTargets="Build">
+    <Error Condition="'$(NinaValidationDirectory)' != ''" Text="Nightly validation builds are for testing only. Omit NinaValidationDirectory to stage the standard plugin." />
     <MakeDir Directories="$(PluginArtifactDirectory)" />
     <WriteLinesToFile File="$(PluginArtifactDirectory)/package-files.txt" Lines="@(PluginPackageFile->'%(FullPath)|%(Destination)')" Overwrite="true" Encoding="UTF-8" />
     <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)Stage-Plugin.ps1&quot; -FileList &quot;$(PluginArtifactDirectory)/package-files.txt&quot; -Destination &quot;$(PluginStageDirectory)&quot;" />

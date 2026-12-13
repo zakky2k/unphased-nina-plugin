@@ -8,4 +8,49 @@
     <Using Remove="System.Drawing" />
     <Using Remove="System.Windows.Forms" />
   </ItemGroup>
+  <!-- Opt in only for testing against a locally installed nightly host. -->
+  <Target Name="CheckNinaValidationHost" BeforeTargets="ResolveAssemblyReferences"
+          Condition="'$(NinaValidationDirectory)' != ''">
+    <Error Condition="!Exists('$(NinaValidationDirectory)/NINA.Plugin.dll')" Text="NinaValidationDirectory must contain NINA.Plugin.dll." />
+  </Target>
+  <ItemGroup Condition="'$(NinaValidationDirectory)' != ''">
+    <None Include="$(NinaValidationDirectory)/e_sqlite3.dll" Condition="'$(IsTestProject)' == 'true'"
+          Link="e_sqlite3.dll" CopyToOutputDirectory="PreserveNewest" />
+    <Reference Include="AvalonDock" HintPath="$(NinaValidationDirectory)/AvalonDock.dll" Private="true" />
+    <Reference Include="CommunityToolkit.Mvvm" HintPath="$(NinaValidationDirectory)/CommunityToolkit.Mvvm.dll" Private="true" />
+    <Reference Include="CsvHelper" HintPath="$(NinaValidationDirectory)/CsvHelper.dll" Private="true" />
+    <Reference Include="EntityFramework" HintPath="$(NinaValidationDirectory)/EntityFramework.dll" Private="true" />
+    <Reference Include="EntityFramework.SqlServer" HintPath="$(NinaValidationDirectory)/EntityFramework.SqlServer.dll" Private="true" />
+    <Reference Include="ExtendedNumerics.BigDecimal" HintPath="$(NinaValidationDirectory)/ExtendedNumerics.BigDecimal.dll" Private="true" />
+    <Reference Include="Namotion.Reflection" HintPath="$(NinaValidationDirectory)/Namotion.Reflection.dll" Private="true" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(NinaValidationDirectory)/Newtonsoft.Json.dll" Private="true" />
+    <Reference Include="NINA.Astrometry" HintPath="$(NinaValidationDirectory)/NINA.Astrometry.dll" Private="true" />
+    <Reference Include="NINA.Core" HintPath="$(NinaValidationDirectory)/NINA.Core.dll" Private="true" />
+    <Reference Include="NINA.CustomControlLibrary" HintPath="$(NinaValidationDirectory)/NINA.CustomControlLibrary.dll" Private="true" />
+    <Reference Include="NINA.Equipment" HintPath="$(NinaValidationDirectory)/NINA.Equipment.dll" Private="true" />
+    <Reference Include="NINA.Image" HintPath="$(NinaValidationDirectory)/NINA.Image.dll" Private="true" />
+    <Reference Include="NINA.MGEN" HintPath="$(NinaValidationDirectory)/NINA.MGEN.dll" Private="true" />
+    <Reference Include="NINA.PlateSolving" HintPath="$(NinaValidationDirectory)/NINA.PlateSolving.dll" Private="true" />
+    <Reference Include="NINA.Plugin" HintPath="$(NinaValidationDirectory)/NINA.Plugin.dll" Private="true" />
+    <Reference Include="NINA.Profile" HintPath="$(NinaValidationDirectory)/NINA.Profile.dll" Private="true" />
+    <Reference Include="NINA.Sequencer" HintPath="$(NinaValidationDirectory)/NINA.Sequencer.dll" Private="true" />
+    <Reference Include="NINA.Sequencer.Generators" HintPath="$(NinaValidationDirectory)/NINA.Sequencer.Generators.dll" Private="true" />
+    <Reference Include="NINA.WPF.Base" HintPath="$(NinaValidationDirectory)/NINA.WPF.Base.dll" Private="true" />
+    <Reference Include="Nito.AsyncEx.Context" HintPath="$(NinaValidationDirectory)/Nito.AsyncEx.Context.dll" Private="true" />
+    <Reference Include="Nito.AsyncEx.Coordination" HintPath="$(NinaValidationDirectory)/Nito.AsyncEx.Coordination.dll" Private="true" />
+    <Reference Include="Nito.AsyncEx.Tasks" HintPath="$(NinaValidationDirectory)/Nito.AsyncEx.Tasks.dll" Private="true" />
+    <Reference Include="Nito.Disposables" HintPath="$(NinaValidationDirectory)/Nito.Disposables.dll" Private="true" />
+    <Reference Include="Nito.Mvvm.Async" HintPath="$(NinaValidationDirectory)/Nito.Mvvm.Async.dll" Private="true" />
+    <Reference Include="Nito.Mvvm.Core" HintPath="$(NinaValidationDirectory)/Nito.Mvvm.Core.dll" Private="true" />
+    <Reference Include="NJsonSchema.Annotations" HintPath="$(NinaValidationDirectory)/NJsonSchema.Annotations.dll" Private="true" />
+    <Reference Include="NJsonSchema" HintPath="$(NinaValidationDirectory)/NJsonSchema.dll" Private="true" />
+    <Reference Include="OxyPlot" HintPath="$(NinaValidationDirectory)/OxyPlot.dll" Private="true" />
+    <Reference Include="OxyPlot.Wpf" HintPath="$(NinaValidationDirectory)/OxyPlot.Wpf.dll" Private="true" />
+    <Reference Include="Serilog" HintPath="$(NinaValidationDirectory)/Serilog.dll" Private="true" />
+    <Reference Include="Serilog.Sinks.Console" HintPath="$(NinaValidationDirectory)/Serilog.Sinks.Console.dll" Private="true" />
+    <Reference Include="Serilog.Sinks.File" HintPath="$(NinaValidationDirectory)/Serilog.Sinks.File.dll" Private="true" />
+    <Reference Include="System.ComponentModel.Composition" HintPath="$(NinaValidationDirectory)/System.ComponentModel.Composition.dll" Private="true" />
+    <Reference Include="System.Data.SQLite" HintPath="$(NinaValidationDirectory)/System.Data.SQLite.dll" Private="true" />
+    <Reference Include="System.Data.SQLite.EF6" HintPath="$(NinaValidationDirectory)/System.Data.SQLite.EF6.dll" Private="true" />
+  </ItemGroup>
 </Project>
