@@ -20,11 +20,11 @@ public partial class LunarAtlasView {
     private AtlasLayer[] regions = [];
     private string selectedRegion, marsCacheId;
     private float solarRadius;
-    private sealed record Camera(LunarGlobeView? Globe, bool Photo, bool Horizon, Vector Pan, double Zoom,
+    private sealed record Camera(LunarGlobeView? Globe, bool Photo, bool Horizon, Vector Pan, double PanFitDiameter, double Zoom,
         double Contrast, double Brightness, double Saturation, double Shadow, double Detail);
     private Camera moonCamera, marsCamera;
 
-    private Camera CaptureCamera() => new(globe, IsPhoto, horizonUp, pan, dock.AtlasZoom, ImageContrast.Value,
+    private Camera CaptureCamera() => new(globe, IsPhoto, horizonUp, pan, panFitDiameter, dock.AtlasZoom, ImageContrast.Value,
         ImageBrightness.Value, ImageSaturation.Value, ShadowLevel.Value, FeatureDetail.Value);
 
     internal void SwitchBody(bool next) {
@@ -64,11 +64,12 @@ public partial class LunarAtlasView {
             Map.SetCraterCatalog(mars ? null : craterCatalog);
             MarsTools.Visibility = mars ? Visibility.Visible : Visibility.Collapsed;
             var saved = mars ? marsCamera : moonCamera;
-            saved ??= new(new LunarGlobeView(0, 0), true, true, default, 1, 1, 0, 1, .8, FeatureDetail.Value);
+            saved ??= new(new LunarGlobeView(0, 0), true, true, default, 0, 1, 1, 0, 1, .8, FeatureDetail.Value);
             horizonUp = saved.Horizon;
             SetDisplayMode(saved.Globe, saved.Photo);
             dock.SetAtlasZoom(saved.Zoom);
             pan = saved.Pan;
+            panFitDiameter = saved.PanFitDiameter;
             ImageContrast.Value = saved.Contrast;
             ImageBrightness.Value = saved.Brightness;
             ImageSaturation.Value = saved.Saturation;

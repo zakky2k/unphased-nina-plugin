@@ -59,6 +59,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private (Rect Bounds, double Zoom)? detailPlacement;
         private LunarGlobeView? globe;
         private Vector pan;
+        private double panFitDiameter;
         private Point dragPosition;
         private Point dragStart;
         private bool movedDuringDrag;
@@ -739,8 +740,14 @@ namespace Zakfo.Unphased.Features.atlas {
         private Point ViewCenter => new(Viewport.ActualWidth / 2, Viewport.ActualHeight / 2);
 
         private void UpdateViewport(bool resizing = false) {
-            double zoom = dock?.AtlasZoom ?? 1;
-            double diameter = FitDiameter * zoom;
+            double fit = FitDiameter;
+            if (dock == null || fit <= 0) return;
+            // Pan is in viewport DIPs. Keep the same point under the centre as the disk
+            // resizes. Wheel zoom already adjusts pan around its own pointer anchor.
+            if (panFitDiameter > 0 && panFitDiameter != fit) pan *= fit / panFitDiameter;
+            panFitDiameter = fit;
+            double zoom = dock.AtlasZoom;
+            double diameter = fit * zoom;
             var center = ViewCenter;
             double radius = diameter / 2;
             double maxX = radius + Math.Max(0, center.X - 32);
@@ -1112,12 +1119,16 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnZoom(object sender, MouseWheelEventArgs e) {
             if (dock == null || !projection.HasValue) return;
-            var cursor = e.GetPosition(Viewport) - ViewCenter;
+            ZoomAt(e.GetPosition(Viewport), e.Delta);
+            e.Handled = true;
+        }
+
+        internal void ZoomAt(Point position, int delta) {
+            var cursor = position - ViewCenter;
             double zoom = dock.AtlasZoom;
-            double next = dock.BoundAtlasZoom(zoom * Math.Pow(PlannerDockableVM.AtlasZoomStep, e.Delta / 120.0));
+            double next = dock.BoundAtlasZoom(zoom * Math.Pow(PlannerDockableVM.AtlasZoomStep, delta / 120.0));
             pan = cursor - (cursor - pan) * (next / zoom);
             dock.SetAtlasZoom(next);
-            e.Handled = true;
         }
 
         private void OnPanStart(object sender, MouseButtonEventArgs e) {
