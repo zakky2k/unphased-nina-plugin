@@ -51,6 +51,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 (int)Math.Ceiling(root.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
             double[] scrubTimes = Enumerable.Range(0, 41)
                 .Select(i => night.Chart.FrameMinutes * (.15 + .7 * i / 40)).ToArray();
+            var evidence = WpfEvidence.Start(panel, root, atlas, HwndSource.FromHwnd(new WindowInteropHelper(host).Handle).CompositionTarget, true);
+            int index = -41;
             Scrub();
             var scrub = Enumerable.Range(0, 3).SelectMany(_ => Scrub()).ToArray();
 
@@ -62,6 +64,16 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 return SwitchToAtlas(cold: false);
             }).ToArray();
 
+            if (evidence != null) {
+                var previous = atlas.Map.ShadowMask;
+                var clock = Stopwatch.StartNew();
+                panel.AtlasInstant = InteractionInstant.AddMinutes(1);
+                WaitInteraction(() => atlas.Status.Text.Length == 0 && atlas.Map.ShadowMask != null &&
+                    !ReferenceEquals(previous, atlas.Map.ShadowMask), atlas, "changed instant");
+                evidence.Frame("changed", "Atlas", clock.Elapsed.TotalMilliseconds);
+                panel.AtlasInstant = InteractionInstant;
+                WaitInteraction(() => atlas.Status.Text.Length == 0 && atlas.Map.ShadowMask != null, atlas, "restore");
+            }
             var results = new List<InteractionSamples> {
                 new("Planner scrub redraw (median)", scrub),
                 new("Planner scrub redraw (p95)", [P95(scrub)]),
@@ -88,10 +100,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 long start = Stopwatch.GetTimestamp();
                 planner.SetMouseScrub(minute);
                 host.UpdateLayout();
+                double layout = evidence == null ? 0 : Stopwatch.GetElapsedTime(start).TotalMilliseconds;
                 PumpInteractionUi();
                 capture.Clear();
                 capture.Render(root);
-                return Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                double elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                if (index >= 0) evidence?.Scrub(index, layout, elapsed, capture);
+                index++;
+                return elapsed;
             }).ToArray();
 
             double SwitchToAtlas(bool cold) {
@@ -104,7 +120,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 WaitInteraction(() => atlas.IsVisible && atlas.Status.Text.Length == 0 &&
                     atlas.Map.ShadowMask is { } mask && (!cold || !ReferenceEquals(mask, oldMask)),
                     atlas, cold ? "first Atlas frame" : "warm Atlas frame");
-                return Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                double elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                evidence?.Frame(cold ? "cold" : "warm", "Atlas", elapsed,
+                    reused: ReferenceEquals(oldMask, atlas.Map.ShadowMask), shot: cold ? "first-atlas" : null);
+                return elapsed;
             }
 
             double ZoomSweep(double from, double to, string mode) {
@@ -119,7 +138,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 panel.SetAtlasZoom(to);
                 WaitInteraction(() => atlas.IsPhotoViewportSettled, atlas, $"{mode} at {to:P0}");
                 Assert.That(panel.AtlasZoom, Is.EqualTo(to));
-                return Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                double elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                evidence?.Frame(to == 1 ? "out" : "in", mode, elapsed);
+                return elapsed;
             }
         }, loadPlanner: true);
 

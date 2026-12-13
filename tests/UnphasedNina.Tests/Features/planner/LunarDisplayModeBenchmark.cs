@@ -94,6 +94,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 var json = new JsonSerializerOptions { WriteIndented = true };
                 bool cpuOnly = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_PERF_DISPLAY_CPU_ONLY") == "1";
                 bool[] profiles = cpuOnly ? [false] : [false, true];
+                var evidence = WpfEvidence.Start(panel, root, atlas, target, false);
 
                 foreach (bool gpu in profiles) {
                     string acceleration = gpu ? "GPU enabled" : "CPU only";
@@ -117,6 +118,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                             if (maximum) {
                                 atlas.CentreOnCopernicus();
                                 Assert.That(panel.AtlasZoom, Is.EqualTo(panel.BoundAtlasZoom(double.MaxValue)));
+                                evidence?.CheckCentre();
                             }
                             foreach (bool full in new[] { false, true }) {
                                 string quality = full ? "High" : "Low";
@@ -136,6 +138,18 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                                 if (!gpu) Assert.That(measurements.All(s => s.GpuPhotos + s.GpuShadows + s.GpuSlopes == 0));
                                 cases.Add(new(mode, zoom, panel.AtlasZoom, quality, acceleration, width, height, measurements));
                                 File.WriteAllText(reportPath, JsonSerializer.Serialize(new { Metadata = metadata, Cases = cases }, json));
+                                if (evidence != null && full && !isGlobe) {
+                                    foreach (var size in new[] { (960, 768), (viewportWidth, viewportHeight) }) {
+                                        var timer = Stopwatch.StartNew();
+                                        atlas.Viewport.Width = size.Item1 / scale.DpiScaleX;
+                                        atlas.Viewport.Height = size.Item2 / scale.DpiScaleY;
+                                        host.UpdateLayout();
+                                        double layout = timer.Elapsed.TotalMilliseconds;
+                                        WaitFor(() => atlas.Status.Text.Length == 0 && evidence.Resized(isPhoto), "resize and redraw");
+                                        evidence.Frame("resize", mode, timer.Elapsed.TotalMilliseconds, layout,
+                                            shot: $"size-{cases.Count}-{size.Item1}");
+                                    }
+                                }
 
                                 DisplayModeSample Draw(DateTimeOffset instant) {
                                     var previousMask = atlas.Map.ShadowMask;
@@ -155,7 +169,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                                     var shadow = shadowCrop ? atlas.Map.ShadowDetail?.Mask : null;
                                     var photo = photoCrop ? atlas.Detail.Source as BitmapSource : null;
                                     var finishedRelief = LunarGpuRelief.CompletedRenders;
-                                    return new(instant, previewMs, clock.Elapsed.TotalMilliseconds, atlas.Map.ShadowMask.PixelWidth,
+                                    double elapsed = clock.Elapsed.TotalMilliseconds;
+                                    if (instant >= reference)
+                                        evidence?.Frame("display", mode, elapsed,
+                                            shot: instant == reference && full ? $"display-{cases.Count}" : null);
+                                    return new(instant, previewMs, elapsed, atlas.Map.ShadowMask.PixelWidth,
                                         shadow?.PixelWidth ?? 0, shadow?.PixelHeight ?? 0, photo?.PixelWidth ?? 0, photo?.PixelHeight ?? 0,
                                         LunarGpuPhoto.CompletedFrames - photoFrames, finishedRelief.Shadows - reliefFrames.Shadows,
                                         finishedRelief.Slopes - reliefFrames.Slopes);
