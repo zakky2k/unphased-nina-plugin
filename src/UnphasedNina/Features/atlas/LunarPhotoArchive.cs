@@ -101,8 +101,12 @@ namespace Zakfo.Unphased.Features.atlas {
             using var stream = new MemoryStream(encoded, writable: false);
             const BitmapCreateOptions options = BitmapCreateOptions.PreservePixelFormat;
             const BitmapCacheOption cache = BitmapCacheOption.OnDemand;
-            BitmapDecoder decoder = encoding == "jpeg" ? new JpegBitmapDecoder(stream, options, cache)
-                : new TiffBitmapDecoder(stream, options, cache);
+            if (encoding == "png") ValidatePng(encoded, name, width, height);
+            BitmapDecoder decoder = encoding switch {
+                "png" => new PngBitmapDecoder(stream, options, cache),
+                "jpeg" => new JpegBitmapDecoder(stream, options, cache),
+                _ => new TiffBitmapDecoder(stream, options, cache)
+            };
             if (decoder.Frames.Count != 1 || decoder.Frames[0].PixelWidth != width || decoder.Frames[0].PixelHeight != height)
                 throw new InvalidDataException($"Photo cache tile {name} has unexpected dimensions.");
             var frame = decoder.Frames[0];
@@ -123,7 +127,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 image.CopyPixels(pixels, width * 4, 0);
             }
 
-            string maskName = name.EndsWith(".jpg", StringComparison.Ordinal) || name.EndsWith(".tif", StringComparison.Ordinal)
+            string maskName = encoding == "png" || name.EndsWith(".jpg", StringComparison.Ordinal) || name.EndsWith(".tif", StringComparison.Ordinal)
                 ? name[..^4] : name;
             maskName += ".mask.png";
             if (archive.GetEntry(maskName) != null) {

@@ -13,38 +13,61 @@ internal static class LunarOverlaySnapshot {
     internal const string FileName = "atlas-overlays.json";
 
     internal static (LunarFeature[] Features, Vector3[][] Maria) Read(string folder) {
-        string path = Path.Combine(folder, FileName);
+        var layers = AtlasOverlaySnapshot.Read(folder, "moon");
+        var features = layers.SelectMany(layer => layer.Features).Select(p =>
+            new LunarFeature(p.Name, p.Kind, p.Latitude, p.Longitude, p.Diameter, p.Major)).ToArray();
+        var maria = layers.SelectMany(layer => layer.Paths).Select(path =>
+            path.Select(p => LunarProjection.Direction(p.Latitude, p.Longitude)).ToArray()).ToArray();
+        return (features, maria);
+    }
+}
+
+internal static class AtlasOverlaySnapshot {
+    internal record Point(double Latitude, double Longitude);
+    internal record Feature(string Name, string Kind, double Latitude, double Longitude, double Diameter, bool Major);
+    internal record Layer(string Id, Feature[] Features, Point[][] Paths);
+
+    internal static Layer[] Read(string folder, string body) {
+        string path = Path.Combine(folder, LunarOverlaySnapshot.FileName);
         LunarCacheStorage.RejectLink(path);
         using var stream = File.OpenRead(path);
-        if (stream.Length is <= 0 or > Limit) throw Invalid();
+        if (stream.Length is <= 0 or > LunarOverlaySnapshot.Limit) throw Invalid();
         try {
             using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 12 });
             var data = document.RootElement;
-            if (data.GetProperty("version").GetInt32() != SupportedVersion ||
-                data.GetProperty("body").GetString() != "moon" ||
+            if (data.GetProperty("version").GetInt32() != LunarOverlaySnapshot.SupportedVersion ||
+                data.GetProperty("body").GetString() != body ||
                 data.GetProperty("coordinates").GetString() != "latitude-eastLongitude-degrees")
                 throw Invalid();
             var layers = data.GetProperty("layers");
             var vectors = data.GetProperty("vectors");
-            var required = new HashSet<string> { "iau-features", "landing-sites", "lroc-maria" };
-            if (layers.GetArrayLength() != required.Count || vectors.EnumerateObject().Count() != required.Count)
-                throw Invalid();
-            var features = new List<LunarFeature>();
-            var maria = new List<Vector3[]>();
+            var allowed = body == "moon"
+                ? new HashSet<string> { "iau-features", "landing-sites", "lroc-maria" }
+                : new HashSet<string> { "mars-landing-sites", "mars-iau-features", "mars-curiosity-track",
+                    "mars-perseverance-track", "mars-opportunity-track", "mars-spirit-track" };
+            if (layers.GetArrayLength() != vectors.EnumerateObject().Count()) throw Invalid();
+            var result = new List<Layer>();
             foreach (var layer in layers.EnumerateArray()) {
                 string key = layer.GetProperty("id").GetString();
-                if (!required.Remove(key)) throw Invalid();
+                if (!allowed.Remove(key)) throw Invalid();
+                var features = new List<Feature>();
+                var paths = new List<Point[]>();
                 var rows = vectors.GetProperty(key);
                 if (rows.GetArrayLength() == 0 || rows.GetArrayLength() != layer.GetProperty("featureCount").GetInt32())
                     throw Invalid();
                 foreach (var row in rows.EnumerateArray()) {
                     int length = row.GetArrayLength();
-                    if (key == "lroc-maria") {
-                        if (length < 6 || length % 2 != 0) throw Invalid();
-                        var points = new Vector3[length / 2];
-                        for (int i = 0; i < points.Length; i++)
-                            points[i] = LunarProjection.Direction(Number(row[i * 2], 90), Number(row[i * 2 + 1], 180));
-                        maria.Add(points);
+                    if (key == "lroc-maria" || key.EndsWith("-track", StringComparison.Ordinal)) {
+                        if (length < (key == "lroc-maria" ? 6 : 4) || length % 2 != 0) throw Invalid();
+                        var points = new Point[length / 2];
+                        var numbers = row.EnumerateArray();
+                        for (int i = 0; i < points.Length; i++) {
+                            numbers.MoveNext();
+                            double lat = Number(numbers.Current, 90);
+                            numbers.MoveNext();
+                            points[i] = new(lat, Number(numbers.Current, 180));
+                        }
+                        paths.Add(points);
                     } else {
                         if (length != 6) throw Invalid();
                         string name = row[0].GetString(), kind = row[1].GetString();
@@ -54,10 +77,12 @@ internal static class LunarOverlaySnapshot {
                         features.Add(new(name, kind, Number(row[2], 90), Number(row[3], 180), diameter, row[5].GetBoolean()));
                     }
                 }
+                result.Add(new(key, features.ToArray(), paths.ToArray()));
             }
-            return (features.ToArray(), maria.ToArray());
+            if (body == "moon" ? allowed.Count != 0 : allowed.Contains("mars-landing-sites")) throw Invalid();
+            return result.ToArray();
         } catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) {
-            throw new InvalidDataException("Invalid Moon map overlay data.", ex);
+            throw new InvalidDataException("Invalid cache map overlay data.", ex);
         }
     }
 
@@ -66,5 +91,5 @@ internal static class LunarOverlaySnapshot {
         return Math.Abs(value) <= limit ? value : throw Invalid();
     }
 
-    private static InvalidDataException Invalid() => new("Invalid Moon map overlay data.");
+    private static InvalidDataException Invalid() => new("Invalid cache map overlay data.");
 }

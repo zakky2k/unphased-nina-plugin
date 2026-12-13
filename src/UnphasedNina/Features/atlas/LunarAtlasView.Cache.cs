@@ -25,16 +25,19 @@ public partial class LunarAtlasView {
         var progress = new Progress<string>(name => {
             if (changingCache) Status.Text = $"Verifying cache file {name}…";
         });
-        LunarCacheImport.Result result;
+        AtlasCachePackage.Result result;
         try {
-            result = await ChangeCache(() => LunarCacheImport.Install(zipPath, LunarAtlasAssets.InstalledFolder, progress));
+            result = await ChangeCache(() => AtlasCachePackage.Install(zipPath, LunarAtlasAssets.InstalledFolder,
+                MarsCache.InstalledFolder, progress));
         } catch (Exception error) when (IsCacheError(error)) {
             ReportCacheError(owner, "Image cache import failed", error);
             return;
         } finally {
             EndCacheChange(refreshCache: true);
         }
-        string message = $"“{result.Label}” is now the active image cache.";
+        string message = result.Mars
+            ? $"Imported “{result.Label}” into the separate Mars cache. This build displays the Moon only."
+            : $"“{result.Label}” is now the active image cache.";
         if (result.PreviousCache != null)
             message += $"\n\nThe previous cache was saved at:\n{result.PreviousCache}";
         ShowCacheMessage(owner, message, "Import image cache", MessageBoxImage.Information);

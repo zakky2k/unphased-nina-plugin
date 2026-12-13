@@ -4,7 +4,6 @@
 using System.Buffers;
 using System.IO;
 using System.IO.Compression;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -28,6 +27,10 @@ internal static class LunarCacheImport {
 
     internal static Result Install(string zipPath, string target, IProgress<string> progress = null) {
         using var archive = ZipFile.OpenRead(zipPath);
+        return Install(archive, target, progress);
+    }
+
+    internal static Result Install(ZipArchive archive, string target, IProgress<string> progress) {
         var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in archive.Entries) {
             if (!entries.TryAdd(entry.FullName, entry))
@@ -118,40 +121,12 @@ internal static class LunarCacheImport {
                 throw new InvalidDataException("This ZIP has an invalid vector-only recipe.");
             if (hasContainerIndex) LunarKaguyaContainer.VerifySet(Path.Combine(staging, "kaguya-native"), kaguyaShards);
 
-            string previous = Directory.Exists(target)
-                ? Path.Combine(parent, "lunar-atlas-backup-" + Guid.NewGuid().ToString("N")) : null;
-            if (previous != null) Directory.Move(target, previous);
-            try {
-                Directory.Move(staging, target);
-            } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
-                Restore(previous, target, error);
-                throw;
-            }
-            return new(manifest.Label, previous);
+            return new(manifest.Label, AtlasCachePackage.Activate(staging, target, "lunar-atlas"));
 
-            void Copy(ZipArchiveEntry entry, string name, string checksum = null) {
-                string path = Path.Combine(staging, name);
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                using var input = entry.Open();
-                using var output = File.Open(path, FileMode.CreateNew);
-                using var hash = checksum == null ? null : IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                long remainingBytes = entry.Length;
-                int count;
-                while ((count = input.Read(buffer)) > 0) {
-                    if (count > remainingBytes) throw new InvalidDataException($"{name} exceeds its declared size.");
-                    remainingBytes -= count;
-                    hash?.AppendData(buffer, 0, count);
-                    output.Write(buffer, 0, count);
-                }
-                if (remainingBytes != 0 || hash != null &&
-                    !Convert.ToHexString(hash.GetHashAndReset()).Equals(checksum, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException($"{name} failed its SHA-256 or size check.");
-            }
+            void Copy(ZipArchiveEntry entry, string name, string checksum = null) =>
+                AtlasCachePackage.Copy(staging, entry, name, buffer, checksum);
         } finally {
-            try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
-                LunarRasterDiagnostics.Error($"Unphased could not remove the incomplete cache at {staging}.", error);
-            }
+            AtlasCachePackage.Cleanup(staging);
         }
 
         ZipArchiveEntry Entry(string name) =>
@@ -190,15 +165,6 @@ internal static class LunarCacheImport {
             };
             if (version <= 0 || version > supported)
                 throw new InvalidDataException($"This ZIP requires {reader} v{version}. Update the Unphased Nights plugin.");
-        }
-    }
-
-    private static void Restore(string previous, string target, Exception activationError) {
-        if (previous == null) return;
-        try { Directory.Move(previous, target); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
-            throw new IOException($"Could not activate the new cache or restore the previous one. The previous cache is at {previous}.",
-                new AggregateException(activationError, error));
         }
     }
 }
