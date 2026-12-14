@@ -18,10 +18,12 @@ namespace Zakfo.Unphased.Features.planner {
     /// the phase glyph all describe the night the user picked, not the whole frame.
     /// </summary>
     public static class NightFrame {
-        internal static DateTimeOffset NoonForMorning(DateTime day, TimeZoneInfo zone) {
-            var localNoon = day.Date.AddDays(-1).AddHours(12);
-            return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localNoon, DateTimeKind.Unspecified), zone);
-        }
+        internal static DateTimeOffset NoonForMorning(DateTime day, TimeZoneInfo zone) =>
+            ObservingNight.StartUtc(DateOnly.FromDateTime(day), zone);
+
+        internal static ObservingNightInterval Interval(NightPayload first, int nights) =>
+            ObservingNight.Interval(ObservingNight.EndingDate(first.FrameNoon, first.TimeZone),
+                first.TimeZone, System.Math.Clamp(nights, 1, NightChartVM.MaxZoomNights));
 
         /// <summary>
         /// The payload the chart draws at the given zoom: the selected night itself
@@ -35,7 +37,7 @@ namespace Zakfo.Unphased.Features.planner {
 
             int take = System.Math.Min(nights, fromSelected.Count);
             var first = fromSelected[0];
-            var frameEnd = first.FrameNoon.AddMinutes(NightChartVM.FrameMinutesAtZoom(nights));
+            var frameEnd = Interval(first, nights).EndUtc;
 
             var sun = new System.Collections.Generic.List<SunSample>();
             var moon = new System.Collections.Generic.List<MoonSample>();

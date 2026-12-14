@@ -83,17 +83,18 @@ internal static class StandaloneNightPlanner {
         var observer = new Observer(site.Lat, site.Lon, site.Elev);
         var nights = new List<NightPayload>();
         string warning = null;
-        var start = NightFrame.NoonForMorning(morning.ToDateTime(TimeOnly.MinValue), zone);
+        var start = ObservingNight.StartUtc(morning, zone);
         for (int i = 0; i < request.Nights; i++) {
             token.ThrowIfCancellationRequested();
-            var noon = NightFrame.NoonForMorning(morning.AddDays(i).ToDateTime(TimeOnly.MinValue), zone);
+            var noon = ObservingNight.StartUtc(morning.AddDays(i), zone);
             try { nights.Add(calculator.Compute(noon)); }
             catch (NightException e) when (e.Code == "polar") {
                 warning = $"The Sun has no sunset-to-sunrise window for the night ending {morning.AddDays(i):yyyy-MM-dd} at this site.";
                 break;
             }
         }
-        var end = start.AddMinutes(nights.Count * NightChartVM.OneNightMinutes);
+        // A polar stop can shorten the requested range or leave it empty.
+        var end = nights.Count == 0 ? start : ObservingNight.Interval(morning, zone, nights.Count).EndUtc;
         var frame = NightFrame.For(nights, nights.Count);
         var sunSamples = frame?.SunSeries.Where(s => s.Time <= end).ToArray() ?? [];
         var moonSamples = frame?.MoonSamples.Where(s => s.Time <= end).ToArray() ?? [];
@@ -121,8 +122,9 @@ internal static class StandaloneNightPlanner {
             moonIllumination = moonSamples.Select(s => s.IllumFraction), tracks, phases,
             events = nights.SelectMany(p => p.Events).Where(e => e.Time <= end).Select(e => new { band = e.Band, edge = e.Edge, time = e.Time }),
             rows = nights.Select((p, index) => {
-                var row = new NightRowVM(p, NightChartVM.OneNightMinutes);
-                var nextNoon = NightFrame.NoonForMorning(morning.AddDays(index + 1).ToDateTime(TimeOnly.MinValue), zone);
+                var interval = ObservingNight.Interval(morning.AddDays(index), zone);
+                var row = new NightRowVM(p, interval.DurationMinutes);
+                var nextNoon = interval.EndUtc;
                 object[] Windows(IReadOnlyList<(double Start, double End)> intervals) => intervals.Select(v =>
                     (object)new { start = p.FrameNoon.AddMinutes(v.Start), end = p.FrameNoon.AddMinutes(v.End) }).ToArray();
                 return new { date = morning.AddDays(index), sunset = p.Sunset, sunrise = p.Sunrise,

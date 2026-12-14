@@ -29,7 +29,26 @@ public class StandaloneNightPlannerTests {
         var noon = NightFrame.NoonForMorning(morning,zone);
         var secondNoon = NightFrame.NoonForMorning(morning.AddDays(1),zone);
         Assert.That((secondNoon-noon).TotalHours,Is.EqualTo(localDayLength));
-        var expected = new NightCalculator(new Site(50.0755,14.4378),zone).Compute(noon);
+        // The seam can be correct while the final endpoint still assumes two 24-hour days.
+        var end = noon.AddHours(localDayLength + 24);
+        Assert.That(result.GetProperty("end").GetDateTimeOffset(), Is.EqualTo(end));
+        Assert.That(result.GetProperty("times").EnumerateArray().Last().GetDateTimeOffset(), Is.EqualTo(end));
+        var calculator = new NightCalculator(new Site(50.0755,14.4378),zone);
+        var expected = calculator.Compute(noon);
+        var day = DateOnly.FromDateTime(morning);
+        Assert.That(ObservingNight.EndingDate(secondNoon.AddTicks(-1), zone), Is.EqualTo(day));
+        Assert.That(ObservingNight.EndingDate(secondNoon, zone), Is.EqualTo(day.AddDays(1)));
+        var planner = PlannerFixture.Planner();
+        planner.ShowWindow(new[] { expected, calculator.Compute(secondNoon) });
+        planner.SelectedDate = morning;
+        planner.SetZoom(1);
+        Assert.That(planner.VisibleSpanMinutes, Is.EqualTo(localDayLength * 60));
+        planner.SetZoom(2);
+        var chart = planner.SelectedNight.Chart;
+        Assert.That(chart.TimeAtMinutes(chart.FrameMinutes), Is.EqualTo(end));
+        Assert.That(NightChartVM.HourGridMinutes(chart.FrameMinutes), Is.EqualTo(240));
+        planner.SetScrub(72 * 60);
+        Assert.That(chart.TimeAtMinutes(planner.ScrubMinutes.Value), Is.EqualTo(end));
         var expectedRow = new NightRowVM(expected);
         var rows = result.GetProperty("rows");
         Assert.That(rows.GetArrayLength(),Is.EqualTo(2));

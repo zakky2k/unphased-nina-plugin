@@ -166,8 +166,7 @@ namespace Zakfo.Unphased.Features.planner {
         }
 
         private static DateTime? OccultationChartDay(Site site, DateTimeOffset instant, TimeZoneInfo zone) {
-            var local = TimeZoneInfo.ConvertTime(instant, zone);
-            var morning = local.TimeOfDay < TimeSpan.FromHours(12) ? local.Date : local.Date.AddDays(1);
+            var morning = ObservingNight.EndingDate(instant, zone).ToDateTime(TimeOnly.MinValue);
             try {
                 var payload = new NightCalculator(site, zone).Compute(FrameNoonFor(morning, zone));
                 return payload.ClockTime(payload.NightStart).Date.AddDays(1);

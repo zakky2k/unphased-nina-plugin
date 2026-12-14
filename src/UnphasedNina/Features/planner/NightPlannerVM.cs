@@ -329,13 +329,12 @@ namespace Zakfo.Unphased.Features.planner {
         /// </summary>
         private static List<NightRowVM> Stitch(IReadOnlyList<NightPayload> nights, int zoom, CancellationToken token = default) {
             var rows = new List<NightRowVM>(nights.Count);
-            double frameMinutes = NightChartVM.FrameMinutesAtZoom(zoom);
             for (int i = 0; i < nights.Count; i++) {
                 token.ThrowIfCancellationRequested();
                 int take = System.Math.Min(zoom, nights.Count - i);
                 var slice = new List<NightPayload>(take);
                 for (int d = 0; d < take; d++) slice.Add(nights[i + d]);
-                rows.Add(new NightRowVM(NightFrame.For(slice, zoom), frameMinutes));
+                rows.Add(new NightRowVM(NightFrame.For(slice, zoom), NightFrame.Interval(slice[0], zoom).DurationMinutes));
             }
             return rows;
         }
@@ -364,7 +363,15 @@ namespace Zakfo.Unphased.Features.planner {
         public double? ScrubMinutes => scrubMinutes;
 
         /// <summary>How wide a span the chart is drawing: the zoomed frame, 1 night to a week.</summary>
-        public double VisibleSpanMinutes => NightChartVM.FrameMinutesAtZoom(zoomNights);
+        public double VisibleSpanMinutes {
+            get {
+                if (selectedNight == null) return NightChartVM.FrameMinutesAtZoom(zoomNights);
+                // Reuse the plotted width while dragging. A zoom can precede its rebuilt rows.
+                var chart = selectedNight.Chart;
+                return chart.ZoomNights == zoomNights ? chart.FrameMinutes
+                    : NightFrame.Interval(selectedNight.Payload, zoomNights).DurationMinutes;
+            }
+        }
 
         /// <summary>
         /// The TIME SCRUB cluster's status box: where the marker is, as a clock time, or "off".

@@ -18,7 +18,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// <summary>A single night payload covers 48 hours (noon to noon+2).</summary>
         public const double FullFrameMinutes = 48 * 60;
 
-        /// <summary>One night: local noon to the next local noon.</summary>
+        /// <summary>Nominal day for zoom levels. Actual local noon intervals can vary.</summary>
         public const double OneNightMinutes = 24 * 60;
 
         /// <summary>
@@ -28,7 +28,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// </summary>
         public const int MaxZoomNights = 7;
 
-        /// <summary>Minutes a frame spans at the given zoom level (1 = one night).</summary>
+        /// <summary>Nominal minutes for a zoom level before site and date are available.</summary>
         public static double FrameMinutesAtZoom(int nights) =>
             System.Math.Clamp(nights, 1, MaxZoomNights) * OneNightMinutes;
 
@@ -38,8 +38,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// chips merge into a band of boxes.
         /// </summary>
         public static double HourGridMinutes(double frameMinutes) =>
-            frameMinutes <= 2 * OneNightMinutes ? 240
-            : frameMinutes <= 4 * OneNightMinutes ? 480 : 720;
+            NightsInFrame(frameMinutes) switch { <= 2 => 240, <= 4 => 480, _ => 720 };
 
         public NightPayload Payload { get; }
         private readonly double frameMinutes;
@@ -51,7 +50,9 @@ namespace Zakfo.Unphased.Features.planner {
         /// </summary>
         public double FrameMinutes => frameMinutes;
 
-        public int ZoomNights => (int)System.Math.Round(frameMinutes / OneNightMinutes);
+        private static int NightsInFrame(double minutes) => (int)System.Math.Round(minutes / OneNightMinutes);
+
+        public int ZoomNights => NightsInFrame(frameMinutes);
 
         public NightChartVM(NightPayload payload, double frameMinutes = FullFrameMinutes) {
             Payload = payload;
