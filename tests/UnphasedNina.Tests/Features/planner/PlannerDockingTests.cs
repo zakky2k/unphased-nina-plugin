@@ -4,17 +4,93 @@
 using Moq;
 using NINA.Core.Utility;
 using NUnit.Framework;
+using System.Globalization;
 using System.IO;
+using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Zakfo.Unphased.Core;
 using Zakfo.Unphased.Features.atlas;
 using Zakfo.Unphased.Features.planner;
 using Zakfo.Unphased.Features.settings;
 
 namespace Zakfo.Unphased.Tests.Features.planner {
     public partial class PlannerPanelWiringTests {
+        // The harness checks these observations against the same expectations as the browser.
+        // Identify the controls by their visible groups and labels, independently of their commands.
+        [Test]
+        public void CapturePlannerControls() {
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            var planner = panel.Planner;
+            var morning = new DateTime(2026, 3, 29);
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Prague");
+            var calculator = new NightCalculator(new Site(50.0755, 14.4378), zone);
+            planner.ShowWindow(Enumerable.Range(0, 7).Select(day =>
+                calculator.Compute(NightFrame.NoonForMorning(morning.AddDays(day), zone))).ToArray());
+            planner.SetZoom(1);
+            var root = Panel(panel);
+            OpenGroups(root, "DATE", "ZOOM", "TIME SCRUB");
+            var trace = new Dictionary<string, object>();
+
+            void Settle() {
+                host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                host.UpdateLayout();
+            }
+            Button Find(string group, string label) =>
+                Visual<Button>(Group(root, group)).Single(b => b.IsVisible && ContentOf(b) == label);
+            void Click(string group, string label) {
+                var button = Find(group, label);
+                Assert.That(button.IsEnabled, Is.True, $"{group} {label}");
+                ((IInvokeProvider)new ButtonAutomationPeer(button)).Invoke();
+                Settle();
+            }
+
+            var picker = Only<DatePicker>(Group(root, "DATE"));
+            Assert.That(picker.IsVisible && picker.IsEnabled, Is.True);
+            string Date() {
+                Assert.That(picker.SelectedDate, Is.EqualTo(planner.SelectedDateForPicker));
+                return planner.SelectedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            }
+            picker.SetCurrentValue(DatePicker.SelectedDateProperty, morning);
+            Settle();
+            trace["date.pick"] = Date();
+            Click("DATE", "\u203A");
+            trace["date.next"] = Date();
+            Click("DATE", "\u2039");
+            trace["date.previous"] = Date();
+
+            trace["zoom.minimumDisabled"] = !Find("ZOOM", "-").IsEnabled && !Find("ZOOM", "Fit").IsEnabled;
+            Click("ZOOM", "+");
+            trace["zoom.increase"] = planner.ZoomNights;
+            Click("ZOOM", "-");
+            trace["zoom.decrease"] = planner.ZoomNights;
+            for (int i = 1; i < 7; i++) Click("ZOOM", "+");
+            trace["zoom.maximumDisabled"] = planner.ZoomNights == 7 && !Find("ZOOM", "+").IsEnabled;
+            Click("ZOOM", "Fit");
+            trace["zoom.reset"] = planner.ZoomNights;
+
+            planner.SetScrub(420);
+            Click("TIME SCRUB", "hr >");
+            trace["time.forward"] = planner.ScrubMinutes;
+            Click("TIME SCRUB", "< hr");
+            trace["time.back"] = planner.ScrubMinutes;
+
+            DateTime Today() => TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, panel.AtlasSettings.ObservatoryTimeZone).Date;
+            var before = Today();
+            Click("DATE", "Tonight");
+            trace["date.tonight"] = picker.SelectedDate == planner.SelectedDateForPicker &&
+                (picker.SelectedDate == before || picker.SelectedDate == Today());
+            if (Environment.GetEnvironmentVariable("UNPHASED_PLANNER_CONTROLS_OUTPUT") is { Length: > 0 } path) {
+                Assert.That(Path.IsPathFullyQualified(path), Is.True, "Planner controls output requires an absolute path.");
+                using var output = File.Open(path, FileMode.CreateNew, FileAccess.Write);
+                JsonSerializer.Serialize(output, trace);
+            }
+        }
+
         [TestCase("DATE", false)]
         [TestCase("OPTIONS", false)]
         [TestCase("DATE", true)]
