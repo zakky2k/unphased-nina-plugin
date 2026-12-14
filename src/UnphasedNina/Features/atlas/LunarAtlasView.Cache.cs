@@ -182,6 +182,7 @@ public partial class LunarAtlasView {
     }
 
     private void BeginCacheChange(string status) {
+        dock?.Observation?.CacheChanged();
         changingCache = true;
         ImageCache.IsEnabled = false;
         ReleaseMars();

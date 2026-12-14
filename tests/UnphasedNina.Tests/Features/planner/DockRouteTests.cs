@@ -1,0 +1,196 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Media;
+using NUnit.Framework;
+using Zakfo.Unphased.Features.atlas;
+using Zakfo.Unphased.Features.planner;
+
+namespace Zakfo.Unphased.Tests.Features.planner;
+
+public partial class PlannerPanelWiringTests {
+    [Test]
+    public void DockIsolationDisarmAndReload() {
+        var dir = Directory.CreateTempSubdirectory("dock-isolation-");
+        var path = Environment.GetEnvironmentVariable("UNPHASED_DOCK_TRACE");
+        var optIn = Environment.GetEnvironmentVariable("UNPHASED_DOCK_ISOLATED");
+        try {
+            Environment.SetEnvironmentVariable("UNPHASED_DOCK_TRACE", dir.FullName);
+            Environment.SetEnvironmentVariable("UNPHASED_DOCK_ISOLATED", null);
+            var atlas = ResizeFixture(out var panel);
+            using var settings = panel.AtlasSettings;
+            Assert.That(panel.Observation, Is.Null);
+            Assert.That(dir.GetFiles(), Is.Empty);
+            Environment.SetEnvironmentVariable("UNPHASED_DOCK_ISOLATED", "1");
+            var first = DockObserver.Arm(panel);
+            Assert.That(DockObserver.Arm(panel), Is.Null);
+            first.Begin("test");
+            first.Dispose();
+            Assert.That(panel.Observation, Is.Null);
+            Assert.That(first.Trace.Completion.Wait(TimeSpan.FromSeconds(5)));
+            var second = DockObserver.Arm(panel);
+            Assert.That(second.Current, Is.Null);
+            try {
+                WaitForAtlas(() => dir.GetFiles("*.partial").Length == 1, atlas);
+                string name = dir.GetFiles("*.partial").Single().Name;
+                File.WriteAllText(Path.Combine(dir.FullName, name[5..37] + ".stop"), "");
+                WaitForAtlas(() => panel.Observation == null, atlas);
+                Assert.That(second.Trace.Completion.Wait(TimeSpan.FromSeconds(5)));
+                Assert.That(dir.GetFiles("*.jsonl"), Has.Length.EqualTo(2));
+            } finally { second.Dispose(); }
+        } finally {
+            Environment.SetEnvironmentVariable("UNPHASED_DOCK_ISOLATED", optIn);
+            Environment.SetEnvironmentVariable("UNPHASED_DOCK_TRACE", path);
+            dir.Delete(true);
+        }
+    }
+
+    [Test, Explicit("Compact Moon and optional Mars fixture, offscreen only")]
+    public void ObserveDockRoute() {
+        var root = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_ACCEL_OUTPUT");
+        Assert.That(Directory.Exists(root), Is.False);
+        Directory.CreateDirectory(root);
+        var path = Environment.GetEnvironmentVariable("UNPHASED_DOCK_TRACE");
+        var optIn = Environment.GetEnvironmentVariable("UNPHASED_DOCK_ISOLATED");
+        try {
+            Environment.SetEnvironmentVariable("UNPHASED_DOCK_TRACE", root);
+            Environment.SetEnvironmentVariable("UNPHASED_DOCK_ISOLATED", "1");
+            DockTrace trace = null;
+            RunInteractionBenchmark((panel, _, atlas) => {
+                trace = panel.Observation.Trace;
+                bool gpu = Environment.GetEnvironmentVariable("UNPHASED_DOCK_GPU") == "1";
+                if (gpu) panel.AtlasSettings.AtlasGpuPhoto = panel.AtlasSettings.AtlasGpuRelief = true;
+                void Settled(string kind) {
+                    WaitInteraction(() => trace.Current?.Done == true, atlas, kind);
+                    var current = trace.Current;
+                    Assert.That(current.Kind, Is.EqualTo(kind));
+                    Assert.That(current.Settled, Is.True, kind);
+                    PumpInteractionUi();
+                }
+                panel.Planner.SetMouseScrub((InteractionInstant - panel.Planner.SelectedNight.Payload.FrameNoon).TotalMinutes);
+                panel.ShowAtlasCommand.Execute(null);
+                Settled("first");
+                // M12: the Photo controls reduced the available height while the whole disk was in flight.
+                var scale = VisualTreeHelper.GetDpi(atlas.Viewport);
+                void Layout(int w, int h) => ResizeAtlas(atlas, w / scale.DpiScaleX, h / scale.DpiScaleY);
+                Layout(974, 906);
+                Settled("resize");
+                void SwitchAndResize(string label, string mode, int before, int after) {
+                    SelectDisplayMode(atlas, label);
+                    var opening = trace.Current;
+                    Assert.That(opening.Scene.Height, Is.EqualTo(before));
+                    Assert.That(opening.First, Is.Zero);
+                    int owner = opening.BaseRequest;
+                    Layout(974, after);
+                    Assert.That(trace.Current.Id, Is.EqualTo(opening.Id), label + " lost its opening action");
+                    Settled("redraw");
+                    Assert.That(trace.Current, Is.SameAs(opening));
+                    Assert.That(opening.BaseRequest, Is.EqualTo(owner));
+                    Assert.That(opening.Scene.Mode, Is.EqualTo(mode));
+                    Assert.That(opening.Scene.Height, Is.EqualTo(after));
+                    Assert.That(opening.First, Is.Positive);
+                }
+                SwitchAndResize("Globe photo", "globe-photo", 906, 812);
+                var originalCamera = trace.Current.Scene.CameraToken;
+                Assert.That(originalCamera, Is.Positive);
+                var middle = ViewMiddle(atlas);
+                var initial = atlas.Map.CoordinatesAt(middle);
+                atlas.BeginDrag(middle, allowRotation: true);
+                atlas.MoveDrag(middle + new Vector(69, 32));
+                atlas.EndDrag();
+                Settled("redraw");
+                var rotatedCamera = trace.Current.Scene.CameraToken;
+                Assert.That(rotatedCamera, Is.GreaterThan(originalCamera));
+                var rotated = atlas.Map.CoordinatesAt(middle);
+                Assert.That(rotated, Is.Not.Null.And.Not.EqualTo(initial));
+                SwitchAndResize("Globe view", "globe-map", 812, 906);
+                Assert.That(trace.Current.Scene.CameraToken, Is.EqualTo(rotatedCamera));
+                Assert.That(atlas.Map.CoordinatesAt(ViewMiddle(atlas)), Is.EqualTo(rotated));
+                SwitchAndResize("Atlas", "map", 906, 812);
+                Layout(974, 906);
+                Settled("resize");
+                SwitchAndResize("Photo", "photo", 906, 812);
+                Layout(InteractionWidth, InteractionHeight);
+                Settled("resize");
+                panel.AtlasInstant = InteractionInstant.AddMinutes(2);
+                Settled("time");
+                panel.AtlasInstant = InteractionInstant;
+                Settled("time");
+                panel.ShowPlannerCommand.Execute(null);
+                Settled("planner");
+                panel.ShowAtlasCommand.Execute(null);
+                Settled("warm");
+                Assert.That(panel.AtlasInstant, Is.EqualTo(InteractionInstant));
+                panel.ShowPlannerCommand.Execute(null);
+                Settled("planner");
+                panel.Planner.ClearScrub();
+                panel.ShowAtlasCommand.Execute(null);
+                Assert.That((DateTimeOffset.UtcNow - panel.AtlasInstant).Duration().TotalSeconds, Is.LessThan(5));
+                Settled("warm");
+                Assert.That(trace.Current.Scene.ReferenceUtc, Is.Null);
+                panel.AtlasInstant = InteractionInstant.AddSeconds(20);
+                Settled("time");
+                panel.AtlasFullShadowResolution = true;
+                atlas.CentreOnCopernicus();
+                WaitInteraction(() => atlas.IsPhotoViewportSettled, atlas, "Copernicus");
+                if (gpu) {
+                    LunarGpuPhoto.Warm().WaitAsync(TimeSpan.FromSeconds(60)).GetAwaiter().GetResult();
+                    WaitInteraction(() => !LunarGpuRelief.IsPreparing, atlas, "GPU preparation");
+                    var photos = LunarGpuPhoto.CompletedFrames;
+                    var relief = LunarGpuRelief.CompletedRenders;
+                    panel.AtlasInstant = InteractionInstant;
+                    Settled("time");
+                    var end = LunarGpuRelief.CompletedRenders;
+                    TestContext.Progress.WriteLine($"Isolated GPU control action {trace.Current.Id} · " +
+                        $"photos {LunarGpuPhoto.CompletedFrames - photos}, masks {end.Shadows - relief.Shadows}, slopes {end.Slopes - relief.Slopes}");
+                    panel.AtlasInstant = InteractionInstant.AddSeconds(20);
+                    Settled("time");
+                }
+                var zoom = panel.BoundAtlasZoom(double.MaxValue);
+                var dpi = VisualTreeHelper.GetDpi(atlas.Viewport);
+                var anchor = (ViewMiddle(atlas) - new Point(atlas.DiskPosition.X, atlas.DiskPosition.Y)) /
+                    (atlas.Disk.Width * zoom / 2) - new Vector(1, 1);
+                VerifyAtlasAnchor(atlas, anchor, zoom);
+                foreach (var width in new[] { 960, 1280 }) {
+                    ResizeAtlas(atlas, (width + 7) / dpi.DpiScaleX, width * .8 / dpi.DpiScaleY);
+                    ResizeAtlas(atlas, width / dpi.DpiScaleX, width * .8 / dpi.DpiScaleY);
+                    Settled("resize");
+                    Assert.That(trace.Current.Scene.Width, Is.EqualTo(width));
+                    VerifyAtlasAnchor(atlas, anchor, zoom);
+                }
+                var mars = Environment.GetEnvironmentVariable("UNPHASED_MARS_DOCK_FIXTURE");
+                if (mars != null && File.Exists(Path.Combine(mars, MarsCache.ManifestName))) {
+                    atlas.MarsFolder = mars;
+                    atlas.SwitchBody(true);
+                    Settled("body");
+                    Assert.That(trace.Current.Scene.Body, Is.EqualTo("Mars"));
+                    Assert.That(atlas.Detail.Source, Is.Not.Null);
+                    atlas.SwitchBody(false);
+                    Settled("body");
+                    VerifyAtlasAnchor(atlas, anchor, zoom);
+                    atlas.SwitchBody(true);
+                    atlas.SwitchBody(false);
+                    Settled("body");
+                    Assert.That(trace.Current.Scene.Body, Is.EqualTo("Moon"));
+                    VerifyAtlasAnchor(atlas, anchor, zoom);
+                } else TestContext.Progress.WriteLine("SKIP M08 · Mars fixture missing");
+                panel.ShowPlannerCommand.Execute(null);
+                Settled("planner");
+                return [];
+            }, loadPlanner: true);
+            PumpInteractionUi();
+            Assert.That(trace.Completion.Wait(TimeSpan.FromSeconds(5)));
+            string file = Directory.GetFiles(root, "dock-*.jsonl").Single();
+            var records = File.ReadAllLines(file);
+            Assert.That(records.Any(line => line.Contains("stale-apply")), Is.False);
+            Assert.That(records.Any(line => line.Contains("current-utc")), Is.True);
+            Assert.That(records.Any(line => line.Contains("unchanged")), Is.True);
+            using var footer = JsonDocument.Parse(records.Last());
+            Assert.That(footer.RootElement.GetProperty("complete").GetBoolean());
+        } finally {
+            Environment.SetEnvironmentVariable("UNPHASED_DOCK_ISOLATED", optIn);
+            Environment.SetEnvironmentVariable("UNPHASED_DOCK_TRACE", path);
+        }
+    }
+}

@@ -193,11 +193,13 @@ namespace Zakfo.Unphased.Features.planner {
             RaisePropertyChanged(nameof(CanResetZoom));
         }
 
+        internal DockObserver Observation { get; set; }
         internal DateTimeOffset AtlasInstant {
             get => atlasInstant;
             set {
                 var utc = value.ToUniversalTime();
                 if (atlasInstant == utc) return;
+                if (IsAtlasActive) Observation?.Begin("time");
                 atlasInstant = utc;
                 RaisePropertyChanged(nameof(AtlasInstant));
                 if (IsAtlasActive) RaisePropertyChanged(nameof(HeaderDate));
@@ -274,6 +276,7 @@ namespace Zakfo.Unphased.Features.planner {
 
         private void SetAtlasActive(bool active) {
             if (isAtlasActive == active) return;
+            Observation?.Activate(active, Planner.ScrubMinutes.HasValue && Planner.SelectedNight?.Chart != null);
             if (active) {
                 AtlasInstant = Planner.ScrubMinutes is double minutes && Planner.SelectedNight?.Chart is { } chart
                     ? chart.TimeAtMinutes(minutes) : DateTimeOffset.UtcNow;

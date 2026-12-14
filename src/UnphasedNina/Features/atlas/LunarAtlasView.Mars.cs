@@ -30,6 +30,7 @@ public partial class LunarAtlasView {
     internal void SwitchBody(bool next) {
         if (dock == null || switchingBody || changingCache) return;
         if (next == mars) return;
+        dock.Observation?.Begin("body", next ? "Mars" : "Moon");
         switchingBody = true;
         try {
             if (mars) marsCamera = CaptureCamera();
@@ -247,8 +248,10 @@ public partial class LunarAtlasView {
         var horizon = dock.AtlasSettings.ActiveHorizon;
         bool align = horizonUp;
         displayed = null;
+        var observed = Observe(marsRenderer == null ? "mars-open" : "mars", true);
         try {
             if (site == null && !camera.HasValue) {
+                observed?.Action.End("failed", "missing-site");
                 ClearDetail();
                 projection = null;
                 Map.SetFrame(null, false, false);
@@ -260,9 +263,9 @@ public partial class LunarAtlasView {
             if (renderer == null) {
                 Status.Text = "Opening Mars…";
                 string folder = MarsFolder;
-                var session = await renders.RunAsync(() => new MarsRenderer(folder), job.Token);
+                var session = await renders.RunAsync(() => new MarsRenderer(folder), job.Token, observed);
                 await PublishOnUi(() => {
-                    if (pending != job || job.IsCancellationRequested) { session.Dispose(); return; }
+                    if (pending != job || job.IsCancellationRequested) { observed?.Discard(job.IsCancellationRequested); session.Dispose(); return; }
                     marsRenderer = session;
                     LoadMarsControls();
                     if (pending == job) RequestMars();
@@ -277,11 +280,14 @@ public partial class LunarAtlasView {
                     az => horizon?.GetAltitude(az) ?? 0, camera?.Longitude);
                 double scale = Math.Min(1, (settings.Moving ? 384d : 2048d) / Math.Max(raster.Width, raster.Height));
                 var image = renderer.Render(view, raster.Bounds, Math.Max(1, (int)(raster.Width * scale)),
-                    Math.Max(1, (int)(raster.Height * scale)), (float)solar, settings, job.Token);
+                    Math.Max(1, (int)(raster.Height * scale)), (float)solar, settings, job.Token, observed != null);
                 return (view, (float)solar, image, readout);
-            }, job.Token);
+            }, job.Token, observed);
             await PublishOnUi(() => {
-                if (pending != job || job.IsCancellationRequested || !mars) return;
+                if (pending != job || job.IsCancellationRequested || !mars) {
+                    observed?.Discard(job.IsCancellationRequested);
+                    return;
+                }
                 projection = frame;
                 solarRadius = radius;
                 displayed = (instant, site.GetValueOrDefault(), align, settings.Night, true, false, null, false, camera, settings.Moving);
@@ -292,10 +298,13 @@ public partial class LunarAtlasView {
                 dock.SetAtlasConsole(site.HasValue ? console.Ra : "", site.HasValue ? console.Dec : "",
                     site.HasValue ? console.Alt : "", site.HasValue ? console.Az : "", site.HasValue ? console.Phase : "Set a site for altitude");
                 Status.Text = "";
+                if (observed != null) Applied(observed, MarsStages(image, settings.Gpu && !settings.Moving), "mars-applied");
             });
         } catch (OperationCanceledException) when (job.IsCancellationRequested) {
+            observed?.Discard(true);
         } catch (Exception ex) {
             await PublishOnUi(() => {
+                observed?.Failed();
                 if (pending == job) {
                     Status.Text = "Could not render Mars. Check the installed Mars cache.";
                     Logger.Error(Status.Text, ex);
@@ -306,6 +315,7 @@ public partial class LunarAtlasView {
                 if (pending == job) {
                     pending = null;
                     if (mars && camera != globe && !job.IsCancellationRequested) RequestFrame();
+                    CheckSettle();
                 }
             });
         }

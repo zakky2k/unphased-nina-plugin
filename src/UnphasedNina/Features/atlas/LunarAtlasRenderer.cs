@@ -88,7 +88,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 return requireGpuPhoto ? default
                     : RenderPhoto(projection, bounds, width, height, token, nightVision, null, null,
                         contrast: contrast, recipeZoom: recipeZoom, displayGrade: displayGrade);
-            var lightingGains = gpuRelief && detail && daySideDetail && !projection.IsGlobe && relief == ReliefKernel.Legacy
+            bool trySlopes = gpuRelief && detail && daySideDetail && !projection.IsGlobe && relief == ReliefKernel.Legacy;
+            var lightingGains = trySlopes
                 ? LunarGpuRelief.TryRenderSlopes(projection, bounds, width, height, token, viewerRecipeElevation) : null;
             if (lightingGains != null)
                 return RenderPhoto(projection, bounds, width, height, token, nightVision, null, null,
@@ -101,7 +102,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 terrain?.Grid,
                 detail, contrast, relief, polarPhoto, polarContribution, regionalPhoto, wacPhoto, daySideDetail,
                 gpuPhoto: gpuPhoto, blend: blend, detailFloor: detailFloor, requireGpuPhoto: requireGpuPhoto, recipeZoom: recipeZoom,
-                displayGrade: displayGrade, allowViewerRecipeGpu: allowViewerRecipeGpu);
+                displayGrade: displayGrade, allowViewerRecipeGpu: allowViewerRecipeGpu) with { TriedSlopes = trySlopes };
         }
 
         internal static PhotoFrame RenderPhoto(LunarProjection projection, Rect bounds, int width, int height,
@@ -180,7 +181,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 }
             }
             if (projected != null && grid == null)
-                return new(Freeze(projected), lightingGains == null ? null : Freeze(ApplyLighting(projected, lightingGains, width, token)), true);
+                return new(Freeze(projected), lightingGains == null ? null : Freeze(ApplyLighting(projected, lightingGains, width, token)), true,
+                    GpuSlopes: lightingGains != null, TriedSlopes: lightingGains != null);
 
             using var tiles = projected != null || asset == null ? null : new LunarRasterCache.Reader(asset.Path, asset.Width, asset.Height, false);
             var pixels = new byte[width * height * 4];
@@ -325,7 +327,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 bitmap.Freeze();
                 return bitmap;
             }
-            return new(Freeze(pixels), lit == null ? null : Freeze(lit), projected != null, vectorBase);
+            return new(Freeze(pixels), lit == null ? null : Freeze(lit), projected != null, vectorBase,
+                lightingGains != null, lightingGains != null);
 
             LunarPhotoLayer RegionalOnly(double latitude, double longitude) {
                 var weights = blend ?? LunarPhotoBlend.AtZoom(recipeZoom);
@@ -578,6 +581,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 return new PhotoTexture(reduced, width, height);
             }
         }
-        internal readonly record struct PhotoFrame(BitmapSource Unlit, BitmapSource Lit, bool UsedGpu = false, bool VectorBase = false);
+        internal readonly record struct PhotoFrame(BitmapSource Unlit, BitmapSource Lit, bool UsedGpu = false, bool VectorBase = false,
+            bool GpuSlopes = false, bool TriedSlopes = false);
     }
 }

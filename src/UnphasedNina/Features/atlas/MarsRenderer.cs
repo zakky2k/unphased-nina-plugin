@@ -14,7 +14,8 @@ namespace Zakfo.Unphased.Features.atlas;
 internal sealed class MarsRenderer : IDisposable {
     internal sealed record Options(double Zoom, double Colour, double Shadow, LunarPhotoTone.Grade Grade,
         bool Night, bool Gpu, bool Full, string[] Hidden, bool Moving = false);
-    internal sealed record Frame(BitmapSource Image, bool UsedGpu);
+    internal sealed record Frame(BitmapSource Image, bool UsedGpu, int TerrainUsed = 0,
+        bool GlobalGpu = false, bool RegionalGpu = false);
     internal const float Radius = 3396.19f;
     private const float Degrees = 180 / MathF.PI;
     private const float Grazing = .035f;
@@ -149,7 +150,7 @@ internal sealed class MarsRenderer : IDisposable {
     internal static (int, int) CtxCell(double longitude, double latitude) =>
         (((int)Math.Floor(longitude / 4) + 90) % 90, (int)Math.Floor(latitude / 4));
 
-    internal Frame Render(LunarProjection p, Rect crop, int w, int h, float solar, Options options, CancellationToken token) {
+    internal Frame Render(LunarProjection p, Rect crop, int w, int h, float solar, Options options, CancellationToken token, bool observe = false) {
         token.ThrowIfCancellationRequested();
         var layers = Cache?.Layers.Values.Where(l => !options.Hidden.Contains(l.Catalogue)).ToArray() ?? [];
         AtlasLayer Find(string id) => layers.FirstOrDefault(l => l.Catalogue == id);
@@ -173,7 +174,9 @@ internal sealed class MarsRenderer : IDisposable {
         var worker = new ParallelOptions { CancellationToken = token, MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 6) };
         var ctx = layers.Where(l => l.Catalogue == "mars-ctx-jezero").ToDictionary(l =>
             CtxCell((l.Bounds[0] + l.Bounds[2]) / 2, (l.Bounds[1] + l.Bounds[3]) / 2));
+        int terrainUsed = 0;
         Parallel.For(0, (h + 31) / 32, worker, block => {
+            int used = 0;
             var samplers = new Dictionary<AtlasLayer, MarsRasterReader.Sampler>();
             MarsRasterReader.Sample At(AtlasLayer l, float lat, float lon) {
                 if (l == null) return MarsRasterReader.Sample.Missing;
@@ -209,6 +212,7 @@ internal sealed class MarsRenderer : IDisposable {
                         if (terrain == null) return Light(mu, mu, 0, solar);
                         float km = terrain.HeightAt(lat, lon);
                         if (!float.IsFinite(km)) return float.NaN;
+                        if (observe) used |= ReferenceEquals(terrain, mola) ? 1 : 2;
                         float slope = terrain.Incidence(n, sun, lat, lon, mu);
                         float shade = mask == null ? terrain.Occlusion(n, sun, mu, km, solar, options.Moving || !options.Full)
                             : (mask[i] >> 24) / 255f;
@@ -229,10 +233,11 @@ internal sealed class MarsRenderer : IDisposable {
                     output[i * 4 + 3] = 255;
                 }
             }
+            if (used != 0) Interlocked.Or(ref terrainUsed, used);
         });
         var bitmap = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, output, w * 4);
         bitmap.Freeze();
-        return new(bitmap, globalMask != null || localMask != null);
+        return new(bitmap, globalMask != null || localMask != null, terrainUsed, globalMask != null, localMask != null);
     }
 
     public void Dispose() {

@@ -207,6 +207,8 @@ namespace Zakfo.Unphased.Features.planner {
             if (IsMouseCaptured) RenderChart(dc);
             else resizePreview.SaveAndDraw(dc, bounds, RenderChart);
             if (measurement != null) measurement.RecordRender(System.Diagnostics.Stopwatch.GetElapsedTime(start));
+            if (row != null && ActualWidth > 10 && ActualHeight > 10 && DataContext is PlannerDockableVM panel)
+                panel.Observation?.PlannerDrawn(this);
         }
 
         private void RenderChart(DrawingContext dc) => RenderChart(dc, ActualWidth, ActualHeight);
