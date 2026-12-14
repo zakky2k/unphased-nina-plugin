@@ -22,6 +22,41 @@ public class StandaloneNightPlannerTests {
         return JsonSerializer.Deserialize<JsonElement>(StandaloneNightPlanner.Compute(input, CancellationToken.None));
     }
 
+    [Test]
+    public void ChartAdaptersMatchAtEveryVisibleSample() {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Prague");
+        var calculator = new NightCalculator(new Site(50.0755, 14.4378), zone);
+        foreach (var (first, count, size) in new[] {
+            (new DateOnly(2026, 3, 29), 1, 139), (new DateOnly(2026, 10, 23), 7, 1015)
+        }) {
+            var atlas = Plan(first.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), count);
+            var planner = PlannerFixture.Planner();
+            planner.ShowWindow(Enumerable.Range(0, count).Select(i =>
+                calculator.Compute(ObservingNight.StartUtc(first.AddDays(i), zone))).ToArray());
+            planner.SetZoom(count);
+            var chart = planner.Nights[0].Chart;
+            var times = atlas.GetProperty("times").EnumerateArray().Select(t => t.GetDateTimeOffset()).ToArray();
+            Assert.That(times, Has.Length.EqualTo(size));
+            Assert.That(chart.FrameMinutes, Is.EqualTo((times[^1] - times[0]).TotalMinutes));
+            double[] Field(string key) => atlas.GetProperty(key).EnumerateArray().Select(t => t.GetDouble()).ToArray();
+            Assert.That(times.Select(chart.SunAltitudeAt), Is.EqualTo(Field("sun")));
+            Assert.That(times.Select(chart.MoonAltitudeAt), Is.EqualTo(Field("moon")));
+            Assert.That(times.Select(chart.MoonIllumAt), Is.EqualTo(Field("moonIllumination")));
+            for (int i = 0; i < count; i++) {
+                var row = planner.Nights[i];
+                var exported = atlas.GetProperty("rows")[i];
+                void Check(string key, IReadOnlyList<(double Start, double End)> intervals) {
+                    var observed = exported.GetProperty(key).EnumerateArray().Select(w =>
+                        (w.GetProperty("start").GetDateTimeOffset(), w.GetProperty("end").GetDateTimeOffset()));
+                    var noon = row.Payload.FrameNoon;
+                    Assert.That(observed, Is.EqualTo(intervals.Select(w => (noon.AddMinutes(w.Start), noon.AddMinutes(w.End)))));
+                }
+                Check("dark", row.DarkIntervals);
+                Check("moonless", row.MoonlessDarkIntervals);
+            }
+        }
+    }
+
     [TestCase("2026-03-29",23)]
     [TestCase("2026-10-25",25)]
     public void NightEndingDateAndDstSeamsMatchPlugin(string date, int localDayLength) {

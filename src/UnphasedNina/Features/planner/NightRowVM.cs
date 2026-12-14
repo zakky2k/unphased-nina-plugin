@@ -22,13 +22,13 @@ namespace Zakfo.Unphased.Features.planner {
 
             SunsetChip = $"☉ ↓ {payload.ClockTime(payload.Sunset):HH:mm}";
             SunriseChip = $"☉ ↑ {payload.ClockTime(payload.Sunrise):HH:mm}";
-            DarkIntervals = AstronomicalDarkIntervals(payload);
+            var windows = ObservingWindows.For(payload);
+            DarkIntervals = windows.Dark;
             DarkChip = payload.TrueDarkness
                 ? $"Total dark · {FormatDuration(payload.DarkMinutes)}"
                 : "Total dark · No astronomical darkness";
-            MoonlessDarkIntervals = MoonlessIntervals(payload, DarkIntervals);
-            int moonlessMinutes = WholeMinutes(MoonlessDarkIntervals.Sum(interval => interval.End - interval.Start));
-            MoonlessChip = $"Moonless dark · {FormatDuration(moonlessMinutes)}";
+            MoonlessDarkIntervals = windows.Moonless;
+            MoonlessChip = $"Moonless dark · {FormatDuration(windows.MoonlessMinutes)}";
             MoonChip = BestMoonLabel(payload);
         }
 
@@ -36,56 +36,10 @@ namespace Zakfo.Unphased.Features.planner {
         internal static string FormatDuration(int minutes) =>
             minutes >= 60 ? $"{minutes / 60} h {minutes % 60:00} m" : $"{minutes} m";
 
-        internal static int WholeMinutes(double minutes) => (int)Math.Floor(minutes + 1e-9);
+        internal static int WholeMinutes(double minutes) => ObservingWindows.WholeMinutes(minutes);
 
         internal IReadOnlyList<(double Start, double End)> DarkIntervals { get; }
         internal IReadOnlyList<(double Start, double End)> MoonlessDarkIntervals { get; }
-
-        private static List<(double Start, double End)> AstronomicalDarkIntervals(NightPayload payload) {
-            var intervals = new List<(double, double)>();
-            double? start = null;
-            foreach (var transition in payload.Events) {
-                if (transition.Time < payload.NightStart || transition.Time > payload.NightEnd || transition.Band != "astronomical")
-                    continue;
-                double minutes = (transition.Time - payload.FrameNoon).TotalMinutes;
-                if (transition.Edge == "start") start = minutes;
-                else if (transition.Edge == "end" && start.HasValue && minutes > start.Value) {
-                    intervals.Add((start.Value, minutes));
-                    start = null;
-                }
-            }
-            return intervals;
-        }
-
-        private static List<(double Start, double End)> MoonlessIntervals(NightPayload payload,
-            IReadOnlyList<(double Start, double End)> dark) {
-            var intervals = new List<(double, double)>();
-            if (dark.Count == 0) return intervals;
-
-            var crossings = payload.Moon.Rise.Select(time => (Time: time, MoonUp: true))
-                .Concat(payload.Moon.Set.Select(time => (Time: time, MoonUp: false)))
-                .OrderBy(crossing => crossing.Time).ToArray();
-            foreach (var (darkStart, darkEnd) in dark) {
-                var startTime = payload.FrameNoon.AddMinutes(darkStart);
-                int first = Array.FindIndex(crossings, crossing => crossing.Time > startTime);
-                if (first < 0) first = crossings.Length;
-                // A rise or set identifies the state on both sides of the crossing.
-                // With no crossings the Moon stays on the same side of the horizon.
-                bool down = first < crossings.Length ? crossings[first].MoonUp
-                    : crossings.Length > 0 ? !crossings[^1].MoonUp
-                    : payload.MoonSamples.FirstOrDefault(sample => sample.Altitude != 0)?.Altitude < 0;
-                double from = darkStart;
-                for (int i = first; i < crossings.Length; i++) {
-                    double next = (crossings[i].Time - payload.FrameNoon).TotalMinutes;
-                    if (next >= darkEnd) break;
-                    if (down && next > from) intervals.Add((from, next));
-                    down = !crossings[i].MoonUp;
-                    from = next;
-                }
-                if (down) intervals.Add((from, darkEnd));
-            }
-            return intervals;
-        }
 
         /// <summary>
         /// When the moon is worth paying attention to: the highest it gets between sunset and

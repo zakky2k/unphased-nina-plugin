@@ -164,76 +164,32 @@ namespace Zakfo.Unphased.Features.planner {
         public static double SnapToHour(double minutes) =>
             System.Math.Round(minutes / 60, System.MidpointRounding.AwayFromZero) * 60;
 
-        private System.Collections.Generic.List<(System.DateTimeOffset Time, double Altitude)> sunPoints, moonPoints;
-
-        private System.Collections.Generic.List<(DateTimeOffset Time, double Altitude)> SunPoints =>
-            sunPoints ??= WithinFrame(ToPoints(Payload.SunSeries));
-
-        private System.Collections.Generic.List<(DateTimeOffset Time, double Altitude)> MoonPoints =>
-            moonPoints ??= WithinFrame(ToPoints(Payload.MoonSamples));
-
-        private static System.Collections.Generic.List<(DateTimeOffset Time, double Altitude)> ToPoints(
-            System.Collections.Generic.IReadOnlyList<SunSample> series) {
-            var pts = new System.Collections.Generic.List<(DateTimeOffset, double)>(series.Count);
-            foreach (var s in series) pts.Add((s.Time, s.Altitude));
-            return pts;
-        }
-
-        private static System.Collections.Generic.List<(DateTimeOffset Time, double Altitude)> ToPoints(
-            System.Collections.Generic.IReadOnlyList<MoonSample> series) {
-            var pts = new System.Collections.Generic.List<(DateTimeOffset, double)>(series.Count);
-            foreach (var m in series) pts.Add((m.Time, m.Altitude));
-            return pts;
-        }
-
-        /// <summary>
-        /// Cut a series to the frame being drawn, inserting an interpolated sample at
-        /// each frame edge the curve crosses. A one-night chart still receives a
-        /// payload carrying 48 hours, and drawing all of it pushed the curve, the
-        /// twilight shading and the sunset chips past the right edge of the panel -
-        /// a week-wide frame then had labels for nights that were not on screen.
-        /// </summary>
-        private System.Collections.Generic.List<(DateTimeOffset Time, double Altitude)> WithinFrame(
-            System.Collections.Generic.List<(DateTimeOffset Time, double Altitude)> series) {
-            var from = Payload.FrameNoon;
-            var to = Payload.FrameNoon.AddMinutes(frameMinutes);
-            var kept = new System.Collections.Generic.List<(DateTimeOffset, double)>(series.Count);
-            for (int i = 0; i < series.Count; i++) {
-                var t = series[i].Time;
-                if (t < from) continue;
-                if (t > to) {
-                    // The curve was still on screen at the previous sample, so end it
-                    // exactly at the frame edge rather than at the last whole sample.
-                    if (kept.Count > 0) kept.Add((to, Interpolate(series[i - 1], series[i], to)));
-                    break;
-                }
-                if (kept.Count == 0 && i > 0 && t > from)
-                    kept.Add((from, Interpolate(series[i - 1], series[i], from)));
-                kept.Add(series[i]);
-            }
-            return kept;
-        }
-
-        private static double Interpolate(
-            (DateTimeOffset Time, double Altitude) a,
-            (DateTimeOffset Time, double Altitude) b,
-            DateTimeOffset t) {
-            double span = (b.Time - a.Time).TotalMinutes;
-            double f = span <= 0 ? 0 : (t - a.Time).TotalMinutes / span;
-            return a.Altitude + f * (b.Altitude - a.Altitude);
-        }
+        // Most rows are off screen. Prepare their chart tracks only when needed.
+        private PlannerSamples samples;
+        private PlannerSamples Samples => samples ??= new PlannerSamples(Payload, frameMinutes);
+        private IReadOnlyList<(DateTimeOffset Time, double Altitude)> SunPoints => Samples.Sun;
+        private IReadOnlyList<(DateTimeOffset Time, double Altitude)> MoonPoints => Samples.Moon;
 
         /// <summary>
         /// Sun curve over the whole frame, cut off where it leaves the altitude window.
         /// </summary>
-        public string SunPolyline => TrimmedPolyline(Payload, SunPoints, YSun, frameMinutes);
+        public string SunPolyline => Track(SunPoints, YSun, Payload.SunSeries, s => s.Time);
 
         /// <summary>
         /// Moon track over the whole frame, like the sun curve: the moon is worth
         /// watching before sunset and after sunrise too, and a track that stops at the
         /// horizon reads as if the moon were missing.
         /// </summary>
-        public string MoonPolyline => TrimmedPolyline(Payload, MoonPoints, YMoon, frameMinutes);
+        public string MoonPolyline => Track(MoonPoints, YMoon, Payload.MoonSamples, m => m.Time);
+
+        private string Track<T>(IReadOnlyList<(DateTimeOffset Time, double Altitude)> points,
+                                Func<double, double> yOf, IReadOnlyList<T> source, Func<T, DateTimeOffset> time) {
+            // WPF closes a continuing stroke on its right-edge vertex. Keep that
+            // drawing convention here, without duplicating a sample on Core's time axis.
+            var end = Payload.FrameNoon.AddMinutes(frameMinutes);
+            bool close = source.Count > 0 && time(source[^1]) > end && source.Any(s => time(s) == end);
+            return TrimmedPolyline(Payload, points, yOf, frameMinutes, close);
+        }
 
         /// <summary>
         /// The path data for a curve: points joined by spaces, and separate drawable
@@ -246,7 +202,11 @@ namespace Zakfo.Unphased.Features.planner {
             NightPayload payload,
             System.Collections.Generic.IReadOnlyList<(DateTimeOffset Time, double Altitude)> series,
             System.Func<double, double> yOf,
-            double frameMinutes = FullFrameMinutes) {
+            double frameMinutes = FullFrameMinutes) => TrimmedPolyline(payload, series, yOf, frameMinutes, false);
+
+        private static string TrimmedPolyline(NightPayload payload,
+            IReadOnlyList<(DateTimeOffset Time, double Altitude)> series, Func<double, double> yOf,
+            double frameMinutes, bool close) {
             var sb = new System.Text.StringBuilder();
             bool open = false;          // a run is currently being written
             double px = 0, py = 0;
@@ -286,6 +246,7 @@ namespace Zakfo.Unphased.Features.planner {
 
                 px = x; py = y; pInside = inside; pAbove = above;
             }
+            if (close && pInside) AppendPoint(sb, px, py, ref open);
             return sb.ToString();
         }
 
@@ -312,17 +273,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// </summary>
         public static double AltitudeAt(
             System.Collections.Generic.IReadOnlyList<(DateTimeOffset Time, double Altitude)> series,
-            DateTimeOffset t) {
-            if (series.Count == 0 || t < series[0].Time || t > series[series.Count - 1].Time) return double.NaN;
-            for (int i = 0; i + 1 < series.Count; i++) {
-                if (t < series[i + 1].Time) {
-                    double span = (series[i + 1].Time - series[i].Time).TotalMinutes;
-                    double f = span <= 0 ? 0 : (t - series[i].Time).TotalMinutes / span;
-                    return series[i].Altitude + f * (series[i + 1].Altitude - series[i].Altitude);
-                }
-            }
-            return series[series.Count - 1].Altitude;
-        }
+            DateTimeOffset t) => PlannerSamples.ValueAt(series, t);
 
         public double SunAltitudeAt(DateTimeOffset t) => AltitudeAt(SunPoints, t);
         public double MoonAltitudeAt(DateTimeOffset t) => AltitudeAt(MoonPoints, t);
@@ -443,13 +394,6 @@ namespace Zakfo.Unphased.Features.planner {
             return found;
         }
 
-        private System.Collections.Generic.List<(DateTimeOffset Time, double Value)> moonIllum;
-
-        private System.Collections.Generic.List<(DateTimeOffset Time, double Value)> MoonIllumPoints =>
-            moonIllum ??= Payload.MoonSamples
-                .Select(m => (m.Time, Value: m.IllumFraction))
-                .ToList();
-
         /// <summary>
         /// The illuminated fraction and horizontal side of the bright limb
         /// as seen from the observing site at the scrubbed time.
@@ -467,6 +411,6 @@ namespace Zakfo.Unphased.Features.planner {
                 : null;
 
         /// <summary>The moon's illuminated fraction (0..1) at an instant inside this frame.</summary>
-        public double MoonIllumAt(DateTimeOffset t) => AltitudeAt(MoonIllumPoints, t);
+        public double MoonIllumAt(DateTimeOffset t) => PlannerSamples.ValueAt(Samples.Illumination, t);
     }
 }

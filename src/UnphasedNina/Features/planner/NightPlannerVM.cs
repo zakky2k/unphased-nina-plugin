@@ -329,13 +329,8 @@ namespace Zakfo.Unphased.Features.planner {
         /// </summary>
         private static List<NightRowVM> Stitch(IReadOnlyList<NightPayload> nights, int zoom, CancellationToken token = default) {
             var rows = new List<NightRowVM>(nights.Count);
-            for (int i = 0; i < nights.Count; i++) {
-                token.ThrowIfCancellationRequested();
-                int take = System.Math.Min(zoom, nights.Count - i);
-                var slice = new List<NightPayload>(take);
-                for (int d = 0; d < take; d++) slice.Add(nights[i + d]);
-                rows.Add(new NightRowVM(NightFrame.For(slice, zoom), NightFrame.Interval(slice[0], zoom).DurationMinutes));
-            }
+            foreach (var frame in PlannerChart.Rows(nights, zoom, token))
+                rows.Add(new NightRowVM(frame.Payload, frame.Interval.DurationMinutes));
             return rows;
         }
 

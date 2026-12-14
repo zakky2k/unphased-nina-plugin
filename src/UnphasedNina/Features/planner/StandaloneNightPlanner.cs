@@ -117,27 +117,14 @@ internal static class StandaloneNightPlanner {
         var session = Resolve(request, zone, out var notice);
         var morning = session.FirstNight;
         var site = new Site(request.SiteLatitude, request.SiteLongitude, request.SiteElevation);
-        var calculator = new NightCalculator(site, zone);
         var observer = new Observer(site.Lat, site.Lon, site.Elev);
-        var nights = new List<NightPayload>();
-        string warning = null;
-        var start = session.Interval.StartUtc;
-        for (int i = 0; i < session.Nights; i++) {
-            token.ThrowIfCancellationRequested();
-            var noon = ObservingNight.StartUtc(morning.AddDays(i), zone);
-            try { nights.Add(calculator.Compute(noon)); }
-            catch (NightException e) when (e.Code == "polar") {
-                warning = $"The Sun has no sunset-to-sunrise window for the night ending {morning.AddDays(i):yyyy-MM-dd} at this site.";
-                break;
-            }
-        }
-        // A polar stop can shorten the requested range or leave it empty.
-        var end = nights.Count == session.Nights ? session.Interval.EndUtc
-            : nights.Count == 0 ? start : ObservingNight.Interval(morning, zone, nights.Count).EndUtc;
-        var frame = NightFrame.For(nights, nights.Count);
-        var sunSamples = frame?.SunSeries.Where(s => s.Time <= end).ToArray() ?? [];
-        var moonSamples = frame?.MoonSamples.Where(s => s.Time <= end).ToArray() ?? [];
-        var times = sunSamples.Select(s => s.Time).ToArray();
+        var chart = PlannerChart.Calculate(session, site, token);
+        var start = chart.Interval.StartUtc;
+        var end = chart.Interval.EndUtc;
+        var warning = chart.PolarStop is { } stop
+            ? $"The Sun has no sunset-to-sunrise window for the night ending {stop:yyyy-MM-dd} at this site."
+            : null;
+        var times = chart.Samples?.Sun.Select(s => s.Time).ToArray() ?? [];
         double[] Sample(Func<AstroTime, Equatorial> equatorial) => times.Select(t => {
             token.ThrowIfCancellationRequested();
             var at = new AstroTime(t.UtcDateTime);
@@ -158,18 +145,19 @@ internal static class StandaloneNightPlanner {
         return JsonSerializer.Serialize(new {
             date = morning, nights = session.Nights, timeZone = request.TimeZone, start, end, times,
             instant = session.SelectedUtc?.ToUnixTimeMilliseconds(), notice,
-            sun = sunSamples.Select(s => s.Altitude), moon = moonSamples.Select(s => s.Altitude),
-            moonIllumination = moonSamples.Select(s => s.IllumFraction), tracks, phases,
-            events = nights.SelectMany(p => p.Events).Where(e => e.Time <= end).Select(e => new { band = e.Band, edge = e.Edge, time = e.Time }),
-            rows = nights.Select((p, index) => {
-                var interval = ObservingNight.Interval(morning.AddDays(index), zone);
-                var row = new NightRowVM(p, interval.DurationMinutes);
-                var nextNoon = interval.EndUtc;
+            sun = chart.Samples?.Sun.Select(s => s.Altitude) ?? [],
+            moon = chart.Samples?.Moon.Select(s => s.Altitude) ?? [],
+            moonIllumination = chart.Samples?.Illumination.Select(s => s.Fraction) ?? [], tracks, phases,
+            events = chart.Days.SelectMany(d => d.Payload.Events).Where(e => e.Time <= end)
+                .Select(e => new { band = e.Band, edge = e.Edge, time = e.Time }),
+            rows = chart.Days.Select(day => {
+                var p = day.Payload;
+                var nextNoon = day.NextNoon;
                 object[] Windows(IReadOnlyList<(double Start, double End)> intervals) => intervals.Select(v =>
                     (object)new { start = p.FrameNoon.AddMinutes(v.Start), end = p.FrameNoon.AddMinutes(v.End) }).ToArray();
-                return new { date = morning.AddDays(index), sunset = p.Sunset, sunrise = p.Sunrise,
-                    darkMinutes = p.DarkMinutes, moonlessMinutes = NightRowVM.WholeMinutes(row.MoonlessDarkIntervals.Sum(v => v.End-v.Start)),
-                    dark = Windows(row.DarkIntervals), moonless = Windows(row.MoonlessDarkIntervals),
+                return new { date = day.Morning, sunset = p.Sunset, sunrise = p.Sunrise,
+                    darkMinutes = day.Windows.DarkMinutes, moonlessMinutes = day.Windows.MoonlessMinutes,
+                    dark = Windows(day.Windows.Dark), moonless = Windows(day.Windows.Moonless),
                     moonrise = p.Moon.Rise.Where(t => t >= p.FrameNoon && t < nextNoon), moonset = p.Moon.Set.Where(t => t >= p.FrameNoon && t < nextNoon),
                     midnightIllumination = p.MidnightIllumFraction, waxing = p.Waxing, limb = p.Limb };
             }), warning
