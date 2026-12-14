@@ -40,7 +40,7 @@ namespace Zakfo.Unphased.Features.planner {
         private readonly PluginSettings settings;
         private readonly Dispatcher ui;
 
-        private DateTimeOffset selectedDate;
+        private PlannerSession session;
         private NightRowVM selectedNight;
         private string statusText = string.Empty;
         private bool busy;
@@ -96,7 +96,9 @@ namespace Zakfo.Unphased.Features.planner {
             ui = Dispatcher.CurrentDispatcher;
             this.resolveTargetCatalog = resolveTargetCatalog;
             this.overlayAltitude = overlayAltitude ?? CalculateOverlayAltitude;
-            selectedDate = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, settings.ObservatoryTimeZone).Date;
+            var today = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, settings.ObservatoryTimeZone).Date;
+            // Until a row arrives the panel has a nominal 24 hours per night.
+            session = new PlannerSession(DateOnly.FromDateTime(today), TimeZoneInfo.Utc);
             Nights = new ObservableCollection<NightRowVM>();
             InitializeOverlays();
             InitializeChartElements();
@@ -157,42 +159,30 @@ namespace Zakfo.Unphased.Features.planner {
         public string MoonColor => settings.MoonColor;
         public string HorizonColor => settings.HorizonColor;
 
-        /// <summary>
-        /// The night the user navigated to (prev/next/today). Changing it also
-        /// re-picks the matching row, so the highlighted row, the header and the
-        /// chart can never drift apart.
-        /// </summary>
+        private DateTime FirstMorning => session.FirstNight.ToDateTime(TimeOnly.MinValue);
+
+        /// <summary>The selected morning as a calendar date, retaining the panel's DateTimeOffset API.</summary>
         public DateTimeOffset SelectedDate {
-            get => selectedDate;
-            set {
-                var day = value.Date;
-                if (selectedDate == day) return;
-                SetSelectedDate(day);
-                ApplySelection();
-            }
+            get => FirstMorning;
+            set => Navigate(session.GoTo(DateOnly.FromDateTime(value.Date)));
         }
 
-        private void SetSelectedDate(DateTime day) {
-            CancelForwardOccultation();
-            if (pendingOccultation is { } pending && pending.Day != day) pendingOccultation = null;
-            selectedDate = day;
-            RaisePropertyChanged(nameof(SelectedDate));
-            RaisePropertyChanged(nameof(SelectedDateForPicker));
+        private void Navigate(PlannerSession next) {
+            if (next.FirstNight == session.FirstNight) return;
+            SetSelectedNight(next, FindNight(next.FirstNight));
+            UpdateWindowForSelection();
         }
 
         /// <summary>
-        /// The face the header date picker binds to. WPF's DatePicker works in plain
-        /// <see cref="DateTime"/> while the model keeps its offset-aware date, so this is
-        /// the proxy between them. The picker keeps its date while the chart loads or
-        /// when a night is unavailable.
+        /// The picker keeps its date while the chart loads or when a night is unavailable.
         /// </summary>
         public DateTime? SelectedDateForPicker {
-            get => selectedDate.Date;
+            get => FirstMorning;
             set {
                 // The picker does not offer an empty selection, but a null would mean
                 // "no idea which night", which the panel has no honest answer for.
                 if (value == null) return;
-                SelectedDate = new DateTimeOffset(value.Value);
+                Navigate(session.GoTo(DateOnly.FromDateTime(value.Value)));
             }
         }
 
@@ -204,19 +194,42 @@ namespace Zakfo.Unphased.Features.planner {
         public NightRowVM SelectedNight {
             get => selectedNight;
             set {
-                if (value != null && selectedDate.Date != value.MorningDay)
-                    SetSelectedDate(value.MorningDay);
-                SetSelectedNight(value);
+                var next = value == null ? session : session.GoTo(DateOnly.FromDateTime(value.MorningDay));
+                SetSelectedNight(next, value);
                 if (value != null) UpdateWindowForSelection();
             }
         }
 
-        private void SetSelectedNight(NightRowVM row) {
-            if (ReferenceEquals(selectedNight, row)) return;
+        private void SetSelectedNight(PlannerSession next, NightRowVM row) {
+            bool dateChanged = next.FirstNight != session.FirstNight;
+            bool rowChanged = !ReferenceEquals(selectedNight, row);
+            if (!dateChanged && !rowChanged) return;
+            if (dateChanged) {
+                CancelForwardOccultation();
+                if (pendingOccultation is { } pending && DateOnly.FromDateTime(pending.Day) != next.FirstNight)
+                    pendingOccultation = null;
+            }
+
+            // A reloaded row can have a different site zone. When changing both date
+            // and zone, clamp the original elapsed position only in the destination.
+            var zone = row?.Payload.TimeZone ?? TimeZoneInfo.Utc;
+            if (!ReferenceEquals(zone, next.Zone))
+                next = dateChanged
+                    ? session.GoTo(next.FirstNight, zone)
+                    : next.WithZone(zone);
+            bool markerChanged = session.SelectedMinutes != next.SelectedMinutes;
+            bool clockChanged = dateChanged || selectedNight?.Payload.TimeZone != row?.Payload.TimeZone;
+            session = next;
             selectedNight = row;
-            RaisePropertyChanged(nameof(SelectedNight));
+            if (dateChanged) {
+                RaisePropertyChanged(nameof(SelectedDate));
+                RaisePropertyChanged(nameof(SelectedDateForPicker));
+            }
+            if (rowChanged) RaisePropertyChanged(nameof(SelectedNight));
             RaisePropertyChanged(nameof(SelectedDateLabel));
-            RaisePropertyChanged(nameof(ScrubLabel));
+            if (markerChanged) RaisePropertyChanged(nameof(ScrubMinutes));
+            if (markerChanged || clockChanged) RaisePropertyChanged(nameof(ScrubLabel));
+            if (!rowChanged) return;
             RefreshOverlays();
             RefreshCustomHorizon();
             ApplyPendingOccultationScrub();
@@ -224,23 +237,12 @@ namespace Zakfo.Unphased.Features.planner {
 
         /// <summary>Header caption; follows the selected row, not just the anchor date.</summary>
         public string SelectedDateLabel =>
-            selectedNight?.NightSpanLabel ?? selectedDate.ToString("ddd d MMM yyyy", CultureInfo.CurrentCulture);
+            selectedNight?.NightSpanLabel ?? FirstMorning.ToString("ddd d MMM yyyy", CultureInfo.CurrentCulture);
 
-        /// <summary>
-        /// Highlight the night whose morning is the anchor date. Growing or re-anchoring the
-        /// window happens here, because this is where a selection is found not to fit.
-        /// </summary>
-        private void ApplySelection() {
-            var match = FindSelectedNight();
-            if (match == null && selectedNight == null) RaisePropertyChanged(nameof(SelectedDateLabel));
-            SetSelectedNight(match);
-            UpdateWindowForSelection();
-        }
-
-        private NightRowVM FindSelectedNight() => Nights.FirstOrDefault(r => r.MorningDay == selectedDate.Date);
+        private NightRowVM FindNight(DateOnly day) => Nights.FirstOrDefault(r => DateOnly.FromDateTime(r.MorningDay) == day);
 
         private void UpdateWindowForSelection() {
-            var day = selectedDate.Date;
+            var day = FirstMorning;
             bool outsideWindow = windowKnown && (day < windowFirstDay || day > windowLastDay);
             bool needsWindow = !windowKnown && computedSite != null && selectedNight == null;
             if (outsideWindow || needsWindow) {
@@ -267,8 +269,8 @@ namespace Zakfo.Unphased.Features.planner {
             private set { busy = value; RaisePropertyChanged(); }
         }
 
-        public void PrevNight() => SelectedDate = selectedDate.AddDays(-1);
-        public void NextNight() => SelectedDate = selectedDate.AddDays(1);
+        public void PrevNight() => Navigate(session.MoveDays(-1));
+        public void NextNight() => Navigate(session.MoveDays(1));
         public void Tonight() => SelectedDate = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, settings.ObservatoryTimeZone).Date;
 
         // ---- Zoom -------------------------------------------------------------------------
@@ -278,9 +280,7 @@ namespace Zakfo.Unphased.Features.planner {
         // answer to "I want to see the week" is a control, not a threshold. Zooming
         // rebuilds the rows from the already-computed window, stitching one day per
         // night payload (see NightFrame), so nothing is recomputed and nothing guessed.
-        private int zoomNights = 1;
-
-        public int ZoomNights => zoomNights;
+        public int ZoomNights => session.Nights;
 
         /// <summary>
         /// Whether each zoom direction is available. The header buttons bind their
@@ -289,27 +289,27 @@ namespace Zakfo.Unphased.Features.planner {
         /// `-` button, so it stayed greyed out at seven nights and the frame could only
         /// ever grow. A property change always reaches the button.
         /// </summary>
-        public bool CanZoomIn => zoomNights > 1;
-        public bool CanZoomOut => zoomNights < NightChartVM.MaxZoomNights;
+        public bool CanZoomIn => ZoomNights > 1;
+        public bool CanZoomOut => ZoomNights < NightChartVM.MaxZoomNights;
 
         /// <summary>Header readout for the zoom, e.g. "1 night" or "5 nights".</summary>
-        public string ZoomLabel => zoomNights == 1 ? "1 night" : $"{zoomNights} nights";
+        public string ZoomLabel => ZoomNights == 1 ? "1 night" : $"{ZoomNights} nights";
 
-        public void ZoomIn() => SetZoom(zoomNights - 1);
-        public void ZoomOut() => SetZoom(zoomNights + 1);
+        public void ZoomIn() => SetZoom(ZoomNights - 1);
+        public void ZoomOut() => SetZoom(ZoomNights + 1);
 
         public void SetZoom(int nights) {
-            int clamped = (int)System.Math.Clamp(nights, 1, NightChartVM.MaxZoomNights);
-            if (clamped == zoomNights) return;
-            zoomNights = clamped;
+            var next = session.Resize(nights);
+            if (next.Nights == ZoomNights) return;
+            bool markerChanged = next.SelectedMinutes != ScrubMinutes;
+            session = next;
             RaisePropertyChanged(nameof(ZoomNights));
             RaisePropertyChanged(nameof(ZoomLabel));
             RaisePropertyChanged(nameof(CanZoomIn));
             RaisePropertyChanged(nameof(CanZoomOut));
+            if (markerChanged) NotifyScrubChanged();
             if (!Busy && computedSite is { } site && windowKnown) StartCompute(site, window);
             else if (!Busy) RebuildRows();
-            // A wider frame can only keep the marker inside it by re-clamping it.
-            if (scrubMinutes != null) MoveScrub(scrubMinutes.Value);
         }
 
         /// <summary>
@@ -318,7 +318,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// This is the synchronous path (zoom, and the test fixture that hands a window
         /// over directly); a computed window arrives with its rows already stitched.
         /// </summary>
-        private void RebuildRows() => ApplyWindow(window, Stitch(window, zoomNights));
+        private void RebuildRows() => ApplyWindow(window, Stitch(window, ZoomNights));
 
         /// <summary>
         /// Stitch the raw payloads into rows at a zoom, one day per row, each row's frame
@@ -344,34 +344,19 @@ namespace Zakfo.Unphased.Features.planner {
         /// </summary>
         private void ApplyWindow(List<NightPayload> nights, List<NightRowVM> rows) {
             window = nights;
-            SetSelectedNight(null);
+            // Replace the selected row directly. A temporary null would clip the
+            // last hour of a 25-hour night to the unloaded window's nominal span.
             Nights.Clear();
             foreach (var row in rows) Nights.Add(row);
-            SetSelectedNight(FindSelectedNight());
+            SetSelectedNight(session, FindNight(session.FirstNight));
         }
 
         // ---- The scrub marker -------------------------------------------------------------
-        // The hour the chart is being read at, as a whole-hour offset from the frame
-        // start (local noon). It lives here rather than on the chart control so the
-        // header buttons, the keyboard, Shift + the mouse wheel and dragging across the chart
-        // all move one value, and so it outlives a change of night: "+N hours from
-        // noon" is the same clock hour in every frame, which is what makes comparing
-        // two nights at one glance possible.
-        private double? scrubMinutes;
-
         /// <summary>Current scrub position in minutes from frame noon, or null when the marker is off.</summary>
-        public double? ScrubMinutes => scrubMinutes;
+        public double? ScrubMinutes => session.SelectedMinutes;
 
-        /// <summary>How wide a span the chart is drawing: the zoomed frame, 1 night to a week.</summary>
-        public double VisibleSpanMinutes {
-            get {
-                if (selectedNight == null) return NightChartVM.FrameMinutesAtZoom(zoomNights);
-                // Reuse the plotted width while dragging. A zoom can precede its rebuilt rows.
-                var chart = selectedNight.Chart;
-                return chart.ZoomNights == zoomNights ? chart.FrameMinutes
-                    : NightFrame.Interval(selectedNight.Payload, zoomNights).DurationMinutes;
-            }
-        }
+        /// <summary>The current interval, including while a zoom waits for rebuilt rows.</summary>
+        public double VisibleSpanMinutes => session.Interval.DurationMinutes;
 
         /// <summary>
         /// The TIME SCRUB cluster's status box: where the marker is, as a clock time, or "off".
@@ -381,9 +366,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// ending. The altitudes at the marker are printed on the chart, at the scrub line.
         /// </summary>
         public string ScrubLabel =>
-            scrubMinutes == null || selectedNight == null
-                ? "off"
-                : selectedNight.Chart.ScrubTime(scrubMinutes.Value);
+            ScrubMinutes is double minutes && selectedNight != null ? selectedNight.Chart.ScrubTime(minutes) : "off";
 
         /// <summary>Put the marker at a minute offset from local noon, snapped to the nearest whole hour.</summary>
         public void SetScrub(double minutes) => MoveScrub(NightChartVM.SnapToHour(minutes));
@@ -394,26 +377,25 @@ namespace Zakfo.Unphased.Features.planner {
         /// night is actually interesting.
         /// </summary>
         public void StepScrub(int hours) {
-            double from = scrubMinutes ?? NightChartVM.SnapToHour(selectedNight == null
-                ? 0
-                : (selectedNight.Payload.Sunset - selectedNight.Payload.FrameNoon).TotalMinutes);
-            MoveScrub(from + hours * 60);
+            double initial = selectedNight == null ? 0 :
+                NightChartVM.SnapToHour((selectedNight.Payload.Sunset - selectedNight.Payload.FrameNoon).TotalMinutes);
+            ApplyScrub(session.StepMinutes(hours * 60d, initial));
         }
 
         /// <summary>Take the marker off the chart.</summary>
-        public void ClearScrub() {
-            if (scrubMinutes == null) return;
-            scrubMinutes = null;
-            RaisePropertyChanged(nameof(ScrubMinutes));
-            RaisePropertyChanged(nameof(ScrubLabel));
-            UpdateOverlayLegendAltitudes();
+        public void ClearScrub() => ApplyScrub(session.SelectMinutes(null));
+
+        private void MoveScrub(double minutes) => ApplyScrub(session.SelectMinutes(minutes));
+
+        private void ApplyScrub(PlannerSession next) {
+            if (session.SelectedUtc == next.SelectedUtc) return;
+            if (ScrubMinutes is double before && next.SelectedMinutes is double after &&
+                System.Math.Abs(before - after) < 0.01) return;
+            session = next;
+            NotifyScrubChanged();
         }
 
-        /// <summary>Apply a scrub position within the visible span.</summary>
-        private void MoveScrub(double minutes) {
-            double clamped = System.Math.Clamp(minutes, 0, VisibleSpanMinutes);
-            if (scrubMinutes.HasValue && System.Math.Abs(scrubMinutes.Value - clamped) < 0.01) return;
-            scrubMinutes = clamped;
+        private void NotifyScrubChanged() {
             RaisePropertyChanged(nameof(ScrubMinutes));
             RaisePropertyChanged(nameof(ScrubLabel));
             UpdateOverlayLegendAltitudes();
@@ -453,7 +435,7 @@ namespace Zakfo.Unphased.Features.planner {
                 Busy = false;
                 return;
             }
-            var anchor = selectedDate.Date;
+            var anchor = FirstMorning;
             windowFirstDay = anchor.AddDays(-PastNights);
             windowLastDay = anchor.AddDays(FutureNights);
             windowKnown = true;
@@ -470,7 +452,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// </summary>
         private bool TryExtendWindow() {
             if (!windowKnown || computedSite == null) return false;
-            var day = selectedDate.Date;
+            var day = FirstMorning;
             bool grew = false;
             if ((day - windowFirstDay).Days <= EdgeNights) {
                 windowFirstDay = windowFirstDay.AddDays(-ExtensionNights);
@@ -508,7 +490,7 @@ namespace Zakfo.Unphased.Features.planner {
         private async void StartCompute(Site site, List<NightPayload> existingNights = null) {
             var firstDay = windowFirstDay;
             var lastDay = windowLastDay;
-            int zoom = zoomNights;
+            int zoom = ZoomNights;
             var zone = settings.ObservatoryTimeZone;
             computeJob?.Cancel();
             using var job = new CancellationTokenSource();
@@ -528,7 +510,7 @@ namespace Zakfo.Unphased.Features.planner {
                 }
                 OnUi(() => {
                     if (computeJob != job || job.IsCancellationRequested) return;
-                    if (zoom != zoomNights) {
+                    if (zoom != ZoomNights) {
                         StartCompute(site, result.Nights);
                         return;
                     }

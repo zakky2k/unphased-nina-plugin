@@ -131,7 +131,7 @@ namespace Zakfo.Unphased.Features.planner {
                 return;
             }
             var zone = row?.Payload.TimeZone ?? settings.ObservatoryTimeZone;
-            var after = row?.Chart.TimeAtMinutes(scrubMinutes ?? 0) ?? FrameNoonFor(selectedDate.Date, zone);
+            var after = row == null ? FrameNoonFor(FirstMorning, zone) : session.SelectedUtc ?? session.Interval.StartUtc;
             int revision = Interlocked.Increment(ref forwardOccultationRevision);
             bool Cancelled() => revision != Volatile.Read(ref forwardOccultationRevision);
             SetFindingOccultation(true);

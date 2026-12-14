@@ -26,7 +26,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// below roughly 150 pixels per night the hour clock and the twilight chips
         /// start landing on each other.
         /// </summary>
-        public const int MaxZoomNights = 7;
+        public const int MaxZoomNights = PlannerSession.MaxNights;
 
         /// <summary>Nominal minutes for a zoom level before site and date are available.</summary>
         public static double FrameMinutesAtZoom(int nights) =>

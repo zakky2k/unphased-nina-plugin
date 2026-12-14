@@ -15,7 +15,9 @@ namespace Zakfo.Unphased.Features.planner;
 internal static class StandaloneNightPlanner {
     private sealed record Target(string Name, double RaHours, double DecDegrees);
     private sealed record Request(string Date, int Nights, string TimeZone, double SiteLatitude, double SiteLongitude,
-        double SiteElevation, string[] Planets, Target[] Targets);
+        double SiteElevation, string[] Planets, Target[] Targets, Selection Session = null);
+    private sealed record Selection(long Instant, Change[] Actions);
+    private sealed record Change(int? Days, string Date, int? Nights, long? Tonight);
     private static readonly Body[] Planets = [Body.Mercury, Body.Venus, Body.Mars, Body.Jupiter, Body.Saturn, Body.Uranus, Body.Neptune];
 
     // Render once per server. The browser clips each disc to the current illuminated
@@ -56,12 +58,46 @@ internal static class StandaloneNightPlanner {
             styles = styles.Select(s => s.ToString()), png = buffer.ToArray() });
     }
 
-    internal static string Compute(string input, CancellationToken token) {
-        var request = JsonSerializer.Deserialize<Request>(input) ?? throw new InvalidDataException("A night plan is required.");
-        if (!DateOnly.TryParseExact(request.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var morning)
+    private static DateOnly Morning(string date) {
+        if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var morning)
             || morning.Year is < 2 or > 9998)
             throw new InvalidDataException("Choose a valid night-ending date in YYYY-MM-DD format.");
-        if (request.Nights is < 1 or > NightChartVM.MaxZoomNights)
+        return morning;
+    }
+
+    // Apply the browser's pending actions before sampling, in the same helper invocation.
+    private static PlannerSession Resolve(Request request, TimeZoneInfo zone, out string notice) {
+        notice = null;
+        if (request.Session is not { } selection)
+            return new PlannerSession(Morning(request.Date), zone, request.Nights);
+        var session = PlannerSession.Restore(DateTimeOffset.FromUnixTimeMilliseconds(selection.Instant), zone,
+            request.Nights, request.Date == null ? null : Morning(request.Date));
+        if (selection.Actions is not { Length: <= 64 }) throw new InvalidDataException("Invalid Planner actions.");
+        foreach (var action in selection.Actions) {
+            if (action is { Nights: >= 1 and <= PlannerSession.MaxNights, Date: null, Days: null, Tonight: null }) {
+                session = session.Resize(action.Nights.Value, keepSelection: true);
+                continue;
+            }
+            var target = action switch {
+                { Days: -1 or 1, Date: null, Nights: null, Tonight: null } => session.FirstNight.AddDays(action.Days.Value),
+                { Date: not null, Days: null, Nights: null, Tonight: null } => Morning(action.Date),
+                { Tonight: long now, Date: null, Days: null, Nights: null } =>
+                    ObservingNight.EndingDate(DateTimeOffset.FromUnixTimeMilliseconds(now), zone),
+                _ => throw new InvalidDataException("Invalid Planner action.")
+            };
+            var before = session.SelectedUtc.Value;
+            session = session.NavigateLocal(target, out var adjusted);
+            if (adjusted)
+                notice = $"Clock change moved {TimeZoneInfo.ConvertTime(before, zone):HH:mm} to " +
+                    $"{TimeZoneInfo.ConvertTime(session.SelectedUtc.Value, zone):HH:mm} at this site.";
+        }
+        if (session.FirstNight.Year is < 2 or > 9998) throw new InvalidDataException("Night outside the supported range.");
+        return session;
+    }
+
+    internal static string Compute(string input, CancellationToken token) {
+        var request = JsonSerializer.Deserialize<Request>(input) ?? throw new InvalidDataException("A night plan is required.");
+        if (request.Nights is < 1 or > PlannerSession.MaxNights)
             throw new InvalidDataException("Choose between one and seven nights.");
         if (!double.IsFinite(request.SiteLatitude) || Math.Abs(request.SiteLatitude) > 90 ||
             !double.IsFinite(request.SiteLongitude) || Math.Abs(request.SiteLongitude) > 180 ||
@@ -78,13 +114,15 @@ internal static class StandaloneNightPlanner {
         if (targets.Length > 10 || targets.Any(t => t == null || string.IsNullOrWhiteSpace(t.Name) || t.Name.Trim().Length > 120 ||
             !double.IsFinite(t.RaHours) || t.RaHours is < 0 or >= 24 || !double.IsFinite(t.DecDegrees) || Math.Abs(t.DecDegrees) > 90))
             throw new InvalidDataException("Choose at most ten named J2000 targets with RA in [0, 24) hours and declination in [-90, 90] degrees.");
+        var session = Resolve(request, zone, out var notice);
+        var morning = session.FirstNight;
         var site = new Site(request.SiteLatitude, request.SiteLongitude, request.SiteElevation);
         var calculator = new NightCalculator(site, zone);
         var observer = new Observer(site.Lat, site.Lon, site.Elev);
         var nights = new List<NightPayload>();
         string warning = null;
-        var start = ObservingNight.StartUtc(morning, zone);
-        for (int i = 0; i < request.Nights; i++) {
+        var start = session.Interval.StartUtc;
+        for (int i = 0; i < session.Nights; i++) {
             token.ThrowIfCancellationRequested();
             var noon = ObservingNight.StartUtc(morning.AddDays(i), zone);
             try { nights.Add(calculator.Compute(noon)); }
@@ -94,7 +132,8 @@ internal static class StandaloneNightPlanner {
             }
         }
         // A polar stop can shorten the requested range or leave it empty.
-        var end = nights.Count == 0 ? start : ObservingNight.Interval(morning, zone, nights.Count).EndUtc;
+        var end = nights.Count == session.Nights ? session.Interval.EndUtc
+            : nights.Count == 0 ? start : ObservingNight.Interval(morning, zone, nights.Count).EndUtc;
         var frame = NightFrame.For(nights, nights.Count);
         var sunSamples = frame?.SunSeries.Where(s => s.Time <= end).ToArray() ?? [];
         var moonSamples = frame?.MoonSamples.Where(s => s.Time <= end).ToArray() ?? [];
@@ -117,7 +156,8 @@ internal static class StandaloneNightPlanner {
                 return new { fraction = Math.Round(phase.Fraction, 5), angle = Math.Round(phase.BrightSideDegrees, 2) };
             }).ToArray());
         return JsonSerializer.Serialize(new {
-            date = request.Date, nights = request.Nights, timeZone = request.TimeZone, start, end, times,
+            date = morning, nights = session.Nights, timeZone = request.TimeZone, start, end, times,
+            instant = session.SelectedUtc?.ToUnixTimeMilliseconds(), notice,
             sun = sunSamples.Select(s => s.Altitude), moon = moonSamples.Select(s => s.Altitude),
             moonIllumination = moonSamples.Select(s => s.IllumFraction), tracks, phases,
             events = nights.SelectMany(p => p.Events).Where(e => e.Time <= end).Select(e => new { band = e.Band, edge = e.Edge, time = e.Time }),

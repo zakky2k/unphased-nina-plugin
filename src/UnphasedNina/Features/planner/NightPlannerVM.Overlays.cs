@@ -74,7 +74,7 @@ namespace Zakfo.Unphased.Features.planner {
         internal BodyIllumination? PlanetPreviewPhase(OverlayChoice choice) {
             var row = selectedNight;
             if (row == null) return null;
-            var instant = scrubMinutes is { } minutes ? row.Chart.TimeAtMinutes(minutes) : row.Payload.MidnightTime;
+            var instant = session.SelectedUtc ?? row.Payload.MidnightTime;
             if (ReferenceEquals(choice, horizonMoon))
                 return OverlayEphemeris.Phase(NOVAS.Body.Moon, row.Payload.Location, instant);
             var track = overlayTracks.FirstOrDefault(track => ReferenceEquals(track.Choice, choice));
@@ -82,7 +82,7 @@ namespace Zakfo.Unphased.Features.planner {
         }
 
         internal double MoonPreviewAltitude => selectedNight is not { } row ? double.PositiveInfinity :
-            row.Chart.MoonAltitudeAt(scrubMinutes is { } minutes ? row.Chart.TimeAtMinutes(minutes) : row.Payload.MidnightTime);
+            row.Chart.MoonAltitudeAt(session.SelectedUtc ?? row.Payload.MidnightTime);
 
         public IEnumerable<OverlayLegendEntry> OverlayLegend => overlayLegend;
 
@@ -99,7 +99,7 @@ namespace Zakfo.Unphased.Features.planner {
         }
 
         private void UpdateOverlayLegendAltitudes() {
-            var instant = scrubMinutes.HasValue ? selectedNight?.Chart.TimeAtMinutes(scrubMinutes.Value) : null;
+            var instant = selectedNight == null ? null : session.SelectedUtc;
             var culture = CultureInfo.CurrentCulture;
             for (int i = 0; i < overlayLegend.Length; i++) {
                 double altitude = instant.HasValue ? NightChartVM.AltitudeAt(overlayTracks[i].Samples, instant.Value) : double.NaN;

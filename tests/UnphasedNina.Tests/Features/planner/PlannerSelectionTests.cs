@@ -51,6 +51,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
             Assert.That(planner.SelectedDateForPicker, Is.EqualTo(wanted));
             Assert.That(planner.SelectedNight, Is.Null);
+            planner.SetScrub(72 * 60);
+            Assert.That(planner.VisibleSpanMinutes, Is.EqualTo(48 * 60));
+            Assert.That(planner.ScrubMinutes, Is.EqualTo(48 * 60));
+            Assert.That(planner.ScrubLabel, Is.EqualTo("off"));
         }
 
         [Test]
@@ -85,9 +89,17 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(NightChartControl.MouseMinutes(-1, width, span), Is.Zero);
             Assert.That(NightChartControl.MouseMinutes(2000, width, span), Is.EqualTo(span));
             var planner = PlannerFixture.WindowOfThreeNights();
+            var changes = new List<string>();
+            planner.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
             planner.SetMouseScrub(smooth);
+            planner.SetMouseScrub(smooth + 0.005);
             planner.StepScrub(1);
             Assert.That(planner.ScrubMinutes, Is.EqualTo(smooth + 60).Within(.001));
+            Assert.That(changes.Count(name => name == nameof(NightPlannerVM.ScrubMinutes)), Is.EqualTo(2));
+            planner.ClearScrub();
+            planner.ClearScrub();
+            Assert.That(changes.Count(name => name == nameof(NightPlannerVM.ScrubMinutes)), Is.EqualTo(3));
+            Assert.That(changes.Count(name => name == nameof(NightPlannerVM.ScrubLabel)), Is.EqualTo(3));
         }
 
         [Test]
@@ -131,6 +143,37 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             planner.SetZoom(3);
             Assert.That(planner.VisibleSpanMinutes, Is.EqualTo(3 * NightChartVM.OneNightMinutes));
             Assert.That(planner.ScrubMinutes, Is.EqualTo(0));
+
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Prague");
+            var calculator = new NightCalculator(new Site(50.0755, 14.4378), zone);
+            var spring = new DateTime(2026, 3, 29);
+            planner.SetZoom(1);
+            planner.ShowWindow(new[] {
+                calculator.Compute(NightFrame.NoonForMorning(spring.AddDays(-1), zone)),
+                calculator.Compute(NightFrame.NoonForMorning(spring, zone))
+            });
+            planner.SelectedDateForPicker = spring.AddDays(-1);
+            planner.SetScrub(24 * 60);
+            var changes = new List<string>();
+            planner.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+            planner.NextNight();
+            Assert.That(planner.SelectedNight.MorningDay, Is.EqualTo(spring));
+            Assert.That(planner.VisibleSpanMinutes, Is.EqualTo(23 * 60));
+            Assert.That(planner.ScrubMinutes, Is.EqualTo(23 * 60));
+            Assert.That(planner.ScrubLabel, Is.EqualTo("12:00"));
+            foreach (var name in new[] { nameof(NightPlannerVM.SelectedDate), nameof(NightPlannerVM.SelectedNight),
+                nameof(NightPlannerVM.SelectedDateForPicker), nameof(NightPlannerVM.ScrubMinutes), nameof(NightPlannerVM.ScrubLabel) })
+                Assert.That(changes.Count(item => item == name), Is.EqualTo(1), name);
+
+            planner.ZoomOut();
+            planner.StepScrub(12);
+            changes.Clear();
+            planner.ZoomIn();
+            planner.ZoomIn();
+            Assert.That(planner.ScrubMinutes, Is.EqualTo(23 * 60));
+            Assert.That(changes.Count(name => name == nameof(NightPlannerVM.ZoomNights)), Is.EqualTo(1));
+            Assert.That(changes.Count(name => name == nameof(NightPlannerVM.ScrubMinutes)), Is.EqualTo(1));
+            Assert.That(changes.Count(name => name == nameof(NightPlannerVM.ScrubLabel)), Is.EqualTo(1));
         }
 
         [Test]
@@ -328,13 +371,36 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
             planner.SelectedDate = PlannerFixture.Local(2026, 11, 25, 0, 0);
 
-            // +20 h from noon is the same clock hour in every frame, which is what
-            // makes two nights comparable - so the marker stays put and only its
-            // quoted altitudes change.
+            // The marker follows elapsed minutes from noon, even when the clock changes.
             Assert.Multiple(() => {
                 Assert.That(planner.ScrubMinutes, Is.EqualTo(20 * 60));
-                Assert.That(seen, Does.Contain(nameof(NightPlannerVM.ScrubLabel)));
+                Assert.That(seen, Does.Not.Contain(nameof(NightPlannerVM.ScrubMinutes)));
+                Assert.That(seen.Count(name => name == nameof(NightPlannerVM.ScrubLabel)), Is.EqualTo(1));
             });
+
+            var autumn = new DateTime(2026, 10, 25);
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Prague");
+            var site = new Site(50.0755, 14.4378);
+            var longNight = new NightCalculator(site, zone).Compute(NightFrame.NoonForMorning(autumn, zone));
+            planner.ShowWindow(new[] { longNight });
+            planner.SelectedNight = planner.Nights.Single();
+            Assert.That(planner.ScrubMinutes, Is.EqualTo(20 * 60));
+            Assert.That(planner.ScrubLabel, Is.EqualTo("07:00"));
+            planner.SetMouseScrub(24 * 60 + 15.5);
+            seen.Clear();
+            planner.ShowWindow(new[] { longNight });
+            Assert.That(planner.VisibleSpanMinutes, Is.EqualTo(25 * 60));
+            Assert.That(planner.ScrubMinutes, Is.EqualTo(24 * 60 + 15.5).Within(0.001));
+            Assert.That(seen, Does.Not.Contain(nameof(NightPlannerVM.ScrubMinutes)));
+            Assert.That(seen.Count(name => name == nameof(NightPlannerVM.SelectedNight)), Is.EqualTo(1));
+
+            planner.ShowWindow(new[] {
+                new NightCalculator(site, TimeZoneInfo.Utc).Compute(NightFrame.NoonForMorning(autumn, TimeZoneInfo.Utc))
+            });
+            Assert.That(planner.SelectedDateForPicker, Is.EqualTo(autumn));
+            Assert.That(planner.VisibleSpanMinutes, Is.EqualTo(24 * 60));
+            Assert.That(planner.ScrubMinutes, Is.EqualTo(24 * 60));
+            Assert.That(seen.Count(name => name == nameof(NightPlannerVM.ScrubMinutes)), Is.EqualTo(1));
         }
     }
 }

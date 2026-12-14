@@ -11,9 +11,11 @@ using Zakfo.Unphased.Features.planner;
 namespace Zakfo.Unphased.Tests.Features.planner;
 
 public class StandaloneNightPlannerTests {
-    private static JsonElement Plan(string date, int nights, double latitude = 50.0755, string zone = "Europe/Prague") {
+    private static JsonElement Plan(string date, int nights, double latitude = 50.0755, string zone = "Europe/Prague",
+                                    object session = null) {
         var input = JsonSerializer.Serialize(new {
-            Date = date, Nights = nights, TimeZone = zone, SiteLatitude = latitude, SiteLongitude = 14.4378, SiteElevation = 0,
+            Date = date, Nights = nights, TimeZone = zone, Session = session,
+            SiteLatitude = latitude, SiteLongitude = 14.4378, SiteElevation = 0,
             Planets = new[] { "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune" },
             Targets = new[] { new { Name = "M 42", RaHours = 5.588, DecDegrees = -5.39 } }
         });
@@ -65,6 +67,30 @@ public class StandaloneNightPlannerTests {
             Is.All.EqualTo(times.Length));
         Assert.That(result.GetProperty("moon").GetArrayLength(),Is.EqualTo(times.Length));
         Assert.That(result.GetProperty("sun")[0].GetDouble(),Is.EqualTo(expected.SunSeries[0].Altitude));
+
+        // Move the marker from 02:30 the morning before the transition. Spring skips
+        // to 03:30. Autumn chooses the first 02:30 when arriving from summer time.
+        var prior = noon.AddHours(-9.5);
+        var moved = Plan(null, 1, session: new {
+            Instant = prior.ToUnixTimeMilliseconds(), Actions = new[] { new { Days = 1 } }
+        });
+        Assert.That(moved.GetProperty("date").GetString(), Is.EqualTo(date));
+        Assert.That(moved.GetProperty("instant").GetInt64(), Is.EqualTo(prior.AddDays(1).ToUnixTimeMilliseconds()));
+        if (localDayLength == 23) {
+            Assert.That(moved.GetProperty("notice").GetString(), Does.Contain("02:30").And.Contain("03:30"));
+        } else {
+            var later = PlannerSession.Restore(secondNoon.AddHours(14.5), zone).NavigateLocal(day, out var adjusted);
+            Assert.That(adjusted, Is.False);
+            Assert.That(later.SelectedUtc, Is.EqualTo(prior.AddDays(1).AddHours(1)));
+        }
+
+        // The same instant on night five should move the window only as far as necessary.
+        var week = PlannerSession.Restore(noon.AddHours(7), zone, 7, day.AddDays(-4));
+        var pair = week.Resize(2, keepSelection: true);
+        var single = pair.Resize(1, keepSelection: true);
+        Assert.That(pair.FirstNight, Is.EqualTo(day.AddDays(-1)));
+        Assert.That(single.FirstNight, Is.EqualTo(day));
+        Assert.That(single.SelectedUtc, Is.EqualTo(week.SelectedUtc));
     }
 
     [Test]
@@ -91,6 +117,9 @@ public class StandaloneNightPlannerTests {
         Assert.That(result.GetProperty("times").GetArrayLength(),Is.Zero);
         Assert.Throws<InvalidDataException>(()=>Plan("2026-01-28",8));
         Assert.Throws<InvalidDataException>(()=>Plan("2026-01-28",1,zone:"missing-planet-zone"));
+        Assert.Throws<InvalidDataException>(()=>Plan(null, 1, session: new {
+            Instant = 0, Actions = new[] { new { Nights = 2, Days = 1 } }
+        }));
     }
 
     [Test, NonParallelizable, Apartment(ApartmentState.STA), Explicit("Requires the installed N.I.N.A. NOVAS, SOFA and JPLEPH files.")]
