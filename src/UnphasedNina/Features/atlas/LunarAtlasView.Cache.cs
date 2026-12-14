@@ -140,7 +140,7 @@ public partial class LunarAtlasView {
         AtlasCachePackage.Result result = null;
         try {
             result = await ChangeCache(() => AtlasCachePackage.Install(zipPath, LunarAtlasAssets.InstalledFolder,
-                MarsFolder, progress, request => Dispatcher.Invoke(() => confirm(request))));
+                marsFolder, progress, request => Dispatcher.Invoke(() => confirm(request))));
         } finally {
             await Dispatcher.InvokeAsync(() => {
                 EndCacheChange(refreshCache: result != null);

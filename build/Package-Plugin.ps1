@@ -6,6 +6,7 @@ param(
     [string]$InstallerUrl,
     [string]$AtlasCacheSetPath,
     [string]$SourceSnapshotUrl,
+    [string]$MarsCacheZipPath,
     [ValidateSet('Release','Beta')][string]$Channel = 'Release'
 )
 $ErrorActionPreference = 'Stop'
@@ -13,6 +14,7 @@ Set-StrictMode -Version Latest
 . "$PSScriptRoot/Atlas-PackageCache.ps1"
 $Stage = (Resolve-Path -LiteralPath $Stage).Path
 if ($AtlasCacheSetPath) { $AtlasCacheSetPath = (Resolve-Path -LiteralPath $AtlasCacheSetPath).Path }
+if ($MarsCacheZipPath) { $MarsCacheZipPath = (Resolve-Path -LiteralPath $MarsCacheZipPath).Path }
 $assembly = Join-Path $Stage $AssemblyName
 $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($assembly).FileVersion
 if ($version -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw "Invalid plugin file version: $version" }
@@ -55,10 +57,14 @@ try {
             throw 'The installer archive exceeds the Lunar Atlas package size budget.'
         }
         if ($AtlasCacheSetPath) { Add-AtlasPackageCache -Archive $archive -CacheSet $AtlasCacheSetPath }
+        if ($MarsCacheZipPath) { Add-MarsPackageCache -Archive $archive -CacheZip $MarsCacheZipPath }
     } finally { $archive.Dispose() }
-    if ($AtlasCacheSetPath) {
+    if ($AtlasCacheSetPath -or $MarsCacheZipPath) {
         $archive = [IO.Compression.ZipFile]::OpenRead($zip)
-        try { Test-AtlasPackageCache $archive } finally { $archive.Dispose() }
+        try {
+            Test-AtlasPackageCache $archive
+            if ($MarsCacheZipPath) { Get-VerifiedMarsCacheEntries $archive | Out-Null }
+        } finally { $archive.Dispose() }
     }
     & "$PSScriptRoot/vendor/CreateManifest.ps1" -file $assembly -installerUrl $InstallerUrl -beta:($Channel -eq 'Beta') | Out-Null
     $manifest = Get-Content -LiteralPath 'manifest.json' -Raw | ConvertFrom-Json

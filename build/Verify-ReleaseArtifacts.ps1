@@ -36,12 +36,16 @@ $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $archiv
 try {
     $expectedFiles = @("$AssemblyName.dll", "$AssemblyName.pdb", 'UnphasedCore.dll', 'astronomy.dll', 'LICENSE.txt',
         'THIRD-PARTY-NOTICES.txt', 'SOURCE.txt')
-    $pluginFiles = @($archive.Entries.FullName | Where-Object { !$_.StartsWith($AtlasPackagePrefix, [StringComparison]::Ordinal) })
+    $pluginFiles = @($archive.Entries.FullName | Where-Object { !$_.StartsWith($AtlasPackagePrefix, [StringComparison]::Ordinal) -and
+        !$_.StartsWith($MarsPackagePrefix, [StringComparison]::Ordinal) })
     if ($pluginFiles.Count -ne $expectedFiles.Count -or
         (Compare-Object -ReferenceObject $expectedFiles -DifferenceObject $pluginFiles -CaseSensitive)) {
         throw 'Unexpected files in the installer archive.'
     }
     Test-AtlasPackageCache $archive
+    if ($archive.Entries.FullName -clike "$MarsPackagePrefix*") {
+        Get-VerifiedMarsCacheEntries $archive | Out-Null
+    }
     $reader = [IO.StreamReader]::new($archive.GetEntry('SOURCE.txt').Open())
     try {
         if ($sourceUrl -cnotin @($reader.ReadToEnd() -split '\r?\n')) {

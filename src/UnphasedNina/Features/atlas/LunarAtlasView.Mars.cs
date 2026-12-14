@@ -15,10 +15,10 @@ public partial class LunarAtlasView {
     private bool mars, switchingBody;
     private string marsFolder = MarsCache.InstalledFolder;
     internal string MarsFolder {
-        get => marsFolder;
+        get => MarsCache.ResolveActiveFolder(marsFolder);
         set {
             marsFolder = value;
-            observer?.Evidence?.SelectMars(observer.Cache, value);
+            observer?.Evidence?.SelectMars(observer.Cache, MarsFolder);
         }
     }
     private MarsRenderer marsRenderer;

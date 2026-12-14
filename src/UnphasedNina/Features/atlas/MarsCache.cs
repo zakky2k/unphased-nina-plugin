@@ -28,6 +28,15 @@ internal sealed class MarsCache : IDisposable {
     private const string Prefix = "mars-atlas/";
     internal static string InstalledFolder => Path.Combine(Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData), "Unphased", "mars-atlas");
+    private static readonly string PackagedFolder = Path.GetDirectoryName(typeof(MarsCache).Assembly.Location) is { } folder
+        ? Path.Combine(folder, "mars-atlas") : null;
+
+    internal static string ResolveActiveFolder(string installed) => ResolveCacheFolder(installed, PackagedFolder);
+
+    internal static string ResolveCacheFolder(string installed, string packaged) =>
+        File.Exists(Path.Combine(installed, ManifestName)) || packaged == null ||
+        !File.Exists(Path.Combine(packaged, ManifestName)) ? installed : packaged;
+
     internal static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, MaxDepth = 32 };
     private sealed record Member(string Path, long Bytes, string Sha256);
     private sealed record Preview(string Image, string Elevation);

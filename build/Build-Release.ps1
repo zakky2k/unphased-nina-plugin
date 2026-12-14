@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string]$Tag,
     [string]$Repository = 'zakky2k/unphased-nights-plugin-release',
     [string]$AtlasCacheSetPath = $env:UNPHASED_ATLAS_CACHE_SET,
+    [string]$MarsCacheZipPath,
     [ValidateSet('Release','Beta')][string]$Channel = 'Release'
 )
 $ErrorActionPreference = 'Stop'
@@ -41,7 +42,8 @@ Invoke-Dotnet @('test', $solution, '-c', 'Release', '--no-build', '--no-restore'
 Invoke-Dotnet (@('msbuild', $project, '-t:PackagePlugin', '-p:Configuration=Release',
     "-p:PluginInstallerUrl=$($settings.DownloadBase)/$basename.zip",
     "-p:PluginSourceSnapshotUrl=$($settings.DownloadBase)/$sourceName.zip",
-    "-p:PluginChannel=$Channel", "-p:AtlasCacheSetPath=$AtlasCacheSetPath") + $metadata)
+    "-p:PluginChannel=$Channel", "-p:AtlasCacheSetPath=$AtlasCacheSetPath",
+    "-p:MarsCacheZipPath=$MarsCacheZipPath") + $metadata)
 $currentCommit = git -C $root rev-parse --verify HEAD
 if ($LASTEXITCODE -or $currentCommit -ne $sourceCommit) { throw 'HEAD changed during the build.' }
 $changes = git -C $root status --porcelain

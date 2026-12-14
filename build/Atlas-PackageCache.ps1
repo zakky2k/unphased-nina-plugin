@@ -69,3 +69,54 @@ function Test-AtlasPackageCache($Archive) {
         }
     }
 }
+
+$MarsPackagePrefix = 'mars-atlas/'
+
+function Get-VerifiedMarsCacheEntries($Archive) {
+    $manifestName = "${MarsPackagePrefix}mars-cache-set.json"
+    $entries = @($Archive.Entries | Where-Object { $_.FullName.StartsWith($MarsPackagePrefix, [StringComparison]::Ordinal) })
+    $manifest = $Archive.GetEntry($manifestName)
+    if (!$manifest -or $manifest.Length -le 0 -or $manifest.Length -gt (32MB)) {
+        throw 'Missing or invalid packaged Mars cache manifest.'
+    }
+    $reader = [IO.StreamReader]::new($manifest.Open())
+    try { $index = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+    if ($index.body -cne 'mars' -or $index.format -cne 'unphased-mars-cache-v1' -or !$index.layers -or !$index.files) {
+        throw 'Expected an exported Mars cache.'
+    }
+    $expected = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    [void]$expected.Add($manifestName)
+    foreach ($member in $index.files) {
+        if ($member.path -cnotmatch '^[A-Za-z0-9._-]+\.(json|png|tiles)$' -or
+            ($member.bytes -isnot [int] -and $member.bytes -isnot [long]) -or $member.bytes -lt 0 -or
+            $member.sha256 -notmatch '^[0-9a-f]{64}$') {
+            throw "Invalid packaged Mars cache member: $($member.path)"
+        }
+        $name = "$MarsPackagePrefix$($member.path)"
+        if (!$expected.Add($name)) { throw "Duplicate Mars cache member: $name" }
+        $entry = $Archive.GetEntry($name)
+        if (!$entry -or $entry.Length -ne $member.bytes) { throw "Missing or truncated Mars cache file: $name" }
+        $stream = $entry.Open()
+        try { $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Dispose() }
+        if ($hash -ne $member.sha256) { throw "Mars cache file failed verification: $name" }
+    }
+    if ($entries.Count -ne $expected.Count -or !$expected.SetEquals([string[]]$entries.FullName)) {
+        throw 'Unexpected files in the packaged Mars cache.'
+    }
+    $entries
+}
+
+function Add-MarsPackageCache($Archive, [string]$CacheZip) {
+    $source = [IO.Compression.ZipFile]::OpenRead($CacheZip)
+    try {
+        $entries = @(Get-VerifiedMarsCacheEntries $source)
+        if ($source.Entries.Count -ne $entries.Count) { throw 'Unexpected files in the Mars cache export.' }
+        foreach ($entry in $entries) {
+            $inputStream = $entry.Open()
+            try {
+                $outputStream = $Archive.CreateEntry($entry.FullName, [IO.Compression.CompressionLevel]::Optimal).Open()
+                try { $inputStream.CopyTo($outputStream) } finally { $outputStream.Dispose() }
+            } finally { $inputStream.Dispose() }
+        }
+    } finally { $source.Dispose() }
+}
