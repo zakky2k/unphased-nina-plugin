@@ -83,7 +83,6 @@ A dockable Imaging panel for N.I.N.A.
 
 - Night Planner helps astrophotographers visualise observing conditions across consecutive nights.
 - Lunar Atlas shows the Moon's appearance from the selected observatory at a chosen time with accurately rendered shadows.
-- Explore Mars in the same Imaging dock and import compatible Mars caches for offline use.
 
 By combining solar altitude, lunar altitude, Moon phase and twilight periods in a single interactive chart, the planner provides a clear and intuitive overview of the astronomical conditions that influence nighttime imaging.
 
@@ -103,6 +102,8 @@ Switch between Night Planner to compare observing nights and Lunar Atlas to expl
 - Experimental lunar occultation alerts for displayed planets and single stars, and optional deep-sky proximity alerts. Find next searches up to 90 days ahead.
 
 ## Lunar Atlas
+
+The Imaging dock also supports Mars and imports compatible Mars caches for offline use.
 
 - Switch between a vector map and a NASA photograph with lighting and terrain shadows, and between Horizon Up and Moon North Up.
 - Zoom and pan to explore named lunar features, landing sites, and optional detailed crater outlines.
