@@ -84,11 +84,40 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Click("DATE", "Tonight");
             trace["date.tonight"] = picker.SelectedDate == planner.SelectedDateForPicker &&
                 (picker.SelectedDate == before || picker.SelectedDate == Today());
+            CaptureMidnight(panel, root, zone, calculator, trace);
             if (Environment.GetEnvironmentVariable("UNPHASED_PLANNER_CONTROLS_OUTPUT") is { Length: > 0 } path) {
                 Assert.That(Path.IsPathFullyQualified(path), Is.True, "Planner controls output requires an absolute path.");
                 using var output = File.Open(path, FileMode.CreateNew, FileAccess.Write);
                 JsonSerializer.Serialize(output, trace);
             }
+        }
+
+        private void CaptureMidnight(PlannerDockableVM panel, FrameworkElement root, TimeZoneInfo zone,
+            NightCalculator calculator, Dictionary<string, object> trace) {
+            var morning = new DateTime(2026, 1, 29);
+            panel.Planner.ShowWindow([calculator.Compute(NightFrame.NoonForMorning(morning, zone))]);
+            panel.Planner.SelectedDateForPicker = morning;
+            panel.Planner.SetScrub(750.75);
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            trace["nightEnding"] = panel.HeaderDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+            var atlas = (Button)root.FindName("AtlasTitleButton");
+            ((IInvokeProvider)new ButtonAutomationPeer(atlas)).Invoke();
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.That(panel.IsAtlasActive, Is.True);
+            static string Utc(DateTimeOffset instant) =>
+                instant.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+            static string Clock(DateTimeOffset instant, TimeZoneInfo zone) =>
+                TimeZoneInfo.ConvertTime(instant, zone).ToString("yyyy-MM-dd HH:mm zzz", CultureInfo.InvariantCulture);
+
+            trace["viewerOnEntry"] = Utc(panel.AtlasInstant);
+            // Read the same UTC fixture via the dock's Atlas time property. Planner itself snaps to hours.
+            panel.HeaderDate = new DateTime(2026, 1, 28);
+            panel.AtlasTimeForEditing = "23:30:45";
+            trace["selectedUtc"] = Utc(panel.AtlasInstant);
+            trace["pragueClock"] = Clock(panel.AtlasInstant, zone);
+            trace["utcClock"] = Clock(panel.AtlasInstant, TimeZoneInfo.Utc);
+            trace["viewerAfterApply"] = Utc(panel.AtlasInstant);
         }
 
         [TestCase("DATE", false)]
