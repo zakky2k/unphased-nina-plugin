@@ -139,7 +139,7 @@ internal static class LunarCacheImport {
     private static bool IsRaster(string name) =>
         Path.GetExtension(name).ToLowerInvariant() is ".jpg" or ".zlib" or ".gz" or ".tiles";
 
-    private static bool IsCacheFile(string name) {
+    internal static bool IsCacheFile(string name) {
         if (name == null) return false;
         string[] parts = name.Split('/');
         if (parts.Any(part => !FileName.IsMatch(part) || part.EndsWith('.') || DeviceName.IsMatch(part))) return false;

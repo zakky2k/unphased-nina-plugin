@@ -4,6 +4,7 @@ using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows;
 using Zakfo.Unphased.Features.atlas;
 
@@ -11,7 +12,10 @@ namespace Zakfo.Unphased.Features.planner;
 
 // Additional consent is required even if the basic stopwatch trace is enabled.
 internal sealed class DockEvidence {
-    internal record Identity(string Id, string Digest, string Photo, string Elevation);
+    internal record Identity(string Id, string Digest, string Photo, string Elevation,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Provenance CacheProvenance = null);
+    internal record Provenance(int Version, string InventoryId, string SourceManifestSha256,
+        string InstalledManifestSha256, string Photo, string Elevation, bool PayloadVerified);
     private record Selection(string Folder, bool Mars, Task<Identity> Initial);
     private readonly Dictionary<(int Generation, bool Mars), Selection> caches = new();
     private readonly List<object> frames = new();
@@ -47,13 +51,48 @@ internal sealed class DockEvidence {
             } else {
                 if (ids.Length != 1 || ids[0].Value.GetString() is not string value ||
                     !(Guid.TryParseExact(value, "N", out _) ||
-                      !mars && Regex.IsMatch(value, @"^recipe-[0-9]{8}-[0-9]{6}-[a-f0-9]{8}\z"))) return null;
+                      !mars && Regex.IsMatch(value, @"\A(?:recipe|nina|copernicus)-[0-9]{8}-[0-9]{6}-[a-f0-9]{8}\z"))) return null;
                 id = value;
             }
             string Layer(bool elevation) => mars ? null : LunarAtlasAssets.Selected(elevation, folder)?.Cache ?? "bundled";
-            return new(id, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
+            var identity = new Identity(id, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
                 Layer(false), Layer(true));
+            if (mars || !root.TryGetProperty("sourceManifestSha256", out var source)) return identity;
+            if (id == null || !id.Contains('-') || source.GetString() is not string sha ||
+                !Regex.IsMatch(sha, @"\A[a-f0-9]{64}\z") ||
+                root.EnumerateObject().GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
+                return null;
+            return identity with { CacheProvenance = new(1, id, sha, identity.Digest, identity.Photo, identity.Elevation, false) };
         } catch (Exception) { return null; }
+    }
+
+    // Hash only after the measured session. A matching ID alone cannot establish payload integrity.
+    internal static bool VerifyPayload(string folder, Identity expected) {
+        try {
+            if (expected?.CacheProvenance == null || Read(folder, false) != expected) return false;
+            using var stream = File.OpenRead(Path.Combine(folder, LunarImageCache.SetManifestName));
+            if (stream.Length is <= 0 or > 32 << 20) return false;
+            var bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+            if (Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant() != expected.Digest) return false;
+            using var doc = JsonDocument.Parse(bytes);
+            if (doc.RootElement.GetProperty("version").GetInt32() != 1) return false;
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var member in doc.RootElement.GetProperty("files").EnumerateArray()) {
+                var name = member.GetProperty("path").GetString();
+                if (member.EnumerateObject().Count() != 3 || !LunarCacheImport.IsCacheFile(name) || !names.Add(name))
+                    return false;
+                string path = Path.Combine(folder, name);
+                LunarCacheStorage.RejectLink(Path.GetDirectoryName(path));
+                LunarCacheStorage.RejectLink(path);
+                using var file = File.OpenRead(path);
+                if (file.Length != member.GetProperty("bytes").GetInt64() ||
+                    !String.Equals(Convert.ToHexString(SHA256.HashData(file)), member.GetProperty("sha256").GetString(),
+                        StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            return names.Count > 0 && (expected.Photo == "bundled" || names.Contains(expected.Photo))
+                && (expected.Elevation == "bundled" || names.Contains(expected.Elevation)) && Read(folder, false) == expected;
+        } catch (Exception) { return false; }
     }
 
     internal void Select(int generation, string moon, string mars) {
@@ -98,8 +137,11 @@ internal sealed class DockEvidence {
         foreach (var (key, selection) in caches) {
             var initial = await selection.Initial.ConfigureAwait(false);
             var final = Read(selection.Folder, selection.Mars);
+            var state = initial == null ? "missing" : initial == final ? "stable" : "changed";
+            if (state == "stable" && initial.CacheProvenance is { } proof && VerifyPayload(selection.Folder, initial))
+                initial = initial with { CacheProvenance = proof with { PayloadVerified = true } };
             inventory.Add(new { generation = key.Generation, body = key.Mars ? "Mars" : "Moon",
-                initial, state = initial == null ? "missing" : initial == final ? "stable" : "changed" });
+                initial, state });
         }
         var plugin = typeof(DockEvidence).Assembly;
         using var binary = File.OpenRead(plugin.Location);

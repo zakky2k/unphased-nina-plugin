@@ -8,6 +8,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using NUnit.Framework;
+using Zakfo.Unphased.Features.planner;
 using Zakfo.Unphased.Features.atlas;
 
 namespace Zakfo.Unphased.Tests.Features.atlas;
@@ -132,6 +133,56 @@ public sealed class LunarCacheImportTests {
                 Throws.TypeOf<IOException>().With.Message.Contains("needs recovery"));
             Assert.That(Directory.Exists(installed), Is.True);
         } finally { root.Delete(recursive: true); }
+    }
+
+    [Test, Explicit("Supply a private Atlas export and direct deployment under UNPHASED_MOON_ROUNDTRIP")]
+    public void AtlasExportMatchesDirectDeployment() {
+        var input = Environment.GetEnvironmentVariable("UNPHASED_MOON_ROUNDTRIP");
+        Assert.That(input, Is.Not.Null.And.Not.Empty);
+        var zip = Directory.GetFiles(Path.Combine(input, "exports"), "*.zip").Single();
+        var direct = Path.Combine(input, "direct");
+        var root = Directory.CreateTempSubdirectory();
+        try {
+            var installed = Path.Combine(root.FullName, "lunar-atlas");
+            LunarCacheImport.Install(zip, installed);
+            var identity = DockEvidence.Read(installed, false);
+            Assert.That(identity?.CacheProvenance, Is.Not.Null);
+            Assert.That(identity, Is.EqualTo(DockEvidence.Read(direct, false)));
+            Assert.That(DockEvidence.VerifyPayload(installed, identity), Is.True);
+            Assert.That(DockEvidence.VerifyPayload(direct, identity), Is.True);
+        } finally { root.Delete(true); }
+    }
+
+    [TestCase("recipe")]
+    [TestCase("copernicus")]
+    [TestCase("nina")]
+    public void MoonExportIdentitySurvivesInstallation(string prefix) {
+        var root = Directory.CreateTempSubdirectory();
+        try {
+            string folder = Path.Combine(root.FullName, "lunar-atlas");
+            string zip = Path.Combine(root.FullName, "cache.zip");
+            var id = prefix + "-20260128-080000-abcdef12";
+            var photo = "color-8k.jpg";
+            byte[] data = [42];
+            var manifest = JsonSerializer.SerializeToUtf8Bytes(new {
+                version = 1, label = "Compact", id, sourceManifestSha256 = new string('a', 64),
+                readerRequirements = new { layerRecipe = 1 },
+                files = new[] { new { path = photo, bytes = 1, sha256 = Convert.ToHexString(SHA256.HashData(data)) } }
+            });
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create)) {
+                using (var file = archive.CreateEntry("lunar-atlas/" + photo).Open()) file.Write(data);
+                using (var file = archive.CreateEntry("lunar-atlas/atlas-cache-set.json").Open()) file.Write(manifest);
+                using (var file = archive.CreateEntry("lunar-atlas/atlas-image-cache.json").Open())
+                    file.Write("""{"version":1,"label":"Compact","layers":[{"category":"base","id":"nasa-2019-8k","title":"NASA 8K","files":[{"path":"color-8k.jpg","bytes":1}]}]}"""u8);
+            }
+            LunarCacheImport.Install(zip, folder);
+            Assert.That(File.ReadAllBytes(Path.Combine(folder, LunarImageCache.SetManifestName)), Is.EqualTo(manifest));
+            var identity = DockEvidence.Read(folder, false);
+            Assert.That(identity.Id, Is.EqualTo(id));
+            Assert.That(DockEvidence.VerifyPayload(folder, identity), Is.True);
+            File.WriteAllBytes(Path.Combine(folder, photo), [43]);
+            Assert.That(DockEvidence.VerifyPayload(folder, identity), Is.False);
+        } finally { root.Delete(true); }
     }
 
     [TestCase("valid")]
