@@ -11,6 +11,28 @@ namespace Zakfo.Unphased.Tests.Features.planner;
 
 public partial class PlannerPanelWiringTests {
     [Test]
+    public void DockManifestUsesExactBytesAndRejectsAmbiguousIdentity() {
+        var dir = Directory.CreateTempSubdirectory();
+        try {
+            var path = Path.Combine(dir.FullName, LunarImageCache.SetManifestName);
+            Assert.That(DockEvidence.Read(dir.FullName, false), Is.Null);
+            var id = "recipe-20260128-080000-abcdef12";
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(new { id, label = "private label" });
+            File.WriteAllBytes(path, bytes);
+            var identity = DockEvidence.Read(dir.FullName, false);
+            Assert.That(identity.Id, Is.EqualTo(id));
+            Assert.That(identity.Digest, Is.EqualTo(Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant()));
+            File.AppendAllText(path, " ");
+            Assert.That(DockEvidence.Read(dir.FullName, false), Is.Not.EqualTo(identity));
+            File.WriteAllText(path, """{"id":"private name"}""");
+            Assert.That(DockEvidence.Read(dir.FullName, false), Is.Null);
+            File.WriteAllText(path, """{"id":"recipe-20260128-080000-abcdef12","id":"other"}""");
+            Assert.That(DockEvidence.Read(dir.FullName, false), Is.Null);
+        } finally { dir.Delete(true); }
+    }
+
+    [Test]
     public void DockIsolationDisarmAndReload() {
         var dir = Directory.CreateTempSubdirectory("dock-isolation-");
         var path = Environment.GetEnvironmentVariable("UNPHASED_DOCK_TRACE");
@@ -186,6 +208,23 @@ public partial class PlannerPanelWiringTests {
             Assert.That(records.Any(line => line.Contains("stale-apply")), Is.False);
             Assert.That(records.Any(line => line.Contains("current-utc")), Is.True);
             Assert.That(records.Any(line => line.Contains("unchanged")), Is.True);
+            if (Environment.GetEnvironmentVariable("UNPHASED_DOCK_PUBLIC_SITE") == "prague-v1") {
+                using var sidecar = JsonDocument.Parse(File.ReadAllBytes(Directory.GetFiles(root, "*.context.json").Single()));
+                var context = sidecar.RootElement;
+                Assert.That(context.GetProperty("incomplete").GetBoolean(), Is.False);
+                Assert.That(context.GetProperty("build").GetProperty("host").GetString(), Is.EqualTo("offscreen"));
+                Assert.That(context.GetProperty("frames").GetArrayLength(), Is.Positive);
+                Assert.That(context.GetProperty("inventory")[0].GetProperty("state").GetString(), Is.EqualTo("stable"));
+                foreach (var image in Directory.GetFiles(root, "*.png")) {
+                    using var stream = File.OpenRead(image);
+                    var bitmap = System.Windows.Media.Imaging.BitmapFrame.Create(stream);
+                    var pixel = new byte[4];
+                    bitmap.CopyPixels(new Int32Rect(0, 0, 1, 1), pixel, 4, 0);
+                    Assert.That(pixel[3], Is.EqualTo(255), "Viewport has a transparent layout margin");
+                }
+                Assert.That(context.GetProperty("captured").GetArrayLength(),
+                    Environment.GetEnvironmentVariable("UNPHASED_DOCK_IMAGES") == "1" ? Is.Positive : Is.Zero);
+            }
             using var footer = JsonDocument.Parse(records.Last());
             Assert.That(footer.RootElement.GetProperty("complete").GetBoolean());
         } finally {

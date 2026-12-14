@@ -189,7 +189,11 @@ internal sealed class DockTraceFile {
     internal volatile bool Failed;
     internal volatile bool Stop;
     internal Task Completion { get; }
-    internal DockTraceFile(string directory, int capacity = 2048, Task ready = null) {
+    internal DockEvidence Evidence { get; }
+    private readonly string session = Guid.NewGuid().ToString("N");
+    internal DockTraceFile(string directory, int capacity = 2048, Task ready = null, bool evidence = false) {
+        if (evidence) Evidence = new(directory, session,
+            Environment.GetEnvironmentVariable("UNPHASED_DOCK_IMAGES") == "1");
         queue = Channel.CreateBounded<DockEvent>(new BoundedChannelOptions(capacity) {
             SingleReader = true, AllowSynchronousContinuations = false
         });
@@ -207,7 +211,6 @@ internal sealed class DockTraceFile {
     }
     private async Task Write(string directory) {
         try {
-            var session = Guid.NewGuid().ToString("N");
             var path = Path.Combine(directory, "dock-" + session + ".jsonl");
             var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
             using (var stream = new StreamWriter(new FileStream(path + ".partial", FileMode.CreateNew,
@@ -232,6 +235,7 @@ internal sealed class DockTraceFile {
                     complete = dropped == 0 && !invalidClock }));
             }
             File.Move(path + ".partial", path);
+            if (Evidence != null) await Evidence.Finish(options).ConfigureAwait(false);
         } catch (Exception) {
             // Diagnostics must never propagate a writer failure into the dock or expose a path.
             Failed = true;

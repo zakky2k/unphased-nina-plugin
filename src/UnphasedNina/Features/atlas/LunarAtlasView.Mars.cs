@@ -13,7 +13,14 @@ namespace Zakfo.Unphased.Features.atlas;
 
 public partial class LunarAtlasView {
     private bool mars, switchingBody;
-    internal string MarsFolder { get; set; } = MarsCache.InstalledFolder;
+    private string marsFolder = MarsCache.InstalledFolder;
+    internal string MarsFolder {
+        get => marsFolder;
+        set {
+            marsFolder = value;
+            observer?.Evidence?.SelectMars(observer.Cache, value);
+        }
+    }
     private MarsRenderer marsRenderer;
     private readonly HashSet<string> hiddenMars = new();
     private readonly HashSet<string> hiddenVectors = new();

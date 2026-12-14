@@ -16,6 +16,7 @@ internal sealed class DockObserver : IDisposable {
     private int frame;
     private bool opened;
     internal DockTrace Trace { get; }
+    internal DockEvidence Evidence => file.Evidence;
     internal DockAction Current => Trace.Current;
     internal int Cache { get; private set; }
 
@@ -27,7 +28,8 @@ internal sealed class DockObserver : IDisposable {
             || path[1] != ':') return null;
         try {
             if (new DriveInfo(path[..3]).DriveType != DriveType.Fixed || !Directory.Exists(path)) return null;
-            return panel.Observation = new DockObserver(panel, new DockTraceFile(path));
+            return panel.Observation = new DockObserver(panel, new DockTraceFile(path, evidence:
+                Environment.GetEnvironmentVariable("UNPHASED_DOCK_PUBLIC_SITE") == "prague-v1"));
         } catch (Exception) {
             return null;
         }

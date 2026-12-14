@@ -173,22 +173,24 @@ namespace Zakfo.Unphased.Features.atlas {
         private static string SelectionPath(bool elevation) =>
             System.IO.Path.Combine(FolderPath, elevation ? "elevation-selected.txt" : "photo-selected.txt");
 
-        internal static NasaAsset? Selected(bool elevation) {
+        internal static NasaAsset? Selected(bool elevation) => Selected(elevation, FolderPath);
+
+        internal static NasaAsset? Selected(bool elevation, string folder) {
             var options = elevation ? ElevationOptions : PhotoOptions;
-            var selection = SelectionPath(elevation);
+            var selection = System.IO.Path.Combine(folder, elevation ? "elevation-selected.txt" : "photo-selected.txt");
             try {
                 using var file = File.Open(selection, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                 using var reader = new StreamReader(file);
                 var name = reader.ReadLine();
                 if (name == "bundled") return null;
-                var selected = options.FirstOrDefault(option => option.Cache == name && File.Exists(option.Path));
+                var selected = options.FirstOrDefault(option => option.Cache == name && File.Exists(System.IO.Path.Combine(folder, option.Cache)));
                 if (selected != null) return selected;
             } catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) {
                 // Earlier revisions did not persist a selection.
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
                 LunarRasterDiagnostics.Error("Unphased could not read the lunar atlas map selection.", ex);
             }
-            return options.LastOrDefault(option => File.Exists(option.Path));
+            return options.LastOrDefault(option => File.Exists(System.IO.Path.Combine(folder, option.Cache)));
         }
 
         internal static void Select(bool elevation, NasaAsset? option) {

@@ -1,0 +1,119 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+using System.Text.RegularExpressions;
+using System.IO;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Windows;
+using Zakfo.Unphased.Features.atlas;
+
+namespace Zakfo.Unphased.Features.planner;
+
+// Additional consent is required even if the basic stopwatch trace is enabled.
+internal sealed class DockEvidence {
+    internal record Identity(string Id, string Digest, string Photo, string Elevation);
+    private record Selection(string Folder, bool Mars, Task<Identity> Initial);
+    private readonly Dictionary<(int Generation, bool Mars), Selection> caches = new();
+    private readonly List<object> frames = new();
+    private readonly string directory;
+    private readonly string session;
+    private readonly bool remote = SystemParameters.IsRemoteSession;
+    internal bool Images { get; }
+    private bool incomplete;
+
+    internal DockEvidence(string directory, string session, bool images) {
+        this.directory = directory;
+        this.session = session;
+        Images = images;
+    }
+
+    internal static Identity Read(string folder, bool mars) {
+        try {
+            LunarCacheStorage.RejectLink(folder);
+            var file = Path.Combine(folder, mars ? MarsCache.ManifestName : LunarImageCache.SetManifestName);
+            LunarCacheStorage.RejectLink(file);
+            using var stream = File.OpenRead(file);
+            if (stream.Length is <= 0 or > 32 << 20) return null;
+            var bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+            using var doc = JsonDocument.Parse(bytes);
+            var ids = doc.RootElement.EnumerateObject().Where(p => p.NameEquals("id")).ToArray();
+            if (ids.Length != 1 || ids[0].Value.GetString() is not string id ||
+                !(Guid.TryParseExact(id, "N", out _) || !mars && Regex.IsMatch(id, @"^recipe-[0-9]{8}-[0-9]{6}-[a-f0-9]{8}\z"))) return null;
+            string Layer(bool elevation) => mars ? null : LunarAtlasAssets.Selected(elevation, folder)?.Cache ?? "bundled";
+            return new(id, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
+                Layer(false), Layer(true));
+        } catch (Exception) { return null; }
+    }
+
+    internal void Select(int generation, string moon, string mars) {
+        foreach (bool red in new[] { false, true }) {
+            string folder = red ? mars : moon;
+            caches[(generation, red)] = new(folder, red, Task.Run(() => Read(folder, red)));
+        }
+    }
+
+    internal void SelectMars(int generation, string folder) {
+        caches[(generation, true)] = new(folder, true, Task.Run(() => Read(folder, true)));
+    }
+
+    internal void Record(int action, int frame, int generation, bool mars, string folder, object context) {
+        if (frames.Count >= 8192) { incomplete = true; return; }
+        bool ready = caches.TryGetValue((generation, mars), out var cache) &&
+            cache.Folder == folder && cache.Initial.IsCompletedSuccessfully;
+        frames.Add(new { action, frame, ready, context });
+    }
+
+    internal void Lost() => incomplete = true;
+
+    private readonly List<Task<object>> captures = new();
+    private int imageBytes;
+    internal void SaveImage(int frame, byte[] png) {
+        var path = Path.Combine(directory, $"{session}-{frame}.png");
+        if (captures.Count >= 16 || imageBytes + png.Length > 48 << 20) return;
+        imageBytes += png.Length;
+        captures.Add(Task.Run<object>(() => {
+            try {
+                using (var stream = new FileStream(path + ".partial", FileMode.CreateNew)) stream.Write(png);
+                File.Move(path + ".partial", path);
+                return new { frame, digest = Convert.ToHexString(SHA256.HashData(png)).ToLowerInvariant() };
+            } catch (Exception) { return null; }
+        }));
+    }
+
+    // Called by the writer only after the UI producer is detached.
+    internal async Task Finish(JsonSerializerOptions options) {
+        var captured = (await Task.WhenAll(captures).ConfigureAwait(false)).Where(item => item != null).ToArray();
+        var inventory = new List<object>();
+        foreach (var (key, selection) in caches) {
+            var initial = await selection.Initial.ConfigureAwait(false);
+            var final = Read(selection.Folder, selection.Mars);
+            inventory.Add(new { generation = key.Generation, body = key.Mars ? "Mars" : "Moon",
+                initial, state = initial == null ? "missing" : initial == final ? "stable" : "changed" });
+        }
+        var plugin = typeof(DockEvidence).Assembly;
+        using var binary = File.OpenRead(plugin.Location);
+        var host = Assembly.GetEntryAssembly();
+        var hostName = host?.GetName().Name;
+        var version = host?.GetName().Version?.ToString();
+        var info = host?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        // Optional coarse operator declarations only. Never enumerate or serialize device identifiers.
+        string Class(string variable, params string[] allowed) {
+            var value = Environment.GetEnvironmentVariable(variable);
+            return allowed.Contains(value) ? value : "unknown";
+        }
+        var build = new {
+            host = string.Equals(hostName, "NINA", StringComparison.OrdinalIgnoreCase) ? "nina" : "offscreen", version,
+            channel = info?.Contains("nightly", StringComparison.OrdinalIgnoreCase) == true ? "nightly" : "unknown",
+            plugin = plugin.GetName().Version.ToString(),
+            sha256 = Convert.ToHexString(await SHA256.HashDataAsync(binary)).ToLowerInvariant(),
+            sessionType = remote ? "remote" : "local", adapter = Class("UNPHASED_DOCK_ADAPTER", "integrated", "discrete", "virtual", "software"),
+            driver = Class("UNPHASED_DOCK_DRIVER", "vendor", "basic", "remote")
+        };
+        var path = Path.Combine(directory, session + ".context.json");
+        using (var output = new FileStream(path + ".partial", FileMode.CreateNew))
+            await JsonSerializer.SerializeAsync(output, new { version = 1, session, build, inventory, frames, captured,
+                images = Images, incomplete }, options).ConfigureAwait(false);
+        File.Move(path + ".partial", path);
+    }
+}
