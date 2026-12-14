@@ -258,7 +258,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             ChooseViewMode(root, "Lunar Atlas");
             host.UpdateLayout();
             WaitForAtlas(() => atlas.Status.Text.Contains("observer location"), atlas);
-            var timeInput = Only<AtlasTimeBox>(root);
+            var timeInput = (AtlasTimeBox)root.FindName("AtlasUtcTimeInput");
             host.Width = 260;
             host.UpdateLayout();
             Assert.Multiple(() => {
@@ -1976,13 +1976,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             // N.I.N.A.'s business, not this panel's - so it is excluded before anything is
             // counted or measured.
             var buttons = Visual<ControlGroup>((WrapPanel)root.FindName("HeaderGroups"))
-                .Where(group => group.Status != null).SelectMany(Visual<Button>)
+                .Where(group => group.Status != null || Equals(group.Header, "TIME SCRUB")).SelectMany(Visual<Button>)
                 .Except(Visual<Button>(Only<DatePicker>(root)))
                 .ToList();
 
-            // Two night arrows, Tonight, three scrub buttons, three zoom buttons (`-`, `Fix`,
+            // Two night arrows, Tonight, five scrub buttons, three zoom buttons (`-`, `Fit`,
             // `+`), three palettes.
-            Assert.That(buttons, Has.Count.EqualTo(12));
+            Assert.That(buttons, Has.Count.EqualTo(14));
+            Assert.That(buttons.Count(b => ContentOf(b) is "− min" or "+ min"), Is.EqualTo(2));
             Assert.Multiple(() => {
                 Assert.That(buttons.Select(b => b.ActualHeight), Is.All.EqualTo(32.0),
                     "every button renders exactly 32 DIP tall, whatever is written in it");
@@ -1998,12 +1999,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             });
 
             // The two classes, and the one cluster that has no modifier relationship: the palette.
-            var modifiers = new[] { "\u2039", "\u203A", "-", "+", "< hr", "hr >" };
+            var modifiers = new[] { "− day", "+ day", "−", "+", "− hr", "+ hr", "− min", "+ min" };
             var central = new[] { "Tonight", "Fit", "off" };
             var trio = new[] { "Default", "Night", "Enhanced" };
             Assert.Multiple(() => {
-                Assert.That(buttons.Count(b => modifiers.Contains(ContentOf(b))), Is.EqualTo(6),
-                    "both night arrows, both zoom symbols, and both hour buttons are the modifier class");
+                Assert.That(buttons.Count(b => modifiers.Contains(ContentOf(b))), Is.EqualTo(8),
+                    "the day, zoom, hour and minute step buttons share the same width");
                 Assert.That(buttons.Count(b => central.Contains(ContentOf(b))), Is.EqualTo(3),
                     "and Tonight, Fit and the scrub on/off button are the central control of their cluster");
                 Assert.That(buttons.Count(b => trio.Contains(ContentOf(b))), Is.EqualTo(3));
@@ -2011,11 +2012,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 var modifierWidth = modifierButtons.First().ActualWidth;
                 Assert.That(modifierButtons.Select(b => Math.Round(b.ActualWidth, 2)).Distinct().ToList(),
                     Has.Count.EqualTo(1), "the modifier class renders one shared width in every cluster it appears in");
-                var hourLabel = Visual<TextBlock>(modifierButtons.Single(b => ContentOf(b) == "< hr"))
-                    .Single(t => t.Text == "< hr");
-                Assert.That(LabelWidth(hourLabel) + 10.0, Is.LessThanOrEqualTo(modifierWidth + 0.5),
-                    "the width reference, `< hr`, carries the 5 DIP minimum of side room");
-                Assert.That(LabelWidth(hourLabel) + 14.0, Is.GreaterThanOrEqualTo(modifierWidth + 0.5),
+                var requiredWidth = modifierButtons.Select(b => Visual<TextBlock>(b)
+                    .Single(t => t.Text == ContentOf(b))).Max(LabelWidth);
+                Assert.That(requiredWidth + 10.0, Is.LessThanOrEqualTo(modifierWidth + 0.5),
+                    "the longest label carries the 5 DIP minimum of side room");
+                Assert.That(modifierWidth, Is.LessThanOrEqualTo(requiredWidth + 14.5),
                     "and the reference is nothing wider than that 5 DIP a side plus chrome: the dead "
                     + "space of the old fixed 48 DIP boxes is gone, the one-character buttons wear this width too");
 
@@ -2129,7 +2130,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var root = Panel(panel);
             var buttons = Visual<Button>(root).Except(Visual<Button>(Only<DatePicker>(root))).ToList();
             var reset = buttons.Single(b => ContentOf(b) == "Fit");
-            var minus = buttons.Single(b => ContentOf(b) == "-");
+            var minus = buttons.Single(b => ContentOf(b) == "−");
             Assert.Multiple(() => {
                 Assert.That(reset.IsEnabled, Is.True, "at five nights there is something left to shrink");
                 Assert.That(reset.IsEnabled, Is.EqualTo(minus.IsEnabled), "and it is live exactly when `-` is");
@@ -2171,7 +2172,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             // The atlas colour seat lives in the same strip but is collapsed while this tab is
             // showing, so the planner grammar below counts the clusters this tab actually draws.
             var clusters = Visual<ControlGroup>((WrapPanel)root.FindName("HeaderGroups"))
-                .Where(g => g.IsVisible && g.Status != null).ToList();
+                .Where(g => g.IsVisible && (g.Status != null || Equals(g.Header, "TIME SCRUB"))).ToList();
+            var statusClusters = clusters.Where(g => g.Status != null).ToList();
             Assert.That(clusters, Has.Count.EqualTo(4), "one visible cluster per thing the planner header can change");
             var existingRed = Visual<TextBlock>(root)
                 .Single(t => TextSource(t) == "Planner.StatusText").Foreground;
@@ -2180,16 +2182,16 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(clusters.Select(g => (string)g.Header),
                     Is.EquivalentTo(new[] { "DATE", "ZOOM", "TIME SCRUB", "DISPLAY PALETTE" }),
                     "and each is captioned, so the arrows say what they step through");
-                Assert.That(clusters.Select(StatusBox).Select(b => b.ActualHeight).Distinct(),
+                Assert.That(statusClusters.Select(StatusBox).Select(b => b.ActualHeight).Distinct(),
                     Is.EquivalentTo(new[] { 26.0 }), "every readout box is the same 26 DIP tall");
-                Assert.That(clusters.Select(StatusBox).Select(b => b.BorderThickness.Left).Distinct(),
+                Assert.That(statusClusters.Select(StatusBox).Select(b => b.BorderThickness.Left).Distinct(),
                     Is.EquivalentTo(new[] { 1.0 }), "with the same thin outline, on all four");
-                Assert.That(clusters.Select(StatusBox).SelectMany(b => Visual<TextBox>(b))
+                Assert.That(statusClusters.Select(StatusBox).SelectMany(b => Visual<TextBox>(b))
                         .Select(t => t.Foreground).Distinct(),
                     Is.EquivalentTo(new[] { existingRed }),
                     "and their text is the colour of the panel's existing status line, which is the red "
                     + "the brief asks for - not a colour this plugin invented");
-                Assert.That(clusters.Select(StatusBox).SelectMany(b => Visual<TextBox>(b))
+                Assert.That(statusClusters.Select(StatusBox).SelectMany(b => Visual<TextBox>(b))
                         .Select(t => t.Focusable).Distinct(),
                     Is.EquivalentTo(new[] { false }),
                     "but the planner readouts stay plain: only the console's cursor box asks for the tab stop");
@@ -2206,7 +2208,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                         g.GetValue(ControlGroup.BorderBrushProperty)).Color).Distinct(),
                     Is.EquivalentTo(new[] { System.Windows.Media.Color.FromRgb(0x4F, 0xA3, 0xE0) }),
                     "and it resolves to the theme's ButtonBackgroundBrush, exactly as seeded");
-                Assert.That(clusters.Select(group => {
+                Assert.That(statusClusters.Select(group => {
                     var box = StatusBox(group);
                     return group.ActualHeight - box.TranslatePoint(new Point(0, box.ActualHeight), group).Y;
                 }), Is.All.EqualTo(4.0).Within(0.5), "each readout rests on its own frame's bottom inset");
@@ -2218,8 +2220,13 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     "the zoom box answers the zoom buttons");
                 Assert.That(Group(root, "DATE").Status, Is.EqualTo(panel.Planner.SelectedDateLabel),
                     "the date box answers the calendar and the arrows");
-                Assert.That(Group(root, "TIME SCRUB").Status, Is.EqualTo(panel.Planner.ScrubLabel),
-                    "the scrub box answers the hour buttons");
+                Assert.That(Group(root, "TIME SCRUB").Status, Is.Null);
+                Assert.That(StatusBox(Group(root, "TIME SCRUB")).IsVisible, Is.False);
+                var localClock = ((TextBlock)root.FindName("PlannerLocalClock")).Text;
+                if (panel.Planner.CanEditScrubTime)
+                    Assert.That(localClock, Does.StartWith("Local: " + panel.Planner.ScrubLabel + " (UTC"));
+                else
+                    Assert.That(localClock, Is.EqualTo("Local: —"));
                 Assert.That(Group(root, "DISPLAY PALETTE").Status, Is.EqualTo(panel.Planner.SchemeLabel),
                     "and the palette box answers the palette buttons");
             });

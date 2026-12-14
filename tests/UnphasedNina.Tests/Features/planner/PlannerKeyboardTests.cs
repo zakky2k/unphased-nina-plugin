@@ -106,18 +106,62 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             planner.SetScrub(20 * 60);
             var root = Panel(planner);
 
-            PressKey(root, root, Key.Down);
-            var morning = planner.SelectedNight.MorningDay;
             PressKey(root, root, Key.Up);
+            var morning = planner.SelectedNight.MorningDay;
+            PressKey(root, root, Key.Down);
 
             // Consumed, so WPF never gets the chance to walk the focus to another control,
             // and the scrub stays where it was while the night under it changes. The
-            // anchor date names the morning side, so Down lands on the 25/26 night.
+            // anchor date names the morning side, so Up lands on the 25/26 night.
             Assert.Multiple(() => {
                 Assert.That(morning, Is.EqualTo(new DateTime(2026, 11, 26)));
                 Assert.That(planner.SelectedNight.MorningDay, Is.EqualTo(new DateTime(2026, 11, 25)));
                 Assert.That(planner.ScrubMinutes, Is.EqualTo(20 * 60));
             });
+        }
+
+        [Test]
+        public void RoutedPointerReleaseKeepsTheExactMarkerWithoutChangingTheChart() {
+            host.Width = 560;
+            host.Height = 300;
+            var planner = PlannerFixture.WindowOfThreeNights();
+            var row = planner.SelectedNight;
+            var root = Panel(planner);
+            var chart = new PositionedChart();
+            chart.SetRow(row);
+            root.Children.Add(chart);
+            host.UpdateLayout();
+            Assert.That(chart.ActualWidth, Is.GreaterThan(0));
+            double span = row.Chart.FrameMinutes;
+
+            void Button(RoutedEvent route, double fraction) {
+                chart.Position = new Point(chart.ActualWidth * fraction, 50);
+                chart.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = route });
+            }
+            void Move(double fraction) {
+                chart.Position = new Point(chart.ActualWidth * fraction, 50);
+                chart.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseMoveEvent });
+            }
+
+            Button(UIElement.MouseLeftButtonDownEvent, .37);
+            Assert.That(chart.IsMouseCaptured, Is.True);
+            Assert.That(planner.ScrubMinutes, Is.EqualTo(span * .37).Within(.00001));
+            Move(.48);
+            Button(UIElement.MouseLeftButtonUpEvent, .53);
+            Move(.25);
+            Assert.That(chart.IsMouseCaptured, Is.False);
+            Assert.That(planner.ScrubMinutes, Is.EqualTo(span * .53).Within(.00001));
+
+            Button(UIElement.MouseLeftButtonDownEvent, .64);
+            Move(1.1);
+            Button(UIElement.MouseLeftButtonUpEvent, 1.1);
+            Assert.That(planner.ScrubMinutes, Is.EqualTo(span));
+            Assert.That(planner.SelectedNight, Is.SameAs(row));
+        }
+
+        private sealed class PositionedChart : NightChartControl {
+            public Point Position { get; set; }
+            protected override Point ScrubPointerPosition(MouseEventArgs e) => Position;
         }
 
         [Test]

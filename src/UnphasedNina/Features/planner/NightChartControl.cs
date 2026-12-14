@@ -571,26 +571,28 @@ namespace Zakfo.Unphased.Features.planner {
 
         /// <summary>The frame the chart is drawing: one night, or as many as the zoom reaches.</summary>
         private double SpanMinutes => row?.Chart.FrameMinutes ?? NightChartVM.OneNightMinutes;
+        protected virtual Point ScrubPointerPosition(MouseEventArgs e) => e.GetPosition(this);
 
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) {
             base.OnMouseLeftButtonDown(e);
             if (row == null) return;
             Focus();
-            if (OccultationAt(e.GetPosition(this)) is { } occurrence) {
+            var position = ScrubPointerPosition(e);
+            if (OccultationAt(position) is { } occurrence) {
                 ShowLunarOccultation(occurrence, activate: true);
                 e.Handled = true;
                 return;
             }
             dragMetrics = hookedPlanner?.MeasureScrub == true ? new DragMetrics() : null;
             CaptureMouse();
-            MoveMouseScrub(e.GetPosition(this).X, immediately: true);
+            MoveMouseScrub(position.X, immediately: true);
             if (!IsMouseCaptured) FinishMouseScrub();
             e.Handled = true;
         }
 
         protected override void OnMouseMove(MouseEventArgs e) {
             base.OnMouseMove(e);
-            if (IsMouseCaptured) MoveMouseScrub(e.GetPosition(this).X);
+            if (IsMouseCaptured) MoveMouseScrub(ScrubPointerPosition(e).X);
             else ShowLunarOccultation(OccultationAt(e.GetPosition(this)));
         }
 
@@ -608,7 +610,7 @@ namespace Zakfo.Unphased.Features.planner {
             base.OnMouseLeftButtonUp(e);
             if (IsMouseCaptured) {
                 CancelMouseScrub();
-                MoveMouseScrub(e.GetPosition(this).X, immediately: true);
+                MoveMouseScrub(ScrubPointerPosition(e).X, immediately: true);
                 ReleaseMouseCapture();
                 e.Handled = true;
             }
@@ -655,6 +657,8 @@ namespace Zakfo.Unphased.Features.planner {
             switch (e.Key) {
                 case Key.Left: StepScrub(-1); e.Handled = true; break;
                 case Key.Right: StepScrub(1); e.Handled = true; break;
+                case Key.Up when hookedPlanner != null: hookedPlanner.NextNight(); e.Handled = true; break;
+                case Key.Down when hookedPlanner != null: hookedPlanner.PrevNight(); e.Handled = true; break;
                 case Key.Home: SetScrubDirect(0); e.Handled = true; break;
                 case Key.End: SetScrubDirect(SpanMinutes); e.Handled = true; break;
                 case Key.Enter: e.Handled = OpenNextLunarOccultation(); break;

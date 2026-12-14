@@ -133,8 +133,8 @@ namespace Zakfo.Unphased.Features.planner {
             switch (e.Key) {
                 case Key.Left: planner.StepScrub(-1); break;
                 case Key.Right: planner.StepScrub(1); break;
-                case Key.Up: planner.PrevNight(); break;
-                case Key.Down: planner.NextNight(); break;
+                case Key.Up: planner.NextNight(); break;
+                case Key.Down: planner.PrevNight(); break;
                 case Key.Home: planner.SetScrub(0); break;
                 case Key.End: planner.SetScrub(planner.VisibleSpanMinutes); break;
                 case Key.Escape:

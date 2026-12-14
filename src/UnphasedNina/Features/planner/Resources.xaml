@@ -229,7 +229,7 @@
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding PrevNightCommand}"
-                            ToolTip="One day earlier"><TextBlock Text="&#8249;" Margin="5,0"/></Button>
+                            ToolTip="One day earlier"><TextBlock Text="− day" Margin="5,0"/></Button>
                         <DatePicker Grid.Column="2" Height="32" MinWidth="88" VerticalAlignment="Center"
                             SelectedDate="{Binding HeaderDate, Mode=TwoWay}"
                             ToolTip="{Binding DatePickerToolTip}"
@@ -239,7 +239,7 @@
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding NextNightCommand}"
-                            ToolTip="One day later"><TextBlock Text="&#8250;" Margin="5,0"/></Button>
+                            ToolTip="One day later"><TextBlock Text="+ day" Margin="5,0"/></Button>
                         <!-- The 5 DIP a side sits on the label TextBlock as a margin, not on the
                              Button as Padding: screenshots of the live dock proved N.I.N.A.'s
                              theme button template ignores Padding entirely (3, 8 and 10 DIP all
@@ -281,7 +281,7 @@
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             IsEnabled="{Binding CanZoomLess}"
                             Command="{Binding ZoomInCommand}"
-                            ToolTip="Decrease the zoom setting"><TextBlock Text="-" Margin="5,0"/></Button>
+                            ToolTip="Decrease the zoom setting"><TextBlock Text="−" Margin="5,0"/></Button>
                         <Button Grid.Column="2" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
@@ -300,11 +300,11 @@
                 </planner:ControlGroup>
 
                 <planner:ControlGroup Header="TIME SCRUB" planner:ControlGroupDock.GroupKey="TIME" Margin="0,0,12,6"
-                                      ToolTip="Step through the selected view by the hour. Atlas also accepts a UTC time."
+                                      ToolTip="Step time or enter a UTC time in the active view."
                                       IsExpanded="{Binding AtlasSettings.Groups.TIME, Mode=TwoWay}">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
-                            <Setter Property="Status" Value="{Binding Planner.ScrubLabel}"/>
+                            <Setter Property="Status" Value="{x:Null}"/>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsAtlasActive}" Value="True">
                                     <Setter Property="Status" Value="{Binding AtlasTimeLabel}"/>
@@ -312,7 +312,7 @@
                             </Style.Triggers>
                         </Style>
                     </planner:ControlGroup.Style>
-                    <Grid Height="34">
+                    <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="HeaderModifier"/>
                             <ColumnDefinition Width="4"/>
@@ -320,12 +320,17 @@
                             <ColumnDefinition Width="4"/>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="HeaderModifier"/>
                         </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="34"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
                         <Button Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding ScrubBackCommand}"
-                            ToolTip="One hour earlier"><TextBlock Text="&lt; hr" Margin="5,0"/></Button>
+                            ToolTip="One hour earlier"><TextBlock Text="− hr" Margin="5,0"/></Button>
                         <Grid Grid.Column="2" Height="32" MinWidth="56">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition/>
@@ -339,19 +344,68 @@
                                 Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}"
                                 Command="{Binding ScrubClearCommand}"
                                 ToolTip="Remove the scrub marker (also: Escape over the chart)"><TextBlock Text="off" Margin="5,0"/></Button>
-                            <atlas:AtlasTimeBox Grid.ColumnSpan="3" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                                Style="{DynamicResource {x:Type TextBox}}"
-                                AutomationProperties.Name="Atlas time in UTC"
-                                ToolTip="UTC time (HH:mm; seconds also accepted). Press Enter to apply."
-                                Text="{Binding AtlasTimeForEditing, Mode=TwoWay, ValidatesOnExceptions=True}"
-                                Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"/>
+                            <Border Grid.ColumnSpan="3" Height="30" Padding="5,0" CornerRadius="2" BorderThickness="1"
+                                Background="{DynamicResource SecondaryBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <TextBlock Text="UTC:" VerticalAlignment="Center" Margin="0,0,3,0"
+                                        Foreground="{DynamicResource PrimaryBrush}"/>
+                                    <atlas:AtlasTimeBox x:Name="AtlasUtcTimeInput" Width="56" Padding="0" BorderThickness="0"
+                                        TextAlignment="Center" VerticalContentAlignment="Center"
+                                        Foreground="{DynamicResource PrimaryBrush}" Background="Transparent"
+                                        CaretBrush="{DynamicResource PrimaryBrush}"
+                                        Style="{DynamicResource {x:Type TextBox}}"
+                                        AutomationProperties.Name="Atlas time in UTC"
+                                        ToolTip="UTC time (HH:mm; seconds also accepted). Press Enter to apply."
+                                        Text="{Binding AtlasTimeForEditing, Mode=TwoWay, ValidatesOnExceptions=True}"/>
+                                </StackPanel>
+                            </Border>
                         </Grid>
                         <Button Grid.Column="4" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding ScrubForwardCommand}"
-                            ToolTip="One hour later"><TextBlock Text="hr &gt;" Margin="5,0"/></Button>
+                            ToolTip="One hour later"><TextBlock Text="+ hr" Margin="5,0"/></Button>
+                        <TextBlock x:Name="PlannerLocalClock" Grid.Row="1" Grid.ColumnSpan="5"
+                                   Text="{Binding Planner.ScrubLocalClock}"
+                                   Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}}"
+                                   FontSize="12" Foreground="{DynamicResource SecondaryBrush}"
+                                   HorizontalAlignment="Center" Margin="0,4"/>
+                        <Button Grid.Row="2" Height="32" FontSize="13" FontWeight="SemiBold"
+                            Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}}"
+                            IsEnabled="{Binding Planner.CanEditScrubTime}"
+                            Foreground="{DynamicResource ButtonForegroundBrush}"
+                            Command="{Binding PreviousMinuteCommand}" ToolTip="One minute earlier">
+                            <TextBlock Text="− min" Margin="5,0"/>
+                        </Button>
+                        <Border x:Name="PlannerUtcField" Grid.Row="2" Grid.Column="2" Padding="4,0" Height="32"
+                                HorizontalAlignment="Center"
+                                Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}}"
+                                IsEnabled="{Binding Planner.CanEditScrubTime}"
+                                BorderThickness="1" CornerRadius="2" BorderBrush="{DynamicResource BorderBrush}"
+                                Background="{DynamicResource SecondaryBackgroundBrush}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="UTC:" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0"
+                                           Foreground="{DynamicResource PrimaryBrush}"/>
+                                <atlas:AtlasTimeBox Width="35" FontSize="12" Padding="0" BorderThickness="0"
+                                    TextAlignment="Center" VerticalContentAlignment="Center"
+                                    Foreground="{DynamicResource PrimaryBrush}"
+                                    Background="Transparent"
+                                    CaretBrush="{DynamicResource PrimaryBrush}"
+                                    AutomationProperties.Name="Planner time in UTC"
+                                    AutomationProperties.HelpText="{Binding Planner.ScrubUtcDate, StringFormat='UTC date {0}. Enter a time as HH:mm.'}"
+                                    ToolTip="{Binding Planner.ScrubUtcDate, StringFormat='UTC date {0}. Enter applies HH:mm. Escape cancels.'}"
+                                    Text="{Binding Planner.ScrubUtcTime, Mode=TwoWay, UpdateSourceTrigger=Explicit, ValidatesOnExceptions=True}"/>
+                            </StackPanel>
+                        </Border>
+                        <Button Grid.Row="2" Grid.Column="4" Height="32" FontSize="13" FontWeight="SemiBold"
+                            Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}}"
+                            IsEnabled="{Binding Planner.CanEditScrubTime}"
+                            Foreground="{DynamicResource ButtonForegroundBrush}"
+                            Command="{Binding NextMinuteCommand}" ToolTip="One minute later">
+                            <TextBlock Text="+ min" Margin="5,0"/>
+                        </Button>
                     </Grid>
                 </planner:ControlGroup>
 

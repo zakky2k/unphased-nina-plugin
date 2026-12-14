@@ -229,6 +229,7 @@ namespace Zakfo.Unphased.Features.planner {
             RaisePropertyChanged(nameof(SelectedDateLabel));
             if (markerChanged) RaisePropertyChanged(nameof(ScrubMinutes));
             if (markerChanged || clockChanged) RaisePropertyChanged(nameof(ScrubLabel));
+            if (markerChanged || rowChanged || clockChanged) NotifyScrubEditor();
             if (!rowChanged) return;
             RefreshOverlays();
             RefreshCustomHorizon();
@@ -363,6 +364,27 @@ namespace Zakfo.Unphased.Features.planner {
         public string ScrubLabel =>
             ScrubMinutes is double minutes && selectedNight != null ? selectedNight.Chart.ScrubTime(minutes) : "off";
 
+        public bool CanEditScrubTime => selectedNight != null && session.SelectedUtc.HasValue;
+        public string ScrubUtcDate => session.SelectedUtc?.UtcDateTime.ToString("yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        public string ScrubLocalClock => session.SelectedUtc is { } instant && selectedNight is { } night
+            ? PlannerClockText.Local(night.Payload.ClockTime(instant))
+            : "Local: —";
+        public string ScrubUtcTime {
+            get => session.SelectedUtc is { } instant ? PlannerClockText.UtcTime(instant) : "";
+            set {
+                if (!CanEditScrubTime) throw new InvalidOperationException("Select a chart time first.");
+                if (!TimeOnly.TryParseExact(value, "HH:mm", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var time))
+                    throw new FormatException("Enter a UTC time as HH:mm.");
+                ApplyScrub(session.EditUtcTime(time), exact: true);
+            }
+        }
+
+        public void StepScrubMinute(int direction) {
+            if (CanEditScrubTime) ApplyScrub(session.StepMinutes(direction), exact: true);
+        }
+
         /// <summary>Put the marker at a minute offset from local noon, snapped to the nearest whole hour.</summary>
         public void SetScrub(double minutes) => MoveScrub(NightChartVM.SnapToHour(minutes));
 
@@ -382,9 +404,9 @@ namespace Zakfo.Unphased.Features.planner {
 
         private void MoveScrub(double minutes) => ApplyScrub(session.SelectMinutes(minutes));
 
-        private void ApplyScrub(PlannerSession next) {
+        private void ApplyScrub(PlannerSession next, bool exact = false) {
             if (session.SelectedUtc == next.SelectedUtc) return;
-            if (ScrubMinutes is double before && next.SelectedMinutes is double after &&
+            if (!exact && ScrubMinutes is double before && next.SelectedMinutes is double after &&
                 System.Math.Abs(before - after) < 0.01) return;
             session = next;
             NotifyScrubChanged();
@@ -393,9 +415,16 @@ namespace Zakfo.Unphased.Features.planner {
         private void NotifyScrubChanged() {
             RaisePropertyChanged(nameof(ScrubMinutes));
             RaisePropertyChanged(nameof(ScrubLabel));
+            NotifyScrubEditor();
             UpdateOverlayLegendAltitudes();
         }
 
+        private void NotifyScrubEditor() {
+            RaisePropertyChanged(nameof(CanEditScrubTime));
+            RaisePropertyChanged(nameof(ScrubUtcDate));
+            RaisePropertyChanged(nameof(ScrubLocalClock));
+            RaisePropertyChanged(nameof(ScrubUtcTime));
+        }
         /// <summary>
         /// Show a window of already-computed single-night payloads at the current
         /// zoom. The compute path calls this on the UI thread; tests use it to drive

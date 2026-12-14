@@ -330,6 +330,9 @@ namespace Zakfo.Unphased.Features.planner {
         public IRelayCommand ScrubBackCommand => scrubBack ??= new RelayCommand(() => StepTime(-1), () => true);
         public IRelayCommand ScrubForwardCommand => scrubForward ??= new RelayCommand(() => StepTime(1), () => true);
         public IRelayCommand ScrubClearCommand => scrubClear ??= new RelayCommand(() => Planner.ClearScrub(), () => true);
+        private IRelayCommand previousMinute, nextMinute;
+        public IRelayCommand PreviousMinuteCommand => previousMinute ??= new RelayCommand(() => Planner.StepScrubMinute(-1));
+        public IRelayCommand NextMinuteCommand => nextMinute ??= new RelayCommand(() => Planner.StepScrubMinute(1));
 
         /// <summary>
         /// Chart frame length, one night (noon to noon, like the desktop planner) up to

@@ -58,15 +58,15 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             picker.SetCurrentValue(DatePicker.SelectedDateProperty, morning);
             Settle();
             trace["date.pick"] = Date();
-            Click("DATE", "\u203A");
+            Click("DATE", "+ day");
             trace["date.next"] = Date();
-            Click("DATE", "\u2039");
+            Click("DATE", "− day");
             trace["date.previous"] = Date();
 
-            trace["zoom.minimumDisabled"] = !Find("ZOOM", "-").IsEnabled && !Find("ZOOM", "Fit").IsEnabled;
+            trace["zoom.minimumDisabled"] = !Find("ZOOM", "−").IsEnabled && !Find("ZOOM", "Fit").IsEnabled;
             Click("ZOOM", "+");
             trace["zoom.increase"] = planner.ZoomNights;
-            Click("ZOOM", "-");
+            Click("ZOOM", "−");
             trace["zoom.decrease"] = planner.ZoomNights;
             for (int i = 1; i < 7; i++) Click("ZOOM", "+");
             trace["zoom.maximumDisabled"] = planner.ZoomNights == 7 && !Find("ZOOM", "+").IsEnabled;
@@ -74,9 +74,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             trace["zoom.reset"] = planner.ZoomNights;
 
             planner.SetScrub(420);
-            Click("TIME SCRUB", "hr >");
+            Click("TIME SCRUB", "+ hr");
             trace["time.forward"] = planner.ScrubMinutes;
-            Click("TIME SCRUB", "< hr");
+            Click("TIME SCRUB", "− hr");
             trace["time.back"] = planner.ScrubMinutes;
 
             DateTime Today() => TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, panel.AtlasSettings.ObservatoryTimeZone).Date;
@@ -84,12 +84,71 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Click("DATE", "Tonight");
             trace["date.tonight"] = picker.SelectedDate == planner.SelectedDateForPicker &&
                 (picker.SelectedDate == before || picker.SelectedDate == Today());
+            CheckPlannerTimeControls(panel, root, zone, calculator);
             CaptureMidnight(panel, root, zone, calculator, trace);
             if (Environment.GetEnvironmentVariable("UNPHASED_PLANNER_CONTROLS_OUTPUT") is { Length: > 0 } path) {
                 Assert.That(Path.IsPathFullyQualified(path), Is.True, "Planner controls output requires an absolute path.");
                 using var output = File.Open(path, FileMode.CreateNew, FileAccess.Write);
                 JsonSerializer.Serialize(output, trace);
             }
+        }
+
+        private void CheckPlannerTimeControls(PlannerDockableVM panel, FrameworkElement root, TimeZoneInfo zone,
+            NightCalculator calculator) {
+            var morning = new DateTime(2026, 1, 29);
+            var planner = panel.Planner;
+            planner.ShowWindow([calculator.Compute(NightFrame.NoonForMorning(morning, zone))]);
+            planner.SelectedDateForPicker = morning;
+            planner.SetMouseScrub(754);
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            var group = Group(root, "TIME SCRUB");
+            var input = Visual<AtlasTimeBox>(group).Single(box => box.IsVisible);
+            var next = Visual<Button>(group).Single(b => ContentOf(b) == "+ min");
+            var previous = Visual<Button>(group).Single(b => ContentOf(b) == "− min");
+            Assert.That(input.Text, Is.EqualTo("23:34"));
+            Assert.That(planner.ScrubUtcDate, Is.EqualTo("2026-01-28"));
+            var local = (TextBlock)root.FindName("PlannerLocalClock");
+            Assert.That(local.Text, Is.EqualTo("Local: 00:34 (UTC+01:00)"));
+            Assert.That(local.FontSize, Is.EqualTo(12));
+            Assert.That(local.Foreground, Is.EqualTo(root.FindResource("SecondaryBrush")));
+            Assert.That(input.TextAlignment, Is.EqualTo(TextAlignment.Center));
+            var field = (Border)root.FindName("PlannerUtcField");
+            Assert.That(field.Background, Is.EqualTo(root.FindResource("SecondaryBackgroundBrush")));
+            Assert.That(Visual<TextBlock>(field).Any(label => label.Text == "UTC:"), Is.True);
+            Assert.That(input.Foreground, Is.EqualTo(root.FindResource("PrimaryBrush")));
+            Assert.That(group.Status, Is.Null);
+            host.UpdateLayout();
+            var groupButtons = Visual<Button>(group).Where(b => b.IsVisible).ToArray();
+            double Center(FrameworkElement element) =>
+                element.TranslatePoint(new Point(element.ActualWidth / 2, 0), group).X;
+            Button Step(string label) => groupButtons.Single(b => ContentOf(b) == label);
+            Assert.Multiple(() => {
+                Assert.That(field.Padding.Left, Is.InRange(3d, 5d));
+                Assert.That(field.Padding.Right, Is.EqualTo(field.Padding.Left));
+                Assert.That(input.ActualWidth, Is.InRange(32d, 38d));
+                Assert.That(Center(Step("− hr")), Is.EqualTo(Center(previous)).Within(0.5));
+                Assert.That(Center(Step("off")), Is.EqualTo(Center(field)).Within(0.5));
+                Assert.That(Center(Step("+ hr")), Is.EqualTo(Center(next)).Within(0.5));
+            });
+            ((IInvokeProvider)new ButtonAutomationPeer(next)).Invoke();
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.That(input.Text, Is.EqualTo("23:35"));
+            ((IInvokeProvider)new ButtonAutomationPeer(previous)).Invoke();
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.That(input.Text, Is.EqualTo("23:34"));
+            input.SetCurrentValue(TextBox.TextProperty, "22:34");
+            input.GetBindingExpression(TextBox.TextProperty).UpdateSource();
+            Assert.That(planner.ScrubMinutes, Is.EqualTo(694));
+            foreach (var invalid in new[] { "24:00", "10:00" }) {
+                input.SetCurrentValue(TextBox.TextProperty, invalid);
+                input.GetBindingExpression(TextBox.TextProperty).UpdateSource();
+                Assert.That(Validation.GetHasError(input), Is.True);
+                Assert.That(planner.ScrubMinutes, Is.EqualTo(694));
+            }
+            input.GetBindingExpression(TextBox.TextProperty).UpdateTarget();
+            Assert.That(input.Text, Is.EqualTo("22:34"));
+            planner.ClearScrub();
+            Assert.That(input.IsEnabled, Is.False);
         }
 
         private void CaptureMidnight(PlannerDockableVM panel, FrameworkElement root, TimeZoneInfo zone,
