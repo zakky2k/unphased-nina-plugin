@@ -124,13 +124,27 @@ internal static class StandaloneNightPlanner {
         var warning = chart.PolarStop is { } stop
             ? $"The Sun has no sunset-to-sunrise window for the night ending {stop:yyyy-MM-dd} at this site."
             : null;
-        var times = chart.Samples?.Sun.Select(s => s.Time).ToArray() ?? [];
+        // Keep the shared night payload and its observing windows on the plugin grid.
+        // Sample only the available chart span, including the final local noon once.
+        int count = chart.Samples == null ? 0 : checked((int)chart.Interval.DurationMinutes + 1);
+        var times = new DateTimeOffset[count];
+        var moon = new double[count];
+        var moonIllumination = new double[count];
+        var calculator = new NightCalculator(site, zone);
+        for (int i = 0; i < count; i++) {
+            token.ThrowIfCancellationRequested();
+            times[i] = start.AddMinutes(i);
+            var sample = calculator.MoonAt(times[i]);
+            moon[i] = Math.Round(sample.Altitude, 3);
+            moonIllumination[i] = Math.Round(sample.IllumFraction, 4);
+        }
         double[] Sample(Func<AstroTime, Equatorial> equatorial) => times.Select(t => {
             token.ThrowIfCancellationRequested();
             var at = new AstroTime(t.UtcDateTime);
             var eq = equatorial(at);
             return Math.Round(Astronomy.Horizon(at, observer, eq.ra, eq.dec, Refraction.None).altitude, 3);
         }).ToArray();
+        var sun = Sample(at => Astronomy.Equator(Body.Sun, at, observer, EquatorEpoch.OfDate, Aberration.None));
         var tracks = planets.Select(body => new { name = body.ToString(), kind = "planet",
             altitudes = Sample(at => Astronomy.Equator(body, at, observer, EquatorEpoch.OfDate, Aberration.Corrected)) })
             .Concat(targets.Select(target => new { name = target.Name.Trim(), kind = "target",
@@ -145,9 +159,7 @@ internal static class StandaloneNightPlanner {
         return JsonSerializer.Serialize(new {
             date = morning, nights = session.Nights, timeZone = request.TimeZone, start, end, times,
             instant = session.SelectedUtc?.ToUnixTimeMilliseconds(), notice,
-            sun = chart.Samples?.Sun.Select(s => s.Altitude) ?? [],
-            moon = chart.Samples?.Moon.Select(s => s.Altitude) ?? [],
-            moonIllumination = chart.Samples?.Illumination.Select(s => s.Fraction) ?? [], tracks, phases,
+            sun, moon, moonIllumination, tracks, phases,
             events = chart.Days.SelectMany(d => d.Payload.Events).Where(e => e.Time <= end)
                 .Select(e => new { band = e.Band, edge = e.Edge, time = e.Time }),
             rows = chart.Days.Select(day => {
