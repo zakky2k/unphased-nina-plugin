@@ -33,6 +33,36 @@ public partial class PlannerPanelWiringTests {
     }
 
     [Test]
+    public void DeployedMoonRetainsDigestAndLayersWithoutInventoryId() {
+        var dir = Directory.CreateTempSubdirectory();
+        try {
+            var path = Path.Combine(dir.FullName, LunarImageCache.SetManifestName);
+            string[] layers = ["color-16k.jpg", "elevation-16.zlib"];
+            foreach (var layer in layers) File.WriteAllBytes(Path.Combine(dir.FullName, layer), [42]);
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(new {
+                version = 1, label = "not an identifier", files = layers.Select(name => new { path = name, bytes = 1 })
+            });
+            File.WriteAllBytes(path, bytes);
+            var expected = new DockEvidence.Identity(null, Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant(), layers[0], layers[1]);
+            Assert.That(DockEvidence.Read(dir.FullName, false), Is.EqualTo(expected));
+            File.AppendAllText(path, " ");
+            Assert.That(DockEvidence.Read(dir.FullName, false).Digest, Is.Not.EqualTo(expected.Digest));
+            File.WriteAllBytes(path, bytes);
+            File.WriteAllText(Path.Combine(dir.FullName, "photo-selected.txt"), "bundled");
+            Assert.That(DockEvidence.Read(dir.FullName, false), Is.EqualTo(expected with { Photo = "bundled" }));
+            File.WriteAllBytes(Path.Combine(dir.FullName, MarsCache.ManifestName), bytes);
+            Assert.That(DockEvidence.Read(dir.FullName, true), Is.Null);
+            foreach (var invalid in new[] { "{}", """{"version":1,"files":[]}""",
+                         """{"version":2,"files":[{}]}""", """{"version":1,"files":[{}],"id":null}""",
+                         """{"version":1,"files":[{}],"id":"private"}""" }) {
+                File.WriteAllText(path, invalid);
+                Assert.That(DockEvidence.Read(dir.FullName, false), Is.Null);
+            }
+        } finally { dir.Delete(true); }
+    }
+
+    [Test]
     public void DockIsolationDisarmAndReload() {
         var dir = Directory.CreateTempSubdirectory("dock-isolation-");
         var path = Environment.GetEnvironmentVariable("UNPHASED_DOCK_TRACE");

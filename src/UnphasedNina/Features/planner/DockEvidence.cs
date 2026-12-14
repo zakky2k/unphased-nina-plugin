@@ -37,9 +37,19 @@ internal sealed class DockEvidence {
             var bytes = new byte[stream.Length];
             stream.ReadExactly(bytes);
             using var doc = JsonDocument.Parse(bytes);
-            var ids = doc.RootElement.EnumerateObject().Where(p => p.NameEquals("id")).ToArray();
-            if (ids.Length != 1 || ids[0].Value.GetString() is not string id ||
-                !(Guid.TryParseExact(id, "N", out _) || !mars && Regex.IsMatch(id, @"^recipe-[0-9]{8}-[0-9]{6}-[a-f0-9]{8}\z"))) return null;
+            var root = doc.RootElement;
+            var ids = root.EnumerateObject().Where(p => p.NameEquals("id")).Take(2).ToArray();
+            string id = null;
+            if (ids.Length == 0) {
+                // A deployed Moon set may omit the inventory ID. Never derive it from a label or folder.
+                if (mars || !root.TryGetProperty("version", out var version) || version.GetInt32() != 1 ||
+                    !root.TryGetProperty("files", out var files) || files.GetArrayLength() == 0) return null;
+            } else {
+                if (ids.Length != 1 || ids[0].Value.GetString() is not string value ||
+                    !(Guid.TryParseExact(value, "N", out _) ||
+                      !mars && Regex.IsMatch(value, @"^recipe-[0-9]{8}-[0-9]{6}-[a-f0-9]{8}\z"))) return null;
+                id = value;
+            }
             string Layer(bool elevation) => mars ? null : LunarAtlasAssets.Selected(elevation, folder)?.Cache ?? "bundled";
             return new(id, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
                 Layer(false), Layer(true));
