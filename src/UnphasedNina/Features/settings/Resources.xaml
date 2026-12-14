@@ -62,7 +62,9 @@
                           ToolTip="Set the time zone used for Night Planner’s dates and chart clock. Lunar Atlas date and time use UTC."
                           ItemsSource="{Binding Settings.ObservatoryTimeZones}" TextSearch.TextPath="Value"
                           SelectedValuePath="Key" SelectedValue="{Binding Settings.ObservatoryTimeZoneId, Mode=TwoWay}"
-                          AutomationProperties.Name="Observatory time zone">
+                          AutomationProperties.Name="Observatory time zone"
+                          DropDownOpened="HookObservatoryTimeZonePopup"
+                          PreviewMouseWheel="ScrollObservatoryTimeZoneList">
                     <ComboBox.ItemTemplate>
                         <!--
                             The style below is explicit, so it replaces the theme's text style and its
