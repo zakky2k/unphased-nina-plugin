@@ -28,17 +28,6 @@ jobs:
         if: matrix.profile == 'dev.regression'
         with:
           global-json-file: global.json
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: developer-${{ matrix.profile }}
-          if-no-files-found: error
-          retention-days: 7
-          path: |
-            ${{ runner.temp }}/${{ matrix.profile }}/run-*/ci/manifest.json
-            ${{ runner.temp }}/${{ matrix.profile }}/run-*/ci/result.json
-            ${{ runner.temp }}/${{ matrix.profile }}/run-*/ci/summary.txt
-
   feature-checks:
     runs-on: windows-latest
     steps:
