@@ -120,27 +120,6 @@
                             <CheckBox x:Name="MarsBoundaries" AutomationProperties.Name="Tile boundaries" VerticalAlignment="Center" Margin="0,0,10,0"
                                       ToolTip="Outline regional layers from the installed Mars cache." Click="OnMarsBoundaries"/>
                         </StackPanel>
-                        <Border Style="{StaticResource AtlasSelectorFrame}">
-                            <Button x:Name="DisplayMode" Height="24" Padding="0"
-                                    Click="OnDisplayMode" AutomationProperties.Name="Display mode"
-                                    ToolTip="Choose Atlas, Photo or Globe view."><TextBlock Text="Display mode ▾" Margin="5,0"/></Button>
-                        </Border>
-                        <Border Style="{StaticResource AtlasSelectorFrame}">
-                            <Button x:Name="OverlayOptions" Height="24" Padding="0"
-                                    Click="OnOverlayOptions" AutomationProperties.Name="Overlays"
-                                    ToolTip="Show available, installed and active lunar overlays."><TextBlock Text="Overlays ▾" Margin="5,0"/></Button>
-                        </Border>
-                        <Border Style="{StaticResource AtlasSelectorFrame}">
-                            <Button x:Name="ImageCache" Height="24" Padding="0"
-                                    Click="OnImageCache" AutomationProperties.Name="Image Cache"
-                                    ToolTip="View the base photo, detail layers and elevation maps available offline."><TextBlock Text="Image Cache ▾" Margin="5,0"/></Button>
-                        </Border>
-                        <Border Style="{StaticResource AtlasSelectorFrame}">
-                            <Button x:Name="Orientation" Height="24" Padding="0" Click="OnOrientationMenu"
-                                    AutomationProperties.Name="Orientation" ToolTip="Choose Horizon Up or North Up.">
-                                <TextBlock Text="Orientation ▾" Margin="5,0"/>
-                            </Button>
-                        </Border>
                         <ComboBox x:Name="MarsTiles" MinWidth="140" Visibility="Collapsed" MaxDropDownHeight="300" Margin="0,0,8,0" SelectionChanged="OnMarsTile"
                                   ToolTip="Centre the globe on a prepared regional tile." AutomationProperties.Name="Go to Mars tile"/>
                         <Button x:Name="ResetAtlasOptions" Click="OnResetOptions" Padding="0,2"
@@ -151,6 +130,27 @@
                     <Border x:Name="SliderBox" BorderThickness="2" BorderBrush="{DynamicResource ButtonBackgroundBrush}"
                             Background="Transparent" CornerRadius="3" Padding="4,2" Margin="0,0,0,4">
                         <WrapPanel>
+                            <Border Style="{StaticResource AtlasSelectorFrame}">
+                                <Button x:Name="DisplayMode" Height="24" Padding="0"
+                                        Click="OnDisplayMode" AutomationProperties.Name="Display mode"
+                                        ToolTip="Choose Atlas, Photo or Globe view."><TextBlock Text="Display mode ▾" Margin="5,0"/></Button>
+                            </Border>
+                            <Border Style="{StaticResource AtlasSelectorFrame}">
+                                <Button x:Name="OverlayOptions" Height="24" Padding="0"
+                                        Click="OnOverlayOptions" AutomationProperties.Name="Overlays"
+                                        ToolTip="Show available, installed and active lunar overlays."><TextBlock Text="Overlays ▾" Margin="5,0"/></Button>
+                            </Border>
+                            <Border Style="{StaticResource AtlasSelectorFrame}">
+                                <Button x:Name="ImageCache" Height="24" Padding="0"
+                                        Click="OnImageCache" AutomationProperties.Name="Image Cache"
+                                        ToolTip="View the base photo, detail layers and elevation maps available offline."><TextBlock Text="Image Cache ▾" Margin="5,0"/></Button>
+                            </Border>
+                            <Border Style="{StaticResource AtlasSelectorFrame}">
+                                <Button x:Name="Orientation" Height="24" Padding="0" Click="OnOrientationMenu"
+                                        AutomationProperties.Name="Orientation" ToolTip="Choose Horizon Up or North Up.">
+                                    <TextBlock Text="Orientation ▾" Margin="5,0"/>
+                                </Button>
+                            </Border>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="Overlay Details" VerticalAlignment="Center" Margin="0,0,4,0"
                                            Foreground="{DynamicResource PrimaryBrush}"/>

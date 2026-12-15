@@ -377,6 +377,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     "FeatureDetail", "ShadowLevel", "ImageContrast", "ImageBrightness", "ImageSaturation",
                     "ColourPassthrough", "LuminosityPassthrough", "DetailPassthrough", "MarsColour", "AtlasLabelSize", "MarsSolScrub"
                 }), "every slider shares the box, with the Mars sol last");
+            var framedControls = ((WrapPanel)atlas.SliderBox.Child).Children.Cast<UIElement>().ToArray();
+            Assert.That(framedControls.Take(4).OfType<Border>().Select(frame => frame.Child),
+                Is.EqualTo(new[] { atlas.DisplayMode, atlas.OverlayOptions, atlas.ImageCache, atlas.Orientation }));
             Assert.That(atlas.Toolbar.Children[atlas.Toolbar.Children.Count - 1], Is.SameAs(atlas.ResetAtlasOptions));
             Assert.That(Visual<CheckBox>(atlas.Toolbar), Does.Contain(atlas.HighContrastLabels));
             Assert.That(Visual<CheckBox>(atlas.Toolbar), Does.Contain(atlas.MarsBoundaries));
@@ -1627,7 +1630,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(atlas.ImageContrast.IsVisible, Is.True);
             Assert.That(atlas.ImageCache.Visibility, Is.EqualTo(Visibility.Visible));
             Assert.That(ContentOf(atlas.ImageCache), Is.EqualTo("Image Cache ▾"));
-            Assert.That(Visual<Button>(atlas.Toolbar).Select(button => ((TextBlock)button.Content).Margin),
+            Assert.That(new[] { atlas.DisplayMode, atlas.OverlayOptions, atlas.ImageCache, atlas.Orientation }
+                    .Select(button => ((TextBlock)button.Content).Margin),
                 Is.All.EqualTo(new Thickness(5, 0, 5, 0)));
             atlas.ImageCache.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var imageCache = atlas.ImageCache.ContextMenu;
