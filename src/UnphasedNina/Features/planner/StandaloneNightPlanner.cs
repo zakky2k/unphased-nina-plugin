@@ -2,6 +2,7 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.Globalization;
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -15,10 +16,50 @@ namespace Zakfo.Unphased.Features.planner;
 internal static class StandaloneNightPlanner {
     private sealed record Target(string Name, double RaHours, double DecDegrees);
     private sealed record Request(string Date, int Nights, string TimeZone, double SiteLatitude, double SiteLongitude,
-        double SiteElevation, string[] Planets, Target[] Targets, Selection Session = null);
+        double SiteElevation, string[] Planets, Target[] Targets, Selection Session = null, HorizonRequest Horizon = null);
+    private sealed record HorizonRequest(string Reference, double[][] Points);
     private sealed record Selection(long Instant, Change[] Actions);
     private sealed record Change(int? Days, string Date, int? Nights, long? Tonight);
     private static readonly Body[] Planets = [Body.Mercury, Body.Venus, Body.Mars, Body.Jupiter, Body.Saturn, Body.Uranus, Body.Neptune];
+
+    private static object ProjectHorizon(HorizonRequest request, PlannerChartData chart, Site site,
+        Target[] targets, CancellationToken token) {
+        if (request == null || chart.Days.Count == 0) return null;
+        if (request.Points is not { Length: >= 2 and <= 2048 } || request.Points.Any(point =>
+                point is not { Length: 2 } || !double.IsFinite(point[0]) || !double.IsFinite(point[1])
+                || point[0] is < 0 or >= 360 || point[1] is < -90 or > 90)
+            || request.Points.Zip(request.Points.Skip(1)).Any(pair => pair.First[0] >= pair.Second[0]))
+            throw new InvalidDataException("Expected sorted, distinct horizon azimuths and valid altitudes.");
+        var points = request.Points.Select(point => (point[0], point[1])).ToArray();
+        var start = chart.Interval.StartUtc;
+        Func<double, (double, double)> track;
+        if (Enum.TryParse<Body>(request.Reference, out var body) && body.ToString() == request.Reference
+            && (body is Body.Sun or Body.Moon || Planets.Contains(body))) {
+            track = PlannerHorizon.ObserverTrack(site, start, body);
+        } else if (request.Reference?.StartsWith("target:", StringComparison.Ordinal) == true
+            && int.TryParse(request.Reference.AsSpan("target:".Length), NumberStyles.None, CultureInfo.InvariantCulture, out int index)
+            && index < targets.Length) {
+            var target = targets[index];
+            track = PlannerHorizon.ObserverTrack(site, start, target.RaHours, target.DecDegrees);
+        } else throw new InvalidDataException("Choose a valid horizon reference.");
+
+        var clock = Stopwatch.StartNew();
+        var last = chart.Days[^1];
+        double frameEnd = chart.Interval.DurationMinutes;
+        double windowEnd = last.Windows.Dark.Count == 0 ? frameEnd
+            : (last.Payload.FrameNoon - start).TotalMinutes + last.Windows.Dark[^1].End;
+        var samples = PlannerHorizon.Project(frameEnd, windowEnd, track, azimuth => PlannerHorizon.AltitudeAt(points, azimuth),
+            () => token.IsCancellationRequested);
+        token.ThrowIfCancellationRequested();
+        var rows = chart.Days.Select(day => {
+            double offset = (day.Payload.FrameNoon - start).TotalMinutes;
+            return new { darkMinutes = PlannerHorizon.ClearMinutes(samples, day.Windows.Dark, offset),
+                         moonlessMinutes = PlannerHorizon.ClearMinutes(samples, day.Windows.Moonless, offset) };
+        }).ToArray();
+        return new { reference = request.Reference, rows, projectionMs = clock.Elapsed.TotalMilliseconds,
+            samples = samples.TakeWhile(sample => sample.Minutes <= frameEnd)
+                .Select(s => new[] { s.Minutes, Math.Round(s.Azimuth, 4), Math.Round(s.Altitude, 4), Math.Round(s.Horizon, 4) }) };
+    }
 
     // Render once per server. The browser clips each disc to the current illuminated
     // portion so moving the time cursor never starts a helper or requests a new image.
@@ -159,7 +200,7 @@ internal static class StandaloneNightPlanner {
         return JsonSerializer.Serialize(new {
             date = morning, nights = session.Nights, timeZone = request.TimeZone, start, end, times,
             instant = session.SelectedUtc?.ToUnixTimeMilliseconds(), notice,
-            sun, moon, moonIllumination, tracks, phases,
+            sun, moon, moonIllumination, tracks, phases, horizon = ProjectHorizon(request.Horizon, chart, site, targets, token),
             events = chart.Days.SelectMany(d => d.Payload.Events).Where(e => e.Time <= end)
                 .Select(e => new { band = e.Band, edge = e.Edge, time = e.Time }),
             rows = chart.Days.Select(day => {

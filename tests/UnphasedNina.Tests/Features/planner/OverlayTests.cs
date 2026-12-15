@@ -71,18 +71,16 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
         [Test]
         public void ClearTimeCountsOnlyThePartsOfTheDarkWindowAboveTheHorizon() {
-            var samples = new[] { (0.0, 2.0), (10.0, -2.0), (20.0, 2.0) };
-            Assert.That(NightPlannerVM.TimeAboveHorizon(samples, 2, 18), Is.EqualTo(6));
-            Assert.That(NightPlannerVM.TimeAboveHorizon(samples, 6, 14), Is.Zero);
-            Assert.That(NightPlannerVM.TimeAboveHorizon(samples, 2, 4), Is.EqualTo(2));
-            Assert.That(NightPlannerVM.TimeAboveHorizon(samples, 10, 18), Is.EqualTo(3));
+            HorizonSample[] samples = [new(0, 0, 2, 0), new(10, 0, -2, 0), new(20, 0, 2, 0)];
+            Assert.That(PlannerHorizon.TimeAboveHorizon(samples, 2, 18), Is.EqualTo(6));
+            Assert.That(PlannerHorizon.TimeAboveHorizon(samples, 6, 14), Is.Zero);
+            Assert.That(PlannerHorizon.TimeAboveHorizon(samples, 2, 4), Is.EqualTo(2));
+            Assert.That(PlannerHorizon.TimeAboveHorizon(samples, 10, 18), Is.EqualTo(3));
         }
 
         [Test]
         public void HorizonReadoutInterpolatesAcrossNorthWithoutJumpingToSouth() {
-            var before = new NightPlannerVM.HorizonDirection(0, 358, 10, 4);
-            var after = new NightPlannerVM.HorizonDirection(5, 2, 20, 6);
-            var sample = NightPlannerVM.InterpolateHorizon(before, after, 2.5);
+            var sample = PlannerHorizon.SampleAt([new(0, 358, 10, 4), new(5, 2, 20, 6)], 2.5);
             Assert.Multiple(() => {
                 Assert.That(sample.Azimuth, Is.Zero);
                 Assert.That(sample.Altitude, Is.EqualTo(15));

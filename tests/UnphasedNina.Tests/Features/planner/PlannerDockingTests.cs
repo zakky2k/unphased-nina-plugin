@@ -2,7 +2,9 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using Moq;
+using NINA.Core.Model;
 using NINA.Core.Utility;
+using NINA.Profile.Interfaces;
 using NUnit.Framework;
 using System.Globalization;
 using System.IO;
@@ -13,6 +15,7 @@ using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Zakfo.Unphased.Core;
 using Zakfo.Unphased.Features.atlas;
@@ -25,7 +28,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         // Identify the controls by their visible groups and labels, independently of their commands.
         [Test]
         public void CapturePlannerControls() {
-            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            var profiles = ProfilesWithNoSite();
+            var panel = new PlannerDockableVM(profiles, new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
             var planner = panel.Planner;
             var morning = new DateTime(2026, 3, 29);
             var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Prague");
@@ -102,7 +106,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             trace["date.tonight"] = picker.SelectedDate == planner.SelectedDateForPicker &&
                 (picker.SelectedDate == before || picker.SelectedDate == Today());
             CheckPlannerTimeControls(panel, root, zone, calculator);
-            trace["surface.chartControls"] = ObserveChartElementControls(panel, root, Settle);
+            var chartControls = ObserveChartElementControls(panel, root, Settle);
+            trace["surface.chartControls"] = chartControls;
             OpenGroups(root, "DISPLAY PALETTE");
             var settings = panel.AtlasSettings;
             var originalColours = (settings.SunColor, settings.MoonColor, settings.HorizonColor);
@@ -131,6 +136,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Click("DISPLAY PALETTE", "Default");
                 (settings.SunColor, settings.MoonColor, settings.HorizonColor) = originalColours;
             }
+            trace["surface.horizon"] = ObserveHorizon(profiles, panel, root, calculator, zone, morning, Settle);
+            chartControls["horizon-reference"] = true;
             CaptureMidnight(panel, root, zone, calculator, trace);
             OpenGroups(root, "DISPLAY PALETTE");
             Settle();
@@ -145,6 +152,81 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 using var output = File.Open(path, FileMode.CreateNew, FileAccess.Write);
                 JsonSerializer.Serialize(output, trace);
             }
+        }
+
+        private object ObserveHorizon(IProfileService profiles, PlannerDockableVM panel, FrameworkElement root,
+            NightCalculator calculator, TimeZoneInfo zone, DateTime morning, Action settle) {
+            var planner = panel.Planner;
+            using var fixture = new StringReader("0 16\n40 45\n120 12\n180 8\n245 36\n290 13\n360 16");
+            var astro = new Mock<IAstrometrySettings>();
+            var horizon = CustomHorizon.FromReader_Standard(fixture);
+            astro.SetupGet(settings => settings.Horizon).Returns(() => horizon);
+            Mock.Get(profiles.ActiveProfile).SetupGet(profile => profile.AstrometrySettings).Returns(astro.Object);
+            Mock.Get(profiles).Raise(service => service.HorizonChanged += null, EventArgs.Empty);
+            planner.ShowWindow(Enumerable.Range(0, 7).Select(day =>
+                calculator.Compute(NightFrame.NoonForMorning(morning.AddDays(day), zone))).ToArray());
+            planner.SelectedDateForPicker = morning;
+            planner.SetZoom(1);
+            planner.AddFramingTarget(new FramingTarget("M31", "M31", .7123, 41.269, "GALXY"));
+            planner.SetMouseScrub(420);
+            OpenGroups(root, "CHART ELEMENTS");
+            var group = Group(root, "CHART ELEMENTS");
+            var toggle = Visual<CheckBox>(group).Single(box => Equals(box.Content, "Custom horizon"));
+            if (toggle.IsChecked != true) ((IToggleProvider)new CheckBoxAutomationPeer(toggle)).Toggle();
+            settle();
+            var picker = (ComboBox)root.FindName("HorizonReferencePicker");
+            Assert.That(picker.IsVisible && picker.IsEnabled, Is.True);
+            void WaitForProjection() {
+                Assert.That(SpinWait.SpinUntil(() => {
+                    settle();
+                    return planner.CustomHorizonDirections.Count >= 2;
+                }, 10000), Is.True, planner.HorizonStatus);
+            }
+            double[] Observe(string name) {
+                picker.SelectedItem = picker.Items.Cast<OverlayChoice>().Single(item => item.Name == name);
+                settle();
+                WaitForProjection();
+                var sample = PlannerHorizon.SampleAt(planner.CustomHorizonDirections, 420);
+                Assert.That(planner.CustomHorizonReadout(420), Does.StartWith(name + " · Az "));
+                return [sample.Azimuth, sample.Altitude, sample.Horizon, sample.Clearance,
+                    planner.HorizonClearDarkMinutes!.Value, planner.HorizonClearMoonlessMinutes!.Value];
+            }
+            void Capture(string name) {
+                if (Environment.GetEnvironmentVariable("UNPHASED_PLANNER_CONTROLS_OUTPUT") is not { Length: > 0 } path) return;
+                bool intro = panel.AtlasSettings.ShowStartupMessages;
+                try {
+                    panel.AtlasSettings.ShowStartupMessages = false;
+                    settle();
+                    var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth), (int)Math.Ceiling(root.ActualHeight),
+                        96, 96, PixelFormats.Pbgra32);
+                    bitmap.Render(root);
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    using var output = File.Create(Path.Combine(Path.GetDirectoryName(path)!, name + ".png"));
+                    encoder.Save(output);
+                } finally { panel.AtlasSettings.ShowStartupMessages = intro; }
+            }
+            var moon = Observe("Moon");
+            Capture("wpf-horizon-moon");
+            var m31 = Observe("M31");
+            Assert.That(m31[2], Is.Not.EqualTo(moon[2]));
+            planner.SetZoom(7);
+            WaitForProjection();
+            Assert.That(planner.HorizonClearDarkMinutes, Is.EqualTo(m31[4]));
+            var width = host.Width;
+            try {
+                host.Width = 680;
+                Capture("wpf-horizon-m31-seven-narrow");
+            } finally { host.Width = width; }
+            horizon = null;
+            Mock.Get(profiles).Raise(service => service.HorizonChanged += null, EventArgs.Empty);
+            settle();
+            Assert.That(picker.IsVisible, Is.False);
+            Assert.That(planner.CustomHorizonDirections, Is.Empty);
+            ((IToggleProvider)new CheckBoxAutomationPeer(toggle)).Toggle();
+            settle();
+            Mock.Get(profiles.ActiveProfile).SetupGet(profile => profile.AstrometrySettings).Returns((IAstrometrySettings)null);
+            return new { moon, m31, controls = true };
         }
 
         private Dictionary<string, bool> ObserveChartElementControls(PlannerDockableVM panel, FrameworkElement root,
