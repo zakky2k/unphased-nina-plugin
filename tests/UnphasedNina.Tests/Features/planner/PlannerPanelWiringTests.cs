@@ -373,8 +373,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             // Every toolbar slider shares one framed box, and the shadow slider reads out its
             // strength: the percent, with Off at one end and Full at the other.
             Assert.That(Visual<Slider>(atlas.SliderBox).Select(s => s.Name),
-                Is.EquivalentTo(new[] { "FeatureDetail", "ShadowLevel", "ImageContrast", "ImageBrightness", "ImageSaturation" }),
-                "detail, shadow and photo-tone sliders share the slider box");
+                Is.EqualTo(new[] {
+                    "FeatureDetail", "ShadowLevel", "ImageContrast", "ImageBrightness", "ImageSaturation",
+                    "ColourPassthrough", "LuminosityPassthrough", "DetailPassthrough", "MarsColour", "AtlasLabelSize", "MarsSolScrub"
+                }), "every slider shares the box, with the Mars sol last");
+            Assert.That(atlas.Toolbar.Children[atlas.Toolbar.Children.Count - 1], Is.SameAs(atlas.ResetAtlasOptions));
+            Assert.That(Visual<CheckBox>(atlas.Toolbar), Does.Contain(atlas.HighContrastLabels));
+            Assert.That(Visual<CheckBox>(atlas.Toolbar), Does.Contain(atlas.MarsBoundaries));
+            Assert.That(Visual<ComboBox>(atlas.Toolbar), Does.Contain(atlas.MarsTiles));
             Assert.That(atlas.ImageBrightness.Value, Is.Zero);
             Assert.That(atlas.ImageSaturation.Value, Is.EqualTo(1));
             Assert.That(atlas.SliderBox.BorderThickness, Is.EqualTo(new System.Windows.Thickness(2)),
