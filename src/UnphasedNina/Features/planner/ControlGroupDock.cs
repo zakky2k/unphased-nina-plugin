@@ -105,6 +105,9 @@ namespace Zakfo.Unphased.Features.planner {
             if (GetGroupKey(element) is { } key) groups.Add(key, element);
         }
 
+        internal bool IsRegisteredGroup(FrameworkElement element) =>
+            GetGroupKey(element) is { } key && groups.TryGetValue(key, out var registered) && registered == element;
+
         private void LimitDockSizes() {
             foreach (var (side, dock) in docks) {
                 if (IsVertical(side))
@@ -177,8 +180,7 @@ namespace Zakfo.Unphased.Features.planner {
         internal bool BeginDocking(ControlGroup group, Point position) {
             if (drag != null || docks.Count != 10) return false;
             for (DependencyObject node = group; node != null && node != this; node = GetVisualParent(node)) {
-                if (node is FrameworkElement { Parent: Panel parent } element && GetGroupKey(element) is { } key &&
-                    groups.TryGetValue(key, out var registered) && registered == element) {
+                if (node is FrameworkElement { Parent: Panel parent } element && IsRegisteredGroup(element)) {
                     drag = new Drag(element, parent, parent.Children.IndexOf(element), position);
                     return true;
                 }

@@ -2,12 +2,18 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using NUnit.Framework;
+using Moq;
+using NINA.Profile.Interfaces;
 using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using System.Threading;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Zakfo.Unphased.Core;
 using Zakfo.Unphased.Features.planner;
+using Zakfo.Unphased.Features.settings;
 
 namespace Zakfo.Unphased.Tests.Features.planner {
     /// <summary>
@@ -137,6 +143,112 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(paths, Has.Count.EqualTo(3));
             foreach (var path in paths) Assert.That(new System.IO.FileInfo(path).Length, Is.GreaterThan(2000));
             TestContext.Progress.WriteLine(string.Join(System.Environment.NewLine, paths));
+        }
+
+        [Test]
+        public void RenderPragueAnnotationEvidence() {
+            string directory = Environment.GetEnvironmentVariable("UNPHASED_PLANNER_ANNOTATION_OUTPUT")
+                ?? Path.Combine(TestEnvironment.Root, "planner-annotations");
+            Assert.That(Path.IsPathFullyQualified(directory), Is.True);
+            Directory.CreateDirectory(directory);
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Prague");
+            var observations = new List<object>();
+            foreach (var (morning, count, duration) in new[] {
+                (new DateOnly(2026, 3, 29), 1, 1380), (new DateOnly(2026, 10, 23), 7, 10140)
+            }) {
+                var chartData = PlannerChart.Calculate(new PlannerSession(morning, zone, count), new Site(50.0755, 14.4378));
+                Assert.That(chartData.Days.Count, Is.EqualTo(count));
+                var utc = TimeZoneInfo.ConvertTimeToUtc(morning.AddDays(-1).ToDateTime(new TimeOnly(22, 30)), zone);
+                var settings = pump.Invoke(() => {
+                    var service = new Mock<IProfileService>();
+                    var profile = new Mock<IProfile>();
+                    profile.SetupGet(p => p.PluginSettings).Returns(new NINA.Profile.PluginSettings());
+                    service.SetupGet(s => s.ActiveProfile).Returns(profile.Object);
+                    return new PluginSettings(service.Object);
+                });
+                try {
+                    var planner = pump.Invoke(() => {
+                        var vm = new NightPlannerVM(settings);
+                        vm.ShowWindow(chartData.Days.Select(d => d.Payload).ToArray());
+                        vm.SelectedDateForPicker = morning.ToDateTime(TimeOnly.MinValue);
+                        vm.SetZoom(count);
+                        vm.Planets.Single(p => p.Name == "Venus").Enabled = true;
+                        vm.Planets.Single(p => p.Name == "Mars").Enabled = true;
+                        vm.AddFramingTarget(new FramingTarget("Target 1", "Target 1", 4.055, 36.42));
+                        vm.SetMouseScrub((utc - vm.SelectedNight.Payload.FrameNoon).TotalMinutes);
+                        return vm;
+                    });
+                    Assert.That(SpinWait.SpinUntil(() => pump.Invoke(() => planner.OverlayTracks.Count == 3), 10000),
+                        Is.True, "All three overlay tracks must settle before rendering.");
+                    pump.Invoke(() => {
+                        Assert.That(planner.SelectedNight.Chart.FrameMinutes, Is.EqualTo(duration));
+                        var chart = new AnnotationProbe { DataContext = planner };
+                        chart.SetRow(planner.SelectedNight);
+                        foreach (var (width, height) in new[] { (1200, 460), (420, 330) }) {
+                            chart.Measure(new Size(width, height));
+                            chart.Arrange(new Rect(0, 0, width, height));
+                            chart.UpdateLayout();
+                            var drawing = chart.Paint();
+                            var labels = DisplayedLabels(drawing).ToArray();
+                            foreach (string value in new[] { "90°", "0°", "-6°", "-12°", "-18°" })
+                                Assert.That(labels.Count(text => text == value), Is.EqualTo(2),
+                                    $"Dual altitude axis at {width}: {value} in {string.Join(" | ", labels)}");
+                            Assert.That(labels, Does.Contain("12:00"), "The first tick is site-local noon.");
+                            Assert.That(labels, Does.Contain("sun altitude").And.Contain("moon altitude"), "WPF plot legend");
+                            if (width == 1200)
+                                foreach (var label in new[] { "sunrise", "sunset", "moonrise", "moonset", "Moon" })
+                                    Assert.That(labels, Does.Contain(label));
+
+                            string path = Path.Combine(directory, $"wpf-{count}n-{width}.png");
+                            var visual = new DrawingVisual();
+                            using (var context = visual.RenderOpen()) context.DrawDrawing(drawing);
+                            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+                            bitmap.Render(visual);
+                            var encoder = new PngBitmapEncoder();
+                            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                            using (var file = File.Create(path)) encoder.Save(file);
+                            Assert.That(new FileInfo(path).Length, Is.GreaterThan(2000));
+                            observations.Add(new { morning, count, width, height, duration, utc, labels });
+                        }
+                        planner.ChartElementOptions.Single(option => option.Element == ChartElements.MoonAltitude).Enabled = false;
+                        Assert.That(Labels(chart.Paint()), Does.Not.Contain("moon altitude"));
+                        planner.ClearScrub();
+                        Assert.That(Labels(chart.Paint()), Does.Not.Contain("Moon").And.Not.Contain("Target 1"));
+                    });
+                } finally {
+                    pump.Invoke(() => settings.Dispose());
+                }
+            }
+            File.WriteAllText(Path.Combine(directory, "wpf-annotations.json"), JsonSerializer.Serialize(observations,
+                new JsonSerializerOptions { WriteIndented = true }));
+            TestContext.Progress.WriteLine(directory);
+        }
+
+        private static IEnumerable<string> Labels(Drawing drawing) {
+            if (drawing is GlyphRunDrawing text && text.GlyphRun.Characters is { } chars)
+                yield return new string(chars.ToArray());
+            if (drawing is DrawingGroup group)
+                foreach (var label in group.Children.SelectMany(Labels)) yield return label;
+        }
+
+        private static IEnumerable<string> DisplayedLabels(Drawing drawing) {
+            // WPF can put the minus and digits in separate glyph runs. Rejoin negative
+            // altitude chips so the evidence reflects the text the chart actually shows.
+            var runs = Labels(drawing).ToArray();
+            for (int i = 0; i < runs.Length; i++) {
+                if (runs[i] is "-" or "−" && i + 1 < runs.Length && runs[i + 1].EndsWith('°'))
+                    yield return "-" + runs[++i];
+                else
+                    yield return runs[i];
+            }
+        }
+
+        private sealed class AnnotationProbe : NightChartControl {
+            public DrawingGroup Paint() {
+                var drawing = new DrawingGroup();
+                using (var dc = drawing.Open()) OnRender(dc);
+                return drawing;
+            }
         }
 
         private string Paint(IReadOnlyList<NightPayload> slice,

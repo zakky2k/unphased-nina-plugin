@@ -35,6 +35,22 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var root = Panel(panel);
             OpenGroups(root, "DATE", "ZOOM", "TIME SCRUB");
             var trace = new Dictionary<string, object>();
+            var dock = (ControlGroupDock)root.FindName("PlannerView");
+            var atlas = (LunarAtlasView)root.FindName("AtlasView");
+            var options = (FrameworkElement)root.FindName("AtlasOptionsSlot");
+            object[] ObserveToolGroups() => Visual<ControlGroup>(root).Where(group => group.IsVisible)
+                .Select(group => {
+                    var hostGroup = ReferenceEquals(group, atlas.Options) ? options : (FrameworkElement)group;
+                    var id = ControlGroupDock.GetGroupKey(hostGroup) switch {
+                        "CHART" => "chart-elements",
+                        "ATLAS_OPTIONS" => "options",
+                        { } key => key.ToLowerInvariant(),
+                        _ => group.Header?.ToString()?.Trim().ToLowerInvariant() ?? "(unnamed)"
+                    };
+                    return new { id, docked = dock.IsRegisteredGroup(hostGroup) };
+                }).ToArray();
+            var groups = new Dictionary<string, object[]> { ["planner"] = ObserveToolGroups() };
+            trace["surface.toolGroups"] = groups;
 
             void Settle() {
                 host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
@@ -85,11 +101,139 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             trace["date.tonight"] = picker.SelectedDate == planner.SelectedDateForPicker &&
                 (picker.SelectedDate == before || picker.SelectedDate == Today());
             CheckPlannerTimeControls(panel, root, zone, calculator);
+            trace["surface.chartControls"] = ObserveChartElementControls(panel, root, Settle);
             CaptureMidnight(panel, root, zone, calculator, trace);
+            OpenGroups(root, "DISPLAY PALETTE");
+            Settle();
+            Assert.That(panel.AtlasConsoleTitle, Is.EqualTo("LUNAR CONSOLE"));
+            groups["moon"] = ObserveToolGroups();
+            atlas.SwitchBody(true);
+            Settle();
+            Assert.That(panel.AtlasConsoleTitle, Is.EqualTo("MARS CONSOLE"));
+            groups["mars"] = ObserveToolGroups();
             if (Environment.GetEnvironmentVariable("UNPHASED_PLANNER_CONTROLS_OUTPUT") is { Length: > 0 } path) {
                 Assert.That(Path.IsPathFullyQualified(path), Is.True, "Planner controls output requires an absolute path.");
                 using var output = File.Open(path, FileMode.CreateNew, FileAccess.Write);
                 JsonSerializer.Serialize(output, trace);
+            }
+        }
+
+        private Dictionary<string, bool> ObserveChartElementControls(PlannerDockableVM panel, FrameworkElement root,
+            Action settle) {
+            const string caption = "CHART ELEMENTS";
+            var group = Group(root, caption);
+            var planner = panel.Planner;
+            var preset = planner.ChartVisibility;
+            var defaults = panel.AtlasSettings.ChartDefaults;
+            var original = preset.Value;
+            var originalDefaults = defaults.Value;
+            OpenGroups(root, caption);
+            var observed = new Dictionary<string, bool>();
+            var switches = new Dictionary<string, (CheckBox Control, ChartElementToggle Option)>();
+            try {
+                foreach (var box in Visual<CheckBox>(group).Where(box => box.IsVisible)) {
+                    var binding = box.GetBindingExpression(CheckBox.IsCheckedProperty)?.ParentBinding.Path.Path;
+                    if (binding == "Planner.MeasureScrub") {
+                        observed.Add("measure-scrub", box.IsEnabled);
+                        continue;
+                    }
+                    if (box.DataContext is ChartElementGroup row) {
+                        var body = row.Name switch { "Planets" => "planet", "Deep sky" => "target",
+                            _ => row.Name.ToLowerInvariant() };
+                        switch (binding) {
+                            case "Curve.Enabled": switches.Add(body + "-curve", (box, row.Curve)); break;
+                            case "Glyph.Enabled": switches.Add(body + "-glyph", (box, row.Glyph)); break;
+                            case "Label.Enabled": switches.Add(body + "-label", (box, row.Label)); break;
+                            default: Assert.Fail($"Unexpected binding on {row.Name} chart switch: {binding}"); break;
+                        }
+                    } else if (box.DataContext is ChartElementToggle option && binding == "Enabled") {
+                        switches.Add(option.Name.ToLowerInvariant(), (box, option));
+                    } else {
+                        var choice = binding switch {
+                            "Planner.ShowCustomHorizon" => ("custom-horizon", preset.CustomHorizon),
+                            "Planner.ChartVisibility.LunarOccultations.Enabled" => ("lunar-occultations", preset.LunarOccultations),
+                            "Planner.ChartVisibility.DeepSkyProximity.Enabled" => ("deep-sky-proximity", preset.DeepSkyProximity),
+                            _ => throw new AssertionException($"Unexpected Chart Elements switch binding: {binding}")
+                        };
+                        switches.Add(choice.Item1, (box, choice.Item2));
+                    }
+                }
+
+                void Toggle(string id) {
+                    var (control, option) = switches[id];
+                    bool before = option.Enabled;
+                    Assert.That(control.IsChecked, Is.EqualTo(before), id);
+                    ((IToggleProvider)new CheckBoxAutomationPeer(control)).Toggle();
+                    settle();
+                    Assert.That(option.Enabled, Is.EqualTo(!before), id);
+                    Assert.That(control.IsChecked, Is.EqualTo(!before), id);
+                }
+
+                foreach (var (id, (control, _)) in switches) {
+                    observed.Add(id, control.IsEnabled);
+                    Toggle(id);
+                    Toggle(id);
+                }
+
+                var horizon = (ComboBox)root.FindName("HorizonReferencePicker");
+                Assert.That(horizon.GetBindingExpression(ComboBox.SelectedItemProperty)?.ParentBinding.Path.Path,
+                    Is.EqualTo("Planner.HorizonReference"));
+                if (!preset.CustomHorizon.Enabled) Toggle("custom-horizon");
+                Assert.That(planner.HasCustomHorizon, Is.False, "The isolated no-site profile has no horizon file.");
+                Assert.That(horizon.IsVisible, Is.False, "A horizon reference requires a custom horizon.");
+                observed.Add("horizon-reference", false);
+
+                Button Find(string id) => Visual<Button>(group).Single(button =>
+                    button.IsVisible && string.Equals(ContentOf(button), id, StringComparison.OrdinalIgnoreCase));
+                void Click(string id) {
+                    var button = Find(id);
+                    observed.Add(id, button.IsEnabled);
+                    Assert.That(button.IsEnabled, Is.True, id);
+                    ((IInvokeProvider)new ButtonAutomationPeer(button)).Invoke();
+                    settle();
+                }
+
+                if (preset.LunarOccultations.Enabled) Toggle("lunar-occultations");
+                Click("all");
+                Assert.That(preset.Value, Is.EqualTo(ChartElements.All & ~ChartElements.LunarOccultations),
+                    "All leaves experimental occultations off.");
+                var findOccultation = (Button)root.FindName("FindOccultation");
+                Assert.That(findOccultation.Command, Is.SameAs(planner.FindOccultationCommand));
+                observed.Add("find-occultation", findOccultation.IsVisible && findOccultation.IsEnabled);
+                Click("none");
+                Assert.That(preset.Value, Is.EqualTo(ChartElements.None));
+                Assert.That(findOccultation.IsVisible, Is.False, "Search is hidden when both alerts are off.");
+                defaults.Value = ChartElements.SunAltitude | ChartElements.Moonset;
+                Click("default");
+                Assert.That(preset.Value, Is.EqualTo(defaults.Value), "Default uses saved choices.");
+                foreach (var (control, option) in switches.Values)
+                    Assert.That(control.IsChecked, Is.EqualTo(option.Enabled), option.Name);
+
+                var print = Find("print");
+                observed.Add("print", print.IsEnabled && print.CommandParameter is NightChartControl { Row: not null });
+                Assert.That(observed["print"], Is.True, "Print is available for the displayed chart.");
+                // Verify the live menu routes without opening an OS print dialog.
+                ((IInvokeProvider)new ButtonAutomationPeer(print)).Invoke();
+                settle();
+                var menu = PresentationSource.CurrentSources.OfType<PresentationSource>()
+                    .Select(source => source.RootVisual).OfType<DependencyObject>()
+                    .SelectMany(visual => Visual<ContextMenu>(visual))
+                    .Single(menu => menu.IsOpen && ReferenceEquals(menu.PlacementTarget, print));
+                try {
+                    Assert.That(menu.Items.OfType<MenuItem>().Select(item => item.Header),
+                        Is.EqualTo(new[] { "Print on white background…", "Print with screen colors…" }));
+                } finally {
+                    menu.IsOpen = false;
+                }
+
+                Assert.That(observed.Keys, Is.EquivalentTo(PlannerChartControls.DefaultElements
+                    .Concat(PlannerChartControls.AdditionalElements).Concat(PlannerChartControls.Actions)));
+                return observed;
+            } finally {
+                preset.Value = original;
+                defaults.Value = originalDefaults;
+                group.IsExpanded = false;
+                settle();
             }
         }
 
