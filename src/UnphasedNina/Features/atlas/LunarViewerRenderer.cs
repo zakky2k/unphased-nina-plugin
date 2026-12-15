@@ -85,6 +85,7 @@ internal sealed class LunarViewerRenderer {
     }
 
     private void Render(string json, CancellationToken token) {
+        using var tileTrace = AtlasRasterTrace.Begin();
         var elapsed = Stopwatch.StartNew();
         var request = JsonSerializer.Deserialize<Frame>(json) ?? throw new InvalidDataException("A Viewer frame is required.");
         Validate(request);
@@ -191,6 +192,7 @@ internal sealed class LunarViewerRenderer {
                 : gpuTiles?.RequestedTiles > gpuTiles?.MemoryLimitMiB ? "Viewport exceeds the GPU tile budget"
                 : recipeBacked ? "Unsupported layer combination or viewport" : "Viewport rendered on CPU",
             photoMs, shadowMs, composeMs = composeEnd - photoMs - shadowMs, encodeMs, elapsedMs = elapsed.Elapsed.TotalMilliseconds,
+            tileSelection = tileTrace?.Snapshot(),
             gpuPhoto = gpuTiles is { } tiles ? new {
                 reusedFrame = reusedPhoto,
                 requestedTiles = tiles.RequestedTiles, uploadedTiles = reusedPhoto ? 0 : tiles.UploadedTiles,

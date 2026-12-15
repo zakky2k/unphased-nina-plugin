@@ -39,6 +39,7 @@ public partial class PlannerPanelWiringTests {
         var sets = Directory.GetDirectories(mars).Where(d => File.Exists(Path.Combine(d, MarsCache.ManifestName))).Order().ToList();
         Assert.That(sets.Count, Is.Positive);
         foreach (var folder in sets) {
+            using var trace = AtlasRasterTrace.Begin();
             var clock = Stopwatch.StartNew();
             using var renderer = new MarsRenderer(folder);
             string id = Path.GetFileName(folder)[..8];
@@ -57,6 +58,7 @@ public partial class PlannerPanelWiringTests {
             var noCtx = renderer.Render(tile, area, 256, 256, (float)localSolar,
                 options with { Zoom = 50, Shadow = 0, Hidden = ["mars-ctx-jezero"] }, default);
             Assert.That(Pixels(detail.Image), Is.Not.EqualTo(Pixels(noCtx.Image)));
+            SaveTileTrace(trace, "mars-" + id, Path.GetFileName(folder));
             TestContext.Progress.WriteLine($"{id}: {renderer.Cache.Layers.Count} layers, GPU {surface.UsedGpu}, mean delta {diff:F3}, {clock.ElapsedMilliseconds} ms");
         }
         var previousFolder = LunarAtlasAssets.FolderPath;
@@ -65,6 +67,7 @@ public partial class PlannerPanelWiringTests {
             var folders = Directory.GetDirectories(moon).Where(d => File.Exists(Path.Combine(d, "atlas-cache-set.json"))).ToArray();
             Assert.That(folders.Length, Is.Positive);
             foreach (var folder in folders) {
+                using var trace = AtlasRasterTrace.Begin();
                 LunarAtlasAssets.FolderPath = folder;
                 LunarLayerRecipe.Invalidate();
                 LunarAtlasRenderer.InvalidateColor();
@@ -76,6 +79,7 @@ public partial class PlannerPanelWiringTests {
                         default, false, false, null, 1, LunarPhotoBlend.AtZoom(1), slopeLighting: false);
                     Save((camera.HasValue ? "moon-globe-" : "moon-photo-") + Path.GetFileName(folder), frame.Unlit);
                 }
+                SaveTileTrace(trace, "moon-" + Path.GetFileName(folder), Path.GetFileName(folder));
                 TestContext.Progress.WriteLine("Moon: " + Path.GetFileName(folder));
             }
         } finally {
@@ -83,6 +87,12 @@ public partial class PlannerPanelWiringTests {
             LunarLayerRecipe.Invalidate();
             LunarAtlasRenderer.InvalidateColor();
             LunarElevation.Invalidate();
+        }
+
+        void SaveTileTrace(AtlasRasterTrace trace, string name, string cacheId) {
+            if (trace == null) return;
+            File.WriteAllText(Path.Combine(output, name + "-tiles.json"),
+                System.Text.Json.JsonSerializer.Serialize(new { cacheId, tileSelection = trace.Snapshot() }));
         }
 
         static byte[] Pixels(BitmapSource image) {

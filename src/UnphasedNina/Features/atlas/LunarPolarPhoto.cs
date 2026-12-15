@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Features.atlas {
     /// <summary>
@@ -380,12 +381,16 @@ namespace Zakfo.Unphased.Features.atlas {
         /// use. Outside the covered latitudes, or on a hole with no valid neighbour, it returns false so
         /// the caller keeps the mosaic sample it already had.
         /// </summary>
-        public int RegionalReduction(double projectedPixelRadians) => nativeKaguya ? KaguyaReduction(projectedPixelRadians) : 1;
+        public int RegionalReduction(double projectedPixelRadians) {
+            int reduction = nativeKaguya ? KaguyaReduction(projectedPixelRadians) : 1;
+            AtlasRasterTrace.Selected(Key, reduction.ToString(CultureInfo.InvariantCulture));
+            return reduction;
+        }
 
         internal static int KaguyaReduction(double projectedPixelRadians) {
             double nativePixels = projectedPixelRadians * 4096 / DegreesToRadians;
-            if (nativePixels >= LunarRegionalPhoto.NativeOverviewReduction) return LunarRegionalPhoto.NativeOverviewReduction;
-            return nativePixels >= LunarRegionalPhoto.NativeMidReduction ? LunarRegionalPhoto.NativeMidReduction : 1;
+            return AtlasTileSelection.SelectReduction(nativePixels, LunarRegionalPhoto.NativeMidReduction,
+                LunarRegionalPhoto.NativeOverviewReduction);
         }
 
         internal LunarGpuPhotoGrid GpuGrid(int reduction, bool feather) {
@@ -434,10 +439,10 @@ namespace Zakfo.Unphased.Features.atlas {
         internal LunarPhotoLayer SampleLayer(double latitudeDegrees, double longitudeDegrees, float filterDegrees,
             int reduction = 1, bool feather = true) {
             if (regionPpd > 0) {
-                double east = Math.IEEERemainder(longitudeDegrees - westSampleCentre, 360);
+                double east = AtlasTileSelection.SignedLongitudeDelta(longitudeDegrees, westSampleCentre);
                 double column = east * regionPpd + .5;
                 double row = (northSampleCentre - latitudeDegrees) * regionPpd + .5;
-                if (column < -.5 || column > Width + .5 || row < -.5 || row > Height + .5) return default;
+                if (!AtlasTileSelection.ContainsProjected(column, row, Width, Height, .5)) return default;
                 double edgeRamp = 1;
                 if (wac != null) {
                     column = Math.Clamp(column, .5, Width - .5);
@@ -519,7 +524,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     if (tap <= 0) continue;
                     uint packed = coarse is { } preview ? preview.Pixels[sampleRow * width + sampleColumn]
                         : Pixel(sampleColumn, sampleRow, reduction);
-                    if ((packed >> 24) < 128) continue;
+                    if (!AtlasTileSelection.HasColour(packed >> 24, 128)) continue;
                     sum += tap;
                     channelRed += tap * (packed >> 16 & 255);
                     channelGreen += tap * (packed >> 8 & 255);
@@ -537,7 +542,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private int MidColumns => tileColumns / LunarRegionalPhoto.NativeMidReduction;
 
         private uint Pixel(int column, int row, int reduction) {
-            int tileColumn = column / TileSize, tileRow = row / TileSize;
+            var (tileColumn, tileRow) = AtlasTileAddress.AtPixel(column, row, TileSize);
             int key = TileKey(tileColumn, tileRow, reduction);
             var tile = key == lastKey ? lastTile : Tile(key, tileColumn, tileRow, reduction);
             lastKey = key;
@@ -553,7 +558,9 @@ namespace Zakfo.Unphased.Features.atlas {
                 int width = Math.Min(TileSize, Width / reduction - tileColumn * TileSize);
                 int height = Math.Min(TileSize, Height / reduction - tileRow * TileSize);
                 try {
-                    tile = Decode(TileName(tileColumn, tileRow, reduction), width, height);
+                    string member = TileName(tileColumn, tileRow, reduction);
+                    tile = Decode(member, width, height);
+                    AtlasRasterTrace.Opened(Key, reduction.ToString(CultureInfo.InvariantCulture), member);
                 } catch (Exception ex) when (tolerateUnreadableTiles && IsCacheError(ex)) {
                     LunarRasterDiagnostics.Error($"Unphased could not read photo tile {tileColumn}-{tileRow} in {Key}.", ex);
                     tile = new DecodedTile(new uint[width * height], width);
@@ -570,7 +577,9 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private DecodedTile DecodeOverview() {
             const int reduction = LunarRegionalPhoto.NativeOverviewReduction;
-            return Decode(OverviewName, Width / reduction, Height / reduction);
+            var tile = Decode(OverviewName, Width / reduction, Height / reduction);
+            AtlasRasterTrace.Opened(Key, reduction.ToString(CultureInfo.InvariantCulture), OverviewName);
+            return tile;
         }
 
         private DecodedTile Decode(string name, int width, int height) {

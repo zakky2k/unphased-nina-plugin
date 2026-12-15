@@ -65,6 +65,7 @@ namespace Zakfo.Unphased.Features.atlas {
             using var input = entry.Open();
             if (input.ReadAtLeast(bytes, bytes.Length, false) != bytes.Length || input.ReadByte() != -1)
                 throw new InvalidDataException($"Photo cache entry {name} does not match its declared size.");
+            AtlasRasterTrace.Read(name, bytes.Length);
             return bytes;
         }
 

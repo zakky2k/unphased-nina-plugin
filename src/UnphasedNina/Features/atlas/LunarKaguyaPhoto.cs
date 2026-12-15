@@ -130,7 +130,11 @@ internal sealed class LunarKaguyaPhoto : ILunarRegionalPhoto {
     }
 
     public bool IsKaguya => true;
-    public int RegionalReduction(double projectedPixelRadians) => LunarPolarPhoto.KaguyaReduction(projectedPixelRadians);
+    public int RegionalReduction(double projectedPixelRadians) {
+        int reduction = LunarPolarPhoto.KaguyaReduction(projectedPixelRadians);
+        AtlasRasterTrace.Selected("kaguya", reduction.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return reduction;
+    }
 
     public bool TrySample(double latitude, double longitude, out float red, out float green, out float blue,
         out float weight, int reduction = 1) {

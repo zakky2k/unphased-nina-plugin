@@ -146,8 +146,12 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal static T ReadPreview<T>(string path, Func<Stream, T> decode) {
             using var archive = Open(path);
-            using var stream = OpenEntry(archive, "preview");
-            return decode(stream);
+            var entry = archive.GetEntry("preview") ?? throw new InvalidDataException("Lunar cache entry preview is missing.");
+            using var stream = entry.Open();
+            var result = decode(stream);
+            AtlasRasterTrace.Opened(Path.GetFileName(path), "preview", "preview");
+            AtlasRasterTrace.Read("preview", entry.Length);
+            return result;
         }
 
         private static Stream OpenEntry(ZipArchive archive, string name) =>
@@ -222,6 +226,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal sealed class Reader : IDisposable {
             private readonly ZipArchive archive;
+            private readonly string source;
             private readonly int channels;
             private readonly int columns;
             private readonly Dictionary<int, byte[]> tiles = new();
@@ -235,6 +240,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
             internal Reader(string path, int width, int height, bool elevation) {
                 archive = Open(path);
+                source = Path.GetFileName(path);
                 Width = width;
                 Height = height;
                 channels = elevation ? 2 : 3;
@@ -284,7 +290,9 @@ namespace Zakfo.Unphased.Features.atlas {
                     int h = Math.Min(Side, Height - row * Side);
                     int w = Math.Min(Side, Width - col * Side);
                     tile = new byte[w * h * channels];
-                    using var entry = OpenEntry(archive, TileName(col, row));
+                    var name = TileName(col, row);
+                    var member = archive.GetEntry(name) ?? throw new InvalidDataException($"Lunar cache entry {name} is missing.");
+                    using var entry = member.Open();
                     if (channels == 2) {
                         entry.ReadExactly(tile);
                     } else {
@@ -297,6 +305,8 @@ namespace Zakfo.Unphased.Features.atlas {
                         var bgr = new FormatConvertedBitmap(frame, PixelFormats.Bgr24, null, 0);
                         bgr.CopyPixels(tile, w * channels, 0);
                     }
+                    AtlasRasterTrace.Opened(source, "native", name);
+                    AtlasRasterTrace.Read(name, member.Length);
                     if (tiles.Count == TileLimit) tiles.Remove(order.Dequeue());
                     tiles.Add(key, tile);
                     order.Enqueue(key);

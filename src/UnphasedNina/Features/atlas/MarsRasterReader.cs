@@ -4,6 +4,7 @@
 using System.IO;
 using System.IO.Compression;
 using System.Text.Json;
+using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Features.atlas;
 
@@ -98,36 +99,32 @@ internal sealed class MarsRasterReader(string folder) : IDisposable {
     // locally so adjacent pixels require neither a dictionary lookup nor a lock.
     internal sealed class Sampler(MarsRasterReader owner, AtlasLayer layer, double pitch) {
         internal readonly AtlasLevel Level = layer.SelectLevel(pitch);
-        private readonly double[] b = layer.Bounds;
+        private readonly AtlasFootprint footprint = layer.Footprint;
         private int lastX = -1, lastY = -1;
         private Tile tile;
 
         internal Sample At(double latitude, double longitude) {
-            if (!double.IsFinite(latitude) || !double.IsFinite(longitude) || Math.Abs(latitude) > 90 ||
-                latitude < b[1] - 1e-9 || latitude > b[3] + 1e-9) return Sample.Missing;
             // MOLA has a slight overlap at the seam. Prefer the actual grid column
             // inside its published bounds before wrapping an out-of-range longitude.
-            double across = longitude - b[0];
-            if (across < -1e-9 || across >= b[2] - b[0]) {
-                across %= 360;
-                if (across < -1e-9) across += 360;
-            }
-            if (across >= b[2] - b[0] && b[2] - b[0] < 359.925) return Sample.Missing;
+            double across = footprint.Offset(longitude, preserveOverlap: true);
+            if (!footprint.Contains(latitude, across, includeEast: false)) return Sample.Missing;
             int w = Level.Samples[0], h = Level.Samples[1];
-            int x = Math.Clamp((int)(across * (w / (b[2] - b[0]))), 0, w - 1);
-            int y = Math.Clamp((int)((b[3] - latitude) * (h / (b[3] - b[1]))), 0, h - 1);
-            if (lastX != x / Side || lastY != y / Side) {
-                tile = owner.Get(layer, Level, x / Side, y / Side);
-                lastX = x / Side;
-                lastY = y / Side;
+            int x = Math.Clamp((int)(across * (w / footprint.Span)), 0, w - 1);
+            int y = Math.Clamp((int)((footprint.North - latitude) * (h / (footprint.North - footprint.South))), 0, h - 1);
+            var address = AtlasTileAddress.AtPixel(x, y, Side);
+            if (lastX != address.Column || lastY != address.Row) {
+                tile = owner.Get(layer, Level, address.Column, address.Row);
+                lastX = address.Column;
+                lastY = address.Row;
             }
             if (tile == null) return Sample.Missing;
             int index = (y % Side) * tile.Width + x % Side;
             if (tile.Heights != null)
-                return float.IsFinite(tile.Heights[index]) ? new(0, 0, 0, 255, tile.Heights[index]) : Sample.Missing;
+                return AtlasTileSelection.HasHeight(tile.Heights[index]) ? new(0, 0, 0, 255, tile.Heights[index]) : Sample.Missing;
             index *= 4;
             var p = tile.Pixels;
-            return p[index + 3] == 0 ? Sample.Missing : new(p[index + 2], p[index + 1], p[index], p[index + 3], float.NaN);
+            return AtlasTileSelection.HasColour(p[index + 3], 1)
+                ? new(p[index + 2], p[index + 1], p[index], p[index + 3], float.NaN) : Sample.Missing;
         }
     }
 
@@ -157,6 +154,7 @@ internal sealed class MarsRasterReader(string folder) : IDisposable {
         string name = $"{x}-{y}{Extension(layer)}";
         if (archive.GetEntry(name) == null) return null;
         int w = Math.Min(Side, level.Samples[0] - x * Side), h = Math.Min(Side, level.Samples[1] - y * Side);
+        AtlasRasterTrace.Opened(layer.Key, level.File, name);
         if (layer.Kind == "photo") {
             try {
                 return new(w, LunarPhotoArchive.ReadEncodedTile(archive, name, w, h, layer.Codec), null);

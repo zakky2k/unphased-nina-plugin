@@ -6,6 +6,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Features.atlas;
 
@@ -16,9 +17,15 @@ internal sealed record AtlasLayer(string File, int[] Samples, string Key, string
     double[] Bounds, string HeightDatum, LunarArchiveRaster.EncodingOptions Encoding, AtlasLevel[] Overviews) {
     internal string Codec => Encoding?.Format ?? (Kind == "height" ? "float32" : "png");
     internal IEnumerable<AtlasLevel> Levels => new[] { new AtlasLevel(File, Samples) }.Concat(Overviews ?? []);
-    internal AtlasLevel SelectLevel(double pitch) => pitch <= 0 || Overviews == null ? new(File, Samples) :
-        Levels.MinBy(level => Math.Abs(Math.Log(Math.Max((Bounds[2] - Bounds[0]) / level.Samples[0],
-            (Bounds[3] - Bounds[1]) / level.Samples[1]) / pitch)));
+    internal AtlasFootprint Footprint => new(Bounds[0], Bounds[1], Bounds[2], Bounds[3]);
+    internal AtlasLevel SelectLevel(double pitch) {
+        var footprint = Footprint;
+        AtlasLevel level = pitch <= 0 || Overviews == null ? new(File, Samples) :
+            Levels.MinBy(candidate => AtlasTileSelection.ScaleDistance(
+                footprint.DegreesPerPixel(candidate.Samples[0], candidate.Samples[1]), pitch));
+        AtlasRasterTrace.Selected(Key, level.File);
+        return level;
+    }
 }
 
 internal sealed class MarsCache : IDisposable {
