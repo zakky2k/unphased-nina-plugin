@@ -138,6 +138,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             }
             trace["surface.horizon"] = ObserveHorizon(profiles, panel, root, calculator, zone, morning, Settle);
             chartControls["horizon-reference"] = true;
+            trace["surface.batchOne"] = ObserveBatchOne(panel, root, Settle);
+            chartControls["find-occultation"] = true;
+            planner.ShowWindow(Enumerable.Range(0, 7).Select(day =>
+                calculator.Compute(NightFrame.NoonForMorning(morning.AddDays(day), zone))).ToArray());
             CaptureMidnight(panel, root, zone, calculator, trace);
             OpenGroups(root, "DISPLAY PALETTE");
             Settle();
@@ -151,6 +155,80 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(Path.IsPathFullyQualified(path), Is.True, "Planner controls output requires an absolute path.");
                 using var output = File.Open(path, FileMode.CreateNew, FileAccess.Write);
                 JsonSerializer.Serialize(output, trace);
+            }
+        }
+
+        private object ObserveBatchOne(PlannerDockableVM panel, FrameworkElement root, Action settle) {
+            var planner = panel.Planner;
+            var settings = panel.AtlasSettings;
+            var saved = (settings.SiteLatOverride, settings.SiteLonOverride, planner.ChartVisibility.Value);
+            var site = new Site(35.15, -90.05);
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
+            try {
+                settings.SiteLatOverride = "35.15";
+                settings.SiteLonOverride = "-90.05";
+                var october = new DateTime(2026, 10, 6);
+                var calculator = new NightCalculator(site, zone);
+                planner.ShowWindow(Enumerable.Range(0, 7).Select(day =>
+                    calculator.Compute(NightFrame.NoonForMorning(october.AddDays(day), zone))).ToArray());
+                planner.SelectedDateForPicker = october;
+                planner.SetZoom(1);
+                OpenGroups(root, "OVERLAYS", "CHART ELEMENTS");
+                for (int i = 0; i < 11; i++)
+                    planner.AddFramingTarget(new FramingTarget($"fixture-{i}", $"Fixture target {i}", i, 20));
+                Assert.That(planner.Targets.Count, Is.GreaterThanOrEqualTo(11));
+                void InvokeOverlay(string binding) {
+                    settle();
+                    var button = Visual<Button>(Group(root, "OVERLAYS")).Single(item =>
+                        item.GetBindingExpression(Button.CommandProperty)?.ParentBinding.Path.Path == "Planner." + binding);
+                    Assert.That(button.IsVisible && button.IsEnabled, Is.True, binding);
+                    ((IInvokeProvider)new ButtonAutomationPeer(button)).Invoke();
+                    settle();
+                }
+                InvokeOverlay(nameof(planner.ResetTargetsCommand));
+                InvokeOverlay(nameof(planner.SelectAllTargetsCommand));
+                Assert.That(planner.Targets.Count(t => t.Enabled), Is.EqualTo(10));
+                InvokeOverlay(nameof(planner.SelectAllPlanetsCommand));
+                Assert.That(planner.Planets.All(t => t.Enabled), Is.True);
+                InvokeOverlay(nameof(planner.ResetPlanetsCommand));
+                Assert.That(planner.Planets.Any(t => t.Enabled), Is.False);
+                Assert.That(planner.Targets.Count(t => t.Enabled), Is.EqualTo(10));
+                InvokeOverlay(nameof(planner.ResetTargetsCommand));
+                var jupiter = planner.Planets.Single(p => p.Name == "Jupiter");
+                jupiter.Enabled = true;
+                var toggle = Visual<CheckBox>(Group(root, "CHART ELEMENTS")).Single(box => Equals(box.Content, "Lunar occultations"));
+                settle();
+                if (toggle.IsChecked != true) ((IToggleProvider)new CheckBoxAutomationPeer(toggle)).Toggle();
+                settle();
+                var find = (Button)root.FindName("FindOccultation");
+                Assert.That(find.IsVisible && find.IsEnabled, Is.True);
+                var after = new DateTimeOffset(2026, 10, 6, 6, 0, 0, TimeSpan.Zero);
+                var expected = LunarOccultationSearch.Find(jupiter, site, after, after.AddHours(5), () => false).Single();
+                Assert.That(SpinWait.SpinUntil(() => {
+                    settle();
+                    return planner.LunarOccultations.Any(item => item.Choice == jupiter);
+                }, 10000), Is.True, "The chart should show the enabled Jupiter occultation.");
+                var alert = planner.LunarOccultations.Single(item => item.Choice == jupiter);
+                Assert.That((alert.Closest - expected.Closest).TotalSeconds, Is.Zero.Within(1));
+                var chart = (NightChartControl)root.FindName("NightChart");
+                var original = planner.ScrubMinutes;
+                chart.SetScrub((alert.Closest - chart.Row.Payload.FrameNoon).TotalMinutes);
+                foreach (bool paper in new[] { true, false }) {
+                    var printed = chart.CreatePrintPage(paper);
+                    Assert.That(printed.Details, Has.Some.Contains("Time marker"));
+                    Assert.That(printed.Legend.Select(item => item.Label), Does.Contain("Jupiter"));
+                    Assert.That(printed.Legend.Select(item => item.Label), Does.Contain("Lunar occultation"));
+                }
+                chart.SetScrub(original);
+                return new { targets = true, alerts = true, printing = true,
+                    closest = expected.Closest.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture) };
+            } finally {
+                planner.ResetPlanetsCommand.Execute(null);
+                planner.ResetTargetsCommand.Execute(null);
+                settings.SiteLatOverride = saved.SiteLatOverride;
+                settings.SiteLonOverride = saved.SiteLonOverride;
+                planner.ChartVisibility.Value = saved.Value;
+                settle();
             }
         }
 

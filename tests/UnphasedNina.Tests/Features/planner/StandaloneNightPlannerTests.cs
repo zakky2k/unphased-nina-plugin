@@ -195,6 +195,44 @@ public class StandaloneNightPlannerTests {
         }));
     }
 
+    [Test]
+    public void AlertInputsKeepPlottingAndEventEligibilitySeparate() {
+        var site = new Site(35.15, -90.05);
+        var extent = LunarOccultationTests.TestExtent(site);
+        var after = new DateTimeOffset(2026, 10, 6, 6, 0, 0, TimeSpan.Zero);
+        JsonElement Compute(bool proximity, int clearance, bool sized, bool forward = false) {
+            object options = forward
+                ? new { Occultations = false, Proximity = proximity, Clearance = clearance,
+                    After = after.ToUnixTimeMilliseconds(), Until = after.AddHours(6).ToUnixTimeMilliseconds() }
+                : new { Occultations = false, Proximity = proximity, Clearance = clearance };
+            string json = JsonSerializer.Serialize(new {
+                Date = "2026-10-06", Nights = 1, TimeZone = "America/Chicago",
+                SiteLatitude = site.Lat, SiteLongitude = site.Lon, SiteElevation = site.Elev,
+                Planets = new[] { "Jupiter" },
+                Targets = new[] { new {
+                    Id = "nebula", Name = "Synthetic nebula", RaHours = extent.RightAscensionHours,
+                    DecDegrees = extent.DeclinationDegrees, ObjectType = "BRTNB", Extent = sized ? extent : null
+                } },
+                Alerts = options
+            });
+            return JsonSerializer.Deserialize<JsonElement>(StandaloneNightPlanner.Compute(json, CancellationToken.None));
+        }
+        var chart = Compute(true, 60, true);
+        var alert = chart.GetProperty("lunarAlerts").EnumerateArray().Single();
+        Assert.That(alert.GetProperty("id").GetString(), Is.EqualTo("nebula"));
+        Assert.That(alert.GetProperty("edgeClearanceArcminutes").GetDouble(), Is.InRange(1, 60));
+        var next = Compute(true, 60, true, forward: true);
+        Assert.That(next.TryGetProperty("tracks", out _), Is.False);
+        Assert.That((next.GetProperty("lunarAlert").GetProperty("closest").GetDateTimeOffset() -
+            alert.GetProperty("closest").GetDateTimeOffset()).TotalSeconds, Is.Zero.Within(1));
+        Assert.That(Compute(true, 1, true).GetProperty("lunarAlerts").GetArrayLength(), Is.Zero);
+        Assert.That(Compute(false, 60, true).GetProperty("lunarAlerts").GetArrayLength(), Is.Zero);
+        var missing = Compute(true, 60, false);
+        Assert.That(missing.GetProperty("tracks").GetArrayLength(), Is.EqualTo(2));
+        Assert.That(missing.GetProperty("lunarAlertTargets").GetInt32(), Is.Zero);
+        Assert.That(Compute(true, 1, true, forward: true).GetProperty("lunarAlert").ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
     [Test, NonParallelizable, Apartment(ApartmentState.STA), Explicit("Requires the installed N.I.N.A. NOVAS, SOFA and JPLEPH files.")]
     public void StandaloneTracksMatchNinaNovasAndSofa() {
         WpfHost.Ensure();

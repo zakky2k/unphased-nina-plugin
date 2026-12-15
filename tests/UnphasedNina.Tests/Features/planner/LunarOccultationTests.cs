@@ -250,7 +250,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             return settings;
         }
 
-        private static CatalogExtent TestExtent(Site site, double offset = 1.2) {
+        internal static CatalogExtent TestExtent(Site site, double offset = 1.2) {
             var closest = OctoberEvent.AddHours(2.75);
             var observer = new Observer(site.Lat, site.Lon, site.Elev);
             Equatorial MoonAt(DateTimeOffset instant) => Astronomy.Equator(Body.Moon, new AstroTime(instant.UtcDateTime),

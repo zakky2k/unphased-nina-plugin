@@ -12,7 +12,7 @@ using Logger = NINA.Core.Utility.Logger;
 
 namespace Zakfo.Unphased.Features.planner {
     public sealed partial class NightPlannerVM {
-        internal const int MaximumDisplayedTargets = 10;
+        internal const int MaximumDisplayedTargets = PlannerTargetRules.MaximumPlotted;
         private static readonly NOVAS.Body[] PlanetBodies = {
             NOVAS.Body.Mercury, NOVAS.Body.Venus, NOVAS.Body.Mars, NOVAS.Body.Jupiter,
             NOVAS.Body.Saturn, NOVAS.Body.Uranus, NOVAS.Body.Neptune

@@ -14,10 +14,16 @@ using Zakfo.Unphased.Core;
 namespace Zakfo.Unphased.Features.planner;
 
 internal static class StandaloneNightPlanner {
-    private sealed record Target(string Name, double RaHours, double DecDegrees);
+    private sealed record Target(string Name, double RaHours, double DecDegrees, string Id = null,
+        string ObjectType = null, LunarAlertExtent Extent = null) {
+        internal bool IsValid => !string.IsNullOrWhiteSpace(Name) && Name.Trim().Length <= 80 &&
+            PlannerTargetRules.ValidCoordinates(RaHours, DecDegrees);
+    }
     private sealed record Request(string Date, int Nights, string TimeZone, double SiteLatitude, double SiteLongitude,
-        double SiteElevation, string[] Planets, Target[] Targets, Selection Session = null, HorizonRequest Horizon = null);
-    private sealed record HorizonRequest(string Reference, double[][] Points);
+        double SiteElevation, string[] Planets, Target[] Targets, Selection Session = null, HorizonRequest Horizon = null,
+        AlertRequest Alerts = null);
+    private sealed record HorizonRequest(string Reference, double[][] Points, Target Target = null);
+    private sealed record AlertRequest(bool Occultations, bool Proximity, int Clearance, long? After = null, long? Until = null);
     private sealed record Selection(long Instant, Change[] Actions);
     private sealed record Change(int? Days, string Date, int? Nights, long? Tonight);
     private static readonly Body[] Planets = [Body.Mercury, Body.Venus, Body.Mars, Body.Jupiter, Body.Saturn, Body.Uranus, Body.Neptune];
@@ -41,6 +47,8 @@ internal static class StandaloneNightPlanner {
             && index < targets.Length) {
             var target = targets[index];
             track = PlannerHorizon.ObserverTrack(site, start, target.RaHours, target.DecDegrees);
+        } else if (request.Reference == "saved-target" && request.Target is { IsValid: true } saved) {
+            track = PlannerHorizon.ObserverTrack(site, start, saved.RaHours, saved.DecDegrees);
         } else throw new InvalidDataException("Choose a valid horizon reference.");
 
         var clock = Stopwatch.StartNew();
@@ -59,6 +67,44 @@ internal static class StandaloneNightPlanner {
         return new { reference = request.Reference, rows, projectionMs = clock.Elapsed.TotalMilliseconds,
             samples = samples.TakeWhile(sample => sample.Minutes <= frameEnd)
                 .Select(s => new[] { s.Minutes, Math.Round(s.Azimuth, 4), Math.Round(s.Altitude, 4), Math.Round(s.Horizon, 4) }) };
+    }
+
+    private static LunarAlertTarget[] AlertTargets(AlertRequest options, Body[] planets, Target[] targets) {
+        if (options == null) return [];
+        return (options.Occultations
+                ? planets.Select(body => new LunarAlertTarget(body.ToString(), body.ToString(), body))
+                : Enumerable.Empty<LunarAlertTarget>())
+            .Concat(targets.Select(target => new LunarAlertTarget(target.Id ?? target.Name, target.Name,
+                RightAscensionHours: target.RaHours, DeclinationDegrees: target.DecDegrees,
+                ObjectType: target.ObjectType, Extent: target.Extent))
+                .Where(target => options.Occultations && LunarAlertSearch.IsStellarType(target.ObjectType) ||
+                    options.Proximity && LunarAlertSearch.IsExtendedTarget(target))).ToArray();
+    }
+
+    private static object AlertResult(LunarAlert alert) => new {
+        id = alert.Target.Id, name = alert.Target.Name, start = alert.Start, closest = alert.Closest,
+        end = alert.End, separationDegrees = alert.SeparationDegrees, edgeClearanceArcminutes = alert.EdgeClearanceArcminutes
+    };
+
+    private static string NextAlert(AlertRequest options, LunarAlertTarget[] choices, Site site, TimeZoneInfo zone,
+        NightCalculator calculator, CancellationToken token) {
+        var after = DateTimeOffset.FromUnixTimeMilliseconds(options.After.Value);
+        var until = DateTimeOffset.FromUnixTimeMilliseconds(options.Until.Value);
+        if (until <= after || until - after > TimeSpan.FromDays(7) || after.Year < 2 || until.Year >= 9999)
+            throw new InvalidDataException("Choose a valid lunar-alert search interval of up to seven days.");
+        bool HasNight(LunarAlert item) {
+            try {
+                var morning = ObservingNight.EndingDate(item.Closest, zone);
+                calculator.Compute(ObservingNight.StartUtc(morning, zone));
+                return true;
+            } catch (NightException) {
+                return false;
+            }
+        }
+        var next = LunarAlertSearch.FindNext(choices, site, after, until, () => token.IsCancellationRequested,
+            HasNight, options.Proximity ? options.Clearance : null);
+        token.ThrowIfCancellationRequested();
+        return JsonSerializer.Serialize(new { lunarAlert = next == null ? null : AlertResult(next) });
     }
 
     // Render once per server. The browser clips each disc to the current illuminated
@@ -152,12 +198,18 @@ internal static class StandaloneNightPlanner {
             throw new InvalidDataException("Each of the seven planets can appear once.");
         var planets = planetNames.Select(name => Planets.FirstOrDefault(b => string.Equals(b.ToString(), name, StringComparison.OrdinalIgnoreCase), Body.Invalid)).ToArray();
         if (planets.Contains(Body.Invalid)) throw new InvalidDataException("Choose Mercury, Venus, Mars, Jupiter, Saturn, Uranus or Neptune.");
-        if (targets.Length > 10 || targets.Any(t => t == null || string.IsNullOrWhiteSpace(t.Name) || t.Name.Trim().Length > 120 ||
-            !double.IsFinite(t.RaHours) || t.RaHours is < 0 or >= 24 || !double.IsFinite(t.DecDegrees) || Math.Abs(t.DecDegrees) > 90))
+        if (targets.Length > PlannerTargetRules.MaximumPlotted || targets.Any(t => t is not { IsValid: true }))
             throw new InvalidDataException("Choose at most ten named J2000 targets with RA in [0, 24) hours and declination in [-90, 90] degrees.");
+        var site = new Site(request.SiteLatitude, request.SiteLongitude, request.SiteElevation);
+        var calculator = new NightCalculator(site, zone);
+        var alerts = request.Alerts;
+        if (alerts != null && (alerts.Clearance is < 1 or > LunarAlertSearch.MaximumClearanceArcminutes ||
+            alerts.After.HasValue != alerts.Until.HasValue))
+            throw new InvalidDataException("Choose valid lunar-alert settings.");
+        var choices = AlertTargets(alerts, planets, targets);
+        if (alerts?.After.HasValue == true) return NextAlert(alerts, choices, site, zone, calculator, token);
         var session = Resolve(request, zone, out var notice);
         var morning = session.FirstNight;
-        var site = new Site(request.SiteLatitude, request.SiteLongitude, request.SiteElevation);
         var observer = new Observer(site.Lat, site.Lon, site.Elev);
         var chart = PlannerChart.Calculate(session, site, token);
         var start = chart.Interval.StartUtc;
@@ -171,7 +223,6 @@ internal static class StandaloneNightPlanner {
         var times = new DateTimeOffset[count];
         var moon = new double[count];
         var moonIllumination = new double[count];
-        var calculator = new NightCalculator(site, zone);
         for (int i = 0; i < count; i++) {
             token.ThrowIfCancellationRequested();
             times[i] = start.AddMinutes(i);
@@ -186,9 +237,9 @@ internal static class StandaloneNightPlanner {
             return Math.Round(Astronomy.Horizon(at, observer, eq.ra, eq.dec, Refraction.None).altitude, 3);
         }).ToArray();
         var sun = Sample(at => Astronomy.Equator(Body.Sun, at, observer, EquatorEpoch.OfDate, Aberration.None));
-        var tracks = planets.Select(body => new { name = body.ToString(), kind = "planet",
+        var tracks = planets.Select(body => new { id = body.ToString(), name = body.ToString(), kind = "planet",
             altitudes = Sample(at => Astronomy.Equator(body, at, observer, EquatorEpoch.OfDate, Aberration.Corrected)) })
-            .Concat(targets.Select(target => new { name = target.Name.Trim(), kind = "target",
+            .Concat(targets.Select(target => new { id = target.Id, name = target.Name.Trim(), kind = "target",
                 altitudes = Sample(at => Astronomy.EquatorFromVector(Astronomy.RotateVector(Astronomy.Rotation_EQJ_EQD(at),
                     Astronomy.VectorFromSphere(new Spherical(target.DecDegrees, target.RaHours * 15, 1), at)))) })).ToArray();
         var phases = planets.Where(body => body is Body.Mercury or Body.Venus).Prepend(Body.Moon)
@@ -197,10 +248,15 @@ internal static class StandaloneNightPlanner {
                 var phase = OverlayEphemeris.PhaseAt(body, site, t);
                 return new { fraction = Math.Round(phase.Fraction, 5), angle = Math.Round(phase.BrightSideDegrees, 2) };
             }).ToArray());
+        var lunarAlerts = chart.Days.Count == 0 ? [] : choices.SelectMany(choice =>
+            LunarAlertSearch.Find(choice, site, start, end, () => token.IsCancellationRequested,
+                alerts.Proximity ? alerts.Clearance : null)).OrderBy(item => item.Closest).Select(AlertResult).ToArray();
+        token.ThrowIfCancellationRequested();
         return JsonSerializer.Serialize(new {
             date = morning, nights = session.Nights, timeZone = request.TimeZone, start, end, times,
             instant = session.SelectedUtc?.ToUnixTimeMilliseconds(), notice,
-            sun, moon, moonIllumination, tracks, phases, horizon = ProjectHorizon(request.Horizon, chart, site, targets, token),
+            sun, moon, moonIllumination, tracks, phases, lunarAlerts, lunarAlertTargets = choices.Length,
+            horizon = ProjectHorizon(request.Horizon, chart, site, targets, token),
             events = chart.Days.SelectMany(d => d.Payload.Events).Where(e => e.Time <= end)
                 .Select(e => new { band = e.Band, edge = e.Edge, time = e.Time }),
             rows = chart.Days.Select(day => {

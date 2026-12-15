@@ -11,16 +11,14 @@ using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Features.planner {
     internal sealed record CatalogExtent(double RightAscensionHours, double DeclinationDegrees, double LongestDiameterArcseconds) {
-        internal bool IsValid => double.IsFinite(RightAscensionHours) && RightAscensionHours is >= 0 and < 24
-            && double.IsFinite(DeclinationDegrees) && Math.Abs(DeclinationDegrees) <= 90
+        internal bool IsValid => PlannerTargetRules.ValidCoordinates(RightAscensionHours, DeclinationDegrees)
             && double.IsFinite(LongestDiameterArcseconds) && LongestDiameterArcseconds is > 0 and <= 648000;
     }
 
     internal sealed record FramingTarget(string Id, string Name, double RightAscensionHours, double DeclinationDegrees,
         string ObjectType = null, CatalogExtent Extent = null) {
         public bool IsValid => !string.IsNullOrWhiteSpace(Name)
-            && double.IsFinite(RightAscensionHours) && RightAscensionHours >= 0 && RightAscensionHours < 24
-            && double.IsFinite(DeclinationDegrees) && Math.Abs(DeclinationDegrees) <= 90;
+            && PlannerTargetRules.ValidCoordinates(RightAscensionHours, DeclinationDegrees);
 
         public static FramingTarget FromObject(DeepSkyObject selected) {
             if (selected?.Coordinates == null || string.IsNullOrWhiteSpace(selected.Name) && string.IsNullOrWhiteSpace(selected.Id))
@@ -34,8 +32,7 @@ namespace Zakfo.Unphased.Features.planner {
         public bool Matches(FramingTarget other) =>
             (string.Equals(Id, other.Id, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(Id)
                 || string.Equals(Name, other.Name, StringComparison.OrdinalIgnoreCase))
-            && Math.Abs(RightAscensionHours - other.RightAscensionHours) < 1e-6
-            && Math.Abs(DeclinationDegrees - other.DeclinationDegrees) < 1e-5;
+            && PlannerTargetRules.SamePosition(RightAscensionHours, DeclinationDegrees, other.RightAscensionHours, other.DeclinationDegrees);
     }
 
     public sealed class OverlayChoice : BaseINPC {
