@@ -237,7 +237,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 settings.AtlasOverlayDetail = .2;
                 settings.ShowStartupMessages = false;
                 var panel = new PlannerDockableVM(profile, new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object,
-                    null, settings, BenchmarkOverlayAltitude);
+                    null, settings, FixtureOverlayAltitude);
                 panel.AtlasFullShadowResolution = false;
                 if (loadPlanner) {
                     var planner = panel.Planner;
@@ -277,7 +277,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
         // Position calculations happen before measurement. Keep the fixture portable
         // across machines without shipping the host application's native ephemeris files.
-        private static double BenchmarkOverlayAltitude(OverlayChoice choice, Site site, DateTimeOffset instant) {
+        private static double FixtureOverlayAltitude(OverlayChoice choice, Site site, DateTimeOffset instant) {
             var time = new AstroTime(instant.UtcDateTime);
             var observer = new Observer(site.Lat, site.Lon, site.Elev);
             Equatorial coordinates;

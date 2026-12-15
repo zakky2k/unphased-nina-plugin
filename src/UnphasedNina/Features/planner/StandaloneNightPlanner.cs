@@ -13,7 +13,7 @@ using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Features.planner;
 
-internal static class StandaloneNightPlanner {
+internal static partial class StandaloneNightPlanner {
     private sealed record Target(string Name, double RaHours, double DecDegrees, string Id = null,
         string ObjectType = null, LunarAlertExtent Extent = null) {
         internal bool IsValid => !string.IsNullOrWhiteSpace(Name) && Name.Trim().Length <= 80 &&
@@ -21,7 +21,7 @@ internal static class StandaloneNightPlanner {
     }
     private sealed record Request(string Date, int Nights, string TimeZone, double SiteLatitude, double SiteLongitude,
         double SiteElevation, string[] Planets, Target[] Targets, Selection Session = null, HorizonRequest Horizon = null,
-        AlertRequest Alerts = null);
+        AlertRequest Alerts = null, bool Measure = false, bool Warm = false);
     private sealed record HorizonRequest(string Reference, double[][] Points, Target Target = null);
     private sealed record AlertRequest(bool Occultations, bool Proximity, int Clearance, long? After = null, long? Until = null);
     private sealed record Selection(long Instant, Change[] Actions);
@@ -165,15 +165,19 @@ internal static class StandaloneNightPlanner {
                 session = session.Resize(action.Nights.Value, keepSelection: true);
                 continue;
             }
-            var target = action switch {
-                { Days: -1 or 1, Date: null, Nights: null, Tonight: null } => session.FirstNight.AddDays(action.Days.Value),
-                { Date: not null, Days: null, Nights: null, Tonight: null } => Morning(action.Date),
-                { Tonight: long now, Date: null, Days: null, Nights: null } =>
-                    ObservingNight.EndingDate(DateTimeOffset.FromUnixTimeMilliseconds(now), zone),
-                _ => throw new InvalidDataException("Invalid Planner action.")
-            };
             var before = session.SelectedUtc.Value;
-            session = session.NavigateLocal(target, out var adjusted);
+            bool adjusted;
+            if (action is { Days: -1 or 1, Date: null, Nights: null, Tonight: null }) {
+                session = session.StepLocalDay(action.Days.Value, out adjusted);
+            } else {
+                var target = action switch {
+                    { Date: not null, Days: null, Nights: null, Tonight: null } => Morning(action.Date),
+                    { Tonight: long now, Date: null, Nights: null, Days: null } =>
+                        ObservingNight.EndingDate(DateTimeOffset.FromUnixTimeMilliseconds(now), zone),
+                    _ => throw new InvalidDataException("Invalid Planner action.")
+                };
+                session = session.NavigateLocal(target, out adjusted);
+            }
             if (adjusted)
                 notice = $"Clock change moved {TimeZoneInfo.ConvertTime(before, zone):HH:mm} to " +
                     $"{TimeZoneInfo.ConvertTime(session.SelectedUtc.Value, zone):HH:mm} at this site.";
@@ -182,8 +186,18 @@ internal static class StandaloneNightPlanner {
         return session;
     }
 
-    internal static string Compute(string input, CancellationToken token) {
+    internal static Func<string, CancellationToken, string> Open() => OpenWithCache(32, 10);
+
+    internal static Func<string, CancellationToken, string> OpenWithCache(int capacity, int neighbours) {
+        var cache = new CacheState(capacity, neighbours);
+        return (input, token) => ComputeCore(input, token, cache);
+    }
+
+    internal static string Compute(string input, CancellationToken token) => ComputeCore(input, token, null);
+
+    private static string ComputeCore(string input, CancellationToken token, CacheState cache) {
         var request = JsonSerializer.Deserialize<Request>(input) ?? throw new InvalidDataException("A night plan is required.");
+        long calculationStarted = request.Measure ? Stopwatch.GetTimestamp() : 0;
         if (request.Nights is < 1 or > PlannerSession.MaxNights)
             throw new InvalidDataException("Choose between one and seven nights.");
         if (!double.IsFinite(request.SiteLatitude) || Math.Abs(request.SiteLatitude) > 90 ||
@@ -210,53 +224,65 @@ internal static class StandaloneNightPlanner {
         if (alerts?.After.HasValue == true) return NextAlert(alerts, choices, site, zone, calculator, token);
         var session = Resolve(request, zone, out var notice);
         var morning = session.FirstNight;
-        var observer = new Observer(site.Lat, site.Lon, site.Elev);
-        var chart = PlannerChart.Calculate(session, site, token);
+        var phaseBodies = planets.Where(body => body is Body.Mercury or Body.Venus).Prepend(Body.Moon).ToArray();
+        // Tracks depend on coordinates and selected bodies. Labels, marker, range,
+        // horizon and alert options are applied at assembly or rendering time.
+        string trackKey = cache == null ? null : JsonSerializer.Serialize(new {
+            planets, targets = targets.Select(target => new { target.RaHours, target.DecDegrees })
+        });
+        (PlannerNightKey, string) Key(DateOnly date) => (new PlannerNightKey(site, zone, date), trackKey);
+        int hits = 0;
+        DaySamples Samples(DateOnly date) {
+            DaySamples Build() => SampleDay(ObservingNight.Interval(date, zone), site, calculator,
+                planets, targets, phaseBodies, token);
+            if (cache == null) return Build();
+            var key = Key(date);
+            if (cache.Tracks.Contains(key)) hits++;
+            return cache.Tracks.Get(key, Build);
+        }
+        if (request.Warm) {
+            if (cache == null) return JsonSerializer.Serialize(new { warmed = false, complete = true });
+            var candidates = CacheWarmup.PlannerNights(morning, session.Nights, cache.Neighbours);
+            var missing = CacheWarmup.Missing(candidates, date => cache.Tracks.Contains(Key(date)), 1).ToArray();
+            foreach (var date in missing) {
+                token.ThrowIfCancellationRequested();
+                var payload = PlannerChart.NightAt(calculator, site, zone, ObservingNight.StartUtc(date, zone), cache.Nights);
+                if (payload == null) cache.Tracks.Get(Key(date), () => null); // Remember polar gaps.
+                else Samples(date);
+            }
+            return JsonSerializer.Serialize(new { warmed = missing.Length > 0, complete = missing.Length == 0,
+                date = missing.Length > 0 ? (DateOnly?)missing[0] : null, cachedNights = cache.Tracks.Count });
+        }
+        var chart = PlannerChart.Calculate(session, site, token, cache?.Nights);
         var start = chart.Interval.StartUtc;
         var end = chart.Interval.EndUtc;
         var warning = chart.PolarStop is { } stop
             ? $"The Sun has no sunset-to-sunrise window for the night ending {stop:yyyy-MM-dd} at this site."
             : null;
-        // Keep the shared night payload and its observing windows on the plugin grid.
-        // Sample only the available chart span, including the final local noon once.
+        var chunks = chart.Days.Select(day => Samples(day.Morning)).ToArray();
         int count = chart.Samples == null ? 0 : checked((int)chart.Interval.DurationMinutes + 1);
-        var times = new DateTimeOffset[count];
-        var moon = new double[count];
-        var moonIllumination = new double[count];
-        for (int i = 0; i < count; i++) {
-            token.ThrowIfCancellationRequested();
-            times[i] = start.AddMinutes(i);
-            var sample = calculator.MoonAt(times[i]);
-            moon[i] = Math.Round(sample.Altitude, 3);
-            moonIllumination[i] = Math.Round(sample.IllumFraction, 4);
-        }
-        double[] Sample(Func<AstroTime, Equatorial> equatorial) => times.Select(t => {
-            token.ThrowIfCancellationRequested();
-            var at = new AstroTime(t.UtcDateTime);
-            var eq = equatorial(at);
-            return Math.Round(Astronomy.Horizon(at, observer, eq.ra, eq.dec, Refraction.None).altitude, 3);
-        }).ToArray();
-        var sun = Sample(at => Astronomy.Equator(Body.Sun, at, observer, EquatorEpoch.OfDate, Aberration.None));
-        var tracks = planets.Select(body => new { id = body.ToString(), name = body.ToString(), kind = "planet",
-            altitudes = Sample(at => Astronomy.Equator(body, at, observer, EquatorEpoch.OfDate, Aberration.Corrected)) })
-            .Concat(targets.Select(target => new { id = target.Id, name = target.Name.Trim(), kind = "target",
-                altitudes = Sample(at => Astronomy.EquatorFromVector(Astronomy.RotateVector(Astronomy.Rotation_EQJ_EQD(at),
-                    Astronomy.VectorFromSphere(new Spherical(target.DecDegrees, target.RaHours * 15, 1), at)))) })).ToArray();
-        var phases = planets.Where(body => body is Body.Mercury or Body.Venus).Prepend(Body.Moon)
-            .ToDictionary(body => body.ToString(), body => times.Select(t => {
-                token.ThrowIfCancellationRequested();
-                var phase = OverlayEphemeris.PhaseAt(body, site, t);
-                return new { fraction = Math.Round(phase.Fraction, 5), angle = Math.Round(phase.BrightSideDegrees, 2) };
-            }).ToArray());
+        var times = Merge(chunks, day => day.Times, count);
+        var moon = Merge(chunks, day => day.Moon, count);
+        var moonIllumination = Merge(chunks, day => day.Illumination, count);
+        var sun = Merge(chunks, day => day.Sun, count);
+        var tracks = planets.Select((body, i) => new { id = body.ToString(), name = body.ToString(), kind = "planet",
+            altitudes = Merge(chunks, day => day.Tracks[i], count) })
+            .Concat(targets.Select((target, i) => new { id = target.Id, name = target.Name.Trim(), kind = "target",
+                altitudes = Merge(chunks, day => day.Tracks[planets.Length + i], count) })).ToArray();
+        var phases = phaseBodies.Select((body, i) => (body, i)).ToDictionary(pair => pair.body.ToString(),
+            pair => Merge(chunks, day => day.Phases[pair.i], count));
         var lunarAlerts = chart.Days.Count == 0 ? [] : choices.SelectMany(choice =>
             LunarAlertSearch.Find(choice, site, start, end, () => token.IsCancellationRequested,
                 alerts.Proximity ? alerts.Clearance : null)).OrderBy(item => item.Closest).Select(AlertResult).ToArray();
         token.ThrowIfCancellationRequested();
+        var horizon = ProjectHorizon(request.Horizon, chart, site, targets, token);
         return JsonSerializer.Serialize(new {
             date = morning, nights = session.Nights, timeZone = request.TimeZone, start, end, times,
             instant = session.SelectedUtc?.ToUnixTimeMilliseconds(), notice,
             sun, moon, moonIllumination, tracks, phases, lunarAlerts, lunarAlertTargets = choices.Length,
-            horizon = ProjectHorizon(request.Horizon, chart, site, targets, token),
+            horizon,
+            measurement = request.Measure ? new { calculationMs = Stopwatch.GetElapsedTime(calculationStarted).TotalMilliseconds,
+                hits, misses = chunks.Length - hits, cachedNights = cache?.Tracks.Count ?? 0 } : null,
             events = chart.Days.SelectMany(d => d.Payload.Events).Where(e => e.Time <= end)
                 .Select(e => new { band = e.Band, edge = e.Edge, time = e.Time }),
             rows = chart.Days.Select(day => {

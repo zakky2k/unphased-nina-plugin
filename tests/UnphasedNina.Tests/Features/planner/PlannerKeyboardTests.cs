@@ -118,6 +118,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(planner.SelectedNight.MorningDay, Is.EqualTo(new DateTime(2026, 11, 25)));
                 Assert.That(planner.ScrubMinutes, Is.EqualTo(20 * 60));
             });
+            foreach (var key in new[] { Key.Up, Key.Down, Key.Down, Key.Up })
+                Assert.That(PressKey(root, root, key), Is.True);
+            Assert.That(planner.SelectedNight.MorningDay, Is.EqualTo(new DateTime(2026, 11, 25)));
+            Assert.That(planner.ScrubMinutes, Is.EqualTo(20 * 60));
         }
 
         [Test]

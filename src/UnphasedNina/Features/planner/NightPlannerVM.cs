@@ -65,8 +65,7 @@ namespace Zakfo.Unphased.Features.planner {
 
         private const int CacheNights = 96;
         private const int MaximumWindowNights = 51;
-        private readonly Dictionary<(Site Site, string Zone, long Noon), NightPayload> cache = new();
-        private readonly Queue<(Site Site, string Zone, long Noon)> cacheOrder = new();
+        private readonly RecentCache<PlannerNightKey, NightPayload> cache = new(CacheNights);
 
         private static bool IsShuttingDown(Dispatcher dispatcher) =>
             dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished;
@@ -567,17 +566,7 @@ namespace Zakfo.Unphased.Features.planner {
             for (var day = firstDay; day <= lastDay; day = day.AddDays(1)) {
                 token.ThrowIfCancellationRequested();
                 var noon = FrameNoonFor(day, zone);
-                var key = (site, zone.Id, noon.UtcTicks);
-                if (!cache.TryGetValue(key, out var payload)) {
-                    try {
-                        payload = calc.Compute(noon);
-                    } catch (NightException) {
-                        payload = null;
-                    }
-                    if (cache.Count >= CacheNights) cache.Remove(cacheOrder.Dequeue());
-                    cache[key] = payload;
-                    cacheOrder.Enqueue(key);
-                }
+                var payload = PlannerChart.NightAt(calc, site, zone, noon, cache);
                 if (payload != null) result.Add(payload);
             }
             return result;

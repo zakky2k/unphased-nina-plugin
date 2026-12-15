@@ -29,7 +29,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         [Test]
         public void CapturePlannerControls() {
             var profiles = ProfilesWithNoSite();
-            var panel = new PlannerDockableVM(profiles, new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var fixtureSettings = PluginSettings.For(profiles);
+            var panel = new PlannerDockableVM(profiles,
+                new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object,
+                null, fixtureSettings, FixtureOverlayAltitude);
             var planner = panel.Planner;
             var morning = new DateTime(2026, 3, 29);
             var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Prague");
@@ -161,12 +164,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         private object ObserveBatchOne(PlannerDockableVM panel, FrameworkElement root, Action settle) {
             var planner = panel.Planner;
             var settings = panel.AtlasSettings;
-            var saved = (settings.SiteLatOverride, settings.SiteLonOverride, planner.ChartVisibility.Value);
+            var saved = (settings.SiteLatOverride, settings.SiteLonOverride, settings.ObservatoryTimeZoneId,
+                planner.ChartVisibility.Value);
             var site = new Site(35.15, -90.05);
-            var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("Central Standard Time");
             try {
                 settings.SiteLatOverride = "35.15";
                 settings.SiteLonOverride = "-90.05";
+                settings.ObservatoryTimeZoneId = zone.Id;
                 var october = new DateTime(2026, 10, 6);
                 var calculator = new NightCalculator(site, zone);
                 planner.ShowWindow(Enumerable.Range(0, 7).Select(day =>
@@ -195,6 +200,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(planner.Targets.Count(t => t.Enabled), Is.EqualTo(10));
                 InvokeOverlay(nameof(planner.ResetTargetsCommand));
                 var jupiter = planner.Planets.Single(p => p.Name == "Jupiter");
+                planner.ChartVisibility.Value |= ChartElements.PlanetAltitude;
                 jupiter.Enabled = true;
                 var toggle = Visual<CheckBox>(Group(root, "CHART ELEMENTS")).Single(box => Equals(box.Content, "Lunar occultations"));
                 settle();
@@ -204,13 +210,16 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(find.IsVisible && find.IsEnabled, Is.True);
                 var after = new DateTimeOffset(2026, 10, 6, 6, 0, 0, TimeSpan.Zero);
                 var expected = LunarOccultationSearch.Find(jupiter, site, after, after.AddHours(5), () => false).Single();
+                var chart = (NightChartControl)root.FindName("NightChart");
                 Assert.That(SpinWait.SpinUntil(() => {
                     settle();
-                    return planner.LunarOccultations.Any(item => item.Choice == jupiter);
-                }, 10000), Is.True, "The chart should show the enabled Jupiter occultation.");
+                    return !planner.Busy && ReferenceEquals(chart.Row, planner.SelectedNight)
+                        && planner.OverlayTracks.Any(track => track.Choice == jupiter)
+                        && planner.LunarOccultations.Any(item => item.Choice == jupiter);
+                }, 10000), Is.True, $"Expected the Jupiter track and occultation for {october:d}. " +
+                    $"Selected {planner.SelectedDateForPicker:d}. Busy {planner.Busy}. {planner.OverlayNotice}");
                 var alert = planner.LunarOccultations.Single(item => item.Choice == jupiter);
                 Assert.That((alert.Closest - expected.Closest).TotalSeconds, Is.Zero.Within(1));
-                var chart = (NightChartControl)root.FindName("NightChart");
                 var original = planner.ScrubMinutes;
                 chart.SetScrub((alert.Closest - chart.Row.Payload.FrameNoon).TotalMinutes);
                 foreach (bool paper in new[] { true, false }) {
@@ -227,6 +236,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 planner.ResetTargetsCommand.Execute(null);
                 settings.SiteLatOverride = saved.SiteLatOverride;
                 settings.SiteLonOverride = saved.SiteLonOverride;
+                settings.ObservatoryTimeZoneId = saved.ObservatoryTimeZoneId;
                 planner.ChartVisibility.Value = saved.Value;
                 settle();
             }
