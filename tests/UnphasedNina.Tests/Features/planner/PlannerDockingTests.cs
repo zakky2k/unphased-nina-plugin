@@ -12,6 +12,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Zakfo.Unphased.Core;
 using Zakfo.Unphased.Features.atlas;
@@ -102,6 +103,34 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 (picker.SelectedDate == before || picker.SelectedDate == Today());
             CheckPlannerTimeControls(panel, root, zone, calculator);
             trace["surface.chartControls"] = ObserveChartElementControls(panel, root, Settle);
+            OpenGroups(root, "DISPLAY PALETTE");
+            var settings = panel.AtlasSettings;
+            var originalColours = (settings.SunColor, settings.MoonColor, settings.HorizonColor);
+            var palettes = new Dictionary<string, object>();
+            try {
+                settings.ResetColorsCommand.Execute(null);
+                static string Hex(Brush brush) => ((SolidColorBrush)brush).Color.ToString()[3..].ToLowerInvariant();
+                foreach (var caption in new[] { "Default", "Night", "Enhanced" }) {
+                    Click("DISPLAY PALETTE", caption);
+                    var id = panel.Planner.Scheme.ToString().ToLowerInvariant();
+                    palettes.Add(id, new { label = caption, tintsControls = dock.Resources.Contains("BackgroundBrush"),
+                        sun = "#" + Hex(settings.SunColorBrush), moon = "#" + Hex(settings.MoonColorBrush),
+                        horizon = "#" + Hex(settings.HorizonColorBrush) });
+                }
+                settings.SunColor = "#dd9922";
+                settings.MoonColor = "#eebbff";
+                settings.HorizonColor = "#66ddaa";
+                Assert.That(Hex(settings.SunColorBrush), Is.EqualTo("dd9922"));
+                Assert.That(Hex(settings.MoonColorBrush), Is.EqualTo("eebbff"));
+                Assert.That(Hex(settings.HorizonColorBrush), Is.EqualTo("66ddaa"));
+                settings.ResetColorsCommand.Execute(null);
+                Assert.That(new[] { settings.SunColor, settings.MoonColor, settings.HorizonColor },
+                    Is.All.EqualTo(string.Empty));
+                trace["surface.palettes"] = palettes;
+            } finally {
+                Click("DISPLAY PALETTE", "Default");
+                (settings.SunColor, settings.MoonColor, settings.HorizonColor) = originalColours;
+            }
             CaptureMidnight(panel, root, zone, calculator, trace);
             OpenGroups(root, "DISPLAY PALETTE");
             Settle();

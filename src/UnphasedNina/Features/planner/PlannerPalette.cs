@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
+using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Features.planner {
     /// <summary>
@@ -24,6 +25,8 @@ namespace Zakfo.Unphased.Features.planner {
     /// </summary>
     public sealed class PlannerPalette {
         internal bool Paper { get; set; }
+        private static readonly PlannerPalettes.Preset Night = PlannerPalettes.All["night"];
+        private static readonly PlannerPalettes.Preset Enhanced = PlannerPalettes.All["enhanced"];
 
         private static readonly Brush[] PaperTwilight = {
             Freeze(Color.FromRgb(222, 222, 222)),
@@ -31,15 +34,15 @@ namespace Zakfo.Unphased.Features.planner {
             Freeze(Color.FromRgb(241, 241, 241)),
             Freeze(Color.FromRgb(248, 248, 248))
         };
-        private static readonly SolidColorBrush RedChart = Freeze(new SolidColorBrush(Color.FromRgb(0x14, 0x04, 0x04)));
-        private static readonly SolidColorBrush RedCurve = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0x6A, 0x6A)));
-        private static readonly SolidColorBrush RedMoon = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0xD2, 0xD2)));
+        private static readonly SolidColorBrush RedChart = ParseHex(Night.Canvas);
+        private static readonly SolidColorBrush RedCurve = ParseHex(Night.Sun);
+        private static readonly SolidColorBrush RedMoon = ParseHex(Night.Moon);
         private static readonly SolidColorBrush RedGrid = Freeze(new SolidColorBrush(Color.FromArgb(0x8C, 0x5C, 0x1A, 0x1A)));
-        private static readonly SolidColorBrush RedAccent = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0x3B, 0x3B)));
+        private static readonly SolidColorBrush RedAccent = ParseHex(Night.Scrub);
 
         // The horizon needs to read as the reference line of the whole chart, so it
         // gets its own, stronger ink instead of the faint gridline colour.
-        private static readonly SolidColorBrush RedHorizon = Freeze(new SolidColorBrush(Color.FromRgb(0xE8, 0x64, 0x64)));
+        private static readonly SolidColorBrush RedHorizon = ParseHex(Night.Horizon);
 
         // The horizon is the one line the chart is measured against, and it used to be
         // the theme's SecondaryBrush - red on N.I.N.A.'s default palette, where the moon
@@ -61,14 +64,14 @@ namespace Zakfo.Unphased.Features.planner {
         // N.I.N.A. palette can put a pale yellow moon track next to a near-white sun curve
         // and a red-green viewer sees one line - so here the three lines separate by hue
         // while staying equally bright.
-        private static readonly SolidColorBrush EnhancedCanvas = Freeze(new SolidColorBrush(Color.FromRgb(0x0B, 0x10, 0x20)));
-        private static readonly SolidColorBrush EnhancedSun = Freeze(new SolidColorBrush(Color.FromRgb(0xF5, 0xB9, 0x42)));
-        private static readonly SolidColorBrush EnhancedMoon = Freeze(new SolidColorBrush(Color.FromRgb(0x9B, 0xD0, 0xF5)));
-        private static readonly SolidColorBrush EnhancedHorizon = Freeze(new SolidColorBrush(Color.FromRgb(0x45, 0xD0, 0xA0)));
-        private static readonly SolidColorBrush EnhancedScrub = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0x8A, 0x5C)));
-        private static readonly SolidColorBrush EnhancedInk = Freeze(new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF7)));
-        private static readonly SolidColorBrush EnhancedGrid = Freeze(new SolidColorBrush(Color.FromRgb(0x2C, 0x3A, 0x5C)));
-        private static readonly SolidColorBrush EnhancedChip = Freeze(new SolidColorBrush(Color.FromRgb(0x1A, 0x23, 0x38)));
+        private static readonly SolidColorBrush EnhancedCanvas = ParseHex(Enhanced.Canvas);
+        private static readonly SolidColorBrush EnhancedSun = ParseHex(Enhanced.Sun);
+        private static readonly SolidColorBrush EnhancedMoon = ParseHex(Enhanced.Moon);
+        private static readonly SolidColorBrush EnhancedHorizon = ParseHex(Enhanced.Horizon);
+        private static readonly SolidColorBrush EnhancedScrub = ParseHex(Enhanced.Scrub);
+        private static readonly SolidColorBrush EnhancedInk = ParseHex(Enhanced.Ink);
+        private static readonly SolidColorBrush EnhancedGrid = ParseHex(Enhanced.Grid);
+        private static readonly SolidColorBrush EnhancedChip = ParseHex(Enhanced.Chip);
 
         // Label backing: near-black and almost opaque, so a word reads the same over
         // the bright daylight band and over full night, in either of the two schemes
@@ -99,9 +102,9 @@ namespace Zakfo.Unphased.Features.planner {
         // bands are solid steps down to it - 1.10, 1.04 and 1.03 in luminance, which is
         // shading you read as depth rather than stripes you read as data.
         private static readonly Brush[] TwilightOverlaysEnhanced = {
-            Freeze(Color.FromRgb(0x16, 0x23, 0x3F)),   // sun up
-            Freeze(Color.FromRgb(0x12, 0x1C, 0x33)),   // civil  0 .. -6
-            Freeze(Color.FromRgb(0x0E, 0x16, 0x28)),   // nautical -6 .. -12
+            ParseHex(Enhanced.Twilight[0]),           // sun up
+            ParseHex(Enhanced.Twilight[1]),           // civil  0 .. -6
+            ParseHex(Enhanced.Twilight[2]),           // nautical -6 .. -12
             EnhancedCanvas,                            // astronomical -12 .. -18: the canvas itself
         };
 
