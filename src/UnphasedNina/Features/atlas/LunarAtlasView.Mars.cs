@@ -34,13 +34,14 @@ public partial class LunarAtlasView {
     private Camera CaptureCamera() => new(globe, IsPhoto, horizonUp, pan, panFitDiameter, dock.AtlasZoom, ImageContrast.Value,
         ImageBrightness.Value, ImageSaturation.Value, ShadowLevel.Value, FeatureDetail.Value);
 
-    internal void SwitchBody(bool next) {
+    internal void SwitchBody(bool next, bool nextMercury = false) {
         if (dock == null || switchingBody || changingCache) return;
-        if (next == mars) return;
-        dock.Observation?.Begin("body", next ? "Mars" : "Moon");
+        if (next == mars && nextMercury == mercury) return;
+        dock.Observation?.Begin("body", nextMercury ? "Mercury" : next ? "Mars" : "Moon");
         switchingBody = true;
         try {
-            if (mars) marsCamera = CaptureCamera();
+            if (mercury) mercuryCamera = CaptureCamera();
+            else if (mars) marsCamera = CaptureCamera();
             else moonCamera = CaptureCamera();
             if (Viewport.IsMouseCaptured) Viewport.ReleaseMouseCapture();
             pending?.Cancel();
@@ -59,22 +60,28 @@ public partial class LunarAtlasView {
             Map.SetFrame(null, false, false);
             Map.SetShadowMask(null);
             Map.SetShadowDetail(null);
-            Map.SetPlanetMap(next ? [] : null, [], []);
+            Map.SetPlanetMap(next || nextMercury ? [] : null, [], []);
             VectorFallback.SetFrame(null, false, false);
             Surface.Source = SlopeSurface.Source = null;
             DiskLayer.Visibility = Visibility.Collapsed;
             dock.SetAtlasConsole("", "", "", "", "");
             dock.SetAtlasConsoleCursor("");
             mars = next;
-            dock.SelectMars(mars);
+            mercury = nextMercury;
+            dock.SelectAtlasBody(mars, mercury);
+            dock.SetAtlasConsoleTarget("Click atlas to select");
+            Toolbar.Visibility = SliderBox.Visibility = Map.Visibility = VectorFallback.Visibility =
+                mercury ? Visibility.Collapsed : Visibility.Visible;
+            MercuryTools.Visibility = mercury ? Visibility.Visible : Visibility.Collapsed;
+            if (!mercury) ReleaseMercury();
             if (!mars) ReleaseMars();
             else _ = renders.RunAsync(() => { LunarGpuRelief.Clear(); LunarGpuPhoto.Clear(); });
-            Map.SetCraterCatalog(mars ? null : craterCatalog);
+            Map.SetCraterCatalog(mercury || mars ? null : craterCatalog);
             MarsTools.Visibility = MarsTiles.Visibility = MarsBoundaryOptions.Visibility =
                 mars ? Visibility.Visible : Visibility.Collapsed;
             if (!mars) MarsColourRow.Visibility = Visibility.Collapsed;
-            var saved = mars ? marsCamera : moonCamera;
-            saved ??= new(new LunarGlobeView(0, 0), true, true, default, 0, 1, 1, 0, 1, .8, FeatureDetail.Value);
+            var saved = mercury ? mercuryCamera : mars ? marsCamera : moonCamera;
+            saved ??= new(new LunarGlobeView(0, 0), !mercury, !mercury, default, 0, 1, 1, 0, 1, .8, FeatureDetail.Value);
             horizonUp = saved.Horizon;
             SetDisplayMode(saved.Globe, saved.Photo);
             dock.SetAtlasZoom(saved.Zoom);
@@ -85,10 +92,10 @@ public partial class LunarAtlasView {
             ImageSaturation.Value = saved.Saturation;
             ShadowLevel.Value = saved.Shadow;
             FeatureDetail.Value = saved.Detail;
-            UpdateOverlays();
+            if (!mercury) UpdateOverlays();
         } finally { switchingBody = false; }
         UpdateViewport();
-        if (!mars) RequestFrame();
+        if (!mars && !mercury) RequestFrame();
     }
 
     private void ReleaseMars() {

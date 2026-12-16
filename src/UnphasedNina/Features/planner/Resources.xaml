@@ -236,6 +236,13 @@
                                 <DataTrigger Binding="{Binding IsAtlasActive}" Value="True">
                                     <Setter Property="Status" Value="{Binding AtlasDateLabel}"/>
                                 </DataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsAtlasActive}" Value="True"/>
+                                        <Condition Binding="{Binding AtlasSkyControls}" Value="False"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </MultiDataTrigger>
                                 <DataTrigger Binding="{Binding IsOrreryActive}" Value="True">
                                     <Setter Property="Status" Value="{Binding OrreryDateLabel}"/>
                                 </DataTrigger>
@@ -345,6 +352,13 @@
                                 <DataTrigger Binding="{Binding IsAtlasActive}" Value="True">
                                     <Setter Property="Status" Value="{Binding AtlasTimeLabel}"/>
                                 </DataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsAtlasActive}" Value="True"/>
+                                        <Condition Binding="{Binding AtlasSkyControls}" Value="False"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </MultiDataTrigger>
                                 <DataTrigger Binding="{Binding IsOrreryActive}" Value="True">
                                     <Setter Property="Status" Value="{Binding OrreryTimeLabel}"/>
                                 </DataTrigger>
@@ -585,7 +599,7 @@
 
                 <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="{Binding AtlasConsoleTitle}"
                                       planner:ControlGroupDock.GroupKey="CONSOLE"
-                                      ToolTip="Read or copy the Moon’s coordinates, phase, and selected feature at the current Atlas time."
+                                      ToolTip="Read or copy the selected coordinates and available observation details."
                                       Margin="0,0,12,6"
                                       IsExpanded="{Binding AtlasSettings.Groups.CONSOLE, Mode=TwoWay}"
                                       Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"
@@ -595,7 +609,7 @@
                     <WrapPanel VerticalAlignment="Center">
                         <Border BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
                                 Padding="4,1" Margin="0,0,6,0"
-                                ToolTip="The selected body's centre against the stars, apparent and topocentric for the profile site at the scrub time, with its altitude and azimuth above that site's horizon.">
+                                Visibility="{Binding AtlasSkyControls, Converter={StaticResource CurveSwatchVisibility}}" ToolTip="The selected body's centre against the stars, apparent and topocentric for the profile site at the scrub time, with its altitude and azimuth above that site's horizon.">
                             <StackPanel>
                                 <TextBox Style="{StaticResource ConsoleCaption}" Text="COORDS"/>
                                 <Grid>
@@ -639,14 +653,14 @@
                         </Border>
                         <Border BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
                                 Padding="4,1"
-                                ToolTip="Illumination and lunar phase or Mars horizon visibility, Mars Sol Date and local true solar time at the centre of the view.">
+                                Visibility="{Binding AtlasSkyControls, Converter={StaticResource CurveSwatchVisibility}}" ToolTip="Illumination and lunar phase or Mars horizon visibility, Mars Sol Date and local true solar time at the centre of the view.">
                             <StackPanel>
                                 <TextBox Style="{StaticResource ConsoleCaption}" Text="PHASE"/>
                                 <TextBox Style="{StaticResource ConsoleValue}" Text="{Binding AtlasConsolePhase, Mode=OneWay}"/>
                             </StackPanel>
                         </Border>
                         <StackPanel Margin="6,0,0,0" VerticalAlignment="Bottom">
-                            <Button x:Name="PrintAtlas" Click="OnPrintAtlas" CommandParameter="{Binding ElementName=AtlasView}"
+                            <Button x:Name="PrintAtlas" Visibility="{Binding AtlasSkyControls, Converter={StaticResource CurveSwatchVisibility}}" Click="OnPrintAtlas" CommandParameter="{Binding ElementName=AtlasView}"
                                     Padding="0,2" Margin="0,0,0,3" AutomationProperties.Name="Print lunar atlas"
                                     ToolTip="Print the displayed lunar view with its console readouts and legend">
                                 <TextBlock Text="Print" Margin="5,0"/>
@@ -1204,7 +1218,7 @@
                         <TextBlock Margin="0,0,0,8" TextWrapping="Wrap" FontStyle="Italic"
                                    Text="Find the right time for your target, even when your target is the Moon."/>
                         <TextBlock TextWrapping="Wrap">
-                            <Run FontWeight="SemiBold" Text="Choose a view. "/><Run Text="Use Night Planner to plan an observing session or Atlas to explore the Moon and Mars."/>
+                            <Run FontWeight="SemiBold" Text="Choose a view. "/><Run Text="Use Night Planner to plan an observing session or Atlas to explore the Moon, Mars and Mercury."/>
                         </TextBlock>
                         <TextBlock Margin="0,5,0,0" TextWrapping="Wrap">
                             <Run FontWeight="SemiBold" Text="Open the tools. "/><Run Text="Click the arrow beside a group title to show or hide its options."/>

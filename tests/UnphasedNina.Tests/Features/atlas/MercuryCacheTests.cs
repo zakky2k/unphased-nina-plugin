@@ -1,0 +1,198 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using System.IO;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.Json;
+using NUnit.Framework;
+using Zakfo.Unphased.Features.atlas;
+
+namespace Zakfo.Unphased.Tests.Features.atlas;
+
+[TestFixture]
+public sealed class MercuryCacheTests {
+    private DirectoryInfo root;
+    private string PathFor(string name) => Path.Combine(root.FullName, name);
+    private string Target => PathFor("mercury-atlas");
+
+    [SetUp]
+    public void Prepare() {
+        root = Directory.CreateTempSubdirectory("mercury-reader-");
+        foreach (string name in new[] { "moon", "mars" }) {
+            Directory.CreateDirectory(PathFor(name));
+            File.WriteAllText(Path.Combine(PathFor(name), "original"), name);
+        }
+    }
+
+    [TearDown]
+    public void Cleanup() {
+        try {
+            foreach (string name in new[] { "moon", "mars" })
+                Assert.That(File.ReadAllText(Path.Combine(PathFor(name), "original")), Is.EqualTo(name));
+        } finally { root.Delete(true); }
+    }
+
+    private AtlasCachePackage.Result Install(string path) =>
+        AtlasCachePackage.Install(path, PathFor("moon"), PathFor("mars"), mercuryFolder: Target);
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ImportAndReopen(bool terrain) {
+        string path = Package(terrain);
+        var result = Install(path);
+        Assert.That(result.Mercury && !result.Mars, Is.True);
+        Assert.That(AtlasCachePackage.CacheLabel(Target, false, true), Is.EqualTo("MDIS"));
+        File.Delete(path);
+        for (int pass = 0; pass < 2; pass++) {
+            using var cache = MercuryCache.Open(Target);
+            Assert.That(cache.HasTerrain, Is.EqualTo(terrain));
+            Assert.That(cache.Credits, Is.EqualTo("MESSENGER"));
+            var black = cache.Read(67.5, 22.5);
+            Assert.That(black.Valid, Is.True);
+            Assert.That(black.Intensity, Is.Zero);
+            Assert.That(black.Height, Is.EqualTo(terrain ? -100f : float.NaN));
+            Assert.That(cache.Read(67.5, 22.5, includeTerrain: false).Height, Is.NaN);
+            Assert.That(cache.Read(67.5, 67.5).Valid, Is.False);
+            Assert.That(cache.Read(67.5, 67.5).Height, Is.NaN);
+            Assert.That(cache.Read(-67.5, -22.5).Intensity, Is.EqualTo(31));
+            Assert.That(cache.Read(90, 0), Is.EqualTo(cache.Read(90, 360)));
+        }
+    }
+
+    [TestCase("digest")]
+    [TestCase("shape")]
+    [TestCase("tile")]
+    [TestCase("mask")]
+    [TestCase("mixed")]
+    [TestCase("body")]
+    [TestCase("version")]
+    [TestCase("duplicate")]
+    [TestCase("path")]
+    public void InvalidReplacementPreservesAllBodies(string fault) {
+        Install(Package(true));
+        string path = Package(false, fault);
+        Assert.Throws<InvalidDataException>(() => Install(path));
+        using var cache = MercuryCache.Open(Target);
+        Assert.That(cache.Read(67.5, 22.5).Height, Is.EqualTo(-100));
+        Assert.That(Directory.EnumerateDirectories(root.FullName, ".mercury-atlas-import-*"), Is.Empty);
+    }
+
+    [Test]
+    public void ClippedTilesAndOverviewUseTheirOwnGrid() {
+        string path = PathFor("overview.zip");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create)) {
+            var files = new List<object>();
+            var levels = new List<object>();
+            foreach (int width in new[] { 1440, 720 }) {
+                string photo = $"photo{levels.Count}.zip";
+                int height = width / 2;
+                levels.Add(new { width, height, photo });
+                using var buffer = new MemoryStream();
+                using (var raster = new ZipArchive(buffer, ZipArchiveMode.Create, true)) {
+                    for (int y = 0; y < height; y += 512)
+                        for (int x = 0; x < width; x += 512) {
+                            int pixels = Math.Min(512, width - x) * Math.Min(512, height - y);
+                            byte[] data = new byte[2 * pixels];
+                            data[^2] = (byte)(width == 720 ? 33 : 77);
+                            data[^1] = 255;
+                            using var tile = raster.CreateEntry($"{x / 512}_{y / 512}.bin").Open();
+                            tile.Write(data);
+                        }
+                }
+                byte[] blob = buffer.ToArray();
+                files.Add(new { path = photo, bytes = blob.Length, sha256 = Convert.ToHexString(SHA256.HashData(blob)) });
+                using var output = zip.CreateEntry("mercury-atlas/" + photo).Open();
+                output.Write(blob);
+            }
+            using var index = zip.CreateEntry("mercury-atlas/" + MercuryCache.ManifestName).Open();
+            JsonSerializer.Serialize(index, new {
+                body = "mercury", format = "unphased-mercury-cache-v1", id = Guid.NewGuid().ToString("N"),
+                label = "Levels", credits = "Fixture", levels, files,
+                sources = new[] { new { id = "photo", credits = "Fixture", sha256 = new string('a', 64) } }
+            });
+        }
+        Install(path);
+        using var cache = MercuryCache.Open(Target);
+        Assert.That(cache.Read(-90, -0.1).Intensity, Is.EqualTo(77));
+        Assert.That(cache.Read(-90, -0.1, 0.5).Intensity, Is.EqualTo(33));
+        Assert.That(cache.Read(-90, -0.4).Valid, Is.False);
+        Assert.That(cache.Read(-90, -0.4, 0.5).Valid, Is.True);
+    }
+
+    [Test]
+    public void FailedActivationRestoresPreviousMercuryFolder() {
+        Install(Package(true));
+        Assert.Catch<IOException>(() => AtlasCachePackage.Activate(PathFor("missing"), Target, "mercury-atlas"));
+        using var cache = MercuryCache.Open(Target);
+        Assert.That(cache.Read(67.5, 22.5).Height, Is.EqualTo(-100));
+    }
+
+    [Test]
+    public void CancelReplacement() {
+        Install(Package(true));
+        var result = AtlasCachePackage.Install(Package(false), PathFor("moon"), PathFor("mars"), confirm: request => {
+            Assert.That(request.Mercury, Is.True);
+            Assert.That(request.PreviousLabel, Is.EqualTo("MDIS"));
+            return AtlasCachePackage.ImportChoice.Cancel;
+        }, mercuryFolder: Target);
+        Assert.That(result, Is.Null);
+        using var cache = MercuryCache.Open(Target);
+        Assert.That(cache.HasTerrain, Is.True);
+    }
+
+    [Test, Explicit("Supply the 8 by 4 photo + terrain fixture exported by the Python Mercury builder.")]
+    public void ImportPythonExport() {
+        Install(Environment.GetEnvironmentVariable("UNPHASED_MERCURY_TEST_ZIP"));
+        using var cache = MercuryCache.Open(Target);
+        Assert.That(cache.Credits, Is.Not.Empty);
+        Assert.That(cache.Read(67.5, 22.5), Is.EqualTo(new MercuryCache.Sample(4, true, -100)));
+        Assert.That(cache.Read(67.5, 67.5), Is.EqualTo(new MercuryCache.Sample(5, true, 0)));
+        Assert.That(cache.Read(67.5, 112.5), Is.EqualTo(new MercuryCache.Sample(6, true, 200)));
+        Assert.That(cache.Read(67.5, 157.5).Height, Is.NaN);
+        Assert.That(cache.Read(67.5, 202.5).Valid, Is.False);
+        Assert.That(cache.Read(67.5, -22.5).Intensity, Is.EqualTo(3));
+    }
+
+    private string Package(bool terrain, string fault = null) => Package(root.FullName, terrain, fault);
+
+    internal static string Package(string folder, bool terrain, string fault = null) {
+        string path = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".zip");
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+        void Add(string name, byte[] bytes) {
+            using var output = archive.CreateEntry("mercury-atlas/" + name).Open();
+            output.Write(bytes);
+        }
+        var files = new List<object>();
+        var sources = new List<object>();
+        foreach (string id in terrain ? new[] { "photo", "terrain" } : new[] { "photo" }) {
+            using var raster = new MemoryStream();
+            using (var tiles = new ZipArchive(raster, ZipArchiveMode.Create, true))
+            using (var writer = new BinaryWriter(tiles.CreateEntry("0_0.bin").Open())) {
+                for (byte i = 0; i < (fault == "tile" ? 31 : 32); i++) {
+                    if (id == "photo") {
+                        writer.Write(i);
+                        writer.Write((byte)(fault == "mask" ? 7 : i == 1 ? 0 : 255));
+                    } else writer.Write(i == 1 ? float.NaN : i - 100f);
+                }
+            }
+            byte[] data = raster.ToArray();
+            string sha256 = Convert.ToHexString(SHA256.HashData(data));
+            string name = fault == "path" ? "../photo0.zip" : id + "0.zip";
+            sources.Add(new { id, sha256, credits = "MESSENGER" });
+            files.Add(new { path = name, bytes = data.Length, sha256 });
+            if (fault == "digest") data[0] ^= 1;
+            Add(name, data);
+            if (fault == "duplicate") Add(name, data);
+        }
+        if (fault == "mixed") archive.CreateEntry("mars-atlas/" + MarsCache.ManifestName);
+        Add(MercuryCache.ManifestName, JsonSerializer.SerializeToUtf8Bytes(new {
+            body = fault == "body" ? "mars" : "mercury",
+            format = fault == "version" ? "unphased-mercury-cache-v2" : "unphased-mercury-cache-v1",
+            id = Guid.NewGuid().ToString("N"), label = "MDIS", credits = "MESSENGER", sources, files,
+            levels = new[] { new { width = fault == "shape" ? int.MaxValue : 8, height = 4,
+                photo = "photo0.zip", terrain = terrain ? "terrain0.zip" : null } }
+        }));
+        return path;
+    }
+}

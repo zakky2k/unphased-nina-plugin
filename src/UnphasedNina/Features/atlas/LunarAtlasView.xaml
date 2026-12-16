@@ -64,6 +64,14 @@
                     </Style>
                 </ScrollViewer.Style>
                 <StackPanel>
+                    <WrapPanel x:Name="MercuryTools" Visibility="Collapsed" TextElement.Foreground="{DynamicResource PrimaryBrush}">
+                        <Button Content="Import…" Click="OnImportCache" Padding="6,2" Margin="0,0,10,0"/>
+                        <TextBlock x:Name="MercuryReliefLabel" Text="Relief unavailable" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <CheckBox x:Name="MercuryRelief" IsEnabled="False" VerticalAlignment="Center"
+                                  AutomationProperties.Name="Mercury relief" ToolTip="Shade the map using Mercury elevation"
+                                  Click="OnMercuryRelief" Margin="0,0,10,0"/>
+                        <TextBlock x:Name="MercuryCredit" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="360"/>
+                    </WrapPanel>
                     <WrapPanel x:Name="Toolbar" Margin="0,0,0,4" TextElement.Foreground="{DynamicResource PrimaryBrush}">
                         <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
                             <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,4,0"/>

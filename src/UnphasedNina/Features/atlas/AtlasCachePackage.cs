@@ -8,23 +8,31 @@ using System.Security.Cryptography;
 namespace Zakfo.Unphased.Features.atlas;
 
 internal static class AtlasCachePackage {
-    internal sealed record Result(string Label, string PreviousCache, bool Mars, string CleanupWarning = null);
-    internal sealed record ImportRequest(bool Mars, string Label, string PreviousLabel, long? PreviousBytes);
+    internal sealed record Result(string Label, string PreviousCache, bool Mars, string CleanupWarning = null, bool Mercury = false);
+    internal sealed record ImportRequest(bool Mars, string Label, string PreviousLabel, long? PreviousBytes, bool Mercury = false);
     internal enum ImportChoice { Cancel, Replace, KeepBackup }
 
     internal static Result Install(string zipPath, string moonFolder, string marsFolder, IProgress<string> progress = null,
-        Func<ImportRequest, ImportChoice> confirm = null) {
+        Func<ImportRequest, ImportChoice> confirm = null, string mercuryFolder = null) {
         using var archive = ZipFile.OpenRead(zipPath);
         bool mars = archive.GetEntry("mars-atlas/" + MarsCache.ManifestName) != null;
-        string target = mars ? marsFolder : moonFolder;
+        bool mercury = archive.GetEntry("mercury-atlas/" + MercuryCache.ManifestName) != null;
+        // Legacy Moon imports accept case-insensitive entry names.
+        bool moon = archive.Entries.Any(e => e.FullName.Equals("lunar-atlas/" + LunarImageCache.SetManifestName,
+            StringComparison.OrdinalIgnoreCase));
+        if ((mars ? 1 : 0) + (moon ? 1 : 0) + (mercury ? 1 : 0) != 1)
+            throw new InvalidDataException("Expected one supported Atlas cache manifest.");
+        if (mercury && string.IsNullOrWhiteSpace(mercuryFolder))
+            throw new InvalidDataException("No Mercury installation folder is configured.");
+        string target = mercury ? mercuryFolder : mars ? marsFolder : moonFolder;
         var choice = ImportChoice.KeepBackup;
 
-        // Both readers call this under the target lock, after checking the manifest and before staging.
+        // Readers call this under the target lock, after checking the manifest and before staging.
         bool Confirm(string label) {
             if (confirm == null) return true;
             bool replacing = Directory.Exists(target);
-            var request = new ImportRequest(mars, label, replacing ? CacheLabel(target, mars) : null,
-                replacing ? LunarCacheStorage.Measure(target) : null);
+            var request = new ImportRequest(mars, label, replacing ? CacheLabel(target, mars, mercury) : null,
+                replacing ? LunarCacheStorage.Measure(target) : null, mercury);
             choice = confirm(request);
             if (choice == ImportChoice.Replace && replacing &&
                 Path.GetFullPath(zipPath).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(target)) +
@@ -33,7 +41,8 @@ internal static class AtlasCachePackage {
             return choice != ImportChoice.Cancel;
         }
 
-        var installed = mars ? MarsCache.Install(archive, target, progress, Confirm)
+        var installed = mercury ? MercuryCache.Install(archive, target, progress, Confirm)
+                             : mars ? MarsCache.Install(archive, target, progress, Confirm)
                              : LunarCacheImport.Install(archive, target, progress, Confirm);
         if (installed == null) return null;
         string previous = installed.PreviousCache;
@@ -45,18 +54,18 @@ internal static class AtlasCachePackage {
                 previous = null;
             } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
                 return new(installed.Label, null, mars,
-                    $"The new cache is active, but cleanup was incomplete at {previous}.\n{error.Message}");
+                    $"The new cache is active, but cleanup was incomplete at {previous}.\n{error.Message}", mercury);
             }
         }
-        return new(installed.Label, previous, mars);
+        return new(installed.Label, previous, mars, Mercury: mercury);
     }
 
-    internal static string CacheLabel(string folder, bool mars) {
+    internal static string CacheLabel(string folder, bool mars, bool mercury = false) {
         if (!Directory.Exists(folder)) return "No cache installed";
         try {
             LunarCacheStorage.RejectLink(folder);
-            string file = Path.Combine(folder, mars ? MarsCache.ManifestName : LunarImageCache.SetManifestName);
-            if (!mars && !File.Exists(file)) file = Path.Combine(folder, LunarImageCache.FileName);
+            string file = Path.Combine(folder, mercury ? MercuryCache.ManifestName : mars ? MarsCache.ManifestName : LunarImageCache.SetManifestName);
+            if (!mars && !mercury && !File.Exists(file)) file = Path.Combine(folder, LunarImageCache.FileName);
             if (!File.Exists(file)) return Directory.EnumerateFileSystemEntries(folder).Any()
                 ? "Cache installed" : "No cache installed";
             LunarCacheStorage.RejectLink(file);

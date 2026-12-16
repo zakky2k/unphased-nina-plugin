@@ -1,0 +1,166 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+using NINA.Core.Utility;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Zakfo.Unphased.Core;
+using Zakfo.Unphased.Features.planner;
+using Vector3 = System.Numerics.Vector3;
+
+namespace Zakfo.Unphased.Features.atlas;
+
+public partial class LunarAtlasView {
+    internal string MercuryFolder { get; set; } = MercuryCache.InstalledFolder;
+    private MercuryCache mercuryCache;
+    private bool mercury;
+    private Camera mercuryCamera;
+    private MercuryView? mercuryShown;
+
+    // Orthographic body-fixed frame. Picking uses the last published camera.
+    private readonly record struct MercuryView(Vector3 Axis, Vector3 Up, Vector3 Right) {
+        internal static MercuryView From(LunarGlobeView view) {
+            var axis = LunarProjection.Direction(view.Latitude, view.Longitude);
+            var up = LunarProjection.Direction(view.Latitude + 90, view.Longitude);
+            return new(axis, up, Vector3.Cross(up, axis));
+        }
+
+        internal LunarGlobeView? At(double x, double y) {
+            double remaining = 1 - x * x - y * y;
+            return remaining < 0 ? null : LunarGlobeView.FromObserver(
+                Axis * (float)Math.Sqrt(remaining) + Right * (float)x - Up * (float)y);
+        }
+    }
+
+    internal string MercuryCoordinates(Point cursor) {
+        double radius = FitDiameter * (dock?.AtlasZoom ?? 1) / 2;
+        if (radius <= 0) return "";
+        var delta = (cursor - ViewCenter - pan) / radius;
+        return mercuryShown?.At(delta.X, delta.Y) is { } p
+            ? $"{p.Latitude:0.000}°  {(p.Longitude + 360) % 360:0.000}°E" : "";
+    }
+
+    private void OnMercuryRelief(object sender, RoutedEventArgs e) => RequestMercury();
+
+    private void ReleaseMercury() {
+        var old = mercuryCache;
+        mercuryCache = null;
+        mercuryShown = null;
+        MercuryCredit.Text = "";
+        MercuryRelief.IsEnabled = false;
+        MercuryReliefLabel.Text = "Relief unavailable";
+        if (old != null) _ = renders.RunAsync(old.Dispose);
+    }
+
+    private async void RequestMercury() {
+        if (dock == null || switchingBody || changingCache || !mercury ||
+            globe is not { } center || VisibleRaster() is not { } raster) return;
+        pending?.Cancel();
+        using var job = new CancellationTokenSource();
+        pending = job;
+        var folder = MercuryFolder;
+        var cache = mercuryCache;
+        try {
+            if (cache == null) {
+                ClearDetail();
+                Status.Text = "Opening Mercury…";
+                var opened = await renders.RunAsync(() => File.Exists(Path.Combine(folder, MercuryCache.ManifestName))
+                    ? MercuryCache.Open(folder) : null, job.Token);
+                await PublishOnUi(() => {
+                    if (pending != job || job.IsCancellationRequested) { opened?.Dispose(); return; }
+                    if (opened == null) {
+                        Status.Text = "No Mercury map installed. Choose Import… in Atlas options to open a Mercury ZIP.";
+                        return;
+                    }
+                    mercuryCache = opened;
+                    MercuryCredit.Text = $"{opened.Label} · {opened.Credits}";
+                    MercuryRelief.IsEnabled = opened.HasTerrain;
+                    MercuryReliefLabel.Text = opened.HasTerrain ? "Relief" : "Relief unavailable";
+                    if (!opened.HasTerrain) MercuryRelief.IsChecked = false;
+                    RequestMercury();
+                });
+                return;
+            }
+            var view = MercuryView.From(center);
+            bool relief = cache.HasTerrain && MercuryRelief.IsChecked == true;
+            bool night = dock.AtlasSettings.Scheme == ChartScheme.Night;
+            var bounds = raster.Bounds;
+            double scale = Math.Min(1, (GlobePreview ? 384d : 2048d) / Math.Max(raster.Width, raster.Height));
+            var request = new ViewerRenderRequest(Guid.NewGuid().ToString("N"), "mercury", cache.Id,
+                dock.AtlasInstant.ToUniversalTime(), default, "globe",
+                new ViewerViewport(Math.Max(1, (int)(raster.Width * scale)), Math.Max(1, (int)(raster.Height * scale)),
+                    scale, dock.AtlasZoom, pan.X, pan.Y, center.Latitude, center.Longitude,
+                    new ViewerCrop(bounds.X, bounds.Y, bounds.Width, bounds.Height)), false, GlobePreview, false, false);
+            if (!request.Preview) await Task.Delay(45, job.Token);
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            var image = await renders.RunAsync(() => DrawMercury(cache, view, request.Viewport.Width,
+                request.Viewport.Height, bounds, night, relief, job.Token), job.Token);
+            var outcome = new ViewerRenderOutcome(request, "CPU", null, null,
+                System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            if (BeforeFramePublication is { } before) await before(outcome);
+            await PublishOnUi(() => {
+                bool active = mercury && outcome.CanPresent(pending == job ? request.Id : null, job.IsCancellationRequested);
+                if (active) {
+                    mercuryShown = view;
+                    Detail.Source = image;
+                    detailPlacement = (bounds, request.Viewport.Zoom);
+                    PlaceDetailCrop(bounds);
+                    Status.Text = "";
+                }
+                FramePublication?.Invoke(outcome, active);
+            });
+        } catch (OperationCanceledException) when (job.IsCancellationRequested) {
+        } catch (Exception ex) {
+            await PublishOnUi(() => {
+                if (pending != job || job.IsCancellationRequested) return;
+                ClearDetail();
+                Status.Text = "Could not read the Mercury map. Check the installed cache.";
+                Logger.Error(Status.Text, ex);
+            });
+        } finally {
+            await PublishOnUi(() => {
+                if (pending != job) return;
+                pending = null;
+                if (mercury && center != globe && !job.IsCancellationRequested) RequestFrame();
+            });
+        }
+    }
+
+    private static BitmapSource DrawMercury(MercuryCache cache, MercuryView view, int width, int height,
+        Rect crop, bool night, bool relief, CancellationToken token) {
+        var pixels = new uint[width * height];
+        float[] terrain = relief ? new float[pixels.Length] : null;
+        double pitch = crop.Width / width * 180 / Math.PI;
+        for (int y = 0; y < height; y++) {
+            token.ThrowIfCancellationRequested();
+            for (int x = 0; x < width; x++) {
+                if (view.At(crop.X + (x + .5) * crop.Width / width,
+                    crop.Y + (y + .5) * crop.Height / height) is not { } point) continue;
+                var sample = cache.Read(point.Latitude, point.Longitude, pitch, relief);
+                if (!sample.Valid) continue;
+                int i = y * width + x;
+                pixels[i] = 0xff000000u | sample.Intensity * (night ? 0x10000u : 0x10101u);
+                if (relief) terrain[i] = sample.Height;
+            }
+        }
+        if (relief) {
+            for (int y = 1; y < height - 1; y++) {
+                token.ThrowIfCancellationRequested();
+                for (int x = 1; x < width - 1; x++) {
+                    int i = y * width + x;
+                    if (pixels[i] == 0 || !float.IsFinite(terrain[i]) || pixels[i-1] == 0 ||
+                        pixels[i+1] == 0 || pixels[i-width] == 0 || pixels[i+width] == 0) continue;
+                    float slope = terrain[i-1] - terrain[i+1] + terrain[i-width] - terrain[i+width];
+                    if (!float.IsFinite(slope)) continue;
+                    var value = (uint)Math.Clamp((int)(pixels[i] >> 16 & 255) + Math.Clamp(slope * .05f, -55, 55), 0, 255);
+                    pixels[i] = 0xff000000u | value * (night ? 0x10000u : 0x10101u);
+                }
+            }
+        }
+        var image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
+        image.Freeze();
+        return image;
+    }
+}

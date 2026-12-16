@@ -268,10 +268,13 @@ namespace Zakfo.Unphased.Features.planner {
             atlasConsoleAlt = string.Empty, atlasConsoleAz = string.Empty,
             atlasConsoleTarget = "Click atlas to select",
             atlasConsolePhase = string.Empty, atlasConsoleCursor = string.Empty;
-        private bool marsSelected;
-        public string AtlasTitle => marsSelected ? "Mars Atlas" : "Lunar Atlas";
-        public string AtlasConsoleTitle => marsSelected ? "MARS CONSOLE" : "LUNAR CONSOLE";
-        internal void SelectMars(bool mars) {
+        private bool marsSelected, mercurySelected;
+        public bool AtlasSkyControls => !mercurySelected;
+        public string AtlasTitle => mercurySelected ? "Mercury Atlas" : marsSelected ? "Mars Atlas" : "Lunar Atlas";
+        public string AtlasConsoleTitle => mercurySelected ? "MERCURY CONSOLE" : marsSelected ? "MARS CONSOLE" : "LUNAR CONSOLE";
+        internal void SelectAtlasBody(bool mars, bool mercury) {
+            mercurySelected = mercury;
+            RaisePropertyChanged(nameof(AtlasSkyControls));
             marsSelected = mars;
             RaisePropertyChanged(nameof(AtlasTitle));
             RaisePropertyChanged(nameof(AtlasConsoleTitle));
@@ -310,7 +313,7 @@ namespace Zakfo.Unphased.Features.planner {
         // at once, stamped with the scrub date and time so a pasted block stands on its own.
         private IRelayCommand copyAtlasConsole;
         public IRelayCommand CopyAtlasConsoleCommand => copyAtlasConsole ??= new RelayCommand(() => {
-            var text = string.Join(Environment.NewLine,
+            var text = mercurySelected ? $"Mercury · north up\nTarget  {atlasConsoleTarget}\nCursor  {atlasConsoleCursor}" : string.Join(Environment.NewLine,
                 $"{AtlasDateLabel} {AtlasTimeLabel}",
                 $"{(marsSelected ? "Mars" : "Moon")}  RA {atlasConsoleRa}  Dec {atlasConsoleDec}  Alt {atlasConsoleAlt}  Az {atlasConsoleAz}",
                 $"Target  {atlasConsoleTarget}",

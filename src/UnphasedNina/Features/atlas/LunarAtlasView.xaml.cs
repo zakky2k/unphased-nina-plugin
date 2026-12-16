@@ -154,13 +154,13 @@ namespace Zakfo.Unphased.Features.atlas {
             Disconnect();
             dock = visibleDock;
             if (dock == null) return;
-            dock.SelectMars(mars);
+            dock.SelectAtlasBody(mars, mercury);
             if (craterCatalogRevision == 0) RefreshCraterCatalog();
             dock.PropertyChanged += OnDockChanged;
             dock.AtlasFitRequested += OnFit;
             dock.AtlasSettings.PropertyChanged += OnSiteChanged;
             // The panel opens with the settings the observer last used.
-            if (!mars) {
+            if (!mars && !mercury) {
                 FeatureDetail.Value = dock.AtlasSettings.AtlasOverlayDetail;
                 ShadowLevel.Value = dock.AtlasSettings.AtlasShadowIntensity;
                 ImageContrast.Value = dock.AtlasSettings.AtlasPhotoContrast;
@@ -183,6 +183,7 @@ namespace Zakfo.Unphased.Features.atlas {
             ObserveAstrometry();
             pending?.Cancel();
             pending = null;
+            ReleaseMercury();
             ReleaseMars();
             detailTimer?.Stop();
             detailPending?.Cancel();
@@ -262,7 +263,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void OnDockChanged(object sender, PropertyChangedEventArgs e) {
-            if (e.PropertyName == nameof(PlannerDockableVM.AtlasInstant)) RequestFrame();
+            if (!mercury && e.PropertyName == nameof(PlannerDockableVM.AtlasInstant)) RequestFrame();
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasZoom)) UpdateViewport();
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasFullShadowResolution)) {
                 if (mars) RequestFrame();
@@ -288,6 +289,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private async void RequestFrame() {
             if (dock == null || changingCache || switchingBody) return;
+            if (mercury) { RequestMercury(); return; }
             if (mars) { RequestMars(); return; }
             var site = dock.AtlasSettings.EffectiveAtlasSite();
             bool canPhoto = IsPhoto && LunarAtlasAssets.HasPhotoCache;
@@ -567,6 +569,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void UpdateOverlays() {
+            if (mercury) return;
             var settings = dock?.AtlasSettings;
             var display = settings == null ? null : CaptureDisplay();
             var surface = PlannerPalette.ParseHex(settings?.AtlasSurfaceColor);
@@ -745,6 +748,7 @@ namespace Zakfo.Unphased.Features.atlas {
         // Deep zoom is only useful while a NASA map finer than the bundled ones is active.
         private void UpdateZoomCap() {
             if (dock == null) return;
+            if (mercury) { dock.SetAtlasZoomCap(48); return; }
             if (mars) { dock.SetAtlasZoomCap(192, true); return; }
             double limit = LunarAtlasScene.ZoomCap(globe.HasValue, IsPhoto);
             dock.SetAtlasZoomCap(limit, regionalPhoto: limit > 48);
@@ -772,7 +776,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void ApplyCraterCatalog() {
-            if (mars) return;
+            if (mars || mercury) return;
             Map.SetCraterCatalog(craterCatalog);
             ShowFeature(Map.Selected);
         }
@@ -782,7 +786,8 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnFit(object sender, EventArgs e) {
             pan = default;
-            if (globe.HasValue && !mars) {
+            if (mercury) globe = new LunarGlobeView(0, 0);
+            else if (globe.HasValue && !mars) {
                 SetDisplayMode(null, photoMode);
                 if (Viewport.IsMouseCaptured) Viewport.ReleaseMouseCapture();
                 RequestFrame();
@@ -790,7 +795,7 @@ namespace Zakfo.Unphased.Features.atlas {
             UpdateViewport();
         }
 
-        private double FitDiameter => LunarAtlasScene.FitDiameter(Viewport.ActualWidth, Viewport.ActualHeight);
+        private double FitDiameter => mercury ? .92 * Math.Min(Viewport.ActualWidth, Viewport.ActualHeight) : LunarAtlasScene.FitDiameter(Viewport.ActualWidth, Viewport.ActualHeight);
         private Point ViewCenter => new(Viewport.ActualWidth / 2, Viewport.ActualHeight / 2);
 
         private void UpdateViewport(bool resizing = false) {
@@ -810,6 +815,11 @@ namespace Zakfo.Unphased.Features.atlas {
             DiskScale.ScaleX = DiskScale.ScaleY = zoom;
             DiskPosition.X = center.X + pan.X - radius;
             DiskPosition.Y = center.Y + pan.Y - radius;
+            if (mercury) {
+                if (detailPlacement is { } current) PlaceDetailCrop(current.Bounds);
+                if (!resizing) RequestMercury();
+                return;
+            }
             Map.SetViewport(center + pan, radius, resizing);
             VectorFallback.SetViewport(center + pan, radius, resizing);
             if (mars) {
@@ -911,7 +921,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void RefreshShadowQuality() {
-            if (mars || switchingBody) return;
+            if (mars || mercury || switchingBody) return;
             refinedShadow = null;
             shadowHistory.Clear();
             shadowPending?.Cancel();
@@ -919,7 +929,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private async void RefreshShadowMask() {
-            if (mars || switchingBody) return;
+            if (mars || mercury || switchingBody) return;
             if (changingCache || projection is not { } frame || NeededShadow() is not { } request) return;
             if (pendingShadow == request && shadowPending is { IsCancellationRequested: false }) return;
             shadowPending?.Cancel();
@@ -1027,7 +1037,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         // Recolor the photo layers with the current tone curve without touching the shadow mask.
         private async void RefreshImage() {
-            if (mars || switchingBody) return;
+            if (mars || mercury || switchingBody) return;
             if (changingCache || displayed is not { Photo: true } key || projection is not { } frame) return;
             imagePending?.Cancel();
             using var job = new CancellationTokenSource();
@@ -1090,7 +1100,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private async void RequestDetail() {
-            if (mars || switchingBody) return;
+            if (mars || mercury || switchingBody) return;
             if (changingCache || dock == null || projection is not { } frame || displayed is not { Photo: true } key ||
                 VisibleRaster() is not { } crop) return;
             detailPending?.Cancel();
@@ -1207,13 +1217,13 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnViewportResized(object sender, SizeChangedEventArgs e) {
             if (!switchingBody && !changingCache && IsVisible)
-                dock?.Observation?.Resize(pending != null && !mars ? Scene() : null);
+                dock?.Observation?.Resize(pending != null && !mars && !mercury ? Scene() : null);
             Disk.Width = Disk.Height = FitDiameter;
             if (resizeTimer == null || dock == null) {
                 UpdateViewport();
                 return;
             }
-            if (!mars && !resizeTimer.IsEnabled) {
+            if (!mars && !mercury && !resizeTimer.IsEnabled) {
                 ClearDetail();
                 reliefTimer.Stop();
                 shadowPending?.Cancel();
@@ -1224,7 +1234,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void OnZoom(object sender, MouseWheelEventArgs e) {
-            if (dock == null || !projection.HasValue) return;
+            if (dock == null || !(mercury ? Detail.Source != null : projection.HasValue)) return;
             ZoomAt(e.GetPosition(Viewport), e.Delta);
             e.Handled = true;
         }
@@ -1238,7 +1248,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void OnPanStart(object sender, MouseButtonEventArgs e) {
-            if (dock == null || !projection.HasValue || !Viewport.CaptureMouse()) return;
+            if (dock == null || !(mercury ? Detail.Source != null : projection.HasValue) || !Viewport.CaptureMouse()) return;
             BeginDrag(e.GetPosition(Viewport), !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
             Viewport.Cursor = rotateDrag ? Cursors.Hand : Cursors.SizeAll;
             e.Handled = true;
@@ -1246,6 +1256,11 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnPan(object sender, MouseEventArgs e) {
             var cursor = e.GetPosition(Viewport);
+            if (mercury) {
+                dock?.SetAtlasConsoleCursor(MercuryCoordinates(cursor));
+                if (Viewport.IsMouseCaptured) MoveDrag(cursor);
+                return;
+            }
             var coordinates = Map.CoordinatesAt(cursor);
             dock?.SetAtlasConsoleCursor(coordinates is { } p ? LunarCoordinates(p.Latitude, p.Longitude) : string.Empty);
             if (Viewport.IsMouseCaptured) MoveDrag(cursor);
@@ -1275,6 +1290,11 @@ namespace Zakfo.Unphased.Features.atlas {
             if (!Viewport.IsMouseCaptured) return;
             if (!movedDuringDrag) {
                 var point = e.GetPosition(Viewport);
+                if (mercury) {
+                    dock?.SetAtlasConsoleTarget(MercuryCoordinates(point));
+                    Viewport.ReleaseMouseCapture();
+                    return;
+                }
                 var feature = Map.Select(point);
                 if (mars && feature == null && Map.CoordinatesAt(point) is { } location)
                     dock?.SetAtlasConsoleTarget(LunarCoordinates(location.Latitude, location.Longitude));

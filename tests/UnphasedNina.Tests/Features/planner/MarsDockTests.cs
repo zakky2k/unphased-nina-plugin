@@ -244,10 +244,11 @@ public partial class PlannerPanelWiringTests {
             var menu = arrow.ContextMenu;
             Assert.That(menu.IsOpen, Is.True);
             var entries = menu.Items.OfType<MenuItem>().ToArray();
-            Assert.That(entries.Length, Is.EqualTo(3));
+            Assert.That(entries.Length, Is.EqualTo(4));
             Assert.That(entries[toMars ? 0 : 1].IsChecked, Is.True);
             Assert.That(((TextBlock)((StackPanel)entries[1].Header).Children[1]).Text, Is.EqualTo("No cache installed"));
-            Assert.That(entries[2].Header, Is.EqualTo("Import…"));
+            Assert.That(((TextBlock)((StackPanel)entries[2].Header).Children[0]).Text, Is.EqualTo("Mercury Atlas"));
+            Assert.That(entries[3].Header, Is.EqualTo("Import…"));
             entries[toMars ? 1 : 0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.IsOpen = false;
             host.UpdateLayout();
@@ -260,6 +261,78 @@ public partial class PlannerPanelWiringTests {
                 Assert.That(panel.AtlasTitle, Is.EqualTo("Mars Atlas"));
             }
         }
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void MercuryDockOfflineGlobe(bool terrain) {
+        var temp = Directory.CreateTempSubdirectory("mercury-dock-");
+        try {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            var root = Panel(panel);
+            var atlas = Only<LunarAtlasView>(root);
+            atlas.MercuryFolder = Path.Combine(temp.FullName, "mercury-atlas");
+            var arrow = (Button)root.FindName("AtlasBodyMenu");
+            arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var menu = arrow.ContextMenu;
+            menu.Items.OfType<MenuItem>().ElementAt(2).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.IsOpen = false;
+            host.UpdateLayout();
+            Assert.That(panel.AtlasTitle, Is.EqualTo("Mercury Atlas"));
+            WaitForAtlas(() => atlas.Status.Text.Contains("No Mercury map"), atlas);
+            var utc = panel.AtlasInstant;
+            Assert.That(atlas.Toolbar.Visibility, Is.EqualTo(Visibility.Collapsed));
+            var zip = Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.Package(temp.FullName, terrain);
+            var imported = atlas.ImportZipAsync(zip, request => AtlasCachePackage.ImportChoice.Replace);
+            WaitForAtlas(() => imported.IsCompleted, atlas);
+            Assert.That(imported.GetAwaiter().GetResult().Mercury, Is.True);
+            File.Delete(zip);
+            WaitForAtlas(() => atlas.Detail.Source != null, atlas);
+            Assert.That(panel.AtlasTitle, Is.EqualTo("Mercury Atlas"));
+            Assert.That(atlas.MercuryCredit.Text, Does.Contain("MESSENGER"));
+            Assert.That(atlas.MercuryRelief.IsEnabled, Is.EqualTo(terrain));
+            var center = new Point(atlas.Viewport.ActualWidth / 2, atlas.Viewport.ActualHeight / 2);
+            Assert.That(atlas.MercuryCoordinates(center), Is.EqualTo($"{0:0.000}°  {0:0.000}°E"));
+            var original = (BitmapSource)atlas.Detail.Source;
+            byte RedAt(double x, double y) {
+                var pixel = new byte[4];
+                original.CopyPixels(new Int32Rect((int)(original.PixelWidth * x),
+                    (int)(original.PixelHeight * y), 1, 1), pixel, 4, 0);
+                Assert.That(pixel[3], Is.EqualTo(255));
+                return pixel[2];
+            }
+            // The 8 by 4 fixture numbers cells from north to south, starting at 0 east.
+            Assert.That(RedAt(.625, .375), Is.EqualTo(8));
+            Assert.That(RedAt(.375, .375), Is.EqualTo(15));
+            Assert.That(RedAt(.625, .625), Is.EqualTo(16));
+            if (Environment.GetEnvironmentVariable("UNPHASED_MERCURY_EVIDENCE") is { Length: > 0 } output) {
+                ((FrameworkElement)root.FindName("StartupIntro")).Visibility = Visibility.Collapsed;
+                host.UpdateLayout();
+                var capture = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth),
+                    (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                capture.Render(root);
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(capture));
+                using var stream = File.Open(Path.Combine(output, $"dock-{terrain}.png"), FileMode.CreateNew);
+                encoder.Save(stream);
+            }
+            if (terrain) {
+                atlas.MercuryRelief.IsChecked = true;
+                atlas.MercuryRelief.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                WaitForAtlas(() => atlas.Detail.Source != original, atlas);
+            }
+            panel.SetAtlasZoom(2);
+            atlas.SwitchBody(false);
+            Assert.That(atlas.MercuryTools.Visibility, Is.EqualTo(Visibility.Collapsed));
+            atlas.SwitchBody(false, true);
+            WaitForAtlas(() => atlas.Detail.Source != null, atlas);
+            Assert.That(panel.AtlasZoom, Is.EqualTo(2));
+            Assert.That(panel.AtlasInstant, Is.EqualTo(utc));
+            panel.ShowPlannerCommand.Execute(null);
+            host.UpdateLayout();
+        } finally { temp.Delete(true); }
     }
 
     [Test]
