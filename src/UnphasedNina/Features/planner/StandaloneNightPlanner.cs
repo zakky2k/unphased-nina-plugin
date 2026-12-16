@@ -21,7 +21,27 @@ internal static partial class StandaloneNightPlanner {
     }
     private sealed record Request(string Date, int Nights, string TimeZone, double SiteLatitude, double SiteLongitude,
         double SiteElevation, string[] Planets, Target[] Targets, Selection Session = null, HorizonRequest Horizon = null,
-        AlertRequest Alerts = null, bool Measure = false, bool Warm = false);
+        AlertRequest Alerts = null, bool Measure = false, bool Warm = false, OrreryObservation Orrery = null);
+    internal sealed record OrreryObservation(string Body, long Utc, double Latitude, double Longitude, double Elevation);
+
+    internal static string ObserveOrrery(OrreryObservation input) {
+        if (!Enum.TryParse<Body>(input.Body, out var body) || body.ToString() != input.Body)
+            throw new InvalidDataException("Unknown observer target.");
+        var instant = DateTimeOffset.FromUnixTimeMilliseconds(input.Utc);
+        var site = new Site(input.Latitude, input.Longitude, input.Elevation);
+        var angles = OrreryEphemeris.Observe(body, instant, site)
+            ?? throw new InvalidDataException("No observing data for this target and date.");
+        object lunar = null;
+        if (body == Body.Moon) {
+            var geometry = LunarAtlasGeometry.Calculate(instant, site);
+            static float[] Coordinates(System.Numerics.Vector3 v) => [v.X, v.Y, v.Z];
+            lunar = new { observer = Coordinates(geometry.Observer), up = Coordinates(geometry.Horizon),
+                sun = Coordinates(geometry.Sun) };
+        }
+        return JsonSerializer.Serialize(new { body = input.Body, utc = input.Utc, lunar,
+            altitude = angles.AltitudeDegrees, azimuth = angles.AzimuthDegrees });
+    }
+
     private sealed record HorizonRequest(string Reference, double[][] Points, Target Target = null);
     private sealed record AlertRequest(bool Occultations, bool Proximity, int Clearance, long? After = null, long? Until = null);
     private sealed record Selection(long Instant, Change[] Actions);
@@ -197,6 +217,7 @@ internal static partial class StandaloneNightPlanner {
 
     private static string ComputeCore(string input, CancellationToken token, CacheState cache) {
         var request = JsonSerializer.Deserialize<Request>(input) ?? throw new InvalidDataException("A night plan is required.");
+        if (request.Orrery != null) return ObserveOrrery(request.Orrery);
         long calculationStarted = request.Measure ? Stopwatch.GetTimestamp() : 0;
         if (request.Nights is < 1 or > PlannerSession.MaxNights)
             throw new InvalidDataException("Choose between one and seven nights.");

@@ -20,6 +20,13 @@
          the Astronomy Engine it builds on. -->
     <PluginPackageFile Include="$(TargetDir)UnphasedCore.dll" Destination="UnphasedCore.dll" />
     <PluginPackageFile Include="$(TargetDir)astronomy.dll" Destination="astronomy.dll" />
+    <OrreryFile Include="$(PluginRoot)/tools/orrery/*;$(PluginRoot)/src/UnphasedNina/Features/planner/orrery/viewport.html" Exclude="$(PluginRoot)/tools/orrery/index.html" />
+    <PluginPackageFile Include="@(OrreryFile)" Destination="orrery/%(Filename)%(Extension)" />
+    <OrreryDependency Include="$(TargetDir)Microsoft.Web.WebView2.Core.dll;$(TargetDir)Microsoft.Web.WebView2.Wpf.dll;$(TargetDir)Microsoft.Windows.SDK.NET.dll;$(TargetDir)WinRT.Runtime.dll" />
+    <PluginPackageFile Include="@(OrreryDependency)" Destination="%(Filename)%(Extension)" />
+    <PluginPackageFile Include="$(PkgMicrosoft_Web_WebView2)/runtimes/win-x64/native/WebView2Loader.dll" Destination="WebView2Loader.dll" />
+    <PluginPackageFile Include="$(PkgMicrosoft_Web_WebView2)/LICENSE.txt" Destination="orrery/WebView2-LICENSE.txt" />
+    <PluginPackageFile Include="$(PkgMicrosoft_Web_WebView2)/NOTICE.txt" Destination="orrery/WebView2-NOTICE.txt" />
     <PluginPackageFile Include="$(PluginRoot)/LICENSE.txt" Destination="LICENSE.txt" />
     <!-- astronomy.dll is redistributed, so the archive has to carry whose licence it is under. -->
     <PluginPackageFile Include="$(PluginRoot)/THIRD-PARTY-NOTICES.txt" Destination="THIRD-PARTY-NOTICES.txt" />

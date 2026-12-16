@@ -17,6 +17,19 @@ namespace Zakfo.Unphased.Features.planner {
             Remove("PlannerDockableTemplate");
         }
 
+        private void PauseOrreryForEdit(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) {
+            if (sender is FrameworkElement { DataContext: PlannerDockableVM { IsOrreryActive: true } panel })
+                panel.Orrery.Send("pause");
+        }
+
+        private void OnPlannerMenu(object sender, RoutedEventArgs e) {
+            if (sender is not Button { DataContext: PlannerDockableVM panel } button) return;
+            var menu = new ContextMenu();
+            menu.Items.Add(new MenuItem { Header = "Night Planner", Command = panel.ShowPlannerCommand });
+            menu.Items.Add(new MenuItem { Header = "Orrery", Command = panel.ShowOrreryCommand });
+            OpenMenu(button, menu);
+        }
+
         // Atlas printing inherits the on-screen labels and previews the selected brightness. The page
         // and the preview capture the view when they are asked for it, so the popup's Fit full disk can
         // reset the zoom and centring and have the next render follow the whole disk.

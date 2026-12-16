@@ -247,8 +247,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var now = Visual<Button>(Group(root, "DATE")).Single(b => ContentOf(b) == "Tonight");
             var modeSelector = (StackPanel)root.FindName("ViewMode");
             var modes = modeSelector.Children.OfType<Button>().ToArray();
-            Assert.That(modes.Select(button => button.Content), Is.EqualTo(new[] { "Night Planner", "Lunar Atlas", "▼" }));
-            Assert.That(modes.Select(Selector.GetIsSelected), Is.EqualTo(new[] { true, false, false }));
+            Assert.That(modes.Select(button => button.Content), Is.EqualTo(new[] { "Night Planner", "▼", "Lunar Atlas", "▼" }));
+            Assert.That(modes.Select(Selector.GetIsSelected), Is.EqualTo(new[] { true, false, false, false }));
             Assert.That(((WrapPanel)root.FindName("HeaderGroups")).Children[0], Is.SameAs(modeSelector));
             var modeCaption = Visual<TextBlock>(modes[0]).Single(label => label.Text == "Night Planner");
             var dateCaption = Visual<TextBlock>(Group(root, "DATE")).Single(label => label.Text == "DATE");
@@ -262,14 +262,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             host.Width = 260;
             host.UpdateLayout();
             Assert.Multiple(() => {
-                Assert.That(modes.Select(Selector.GetIsSelected), Is.EqualTo(new[] { false, true, false }));
+                Assert.That(modes.Select(Selector.GetIsSelected), Is.EqualTo(new[] { false, false, true, false }));
                 Assert.That(modes.Select(button => button.IsVisible), Is.All.True);
                 Assert.That(modeSelector.ActualWidth, Is.LessThan(260));
                 Assert.That(modes[0].TranslatePoint(new Point(), root).Y,
-                    Is.EqualTo(modes[1].TranslatePoint(new Point(), root).Y));
+                    Is.EqualTo(modes[2].TranslatePoint(new Point(), root).Y));
                 Assert.That(((Border)modes[0].Template.FindName("Frame", modes[0])).BorderBrush, Is.EqualTo(Brushes.Transparent));
-                Assert.That(((Border)modes[1].Template.FindName("Frame", modes[1])).BorderBrush,
-                    Is.EqualTo(modes[1].FindResource("PrimaryBrush")));
+                Assert.That(((Border)modes[2].Template.FindName("Frame", modes[2])).BorderBrush,
+                    Is.EqualTo(modes[2].FindResource("PrimaryBrush")));
                 Assert.That(panel.AtlasInstant, Is.EqualTo(instant));
                 Assert.That(picker.SelectedDate, Is.EqualTo(instant.UtcDateTime.Date));
                 Assert.That(ContentOf(now), Is.EqualTo("Now"));
@@ -1987,6 +1987,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             // counted or measured.
             var buttons = Visual<ControlGroup>((WrapPanel)root.FindName("HeaderGroups"))
                 .Where(group => group.Status != null || Equals(group.Header, "TIME SCRUB")).SelectMany(Visual<Button>)
+                .Where(button => button.IsVisible)
                 .Except(Visual<Button>(Only<DatePicker>(root)))
                 .ToList();
 
@@ -2263,8 +2264,13 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 .Distinct()
                 .ToList();
             Assert.Multiple(() => {
-                Assert.That(strip.Children, Has.Count.EqualTo(9),
-                    "the shared, Atlas-only, and Planner-only groups use one wrapping strip");
+                Assert.That(strip.Children, Has.Count.EqualTo(11),
+                    "the shared, Atlas-only, Planner-only and Orrery-only groups use one wrapping strip");
+                foreach (var caption in new[] { "CAMERA", "GUIDES AND LIGHTING" }) {
+                    var group = Group(root, caption);
+                    Assert.That(group.Parent, Is.SameAs(strip));
+                    Assert.That(group.IsVisible, Is.False, "Orrery controls stay hidden in Planner");
+                }
                 Assert.That(clusters.Sum(g => g.ActualWidth + g.Margin.Left + g.Margin.Right),
                     Is.GreaterThan(strip.ActualWidth),
                     "the four clusters still ask for more than one row at this width, which is "

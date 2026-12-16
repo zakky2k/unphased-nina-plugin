@@ -8,6 +8,13 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4078.44" GeneratePathProperty="true" />
+    <!-- Composition uses WinRT internally. Keep the existing host target framework. -->
+    <PackageDownload Include="Microsoft.Windows.SDK.NET.Ref" Version="[10.0.17763.57]" />
+    <Content Include="$(NuGetPackageRoot)microsoft.windows.sdk.net.ref/10.0.17763.57/lib/net8.0/*.dll"
+             Exclude="$(NuGetPackageRoot)microsoft.windows.sdk.net.ref/10.0.17763.57/lib/net8.0/Microsoft.Windows.UI.Xaml.dll"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../tools/orrery/*;Features/planner/orrery/viewport.html" Exclude="../../tools/orrery/index.html" Link="orrery/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="CosineKitty.AstronomyEngine" Version="2.1.19" />
     <PackageReference Include="NINA.Plugin" Version="$(NinaPackageVersion)" Condition="'$(NinaValidationDirectory)' == ''" />
   </ItemGroup>

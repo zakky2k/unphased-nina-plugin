@@ -1,5 +1,15 @@
 # Changelog
 
+## N.I.N.A. 1.1.0.0 Beta and Atlas Server 1.4.0.0
+
+- Explore the Solar System in the interactive 3D Orrery. Open it from the
+  Night Planner dropdown in N.I.N.A. or beside Night Planner in Atlas Server.
+- Scrub or play orbital motion, view a target from Earth, and open the Moon
+  or Mars in Atlas at the selected time. Planet names and clicks take priority
+  over unresolved moons.
+- The plugin uses native dockable controls and requires the Microsoft Edge
+  WebView2 Runtime for the Orrery viewport.
+
 ## N.I.N.A. 1.0.5.0 Beta and Atlas Server 1.3.2.0
 
 - Atlas Server and the Mars Cache Builder preview now use the same smooth zoom

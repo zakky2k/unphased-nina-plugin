@@ -43,6 +43,13 @@ namespace Zakfo.Unphased.Features.planner {
             // in two different containers, so an imported part would be a second settings
             // object that the options page never writes to.
             this.settings = settings;
+            Orrery.HeaderChanged += () => {
+                if (!IsOrreryActive) return;
+                RaisePropertyChanged(nameof(HeaderDate));
+                RaisePropertyChanged(nameof(AtlasTimeForEditing));
+                RaisePropertyChanged(nameof(BackLabel));
+                RaisePropertyChanged(nameof(ForwardLabel));
+            };
             this.telescope = telescope;
             this.framingAssistant = framingAssistant;
             this.overlayAltitude = overlayAltitude;
@@ -92,7 +99,18 @@ namespace Zakfo.Unphased.Features.planner {
         private IRelayCommand showPlanner, showAtlas;
 
         public bool IsAtlasActive => isAtlasActive;
-        public bool IsPlannerActive => !isAtlasActive;
+        public bool IsPlannerActive => !isAtlasActive && !IsOrreryActive;
+        public bool IsOrreryActive { get; private set; }
+        public OrreryVM Orrery { get; } = new();
+        public bool IsPlannerMode => !IsAtlasActive;
+        public bool UsesUtc => !IsPlannerActive;
+        public IRelayCommand PlannerModeCommand => IsOrreryActive ? ShowOrreryCommand : ShowPlannerCommand;
+        public string PlannerTitle => IsOrreryActive ? "Orrery" : "Night Planner";
+        private string StepLabel => IsOrreryActive && Orrery.Unit != "hour" ? Orrery.Unit : "hr";
+        public string BackLabel => "− " + StepLabel;
+        public string ForwardLabel => "+ " + StepLabel;
+        private IRelayCommand showOrrery;
+        public IRelayCommand ShowOrreryCommand => showOrrery ??= new RelayCommand(() => SetAtlasActive(false, true));
         public IRelayCommand ShowPlannerCommand => showPlanner ??= new RelayCommand(() => SetAtlasActive(false));
         public IRelayCommand ShowAtlasCommand => showAtlas ??= new RelayCommand(() => SetAtlasActive(true));
         public PluginSettings AtlasSettings => settings;
@@ -133,15 +151,17 @@ namespace Zakfo.Unphased.Features.planner {
         // }
 
         public DateTime? HeaderDate {
-            get => IsAtlasActive ? AtlasInstant.UtcDateTime.Date : Planner.SelectedDateForPicker;
+            get => IsOrreryActive ? Orrery.Instant.UtcDateTime.Date : IsAtlasActive ? AtlasInstant.UtcDateTime.Date : Planner.SelectedDateForPicker;
             set {
-                if (!IsAtlasActive) Planner.SelectedDateForPicker = value;
+                if (IsOrreryActive) {
+                    if (value is { } day) Orrery.Seek(new DateTimeOffset(day.Date + Orrery.Instant.TimeOfDay, TimeSpan.Zero));
+                } else if (!IsAtlasActive) Planner.SelectedDateForPicker = value;
                 else if (value is { } date)
                     AtlasInstant = new DateTimeOffset(date.Date + AtlasInstant.TimeOfDay, TimeSpan.Zero);
             }
         }
 
-        public string DatePickerToolTip => IsAtlasActive
+        public string DatePickerToolTip => UsesUtc
             ? "Pick the date in UTC. The current UTC time of day is kept."
             : "Pick the calendar day the night ends on.";
         public string AtlasDateLabel => AtlasInstant.ToString("ddd d MMM yyyy", CultureInfo.CurrentCulture);
@@ -150,21 +170,22 @@ namespace Zakfo.Unphased.Features.planner {
         public string AtlasTimeLabel => AtlasInstant.ToString("HH:mm 'UTC'", CultureInfo.InvariantCulture);
         private static readonly string[] AtlasTimeInputFormats = { "HH:mm", "HH:mm:ss", "HH:mm:ss.FFFFFFF" };
         public string AtlasTimeForEditing {
-            get => AtlasInstant.ToString("HH:mm", CultureInfo.InvariantCulture);
+            get => (IsOrreryActive ? Orrery.Instant : AtlasInstant).ToString("HH:mm", CultureInfo.InvariantCulture);
             set {
-                if (!IsAtlasActive) return;
+                if (!UsesUtc) return;
                 if (!TimeOnly.TryParseExact(value?.Trim(), AtlasTimeInputFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
                     throw new FormatException("Enter a UTC time as HH:mm.");
-                AtlasInstant = new DateTimeOffset(AtlasInstant.Date + time.ToTimeSpan(), TimeSpan.Zero);
+                if (IsOrreryActive) Orrery.Seek(new DateTimeOffset(Orrery.Instant.Date + time.ToTimeSpan(), TimeSpan.Zero));
+                else AtlasInstant = new DateTimeOffset(AtlasInstant.Date + time.ToTimeSpan(), TimeSpan.Zero);
             }
         }
 
-        public string DateResetLabel => IsAtlasActive ? "Now" : "Tonight";
+        public string DateResetLabel => UsesUtc ? "Now" : "Tonight";
         // One short word, one shared button width with Now/Tonight.
         public string ZoomResetLabel => "Fit";
         public string AtlasZoomLabel => AtlasZoom.ToString("P0", CultureInfo.InvariantCulture);
-        public bool CanZoomLess => IsAtlasActive ? AtlasZoom > MinAtlasZoom : Planner.CanZoomIn;
-        public bool CanZoomMore => IsAtlasActive ? AtlasZoom < maxAtlasZoom : Planner.CanZoomOut;
+        public bool CanZoomLess => IsOrreryActive || (IsAtlasActive ? AtlasZoom > MinAtlasZoom : Planner.CanZoomIn);
+        public bool CanZoomMore => IsOrreryActive || (IsAtlasActive ? AtlasZoom < maxAtlasZoom : Planner.CanZoomOut);
         public bool CanResetZoom => IsAtlasActive || CanZoomLess;
 
         internal double AtlasZoom => atlasZoom;
@@ -274,8 +295,10 @@ namespace Zakfo.Unphased.Features.planner {
             }
         });
 
-        private void SetAtlasActive(bool active) {
-            if (isAtlasActive == active) return;
+        private void SetAtlasActive(bool active, bool orrery = false) {
+            if (isAtlasActive == active && IsOrreryActive == orrery) return;
+            IsOrreryActive = orrery;
+            RaisePropertyChanged(nameof(IsOrreryActive));
             Observation?.Activate(active, Planner.ScrubMinutes.HasValue && Planner.SelectedNight?.Chart != null);
             if (active) {
                 AtlasInstant = Planner.ScrubMinutes is double minutes && Planner.SelectedNight?.Chart is { } chart
@@ -284,6 +307,13 @@ namespace Zakfo.Unphased.Features.planner {
             isAtlasActive = active;
             RaisePropertyChanged(nameof(IsAtlasActive));
             RaisePropertyChanged(nameof(IsPlannerActive));
+            RaisePropertyChanged(nameof(IsPlannerMode));
+            RaisePropertyChanged(nameof(UsesUtc));
+            RaisePropertyChanged(nameof(PlannerTitle));
+            RaisePropertyChanged(nameof(PlannerModeCommand));
+            RaisePropertyChanged(nameof(BackLabel));
+            RaisePropertyChanged(nameof(ForwardLabel));
+            RaisePropertyChanged(nameof(AtlasTimeForEditing));
             RaisePropertyChanged(nameof(HeaderDate));
             RaisePropertyChanged(nameof(DatePickerToolTip));
             RaisePropertyChanged(nameof(DateResetLabel));
@@ -298,17 +328,20 @@ namespace Zakfo.Unphased.Features.planner {
         public IRelayCommand PrevNightCommand => prev ??= new RelayCommand(() => StepDate(-1), () => true);
         public IRelayCommand NextNightCommand => next ??= new RelayCommand(() => StepDate(1), () => true);
         public IRelayCommand TonightCommand => tonight ??= new RelayCommand(() => {
-            if (IsAtlasActive) AtlasInstant = DateTimeOffset.UtcNow;
+            if (IsOrreryActive) Orrery.Send("now");
+            else if (IsAtlasActive) AtlasInstant = DateTimeOffset.UtcNow;
             else Planner.Tonight();
         });
 
         private void StepDate(int days) {
-            if (IsAtlasActive) StepAtlasTime(TimeSpan.FromDays(days));
+            if (IsOrreryActive) Orrery.Seek(Orrery.Instant.AddDays(days));
+            else if (IsAtlasActive) StepAtlasTime(TimeSpan.FromDays(days));
             else Planner.SelectedDate = Planner.SelectedDate.AddDays(days);
         }
 
         private void StepTime(int hours) {
-            if (IsAtlasActive) StepAtlasTime(TimeSpan.FromHours(hours));
+            if (IsOrreryActive) Orrery.Send(hours < 0 ? "back" : "forward");
+            else if (IsAtlasActive) StepAtlasTime(TimeSpan.FromHours(hours));
             else Planner.StepScrub(hours);
         }
 
@@ -353,7 +386,8 @@ namespace Zakfo.Unphased.Features.planner {
             () => ChangeZoom(-1), () => true);
 
         private void ChangeZoom(int direction) {
-            if (IsAtlasActive) SetAtlasZoom(AtlasZoom * Math.Pow(AtlasZoomStep, direction));
+            if (IsOrreryActive) Orrery.Send(direction < 0 ? "zoom-out" : "zoom-in");
+            else if (IsAtlasActive) SetAtlasZoom(AtlasZoom * Math.Pow(AtlasZoomStep, direction));
             else {
                 Planner.SetZoom(Planner.ZoomNights + direction);
                 CommandManager.InvalidateRequerySuggested();
@@ -370,7 +404,8 @@ namespace Zakfo.Unphased.Features.planner {
         /// </summary>
         public IRelayCommand ResetZoomCommand => resetZoom ??= new RelayCommand(
             () => {
-                if (IsAtlasActive) {
+                if (IsOrreryActive) Orrery.Send("reset");
+                else if (IsAtlasActive) {
                     SetAtlasZoom(1);
                     AtlasFitRequested?.Invoke(this, EventArgs.Empty);
                 } else {

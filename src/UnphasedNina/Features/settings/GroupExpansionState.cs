@@ -50,6 +50,8 @@ namespace Zakfo.Unphased.Features.settings {
         public bool CONSOLE { get => this[nameof(CONSOLE)]; set => this[nameof(CONSOLE)] = value; }
         public bool OVERLAYS { get => this[nameof(OVERLAYS)]; set => this[nameof(OVERLAYS)] = value; }
         public bool CHART { get => this[nameof(CHART)]; set => this[nameof(CHART)] = value; }
+        public bool ORRERY_CAMERA { get => this[nameof(ORRERY_CAMERA)]; set => this[nameof(ORRERY_CAMERA)] = value; }
+        public bool ORRERY_GUIDES { get => this[nameof(ORRERY_GUIDES)]; set => this[nameof(ORRERY_GUIDES)] = value; }
         public bool ATLAS_OPTIONS { get => this[nameof(ATLAS_OPTIONS)]; set => this[nameof(ATLAS_OPTIONS)] = value; }
 
         /// <summary>What has actually been chosen - only these go into the settings file.</summary>

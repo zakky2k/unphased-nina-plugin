@@ -186,10 +186,14 @@
             <planner:TopDockLayout>
             <planner:LeadingDockGroups x:Name="HeaderGroups" Margin="2,2,2,4" Grid.IsSharedSizeScope="True">
                 <StackPanel x:Name="ViewMode" Orientation="Horizontal" Margin="0,0,12,6" VerticalAlignment="Top">
-                    <Button Style="{StaticResource ViewModeChoiceStyle}" Content="Night Planner"
-                            Selector.IsSelected="{Binding IsPlannerActive, Mode=OneWay}"
-                            Command="{Binding ShowPlannerCommand}"
-                            ToolTip="Plan observing nights with altitude curves, darkness windows, and the objects you select."/>
+                    <Button Style="{StaticResource ViewModeChoiceStyle}" Content="{Binding PlannerTitle}"
+                            Selector.IsSelected="{Binding IsPlannerMode, Mode=OneWay}"
+                            Command="{Binding PlannerModeCommand}"
+                            ToolTip="Use the arrow to switch between Night Planner and Orrery."/>
+                    <Button x:Name="PlannerViewMenu" Style="{StaticResource ViewModeChoiceStyle}" Content="▼"
+                            FontSize="10" Padding="6,2" Margin="-1,0,0,0"
+                            AutomationProperties.Name="Choose Night Planner or Orrery"
+                            ToolTip="Choose Night Planner or Orrery." Click="OnPlannerMenu"/>
                     <Button x:Name="AtlasTitleButton" Style="{StaticResource ViewModeChoiceStyle}" Content="{Binding AtlasTitle}"
                             Selector.IsSelected="{Binding IsAtlasActive, Mode=OneWay}"
                             Command="{Binding ShowAtlasCommand}"
@@ -211,6 +215,9 @@
                                 <DataTrigger Binding="{Binding IsAtlasActive}" Value="True">
                                     <Setter Property="Status" Value="{Binding AtlasDateLabel}"/>
                                 </DataTrigger>
+                                <DataTrigger Binding="{Binding IsOrreryActive}" Value="True">
+                                    <Setter Property="Status" Value="{Binding Orrery.Instant, StringFormat={}{0:ddd d MMM yyyy}}"/>
+                                </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </planner:ControlGroup.Style>
@@ -230,7 +237,7 @@
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding PrevNightCommand}"
                             ToolTip="One day earlier"><TextBlock Text="− day" Margin="5,0"/></Button>
-                        <DatePicker Grid.Column="2" Height="32" MinWidth="88" VerticalAlignment="Center"
+                        <DatePicker GotKeyboardFocus="PauseOrreryForEdit" Grid.Column="2" Height="32" MinWidth="88" VerticalAlignment="Center"
                             SelectedDate="{Binding HeaderDate, Mode=TwoWay}"
                             ToolTip="{Binding DatePickerToolTip}"
                             planner:PlannerViewGlue.Chart="{Binding ElementName=NightChart}"/>
@@ -264,9 +271,13 @@
                                 <DataTrigger Binding="{Binding IsAtlasActive}" Value="True">
                                     <Setter Property="Status" Value="{Binding AtlasZoomLabel}"/>
                                 </DataTrigger>
+                                <DataTrigger Binding="{Binding IsOrreryActive}" Value="True">
+                                    <Setter Property="Status" Value="{Binding Orrery.State.Zoom.Text}"/>
+                                </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </planner:ControlGroup.Style>
+                    <StackPanel>
                     <Grid Height="34">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="HeaderModifier"/>
@@ -288,7 +299,7 @@
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             IsEnabled="{Binding CanResetZoom}"
                             Command="{Binding ResetZoomCommand}"
-                            ToolTip="Show one night in Planner. In Atlas, centre the view and fit the whole disc."><TextBlock Text="{Binding ZoomResetLabel}" Margin="5,0"/></Button>
+                            ToolTip="Show one night in Planner. In Atlas, fit the disc. In Orrery, fit the whole system."><TextBlock Text="{Binding ZoomResetLabel}" Margin="5,0"/></Button>
                         <Button Grid.Column="4" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
@@ -297,6 +308,10 @@
                             Command="{Binding ZoomOutCommand}"
                             ToolTip="Increase the zoom setting"><TextBlock Text="+" Margin="5,0"/></Button>
                     </Grid>
+                        <StackPanel Visibility="{Binding IsOrreryActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}" MinWidth="155">
+                            <Slider IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" Maximum="{Binding Orrery.State.Zoom.Max, FallbackValue=1}" Value="{Binding Orrery.Zoom, Mode=TwoWay}" AutomationProperties.Name="Orrery Zoom"/>
+                        </StackPanel>
+                    </StackPanel>
                 </planner:ControlGroup>
 
                 <planner:ControlGroup Header="TIME SCRUB" planner:ControlGroupDock.GroupKey="TIME" Margin="0,0,12,6"
@@ -308,6 +323,9 @@
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsAtlasActive}" Value="True">
                                     <Setter Property="Status" Value="{Binding AtlasTimeLabel}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsOrreryActive}" Value="True">
+                                    <Setter Property="Status" Value="{Binding Orrery.Instant, StringFormat={}{0:HH:mm:ss}}"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -330,7 +348,7 @@
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding ScrubBackCommand}"
-                            ToolTip="One hour earlier"><TextBlock Text="− hr" Margin="5,0"/></Button>
+                            ToolTip="Step backward"><TextBlock Text="{Binding BackLabel}" Margin="5,0"/></Button>
                         <Grid Grid.Column="2" Height="32" MinWidth="56">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition/>
@@ -346,16 +364,16 @@
                                 ToolTip="Remove the scrub marker (also: Escape over the chart)"><TextBlock Text="off" Margin="5,0"/></Button>
                             <Border Grid.ColumnSpan="3" Height="30" Padding="5,0" CornerRadius="2" BorderThickness="1"
                                 Background="{DynamicResource SecondaryBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                                Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}">
+                                Visibility="{Binding UsesUtc, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}">
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                     <TextBlock Text="UTC:" VerticalAlignment="Center" Margin="0,0,3,0"
                                         Foreground="{DynamicResource PrimaryBrush}"/>
-                                    <atlas:AtlasTimeBox x:Name="AtlasUtcTimeInput" Width="56" Padding="0" BorderThickness="0"
+                                    <atlas:AtlasTimeBox x:Name="AtlasUtcTimeInput" GotKeyboardFocus="PauseOrreryForEdit" Width="56" Padding="0" BorderThickness="0"
                                         TextAlignment="Center" VerticalContentAlignment="Center"
                                         Foreground="{DynamicResource PrimaryBrush}" Background="Transparent"
                                         CaretBrush="{DynamicResource PrimaryBrush}"
                                         Style="{DynamicResource {x:Type TextBox}}"
-                                        AutomationProperties.Name="Atlas time in UTC"
+                                        AutomationProperties.Name="Time in UTC"
                                         ToolTip="UTC time (HH:mm; seconds also accepted). Press Enter to apply."
                                         Text="{Binding AtlasTimeForEditing, Mode=TwoWay, ValidatesOnExceptions=True}"/>
                                 </StackPanel>
@@ -366,7 +384,24 @@
                             FontSize="13" FontWeight="SemiBold"
                             Foreground="{DynamicResource ButtonForegroundBrush}"
                             Command="{Binding ScrubForwardCommand}"
-                            ToolTip="One hour later"><TextBlock Text="+ hr" Margin="5,0"/></Button>
+                            ToolTip="Step forward"><TextBlock Text="{Binding ForwardLabel}" Margin="5,0"/></Button>
+                        <StackPanel Grid.Row="1" Grid.ColumnSpan="5" Margin="0,3,0,0" Visibility="{Binding IsOrreryActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <Button x:Name="OrreryPlay" Width="58" Height="32" FontSize="13" FontWeight="SemiBold" ToolTip="Play or pause the orbits" Content="{Binding Orrery.PlayLabel}" Command="{Binding Orrery.ActionCommand}" CommandParameter="play"/>
+                                <ComboBox Margin="4,0" SelectedValuePath="Tag" SelectedValue="{Binding Orrery.Rate}" AutomationProperties.Name="Playback speed">
+                                    <ComboBoxItem Tag="1">1 day/sec</ComboBoxItem>
+                                    <ComboBoxItem Tag="10">10 days/sec</ComboBoxItem>
+                                    <ComboBoxItem Tag="100">100 days/sec</ComboBoxItem>
+                                </ComboBox>
+                                <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding Orrery.Unit}" AutomationProperties.Name="Time step">
+                                    <ComboBoxItem Tag="hour">Hour</ComboBoxItem>
+                                    <ComboBoxItem Tag="day">Day</ComboBoxItem>
+                                    <ComboBoxItem Tag="month">Month</ComboBoxItem>
+                                    <ComboBoxItem Tag="year">Year</ComboBoxItem>
+                                </ComboBox>
+                            </StackPanel>
+                            <Slider IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" Maximum="{Binding Orrery.State.Ticks, FallbackValue=60}" Value="{Binding Orrery.Tick, Mode=TwoWay}" AutomationProperties.Name="Scrub time"/>
+                        </StackPanel>
                         <TextBlock x:Name="PlannerLocalClock" Grid.Row="1" Grid.ColumnSpan="5"
                                    Text="{Binding Planner.ScrubLocalClock}"
                                    Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}}"
@@ -588,12 +623,12 @@
                                   Visibility="{Binding Visibility, ElementName=AtlasView, FallbackValue=Collapsed}"/>
                 <planner:ControlGroup Style="{StaticResource ControlGroupStyle}" Header="OVERLAYS" Status="{x:Null}"
                                       planner:ControlGroupDock.GroupKey="OVERLAYS"
-                                      ToolTip="Choose which planets and saved targets are plotted in Night Planner."
+                                      ToolTip="Choose which objects to display."
                                       Margin="0,0,12,6"
-                                      Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}"
+                                      Visibility="{Binding IsPlannerMode, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}"
                                       IsExpanded="{Binding AtlasSettings.Groups.OVERLAYS, Mode=TwoWay}">
                     <planner:ControlGroup.HeaderAccessory>
-                        <StackPanel Orientation="Horizontal">
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}">
                             <TextBlock Text="Glyph style" VerticalAlignment="Center" Margin="0,0,6,0"
                                        Foreground="{DynamicResource SecondaryBrush}"/>
                             <ComboBox x:Name="GlyphStylePicker" MinWidth="82"
@@ -633,7 +668,8 @@
                             </ComboBox>
                         </StackPanel>
                     </planner:ControlGroup.HeaderAccessory>
-                    <StackPanel>
+                    <Grid>
+                    <StackPanel Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}">
                     <Expander x:Name="PlanetOverlays" Foreground="{DynamicResource PrimaryBrush}">
                         <Expander.Header>
                             <StackPanel Orientation="Horizontal">
@@ -763,15 +799,36 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     </StackPanel>
+                    <StackPanel Visibility="{Binding IsOrreryActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}" IsEnabled="{Binding Orrery.Ready}">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="LayersAll" Content="All"/>
+                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="LayersNone" Content="None"/>
+                            <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding Orrery.Style}" AutomationProperties.Name="Glyph style">
+                                <ComboBoxItem Tag="sphere">Shaded 3D spheres</ComboBoxItem>
+                                <ComboBoxItem Tag="glyph">2D Planner glyphs</ComboBoxItem>
+                            </ComboBox>
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding Orrery.Layers}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox Style="{StaticResource OverlaySwitchStyle}" Margin="0,2,8,2" Content="{Binding Label}" IsChecked="{Binding Enabled, Mode=TwoWay}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                    </Grid>
                 </planner:ControlGroup>
                 <planner:ControlGroup Style="{StaticResource ControlGroupStyle}" Header="CHART ELEMENTS" Status="{x:Null}"
                                       planner:ControlGroupDock.GroupKey="CHART"
-                                      ToolTip="Choose which curves, symbols, labels, event markers, and alerts appear on the chart."
+                                      ToolTip="Choose which elements appear on the chart."
                                       Margin="0,0,0,6"
-                                      Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}"
+                                      Visibility="{Binding IsPlannerMode, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}"
                                       IsExpanded="{Binding AtlasSettings.Groups.CHART, Mode=TwoWay}">
                     <planner:ControlGroup.HeaderAccessory>
-                        <WrapPanel>
+                        <WrapPanel Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}">
                             <Button Padding="0,2" Margin="0,0,4,0" Command="{Binding Planner.ShowAllChartElementsCommand}"
                                     Foreground="{DynamicResource ButtonForegroundBrush}"
                                     ToolTip="Turn on all chart elements. Experimental lunar occultations keep their current setting."><TextBlock Text="All" Margin="5,0"/></Button>
@@ -790,7 +847,8 @@
                             </Button>
                         </WrapPanel>
                     </planner:ControlGroup.HeaderAccessory>
-                    <StackPanel>
+                    <Grid>
+                    <StackPanel Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}">
                         <ContentControl Content="{Binding Planner.ChartVisibility}"
                                         ContentTemplate="{StaticResource ChartElementPresetTemplate}"/>
                         <WrapPanel Margin="0,3,0,0">
@@ -899,6 +957,77 @@
                             </TextBox.Style>
                         </TextBox>
                     </StackPanel>
+                    <StackPanel Visibility="{Binding IsOrreryActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}" IsEnabled="{Binding Orrery.Ready}">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="ElementsAll" Content="All"/>
+                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="ElementsNone" Content="None"/>
+                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="ElementsDefault" Content="Default"/>
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding Orrery.Elements}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox Style="{StaticResource OverlaySwitchStyle}" Margin="0,2,8,2" Content="{Binding Label}" IsChecked="{Binding Enabled, Mode=TwoWay}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <DockPanel Margin="0,4,0,0" MinWidth="205">
+                            <TextBlock Text="Body size" ToolTip="At 1× disks use physical sizes. Tiny bodies are marked with points. Distances stay linear." VerticalAlignment="Center"/>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Orrery.SizeLabel}" MinWidth="48" VerticalAlignment="Center"/>
+                            <Slider IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" Maximum="28" Value="{Binding Orrery.Size, Mode=TwoWay}" AutomationProperties.Name="Body size"/>
+                        </DockPanel>
+                    </StackPanel>
+                    </Grid>
+                </planner:ControlGroup>
+
+                <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="CAMERA" Margin="0,0,12,6"
+                        planner:ControlGroupDock.GroupKey="ORRERY_CAMERA" Visibility="{Binding IsOrreryActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"
+                        IsExpanded="{Binding AtlasSettings.Groups.ORRERY_CAMERA, Mode=TwoWay}" IsEnabled="{Binding Orrery.Ready}">
+                    <StackPanel>
+                        <WrapPanel>
+                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="whole" Content="Whole system"/>
+                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="inner" Content="Inner planets"/>
+                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="earth-view" Content="{Binding Orrery.EarthLabel}"/>
+                        </WrapPanel>
+                        <DockPanel Margin="0,4,4,0">
+                            <TextBlock Text="Focus" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="OrreryFocus" IsEditable="True" IsTextSearchEnabled="True" AutomationProperties.Name="Focus on a body"
+                                      ItemsSource="{Binding Orrery.Bodies}" SelectedItem="{Binding Orrery.Focus, Mode=TwoWay}"/>
+                        </DockPanel>
+                        <Button Margin="0,4,4,0" Command="{Binding Orrery.ActionCommand}" CommandParameter="atlas-handoff"
+                                Visibility="{Binding Orrery.HasAtlas, Converter={StaticResource CurveSwatchVisibility}}" Content="{Binding Orrery.AtlasLabel}"/>
+                    </StackPanel>
+                </planner:ControlGroup>
+
+
+
+                <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="GUIDES AND LIGHTING" Margin="0,0,12,6"
+                        planner:ControlGroupDock.GroupKey="ORRERY_GUIDES" Visibility="{Binding IsOrreryActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"
+                        IsExpanded="{Binding AtlasSettings.Groups.ORRERY_GUIDES, Mode=TwoWay}" IsEnabled="{Binding Orrery.Ready}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="GuidesAll" Content="All"/>
+                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="GuidesNone" Content="None"/>
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding Orrery.Guides}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox Style="{StaticResource OverlaySwitchStyle}" Margin="0,2,8,2" Content="{Binding Label}" IsChecked="{Binding Enabled, Mode=TwoWay}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <TextBlock Text="Shadow events" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="Moon" Content="Moon"/>
+                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="Jupiter" Content="Jupiter"/>
+                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="Saturn" Content="Saturn"/>
+                        </StackPanel>
+                    </StackPanel>
                 </planner:ControlGroup>
             </planner:LeadingDockGroups>
             <planner:CenteredDockGroups x:Name="TopCenterGroups" Grid.IsSharedSizeScope="True"/>
@@ -1001,6 +1130,15 @@
                 ToolTip="Drag across the chart to move the time marker. Shift + wheel steps by an hour."/>
             <atlas:LunarAtlasView x:Name="AtlasView" Grid.Row="2" Grid.Column="1"
                 Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"/>
+            <DockPanel Grid.Row="2" Grid.Column="1" Visibility="{Binding IsOrreryActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}">
+                <DockPanel DockPanel.Dock="Bottom" Margin="4">
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Orrery.Instant, StringFormat={}{0:yyyy-MM-dd HH:mm:ss} UTC}" VerticalAlignment="Center"/>
+                    <Button DockPanel.Dock="Right" Content="{Binding Orrery.AtlasLabel}" Command="{Binding Orrery.ActionCommand}" CommandParameter="atlas-handoff"
+                            Visibility="{Binding Orrery.State.Zoom.Offer, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"/>
+                    <TextBlock Text="{Binding Orrery.Readout}" Margin="12,0,0,0" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                </DockPanel>
+                <planner:OrreryView x:Name="Orrery" Atlas="{Binding ElementName=AtlasView}"/>
+            </DockPanel>
          </planner:ControlGroupDock>
         <Border x:Name="StartupIntro" Panel.ZIndex="1" Margin="10" Padding="12" MaxWidth="490"
                 VerticalAlignment="Center" CornerRadius="4" BorderThickness="1"
