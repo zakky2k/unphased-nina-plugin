@@ -1,5 +1,15 @@
 # Changelog
 
+## N.I.N.A. 1.2.0.0 Beta and Atlas Server 1.5.0.0
+
+- Try the Mercury Atlas pilot. Queue the source mosaic and optional elevation
+  data in Atlas Server, build a cache and export it for offline use in N.I.N.A.
+  The globe uses the mosaic’s original lighting and supports optional relief.
+- Manage Moon and Mars catalogues in Local Archive and choose how dates
+  and clocks appear across Atlas, Night Planner and Orrery.
+- New observing sites follow the Atlas Server time zone. Orrery adds decade
+  and century steps and a wider Time Scrub control in N.I.N.A.
+
 ## N.I.N.A. 1.1.0.0 Beta and Atlas Server 1.4.0.0
 
 - Explore the Solar System in the interactive 3D Orrery. Open it from the
