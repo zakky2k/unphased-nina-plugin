@@ -14,6 +14,40 @@ using Zakfo.Unphased.Features.settings;
 namespace Zakfo.Unphased.Tests.Features.planner;
 
 public partial class PlannerPanelWiringTests {
+    [Test]
+    public void HeldShadowCannotPublishAfterShadowsTurnOff() {
+        var profiles = ProfilesWithNoSite();
+        using var settings = new PluginSettings(profiles, Path.Combine(TestEnvironment.Root, "shadow-ownership.json"));
+        settings.Initialize();
+        settings.SiteLatOverride = "50.0755";
+        settings.SiteLonOverride = "14.4378";
+        var panel = new PlannerDockableVM(profiles,
+            new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object, null, settings);
+        var atlas = Only<LunarAtlasView>(Panel(panel));
+        var held = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var published = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        atlas.BeforeShadowPublication = () => {
+            held.TrySetResult(true);
+            return release.Task;
+        };
+        atlas.ShadowPublication = accepted => published.TrySetResult(accepted);
+        try {
+            panel.ShowAtlasCommand.Execute(null);
+            AwaitFrame(held.Task, atlas.Dispatcher);
+            atlas.ShadowLevel.Value = 0;
+            var before = atlas.Map.ShadowMask;
+            release.TrySetResult();
+            Assert.That(AwaitFrame(published.Task, atlas.Dispatcher), Is.False);
+            Assert.That(atlas.Map.ShadowMask, Is.SameAs(before));
+        } finally {
+            atlas.BeforeShadowPublication = null;
+            atlas.ShadowPublication = null;
+            release.TrySetResult();
+            panel.ShowPlannerCommand.Execute(null);
+        }
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void HeldFrameCannotPublishAfterBodySwitch(bool startMars) {

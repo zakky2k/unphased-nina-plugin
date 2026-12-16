@@ -37,6 +37,8 @@ namespace Zakfo.Unphased.Features.atlas {
         // Per-view probes used by the offline dock test after the worker lane is free.
         internal Func<ViewerRenderOutcome, Task> BeforeFramePublication { get; set; }
         internal Action<ViewerRenderOutcome, bool> FramePublication { get; set; }
+        internal Func<Task> BeforeShadowPublication { get; set; }
+        internal Action<bool> ShadowPublication { get; set; }
         private PlannerDockableVM dock;
         private IAstrometrySettings astrometry;
         private CancellationTokenSource pending;
@@ -278,8 +280,10 @@ namespace Zakfo.Unphased.Features.atlas {
 
         // March the relief at the on-screen disk size, quantized to 256 px buckets so
         // small zoom gestures do not each trigger a re-march.
-        private int ReliefPixels => LunarAtlasScene.ShadowOverviewResolution(
-            FitDiameter * (dock?.AtlasZoom ?? 1) * VisualTreeHelper.GetDpi(Viewport).DpiScaleX,
+        private double ShadowFitDiameter => FitDiameter * VisualTreeHelper.GetDpi(Viewport).DpiScaleX;
+
+        private int ReliefPixels => ViewerShadowStages.OverviewResolution(
+            ShadowFitDiameter * (dock?.AtlasZoom ?? 1),
             dock?.AtlasFullShadowResolution == true);
 
         private async void RequestFrame() {
@@ -868,18 +872,28 @@ namespace Zakfo.Unphased.Features.atlas {
                 reliefTimer.Start();
         }
 
-        private ViewportRaster? ShadowViewport() => dock != null && projection is not { IsGlobe: true } && (dock.AtlasZoom > 1.05 ||
-            FitDiameter * VisualTreeHelper.GetDpi(Viewport).DpiScaleX > LunarAtlasScene.MaxReliefSize) ? VisibleRaster() : null;
+        private ViewportRaster? ShadowViewport() => dock != null && projection is not { IsGlobe: true } &&
+            ViewerShadowStages.NeedsVisibleCrop(ShadowFitDiameter, dock.AtlasZoom) ? VisibleRaster() : null;
 
         private ShadowRequest? NeededShadow() {
             if (dock == null || projection is not { } frame || ShadowLevel.Value == 0) return null;
-            if (frame.IsGlobe)
-                return !GlobePreview && (Map.ShadowMask == null || Map.ShadowMask != globeShadow?.Bitmap)
-                    ? new(GlobeShadowSize, null, shadowRecipeZoom) : null;
+            var mask = Map.ShadowMask;
+            int currentOverviewWidth = frame.IsGlobe
+                ? mask != null && mask == globeShadow?.Bitmap ? GlobeShadowSize : 0
+                : shadowPreviewCurrent ? mask?.PixelWidth ?? 0 : 0;
             var detail = ShadowViewport();
-            if (!shadowPreviewCurrent || Map.ShadowMask == null || (detail == null && Map.ShadowMask.PixelWidth != ReliefPixels))
-                return new(ReliefPixels, null, shadowRecipeZoom);
-            return detail.HasValue && !Covers(refinedShadow, detail.Value) ? new(0, detail, shadowRecipeZoom) : null;
+            ViewerShadowRaster? viewport = detail is { } raster
+                ? new(new(raster.Bounds.X, raster.Bounds.Y, raster.Bounds.Width, raster.Bounds.Height), raster.Width, raster.Height)
+                : null;
+            var plan = ViewerShadowStages.Plan(new(ShadowFitDiameter, dock.AtlasZoom, viewport,
+                Globe: frame.IsGlobe, Moving: GlobePreview, FullResolution: dock.AtlasFullShadowResolution,
+                SeparateOverview: true, CurrentOverviewWidth: currentOverviewWidth,
+                CurrentCropCovers: detail is { } visible && Covers(refinedShadow, visible)));
+            return plan.Stage switch {
+                ViewerShadowStage.Overview => new(plan.Raster.Value.Width, null, shadowRecipeZoom),
+                ViewerShadowStage.Refine => new(0, detail, shadowRecipeZoom),
+                _ => null
+            };
         }
 
         private void InvalidateGlobeShadow() {
@@ -925,9 +939,12 @@ namespace Zakfo.Unphased.Features.atlas {
                     : (Mask: LunarAtlasScene.ShadowOverview(frame, request.PreviewSize, includeSlope, request.RecipeZoom, job.Token),
                         Raster: default(ViewportRaster), Gpu: false),
                     job.Token, observed).ConfigureAwait(false);
+                if (BeforeShadowPublication is { } beforePublication)
+                    await beforePublication().ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (shadowPending != job || job.IsCancellationRequested || NeededShadow() != request) {
                         observed?.Discard(job.IsCancellationRequested);
+                        ShadowPublication?.Invoke(false);
                         return;
                     }
                     pendingShadow = null;
@@ -948,6 +965,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     if (observed != null) Applied(observed, new(DockStage.NA,
                         DockStage.Compute(result.Gpu, gpu, "shadow-mask", path.Complete(result.Gpu).Reason),
                         includeSlope ? new("CPU", "shadow-slope") : DockStage.NA), "mask-applied");
+                    ShadowPublication?.Invoke(true);
                     ScheduleShadowRefresh();
                 });
             } catch (OperationCanceledException) when (job.IsCancellationRequested) {

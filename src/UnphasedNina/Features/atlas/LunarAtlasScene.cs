@@ -10,14 +10,11 @@ using Zakfo.Unphased.Core;
 namespace Zakfo.Unphased.Features.atlas;
 
 internal static class LunarAtlasScene {
-    internal const int ReliefSize = 768, MaxReliefSize = 1536;
-    internal const int GlobeShadowPreviewSize = 256, GlobeShadowSize = 512;
+    internal const int ReliefSize = ViewerShadowStages.ReliefSize, MaxReliefSize = ViewerShadowStages.MaxReliefSize;
+    internal const int GlobeShadowPreviewSize = ViewerShadowStages.GlobePreviewSize, GlobeShadowSize = ViewerShadowStages.GlobeSize;
     internal static readonly Rect FullDisc = new(-1, -1, 2, 2);
 
     internal static double FitDiameter(double width, double height) => Math.Max(0, Math.Min(width, height) - 16);
-
-    internal static int ShadowOverviewResolution(double renderedDiameter, bool fullResolution) => fullResolution
-        ? (int)Math.Clamp(Math.Round(renderedDiameter / 256) * 256, ReliefSize, MaxReliefSize) : ReliefSize;
 
     internal static bool SharesShadowProjection(LunarProjection a, LunarProjection b) =>
         a.IsGlobe == b.IsGlobe && a.ViewDirection == b.ViewDirection && a.Up == b.Up

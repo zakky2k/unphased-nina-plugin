@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using NUnit.Framework;
 using Zakfo.Unphased.Features.atlas;
 using Zakfo.Unphased.Features.planner;
@@ -109,7 +110,8 @@ public partial class PlannerPanelWiringTests {
     [Test, Explicit("Compact Moon and optional Mars fixture, offscreen only")]
     public void ObserveDockRoute() {
         var root = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_ACCEL_OUTPUT");
-        bool marsDisplay = Environment.GetEnvironmentVariable("UNPHASED_DOCK_ROUTE") == "mars-display";
+        string route = Environment.GetEnvironmentVariable("UNPHASED_DOCK_ROUTE");
+        bool marsDisplay = route == "mars-display", moonShadow = route == "moon-shadow";
         Assert.That(Directory.Exists(root), Is.False);
         Directory.CreateDirectory(root);
         var path = Environment.GetEnvironmentVariable("UNPHASED_DOCK_TRACE");
@@ -132,6 +134,51 @@ public partial class PlannerPanelWiringTests {
                 panel.Planner.SetMouseScrub((InteractionInstant - panel.Planner.SelectedNight.Payload.FrameNoon).TotalMinutes);
                 panel.ShowAtlasCommand.Execute(null);
                 Settled("first");
+                if (moonShadow) {
+                    Assert.That(atlas.Map.ShadowMask, Is.Not.Null);
+                    var overview = atlas.Map.ShadowMask;
+                    panel.ShowPlannerCommand.Execute(null);
+                    Settled("planner");
+                    panel.ShowAtlasCommand.Execute(null);
+                    Settled("warm");
+                    Assert.That(atlas.Map.ShadowMask, Is.SameAs(overview));
+
+                    SelectDisplayMode(atlas, "Photo");
+                    Settled("redraw");
+                    panel.AtlasFullShadowResolution = true;
+                    atlas.CentreOnCopernicus();
+                    WaitInteraction(() => atlas.IsPhotoViewportSettled && trace.Current?.Done == true, atlas, "refined Copernicus");
+                    Assert.That(trace.Current.Settled, Is.True);
+                    Assert.That(atlas.Map.ShadowDetail, Is.Not.Null);
+                    var refined = trace.Current.Id;
+                    if (Environment.GetEnvironmentVariable("UNPHASED_DOCK_IMAGES") == "1")
+                        atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    var detail = atlas.Map.ShadowDetail.Value;
+                    var rasters = new {
+                        cold = new { overview.PixelWidth, overview.PixelHeight },
+                        zoomedOverview = new { atlas.Map.ShadowMask.PixelWidth, atlas.Map.ShadowMask.PixelHeight },
+                        crop = new { detail.Bounds.X, detail.Bounds.Y, detail.Bounds.Width, detail.Bounds.Height,
+                            detail.Mask.PixelWidth, detail.Mask.PixelHeight }
+                    };
+                    Assert.That(rasters.zoomedOverview.PixelWidth, Is.EqualTo(1536), "Full-resolution overview at the maximum zoom");
+                    panel.ResetZoomCommand.Execute(null);
+                    WaitInteraction(() => trace.Current?.Done == true && trace.Current.Id != refined &&
+                        atlas.IsPhotoViewportSettled, atlas, "return to fit");
+                    Assert.That(trace.Current.Settled, Is.True);
+                    Assert.That(atlas.Map.ShadowDetail, Is.Null);
+                    var fit = trace.Current.Id;
+                    if (Environment.GetEnvironmentVariable("UNPHASED_DOCK_IMAGES") == "1")
+                        atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+                    atlas.ShadowLevel.Value = 0;
+                    panel.AtlasInstant = InteractionInstant.AddSeconds(20);
+                    Settled("time");
+                    File.WriteAllText(Path.Combine(root, "moon-shadow-actions.json"),
+                        JsonSerializer.Serialize(new { refined, fit, shadowsOff = trace.Current.Id, rasters }));
+                    panel.ShowPlannerCommand.Execute(null);
+                    Settled("planner");
+                    return [];
+                }
                 if (marsDisplay) {
                     var fixture = Environment.GetEnvironmentVariable("UNPHASED_MARS_DOCK_FIXTURE");
                     Assert.That(fixture, Is.Not.Null.And.Not.Empty);
@@ -265,9 +312,24 @@ public partial class PlannerPanelWiringTests {
             string file = Directory.GetFiles(root, "dock-*.jsonl").Single();
             var records = File.ReadAllLines(file);
             Assert.That(records.Any(line => line.Contains("stale-apply")), Is.False);
-            if (!marsDisplay) {
+            if (!marsDisplay && !moonShadow) {
                 Assert.That(records.Any(line => line.Contains("current-utc")), Is.True);
                 Assert.That(records.Any(line => line.Contains("unchanged")), Is.True);
+            }
+            if (moonShadow) {
+                using var ids = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "moon-shadow-actions.json")));
+                int refined = ids.RootElement.GetProperty("refined").GetInt32();
+                int off = ids.RootElement.GetProperty("shadowsOff").GetInt32();
+                bool AppliedStage(int actionId, string lane) => records.Any(line => {
+                    using var entry = JsonDocument.Parse(line);
+                    var e = entry.RootElement;
+                    return e.TryGetProperty("action", out var action) && action.GetInt32() == actionId &&
+                        e.GetProperty("lane").GetString() == lane &&
+                        e.GetProperty("kind").GetString() is "first" or "applied";
+                });
+                Assert.That(AppliedStage(1, "shadow-overview"), Is.True);
+                Assert.That(AppliedStage(refined, "shadow-detail"), Is.True);
+                Assert.That(AppliedStage(off, "shadow-overview") || AppliedStage(off, "shadow-detail"), Is.False);
             }
             if (Environment.GetEnvironmentVariable("UNPHASED_DOCK_PUBLIC_SITE") == "prague-v1") {
                 using var sidecar = JsonDocument.Parse(File.ReadAllBytes(Directory.GetFiles(root, "*.context.json").Single()));

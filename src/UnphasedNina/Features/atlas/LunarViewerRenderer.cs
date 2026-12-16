@@ -294,18 +294,17 @@ internal sealed class LunarViewerRenderer {
     }
 
     private ShadowRaster RenderShadows(ShadowRequest request, CancellationToken token) {
-        if (!request.Crop.IntersectsWith(LunarAtlasScene.FullDisc)) return default;
         var frame = request.Projection;
-        var diameter = request.FitDiameter;
-        // Full-disc masks are for motion and fit views. A zoomed globe needs
-        // the same visible-crop terrain sampling as Photo.
-        bool overview = request.Preview || (frame.IsGlobe
-            ? !hasElevation || (!request.FullResolution && request.Zoom <= 1.05)
-            : request.Zoom <= 1.05 && diameter <= LunarAtlasScene.MaxReliefSize);
+        var viewport = new ViewerShadowRaster(
+            new ViewerCrop(request.Crop.X, request.Crop.Y, request.Crop.Width, request.Crop.Height),
+            request.Width, request.Height);
+        var plan = ViewerShadowStages.Plan(new(request.FitDiameter, request.Zoom, viewport,
+            Globe: frame.IsGlobe, Moving: request.Preview, FullResolution: request.FullResolution, HasTerrain: hasElevation));
+        if (plan.Stage == ViewerShadowStage.Skip) return default;
+        bool overview = plan.Stage == ViewerShadowStage.Overview;
         if (overview) {
-            int size = frame.IsGlobe ? LunarAtlasScene.GlobeShadowSize : request.Preview ? LunarAtlasScene.GlobeShadowPreviewSize
-                : LunarAtlasScene.ShadowOverviewResolution(diameter * request.Zoom, request.FullResolution);
-            request = request with { Crop = LunarAtlasScene.FullDisc, Width = size, Height = size, FitDiameter = 0,
+            var raster = plan.Raster.Value;
+            request = request with { Crop = LunarAtlasScene.FullDisc, Width = raster.Width, Height = raster.Height, FitDiameter = 0,
                 FullResolution = false, Photo = !frame.IsGlobe && request.Photo, UseGpu = false, ReliefAdapter = null };
         }
         if (previousShadow is { } known && known.Request == request) return known.Raster;
