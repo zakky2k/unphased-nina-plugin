@@ -2,6 +2,7 @@
 using System.IO;
 using System.Text.Json;
 using NUnit.Framework;
+using Zakfo.Unphased.Core;
 using Zakfo.Unphased.Features.atlas;
 using Zakfo.Unphased.Features.planner;
 
@@ -213,6 +214,10 @@ public class DockTraceTests {
         Assert.That(mixed.Regional.Reason, Is.EqualTo("gpu-mask-unavailable"));
         Assert.That(mixed.Slope.Path, Is.EqualTo("CPU"));
         Assert.That(LunarAtlasView.MarsStages(new(null, false, 1), false).Shadow.Path, Is.EqualTo("CPU"));
+        var fallback = ViewerRenderPolicy.Select(true).Complete(false, failure: "allocation-failed");
+        var observed = LunarAtlasView.MarsStages(new(null, false, 1, ShadowPath: fallback), true).Shadow;
+        Assert.That(observed.ObservedBackend, Is.EqualTo("CPU"));
+        Assert.That(observed.Reason, Is.EqualTo("allocation-failed"));
         Assert.That(LunarAtlasView.MarsStages(new(null, true), true).Shadow, Is.EqualTo(DockStage.NA));
         Assert.That(DockStage.Compute(false, true, "lighting-gains", "gpu-no-gains").Path, Is.EqualTo("fallback"));
         Assert.That(DockStage.Unknown, Is.Not.EqualTo(DockStage.NA));

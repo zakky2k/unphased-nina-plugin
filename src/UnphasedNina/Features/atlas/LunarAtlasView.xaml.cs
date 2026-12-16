@@ -907,7 +907,9 @@ namespace Zakfo.Unphased.Features.atlas {
             bool includeSlope = !IsPhoto;
             try {
                 bool fullResolution = dock?.AtlasFullShadowResolution == true;
-                bool gpu = !includeSlope && dock?.AtlasSettings.AtlasGpuRelief == true && LunarLayerRecipe.Active == null;
+                var path = ViewerRenderPolicy.Select(dock?.AtlasSettings.AtlasGpuRelief == true,
+                    eligible: request.Detail.HasValue && !includeSlope && LunarLayerRecipe.Active == null);
+                bool gpu = path.TryGpu();
                 var result = await renders.RunAsync(() => request.Detail is { } visible
                     ? RenderShadowDetail(frame, visible, fullResolution, gpu, includeSlope, job.Token, request.RecipeZoom)
                     : (Mask: LunarAtlasScene.ShadowOverview(frame, request.PreviewSize, includeSlope, request.RecipeZoom, job.Token),
@@ -934,7 +936,7 @@ namespace Zakfo.Unphased.Features.atlas {
                         Map.SetShadowMask(result.Mask, keepDetail);
                     }
                     if (observed != null) Applied(observed, new(DockStage.NA,
-                        DockStage.Compute(result.Gpu, gpu && request.Detail.HasValue, "shadow-mask", "gpu-no-mask"),
+                        DockStage.Compute(result.Gpu, gpu, "shadow-mask", path.Complete(result.Gpu).Reason),
                         includeSlope ? new("CPU", "shadow-slope") : DockStage.NA), "mask-applied");
                     ScheduleShadowRefresh();
                 });
@@ -965,6 +967,7 @@ namespace Zakfo.Unphased.Features.atlas {
             }
             if (gpu && LunarGpuRelief.TryRender(frame, crop.Bounds, crop.Width, crop.Height, token) is { } accelerated)
                 return (accelerated, RenderedRaster(visible, crop), true);
+            token.ThrowIfCancellationRequested();
             var mask = LunarShadowRelief.Render(frame, crop.Bounds, crop.Width, crop.Height, token,
                 refineEdges: true, includeSlope: includeSlope, grazingSunlight: true, daySideDetail: true, recipeZoom: recipeZoom);
             return (mask, RenderedRaster(visible, crop), false);
@@ -1071,8 +1074,11 @@ namespace Zakfo.Unphased.Features.atlas {
                 VisibleRaster() is not { } crop) return;
             detailPending?.Cancel();
             double zoom = dock.AtlasZoom;
-            int memory = !frame.IsGlobe && dock.AtlasSettings.AtlasGpuPhoto && LunarLayerRecipe.Active == null
-                ? LunarGpuPhoto.AvailableMemoryMiB : 0;
+            var path = ViewerRenderPolicy.Select(dock.AtlasSettings.AtlasGpuPhoto,
+                eligible: !frame.IsGlobe && LunarLayerRecipe.Active == null);
+            int memory = path.TryGpu() ? LunarGpuPhoto.AvailableMemoryMiB : 0;
+            if (path.TryGpu()) path = ViewerRenderPolicy.Select(true, requiredBytes: 1,
+                availableBytes: memory * MiB);
             if (TryRestorePhoto(frame, crop, zoom, memory)) {
                 CheckSettle();
                 return;
@@ -1084,7 +1090,7 @@ namespace Zakfo.Unphased.Features.atlas {
             try {
                 var result = await renders.RunAsync(() => {
                     var exact = (crop.Bounds, crop.Width, crop.Height);
-                    if (memory > 0) {
+                    if (path.TryGpu()) {
                         var expanded = AtlasRenderCoordinator.GpuCrop(crop.Bounds, crop.Width, crop.Height, GpuPadding(memory));
                         var photo = Draw(expanded, true);
                         if (photo.UsedGpu) return (Photo: photo, Raster: RenderedRaster(crop, expanded));
@@ -1093,6 +1099,7 @@ namespace Zakfo.Unphased.Features.atlas {
                             if (photo.UsedGpu) return (Photo: photo, Raster: crop);
                         }
                     }
+                    job.Token.ThrowIfCancellationRequested();
                     return (Photo: Draw(exact, false), Raster: crop);
                 }, job.Token, observed).ConfigureAwait(false);
                 await PublishOnUi(() => {

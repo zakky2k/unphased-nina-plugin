@@ -195,7 +195,7 @@ public partial class LunarAtlasView {
 
     internal static DockStages MarsStages(MarsRenderer.Frame image, bool gpu) {
         DockStage Region(int bit, bool usedGpu) => (image.TerrainUsed & bit) == 0 ? DockStage.NA :
-            DockStage.Compute(usedGpu, gpu, "mars-mask-sample", "gpu-mask-unavailable");
+            DockStage.Compute(usedGpu, gpu, "mars-mask-sample", image.ShadowPath.Reason ?? "gpu-mask-unavailable");
         var global = Region(1, image.GlobalGpu);
         var local = Region(2, image.RegionalGpu);
         var shadow = global == DockStage.NA ? local : local == DockStage.NA || global == local ? global :

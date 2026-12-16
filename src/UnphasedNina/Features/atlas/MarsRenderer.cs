@@ -15,13 +15,14 @@ internal sealed class MarsRenderer : IDisposable {
     internal sealed record Options(double Zoom, double Colour, double Shadow, LunarPhotoTone.Grade Grade,
         bool Night, bool Gpu, bool Full, string[] Hidden, bool Moving = false);
     internal sealed record Frame(BitmapSource Image, bool UsedGpu, int TerrainUsed = 0,
-        bool GlobalGpu = false, bool RegionalGpu = false);
+        bool GlobalGpu = false, bool RegionalGpu = false, ViewerStagePath ShadowPath = default);
     internal const float Radius = 3396.19f;
     private const float Degrees = 180 / MathF.PI;
     private const float Grazing = .035f;
     internal MarsCache Cache { get; }
     private readonly Dictionary<string, Terrain> grids = new();
     private (string Adapter, Action<int, float[], int, int> Upload, Func<float[], int, int, uint[]> Render, IDisposable Device) gpu;
+    private string gpuFailure;
     private bool unavailable;
     private readonly Terrain[] uploads = new Terrain[2];
 
@@ -122,6 +123,11 @@ internal sealed class MarsRenderer : IDisposable {
                 Radius, Radius, 0, full ? 1 : 0, t.West, t.South, t.East, t.North], w, h);
         } catch (Exception ex) when (ex is not OperationCanceledException) {
             unavailable = true;
+            gpuFailure = ex switch {
+                NotSupportedException => "adapter-unavailable",
+                OutOfMemoryException => "allocation-failed",
+                _ => "gpu-render-failed"
+            };
             gpu.Device?.Dispose();
             gpu = default;
             LunarRasterDiagnostics.Error("Mars terrain will use CPU shadows.", ex);
@@ -165,9 +171,13 @@ internal sealed class MarsRenderer : IDisposable {
         }
         var mola = Grid("mars-mola");
         var dtm = reliefWeight > 0 ? Grid("mars-hrsc-areoid") : null;
-        bool gpuOn = options.Gpu && !options.Moving;
+        var path = ViewerRenderPolicy.Select(options.Gpu, active: mola != null || dtm != null,
+            eligible: !options.Moving, adapter: unavailable ? "unavailable" : "ready");
+        bool gpuOn = path.TryGpu();
         var globalMask = gpuOn ? Shadows(mola, 0, p, crop, w, h, solar, options.Full) : null;
+        token.ThrowIfCancellationRequested();
         var localMask = gpuOn ? Shadows(dtm, 1, p, crop, w, h, solar, options.Full) : null;
+        token.ThrowIfCancellationRequested();
         var sun = p.Geometry.Sun;
         double pitch = Math.Max(crop.Width / w, crop.Height / h) * Degrees;
         byte[] output = new byte[checked(w * h * 4)];
@@ -237,7 +247,9 @@ internal sealed class MarsRenderer : IDisposable {
         });
         var bitmap = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, output, w * 4);
         bitmap.Freeze();
-        return new(bitmap, globalMask != null || localMask != null, terrainUsed, globalMask != null, localMask != null);
+        bool usedGpu = globalMask != null || localMask != null;
+        return new(bitmap, usedGpu, terrainUsed, globalMask != null, localMask != null,
+            path.Complete(usedGpu, failure: gpuFailure));
     }
 
     public void Dispose() {
