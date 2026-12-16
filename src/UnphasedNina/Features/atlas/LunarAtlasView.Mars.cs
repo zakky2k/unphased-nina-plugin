@@ -281,19 +281,29 @@ public partial class LunarAtlasView {
                 });
                 return;
             }
-            if (!settings.Moving) await Task.Delay(55, job.Token);
-            var (frame, radius, image, console) = await renders.RunAsync(() => {
-                var geometry = LunarAtlasGeometry.CalculateMars(instant, site.GetValueOrDefault(), out double solar, camera.HasValue);
-                var view = new LunarProjection(geometry, align, camera, MarsRenderer.Radius);
-                var readout = LunarAtlasScene.ConsoleReadouts(instant, site.GetValueOrDefault(), geometry, CosineKitty.Body.Mars,
+            double scale = Math.Min(1, (settings.Moving ? 384d : 2048d) / Math.Max(raster.Width, raster.Height));
+            var bounds = raster.Bounds;
+            var contract = new ViewerRenderRequest(Guid.NewGuid().ToString("N"), "mars", renderer.Cache?.Id ?? "bundled",
+                instant.ToUniversalTime(), site.GetValueOrDefault(), camera.HasValue ? "globe" : "photo",
+                new ViewerViewport(Math.Max(1, (int)(raster.Width * scale)), Math.Max(1, (int)(raster.Height * scale)),
+                    scale, settings.Zoom, 0, 0, camera?.Latitude, camera?.Longitude,
+                    new ViewerCrop(bounds.X, bounds.Y, bounds.Width, bounds.Height)),
+                align, settings.Moving, settings.Gpu, settings.Full);
+            if (!contract.Preview) await Task.Delay(55, job.Token);
+            var (frame, radius, image, console, outcome) = await renders.RunAsync(() => {
+                var started = System.Diagnostics.Stopwatch.GetTimestamp();
+                var geometry = LunarAtlasGeometry.CalculateMars(contract.Instant, contract.Site, out double solar, camera.HasValue);
+                var view = new LunarProjection(geometry, contract.HorizonUp, camera, MarsRenderer.Radius);
+                var readout = LunarAtlasScene.ConsoleReadouts(contract.Instant, contract.Site, geometry, CosineKitty.Body.Mars,
                     az => horizon?.GetAltitude(az) ?? 0, camera?.Longitude);
-                double scale = Math.Min(1, (settings.Moving ? 384d : 2048d) / Math.Max(raster.Width, raster.Height));
-                var image = renderer.Render(view, raster.Bounds, Math.Max(1, (int)(raster.Width * scale)),
-                    Math.Max(1, (int)(raster.Height * scale)), (float)solar, settings, job.Token, observed != null);
-                return (view, (float)solar, image, readout);
+                var image = renderer.Render(view, bounds, contract.Viewport.Width, contract.Viewport.Height,
+                    (float)solar, settings, job.Token, observed != null);
+                var result = new ViewerRenderOutcome(contract, "CPU", image.UsedGpu ? "GPU" : image.TerrainUsed > 0 ? "CPU" : null,
+                    null, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                return (view, (float)solar, image, readout, result);
             }, job.Token, observed);
             await PublishOnUi(() => {
-                if (pending != job || job.IsCancellationRequested || !mars) {
+                if (!mars || !outcome.CanPresent(pending == job ? contract.Id : null, job.IsCancellationRequested)) {
                     observed?.Discard(job.IsCancellationRequested);
                     return;
                 }

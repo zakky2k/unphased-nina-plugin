@@ -354,17 +354,27 @@ namespace Zakfo.Unphased.Features.atlas {
             using var job = new CancellationTokenSource();
             pending = job;
             var observed = Observe("moon", true);
+            int size = request.Preview ? GlobePreviewSize
+                : request.Globe.HasValue ? GlobePhotoSize : LunarAtlasRenderer.FrameSize;
+            var contract = new ViewerRenderRequest(Guid.NewGuid().ToString("N"), "moon",
+                Path.GetFileName(Path.TrimEndingDirectorySeparator(LunarAtlasAssets.FolderPath)),
+                request.Instant.ToUniversalTime(), request.Site,
+                request.Globe.HasValue ? "globe" : request.Photo ? "photo" : "atlas",
+                new ViewerViewport(size, size, 1, 1, 0, 0, request.Globe?.Latitude, request.Globe?.Longitude,
+                    new ViewerCrop(-1, -1, 2, 2)),
+                request.Horizon, request.Preview, settings.AtlasGpuPhoto || settings.AtlasGpuRelief,
+                dock.AtlasFullShadowResolution);
             try {
-                if (!request.Preview) await Task.Delay(90, job.Token).ConfigureAwait(false);
+                if (!contract.Preview) await Task.Delay(90, job.Token).ConfigureAwait(false);
                 var frame = await renders.RunAsync(() => {
+                    var started = System.Diagnostics.Stopwatch.GetTimestamp();
                     if (earthPhoto && settings.AtlasGpuPhoto) _ = LunarGpuPhoto.Warm();
                     if (earthPhoto && settings.AtlasGpuRelief) LunarGpuRelief.Warm();
-                    var geometry = previewGeometry ?? LunarAtlasGeometry.Calculate(request.Instant, request.Site);
-                    var projection = new LunarProjection(geometry, request.Horizon, request.Globe);
-                    int size = request.Preview ? GlobePreviewSize
-                        : projection.IsGlobe ? GlobePhotoSize : LunarAtlasRenderer.FrameSize;
+                    var geometry = previewGeometry ?? LunarAtlasGeometry.Calculate(contract.Instant, contract.Site);
+                    var projection = new LunarProjection(geometry, contract.HorizonUp, request.Globe);
                     var photo = request.Photo
-                        ? LunarAtlasScene.RenderPhoto(projection, new Rect(-1, -1, 2, 2), size, size, job.Token,
+                        ? LunarAtlasScene.RenderPhoto(projection, new Rect(-1, -1, 2, 2), contract.Viewport.Width,
+                            contract.Viewport.Height, job.Token,
                             request.NightVision, request.PolarPhoto, request.RegionalPhoto, contrast, LunarPhotoBlend.AtZoom(1),
                             displayGrade: displayGrade)
                         : default;
@@ -377,11 +387,13 @@ namespace Zakfo.Unphased.Features.atlas {
                         else if (visibleShadow.HasValue)
                             shadow = LunarAtlasScene.ShadowOverview(projection, shadowSize, !request.Photo, 1, job.Token);
                     }
-                    return (Projection: projection, Photo: photo, Shadow: shadow,
-                        Readout: request.Preview ? default : LunarAtlasScene.ConsoleReadouts(request.Instant, request.Site, geometry));
+                    var readout = contract.Preview ? default : LunarAtlasScene.ConsoleReadouts(contract.Instant, contract.Site, geometry);
+                    var outcome = new ViewerRenderOutcome(contract, !request.Photo ? null : photo.UsedGpu ? "GPU" : "CPU",
+                        shadow == null ? null : "CPU", null, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                    return (Projection: projection, Photo: photo, Shadow: shadow, Readout: readout, Outcome: outcome);
                 }, job.Token, observed).ConfigureAwait(false);
                 await PublishOnUi(() => {
-                    if (pending != job || job.IsCancellationRequested) {
+                    if (!frame.Outcome.CanPresent(pending == job ? contract.Id : null, job.IsCancellationRequested)) {
                         observed?.Discard(job.IsCancellationRequested);
                         return;
                     }
