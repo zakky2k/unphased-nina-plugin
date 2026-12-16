@@ -160,10 +160,10 @@ internal sealed class MarsRenderer : IDisposable {
         token.ThrowIfCancellationRequested();
         var layers = Cache?.Layers.Values.Where(l => !options.Hidden.Contains(l.Catalogue)).ToArray() ?? [];
         AtlasLayer Find(string id) => layers.FirstOrDefault(l => l.Catalogue == id);
-        float Transition(AtlasTransition band) => band == null ? 1 :
-            Smooth((float)((options.Zoom * 100 - band.Start) / Math.Max(1, band.End - band.Start)));
-        float detailWeight = Find("mars-viking") == null ? 1 : Transition(Cache.Draft.ArchivePhoto);
-        float reliefWeight = Find("mars-mola") == null ? 1 : Transition(Cache.Draft.ArchiveTerrain);
+        static (double, double)? Band(AtlasTransition band) => band == null ? null : (band.Start, band.End);
+        var (detailWeight, reliefWeight) = ViewerBlendPolicy.Mars(options.Zoom,
+            Find("mars-viking") != null, Find("mars-mola") != null,
+            Band(Cache?.Draft.ArchivePhoto), Band(Cache?.Draft.ArchiveTerrain));
         Terrain Grid(AtlasLayer l) {
             string id = l.Catalogue;
             if (!grids.TryGetValue(id, out var grid)) grids[id] = grid = new(Cache, l, token);

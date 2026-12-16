@@ -1,5 +1,12 @@
 # Changelog
 
+## N.I.N.A. 1.0.5.0 Beta and Atlas Server 1.3.2.0
+
+- Atlas Server and the Mars Cache Builder preview now use the same smooth zoom
+  transitions as the dock. Imagery and terrain keep independent transition ranges.
+- A regional layer remains visible within its coverage when its base is absent
+  or hidden. Identical transition bounds switch at the selected zoom.
+
 ## 0.11.27.0 Beta
 
 - Unphased Atlas manages downloaded source catalogues and saved cache sets

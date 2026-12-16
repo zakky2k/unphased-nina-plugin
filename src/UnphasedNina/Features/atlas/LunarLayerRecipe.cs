@@ -5,6 +5,8 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using Zakfo.Unphased.Core;
+
 namespace Zakfo.Unphased.Features.atlas;
 
 /// <summary>Versioned, installed composition policy shared by Atlas and the preview helper.</summary>
@@ -112,9 +114,5 @@ internal readonly record struct LunarZoomBand(double Start, double End) {
     internal bool Valid => double.IsFinite(Start) && double.IsFinite(End) && Start >= 0 && End >= Start;
 
     // Recipe boundaries use the displayed percent of the fitted lunar disc.
-    internal float Weight(double zoom) {
-        double percent = 100 * zoom;
-        if (Start == End) return percent >= Start ? 1 : 0;
-        return LunarShadowRelief.SmoothStep((float)Math.Clamp((percent - Start) / (End - Start), 0, 1));
-    }
+    internal float Weight(double zoom) => ViewerBlendPolicy.Weight(100 * zoom, Start, End);
 }

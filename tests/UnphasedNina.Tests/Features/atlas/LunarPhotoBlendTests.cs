@@ -4,12 +4,29 @@
 using System.IO;
 using System.Numerics;
 using NUnit.Framework;
+using Zakfo.Unphased.Core;
 using Zakfo.Unphased.Features.atlas;
 
 namespace UnphasedNina.Tests.Features.atlas;
 
 [NonParallelizable]
 public sealed class LunarPhotoBlendTests {
+    [Test]
+    public void RecipeAndMarsWeightsAgreeAcrossZoomAndMissingBases() {
+        var band = new LunarZoomBand(400, 900);
+        foreach (var (zoom, weight) in new[] { (4d, 0d), (5.25, .15625), (6.5, .5), (7.75, .84375), (9, 1), (5.25, .15625) }) {
+            Assert.That(band.Weight(zoom), Is.EqualTo(weight).Within(1e-6));
+            Assert.That(ViewerBlendPolicy.Mars(zoom, true, true).Photo, Is.EqualTo(weight).Within(1e-6));
+        }
+        Assert.That(ViewerBlendPolicy.Mars(3, false, true), Is.EqualTo((1f, .15625f)));
+        Assert.That(ViewerBlendPolicy.Mars(4, true, false), Is.EqualTo((0f, 1f)));
+        Assert.That(ViewerBlendPolicy.Mars(4, true, true, (400, 400), (100, 500)), Is.EqualTo((1f, .84375f)));
+        Assert.That(new LunarZoomBand(400, 400).Weight(4), Is.EqualTo(1));
+        Assert.Throws<System.ArgumentException>(() => ViewerBlendPolicy.Weight(2, 4, 3));
+        Assert.Throws<System.ArgumentException>(() => ViewerBlendPolicy.Weight(2, double.NaN, 3));
+        Assert.Throws<System.ArgumentOutOfRangeException>(() => ViewerBlendPolicy.Weight(double.PositiveInfinity, 2, 4));
+    }
+
     private static readonly Vector3 Nasa = new(115, 130, 142);
     private static readonly Vector3 BroadNasa = new(123, 126, 128);
     private static readonly LunarPhotoLayer Wac = new(new(178, 169, 164), 1, 150);

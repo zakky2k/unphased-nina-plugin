@@ -111,7 +111,7 @@ public partial class PlannerPanelWiringTests {
     public void ObserveDockRoute() {
         var root = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_ACCEL_OUTPUT");
         string route = Environment.GetEnvironmentVariable("UNPHASED_DOCK_ROUTE");
-        bool marsShadow = route == "mars-shadow", marsDisplay = route is "mars-display" or "mars-shadow", moonShadow = route == "moon-shadow";
+        bool marsShadow = route is "mars-shadow" or "mars-blend", marsDisplay = marsShadow || route == "mars-display", moonShadow = route == "moon-shadow";
         Assert.That(Directory.Exists(root), Is.False);
         Directory.CreateDirectory(root);
         var path = Environment.GetEnvironmentVariable("UNPHASED_DOCK_TRACE");
@@ -203,19 +203,25 @@ public partial class PlannerPanelWiringTests {
                         typeof(LunarAtlasView).GetMethod("SetDisplayMode",
                             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
                             .Invoke(atlas, new object[] { new LunarGlobeView(18.38, 77.45), true });
-                        panel.SetAtlasZoom(32);
-                        WaitInteraction(() => trace.Current?.Done == true && trace.Current.Id != warm,
-                            atlas, "Jezero zoom");
-                        Assert.That(trace.Current.Settled, Is.True);
-                        Assert.That(panel.AtlasZoom, Is.EqualTo(32));
-                        int refined = Frame();
+                        int Zoom(double value) {
+                            int previous = trace.Current.Id;
+                            panel.SetAtlasZoom(value);
+                            WaitInteraction(() => trace.Current?.Done == true && trace.Current.Id != previous,
+                                atlas, "Jezero zoom");
+                            Assert.That(trace.Current.Settled, Is.True);
+                            Assert.That(panel.AtlasZoom, Is.EqualTo(value));
+                            return Frame();
+                        }
+                        var blends = route == "mars-blend"
+                            ? new[] { Zoom(5.25), Zoom(7.75), Zoom(5.25) } : Array.Empty<int>();
+                        int refined = Zoom(32);
                         var peak = System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64;
                         atlas.ShadowLevel.Value = 0;
                         panel.AtlasInstant = InteractionInstant.AddSeconds(40);
                         Settled("time");
                         int off = Frame();
                         File.WriteAllText(Path.Combine(root, "mars-shadow-actions.json"),
-                            JsonSerializer.Serialize(new { cold, warm, refined, off, peak }));
+                            JsonSerializer.Serialize(new { cold, warm, refined, off, peak, blends }));
                         panel.ShowPlannerCommand.Execute(null);
                         Settled("planner");
                         return [];

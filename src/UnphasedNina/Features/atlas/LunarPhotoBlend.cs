@@ -3,6 +3,8 @@
 
 using System.Numerics;
 
+using Zakfo.Unphased.Core;
+
 namespace Zakfo.Unphased.Features.atlas;
 
 // Colours use BGR and the same 0–255 display range as the photo caches.
@@ -57,7 +59,7 @@ internal readonly record struct LunarPhotoBlend(float Colour, float Luminosity, 
     }
 
     private static float Ramp(double zoom, double start, double end) =>
-        LunarShadowRelief.SmoothStep((float)Math.Clamp((zoom - start) / (end - start), 0, 1));
+        ViewerBlendPolicy.Weight(zoom, start, end);
 
     internal static float FilterDegrees(float pixelDegrees) => Math.Clamp(3 * pixelDegrees, .003f, .035f);
 
