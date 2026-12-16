@@ -16,6 +16,11 @@ the opt-in beta channel. The distribution destination defaults to the
 `-Repository owner/repository` can set a different distribution destination.
 The source always comes from the current committed checkout.
 
+Pass `-MarsCacheZipPath` with a verified Atlas Mars export to bundle it in the installer.
+This can be used together with the existing Moon cache input. N.I.N.A. opens the
+bundled Mars map when there is no installed Mars cache. Importing a cache through
+**Image Cache → Import** installs it independently and gives it precedence.
+
 The script runs the Release build and tests, then writes the ZIP and manifest to
 `artifacts/release/`.
 

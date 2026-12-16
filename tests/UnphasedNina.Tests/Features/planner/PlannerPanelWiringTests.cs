@@ -373,8 +373,17 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             // Every toolbar slider shares one framed box, and the shadow slider reads out its
             // strength: the percent, with Off at one end and Full at the other.
             Assert.That(Visual<Slider>(atlas.SliderBox).Select(s => s.Name),
-                Is.EquivalentTo(new[] { "FeatureDetail", "ShadowLevel", "ImageContrast", "ImageBrightness", "ImageSaturation" }),
-                "detail, shadow and photo-tone sliders share the slider box");
+                Is.EqualTo(new[] {
+                    "FeatureDetail", "ShadowLevel", "ImageContrast", "ImageBrightness", "ImageSaturation",
+                    "ColourPassthrough", "LuminosityPassthrough", "DetailPassthrough", "MarsColour", "AtlasLabelSize", "MarsSolScrub"
+                }), "every slider shares the box, with the Mars sol last");
+            var framedControls = ((WrapPanel)atlas.SliderBox.Child).Children.Cast<UIElement>().ToArray();
+            Assert.That(framedControls.Take(4).OfType<Border>().Select(frame => frame.Child),
+                Is.EqualTo(new[] { atlas.DisplayMode, atlas.OverlayOptions, atlas.ImageCache, atlas.Orientation }));
+            Assert.That(atlas.Toolbar.Children[atlas.Toolbar.Children.Count - 1], Is.SameAs(atlas.ResetAtlasOptions));
+            Assert.That(Visual<CheckBox>(atlas.Toolbar), Does.Contain(atlas.HighContrastLabels));
+            Assert.That(Visual<CheckBox>(atlas.Toolbar), Does.Contain(atlas.MarsBoundaries));
+            Assert.That(Visual<ComboBox>(atlas.Toolbar), Does.Contain(atlas.MarsTiles));
             Assert.That(atlas.ImageBrightness.Value, Is.Zero);
             Assert.That(atlas.ImageSaturation.Value, Is.EqualTo(1));
             Assert.That(atlas.SliderBox.BorderThickness, Is.EqualTo(new System.Windows.Thickness(2)),
@@ -1621,7 +1630,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(atlas.ImageContrast.IsVisible, Is.True);
             Assert.That(atlas.ImageCache.Visibility, Is.EqualTo(Visibility.Visible));
             Assert.That(ContentOf(atlas.ImageCache), Is.EqualTo("Image Cache ▾"));
-            Assert.That(Visual<Button>(atlas.Toolbar).Select(button => ((TextBlock)button.Content).Margin),
+            Assert.That(new[] { atlas.DisplayMode, atlas.OverlayOptions, atlas.ImageCache, atlas.Orientation }
+                    .Select(button => ((TextBlock)button.Content).Margin),
                 Is.All.EqualTo(new Thickness(5, 0, 5, 0)));
             atlas.ImageCache.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var imageCache = atlas.ImageCache.ContextMenu;

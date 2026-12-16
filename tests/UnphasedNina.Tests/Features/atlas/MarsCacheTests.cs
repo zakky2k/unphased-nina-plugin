@@ -53,6 +53,22 @@ public sealed class MarsCacheTests {
     }
 
     [Test]
+    public void BundledMarsCacheIsUsedUntilAnInstalledManifestExists() {
+        var root = Directory.CreateTempSubdirectory("mars-cache-location-");
+        try {
+            string installed = root.CreateSubdirectory("installed").FullName;
+            string bundled = root.CreateSubdirectory("bundled").FullName;
+            Assert.That(MarsCache.ResolveCacheFolder(installed, bundled), Is.EqualTo(installed));
+
+            File.WriteAllText(Path.Combine(bundled, MarsCache.ManifestName), "{}");
+            Assert.That(MarsCache.ResolveCacheFolder(installed, bundled), Is.EqualTo(bundled));
+
+            File.WriteAllText(Path.Combine(installed, MarsCache.ManifestName), "{}");
+            Assert.That(MarsCache.ResolveCacheFolder(installed, bundled), Is.EqualTo(installed));
+        } finally { root.Delete(true); }
+    }
+
+    [Test]
     public void MenuLabelsDistinguishMissingUnnamedAndNamedCaches() {
         var root = Directory.CreateTempSubdirectory("atlas-label-");
         try {

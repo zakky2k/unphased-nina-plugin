@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string]$Directory,
     [Parameter(Mandatory)][string]$Tag,
     [string]$Repository = 'zakky2k/unphased-nights-plugin-release',
+    [string]$DownloadBase,
     [ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$AssemblyName = 'UnphasedNina',
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit,
     [ValidateSet('Release','Beta')][string]$Channel = 'Release'
@@ -10,7 +11,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/Release-Settings.ps1"
 . "$PSScriptRoot/Atlas-PackageCache.ps1"
-$settings = Get-ReleaseSettings -Tag $Tag -Repository $Repository -Channel $Channel
+$settings = Get-ReleaseSettings -Tag $Tag -Repository $Repository -Channel $Channel -DownloadBase $DownloadBase
 $archiveName = "$AssemblyName.$($settings.Version).zip"
 $archivePath = Join-Path $Directory $archiveName
 $manifestPath = Join-Path $Directory "$AssemblyName.$($settings.Version).manifest.json"
@@ -36,12 +37,16 @@ $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $archiv
 try {
     $expectedFiles = @("$AssemblyName.dll", "$AssemblyName.pdb", 'UnphasedCore.dll', 'astronomy.dll', 'LICENSE.txt',
         'THIRD-PARTY-NOTICES.txt', 'SOURCE.txt')
-    $pluginFiles = @($archive.Entries.FullName | Where-Object { !$_.StartsWith($AtlasPackagePrefix, [StringComparison]::Ordinal) })
+    $pluginFiles = @($archive.Entries.FullName | Where-Object { !$_.StartsWith($AtlasPackagePrefix, [StringComparison]::Ordinal) -and
+        !$_.StartsWith($MarsPackagePrefix, [StringComparison]::Ordinal) })
     if ($pluginFiles.Count -ne $expectedFiles.Count -or
         (Compare-Object -ReferenceObject $expectedFiles -DifferenceObject $pluginFiles -CaseSensitive)) {
         throw 'Unexpected files in the installer archive.'
     }
     Test-AtlasPackageCache $archive
+    if ($archive.Entries.FullName -clike "$MarsPackagePrefix*") {
+        Get-VerifiedMarsCacheEntries $archive | Out-Null
+    }
     $reader = [IO.StreamReader]::new($archive.GetEntry('SOURCE.txt').Open())
     try {
         if ($sourceUrl -cnotin @($reader.ReadToEnd() -split '\r?\n')) {

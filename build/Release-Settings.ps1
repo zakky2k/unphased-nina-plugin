@@ -4,6 +4,7 @@ $UnphasedPublicReleaseRepository = 'zakky2k/unphased-nights-plugin-release'
 function Get-ReleaseSettings {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Tag, [string]$Repository = $UnphasedPublicReleaseRepository,
+        [string]$DownloadBase,
         [ValidateSet('Release','Beta')][string]$Channel = 'Release')
     if ($Tag -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
         throw 'Release tag must be vMAJOR.MINOR.PATCH.BUILD, for example v1.2.3.4.'
@@ -15,13 +16,18 @@ function Get-ReleaseSettings {
     }
     if ($Repository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'Repository must be owner/repository.' }
     $homepage = "https://github.com/$Repository"
+    if (!$DownloadBase) {
+        $DownloadBase = "$homepage/releases/download/$Tag"
+    }
+    $releasePattern = '^' + [regex]::Escape("$homepage/releases/download/") + '[A-Za-z0-9][A-Za-z0-9._-]*$'
+    if ($DownloadBase -cnotmatch $releasePattern) { throw 'DownloadBase must point to a GitHub release in Repository.' }
     [pscustomobject]@{
         Tag = $Tag
         Version = $version
         Repository = $Repository
         Channel = $Channel
         Homepage = $homepage
-        DownloadBase = "$homepage/releases/download/$Tag"
+        DownloadBase = $DownloadBase
         FeaturedImage = "https://raw.githubusercontent.com/$Repository/main/assets/unphased-256.png"
     }
 }

@@ -170,3 +170,12 @@ build/vendor/ holds manifest.schema.json, CreateManifest.ps1 and LICENSE copied
 unmodified from https://github.com/isbeorn/nina.plugin.manifests (MPL-2.0, N.I.N.A. project).
 The revision is pinned in build/vendor/PROVENANCE.md. They are build inputs and are not part of
 the plugin archive.
+
+Optional bundled Mars cache
+---------------------------
+Mars Viking Colorized Global Mosaic 232m: NASA Ames and the USGS Astrogeology
+Science Center, derived from Viking Orbiter imagery.
+https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m
+
+Overlay data sources are listed in the cache's atlas-overlays.json, including NASA
+GISS Mars24, the IAU/USGS Gazetteer, and the published mission rover location maps.

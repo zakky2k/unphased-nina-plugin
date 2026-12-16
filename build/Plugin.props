@@ -36,7 +36,7 @@
          third digit and zero the last one - 0.9.2.0 becomes 0.9.3.0. When a whole
          major feature lands, bump the 0.x part and zero the rest - 0.9.x.y
          becomes 0.10.0.0. -->
-    <Version Condition="'$(Version)' == ''">1.0.2.0</Version>
+    <Version Condition="'$(Version)' == ''">1.0.4.0</Version>
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
     <!-- The plugin's display name, and the only place it is written. N.I.N.A. reads it as the
@@ -103,6 +103,8 @@ Switch between Night Planner to compare observing nights and Lunar Atlas to expl
 
 ## Lunar Atlas
 
+The Imaging dock also supports Mars and imports compatible Mars caches for offline use.
+
 - Switch between a vector map and a NASA photograph with lighting and terrain shadows, and between Horizon Up and Moon North Up.
 - Zoom and pan to explore named lunar features, landing sites, and optional detailed crater outlines.
 - Inspect lunar coordinates, illumination, and phase for the selected observing time.
@@ -137,7 +139,7 @@ Unphased Nights is designed for a larger viewport. Allow at least 640 x 400 logi
 Control groups start collapsed on first launch. Open any group to use it. Unphased restores your saved choices on subsequent launches.</PluginLongDescription>
     <RepositoryUrl>https://github.com/zakky2k/unphased-nights-plugin-release</RepositoryUrl>
     <PluginHomepage>https://github.com/zakky2k/unphased-nights-plugin-release</PluginHomepage>
-    <PluginTags>night planning,planner,sun,moon,twilight,altitude,ephemeris,chart,dockable</PluginTags>
+    <PluginTags>night planning,planner,sun,moon,mars,twilight,altitude,ephemeris,chart,dockable</PluginTags>
     <MinimumNinaVersion>3.2.0.9001</MinimumNinaVersion>
     <PluginLicense>MPL-2.0</PluginLicense>
     <PluginLicenseUrl>https://www.mozilla.org/en-US/MPL/2.0/</PluginLicenseUrl>

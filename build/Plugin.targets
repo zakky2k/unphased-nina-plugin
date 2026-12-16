@@ -37,6 +37,6 @@
     <Error Condition="'$(Configuration)' != 'Release'" Text="PackagePlugin requires Configuration=Release." />
   </Target>
   <Target Name="PackagePlugin" DependsOnTargets="RequireReleaseConfiguration;StagePlugin">
-    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)Package-Plugin.ps1&quot; -Stage &quot;$(PluginStageDirectory)&quot; -AssemblyName &quot;$(TargetFileName)&quot; -OutputDirectory &quot;$(PluginArtifactDirectory)/release&quot; -InstallerUrl &quot;$(PluginInstallerUrl)&quot; -Channel &quot;$(PluginChannel)&quot; -AtlasCacheSetPath &quot;$(AtlasCacheSetPath)&quot; -SourceSnapshotUrl &quot;$(PluginSourceSnapshotUrl)&quot;" />
+    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)Package-Plugin.ps1&quot; -Stage &quot;$(PluginStageDirectory)&quot; -AssemblyName &quot;$(TargetFileName)&quot; -OutputDirectory &quot;$(PluginArtifactDirectory)/release&quot; -InstallerUrl &quot;$(PluginInstallerUrl)&quot; -Channel &quot;$(PluginChannel)&quot; -AtlasCacheSetPath &quot;$(AtlasCacheSetPath)&quot; -SourceSnapshotUrl &quot;$(PluginSourceSnapshotUrl)&quot; -MarsCacheZipPath &quot;$(MarsCacheZipPath)&quot;" />
   </Target>
 </Project>

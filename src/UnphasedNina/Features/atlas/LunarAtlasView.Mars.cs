@@ -15,10 +15,10 @@ public partial class LunarAtlasView {
     private bool mars, switchingBody;
     private string marsFolder = MarsCache.InstalledFolder;
     internal string MarsFolder {
-        get => marsFolder;
+        get => MarsCache.ResolveActiveFolder(marsFolder);
         set {
             marsFolder = value;
-            observer?.Evidence?.SelectMars(observer.Cache, value);
+            observer?.Evidence?.SelectMars(observer.Cache, MarsFolder);
         }
     }
     private MarsRenderer marsRenderer;
@@ -70,7 +70,9 @@ public partial class LunarAtlasView {
             if (!mars) ReleaseMars();
             else _ = renders.RunAsync(() => { LunarGpuRelief.Clear(); LunarGpuPhoto.Clear(); });
             Map.SetCraterCatalog(mars ? null : craterCatalog);
-            MarsTools.Visibility = mars ? Visibility.Visible : Visibility.Collapsed;
+            MarsTools.Visibility = MarsTiles.Visibility = MarsBoundaryOptions.Visibility =
+                mars ? Visibility.Visible : Visibility.Collapsed;
+            if (!mars) MarsColourRow.Visibility = Visibility.Collapsed;
             var saved = mars ? marsCamera : moonCamera;
             saved ??= new(new LunarGlobeView(0, 0), true, true, default, 0, 1, 1, 0, 1, .8, FeatureDetail.Value);
             horizonUp = saved.Horizon;

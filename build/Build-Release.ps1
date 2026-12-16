@@ -2,13 +2,15 @@
 param(
     [Parameter(Mandatory)][string]$Tag,
     [string]$Repository = 'zakky2k/unphased-nights-plugin-release',
+    [string]$DownloadBase,
     [string]$AtlasCacheSetPath = $env:UNPHASED_ATLAS_CACHE_SET,
+    [string]$MarsCacheZipPath,
     [ValidateSet('Release','Beta')][string]$Channel = 'Release'
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . "$PSScriptRoot/Release-Settings.ps1"
-$settings = Get-ReleaseSettings -Tag $Tag -Repository $Repository -Channel $Channel
+$settings = Get-ReleaseSettings -Tag $Tag -Repository $Repository -Channel $Channel -DownloadBase $DownloadBase
 function Invoke-Dotnet([string[]]$Arguments) {
     & dotnet @Arguments
     if ($LASTEXITCODE) { throw "dotnet failed with exit code $LASTEXITCODE." }
@@ -41,12 +43,13 @@ Invoke-Dotnet @('test', $solution, '-c', 'Release', '--no-build', '--no-restore'
 Invoke-Dotnet (@('msbuild', $project, '-t:PackagePlugin', '-p:Configuration=Release',
     "-p:PluginInstallerUrl=$($settings.DownloadBase)/$basename.zip",
     "-p:PluginSourceSnapshotUrl=$($settings.DownloadBase)/$sourceName.zip",
-    "-p:PluginChannel=$Channel", "-p:AtlasCacheSetPath=$AtlasCacheSetPath") + $metadata)
+    "-p:PluginChannel=$Channel", "-p:AtlasCacheSetPath=$AtlasCacheSetPath",
+    "-p:MarsCacheZipPath=$MarsCacheZipPath") + $metadata)
 $currentCommit = git -C $root rev-parse --verify HEAD
 if ($LASTEXITCODE -or $currentCommit -ne $sourceCommit) { throw 'HEAD changed during the build.' }
 $changes = git -C $root status --porcelain
 if ($LASTEXITCODE -or $changes) { throw 'The checkout changed during the build.' }
 $output = Join-Path $root 'artifacts/release'
 Export-ReleaseSource -Root $root -Commit $sourceCommit -Prefix $sourceName -OutputPath (Join-Path $output "$sourceName.zip")
-& "$PSScriptRoot/Verify-ReleaseArtifacts.ps1" -Directory $output -Tag $Tag -Repository $Repository -AssemblyName $assemblyName -SourceCommit $sourceCommit -Channel $Channel
+& "$PSScriptRoot/Verify-ReleaseArtifacts.ps1" -Directory $output -Tag $Tag -Repository $Repository -AssemblyName $assemblyName -SourceCommit $sourceCommit -Channel $Channel -DownloadBase $DownloadBase
 Write-Host "Validated release $Tag ($Channel). Assets: $output"
