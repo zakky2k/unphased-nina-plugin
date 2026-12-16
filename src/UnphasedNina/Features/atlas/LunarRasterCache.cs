@@ -132,6 +132,24 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
+        private static void ReadElevation(ZipArchive archive, string name, int width, int height, byte[] tile) {
+            if (archive.GetEntry(name + ".dem") != null) {
+                byte[] raw = LunarPhotoArchive.ReadEntry(archive, name + ".dem", 1 + width * height * 2);
+                float[] meters = AtlasHeightTile.Decode(raw, width, height, true);
+                for (int i = 0; i < meters.Length; i++) {
+                    if (!float.IsFinite(meters[i]) || meters[i] < -10000 || meters[i] > 22767)
+                        throw new InvalidDataException("Invalid predictive lunar elevation.");
+                    int value = ((int)meters[i] + 10000) * 2;
+                    tile[2 * i] = (byte)value;
+                    tile[2 * i + 1] = (byte)(value >> 8);
+                }
+                return;
+            }
+            using var input = OpenEntry(archive, name);
+            input.ReadExactly(tile.AsSpan(0, width * height * 2));
+            if (input.ReadByte() != -1) throw new InvalidDataException("An elevation tile has unexpected data.");
+        }
+
         private static string TileName(int x, int y) => FormattableString.Invariant($"{x}-{y}");
 
         private static ZipArchive Open(string path) {
@@ -196,9 +214,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     int width = Math.Min(Side, asset.Width - col * Side);
                     string name = TileName(col, row);
                     if (asset.Elevation) {
-                        using var tile = OpenEntry(archive, name);
-                        tile.ReadExactly(rawTile.AsSpan(0, width * height * 2));
-                        if (tile.ReadByte() != -1) throw new InvalidDataException("An elevation tile has unexpected data.");
+                        ReadElevation(archive, name, width, height, rawTile);
                     } else {
                         using var tile = new MemoryStream(LunarPhotoArchive.ReadEntry(archive, name, 2 << 20));
                         VerifyJpeg(tile, width, height);
@@ -291,11 +307,12 @@ namespace Zakfo.Unphased.Features.atlas {
                     int w = Math.Min(Side, Width - col * Side);
                     tile = new byte[w * h * channels];
                     var name = TileName(col, row);
-                    var member = archive.GetEntry(name) ?? throw new InvalidDataException($"Lunar cache entry {name} is missing.");
-                    using var entry = member.Open();
+                    string stored = channels == 2 && archive.GetEntry(name + ".dem") != null ? name + ".dem" : name;
+                    var member = archive.GetEntry(stored) ?? throw new InvalidDataException($"Lunar cache entry {stored} is missing.");
                     if (channels == 2) {
-                        entry.ReadExactly(tile);
+                        ReadElevation(archive, name, w, h, tile);
                     } else {
+                        using var entry = member.Open();
                         using var jpeg = new MemoryStream();
                         entry.CopyTo(jpeg);
                         jpeg.Position = 0;

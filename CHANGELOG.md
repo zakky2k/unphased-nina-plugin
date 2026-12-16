@@ -1,5 +1,16 @@
 # Changelog
 
+## N.I.N.A. 1.2.1.0 Beta and Atlas Server 1.5.1.0
+
+- Mercury now shares the other Atlas pages’ encoding and resource controls.
+  Its builder processes tiles in parallel within your CPU, memory and
+  conversion limits. Options shows active work and cache memory by body.
+- Choose JPEG, PNG or Deflate for Mercury imagery. Lossless predictive
+  compression preserves native Mercury elevation precision.
+- Moon, Mars and Mercury also offer optional lossy predictive compression
+  that rounds elevations to the nearest metre. Update both Atlas Server
+  and the plugin before sharing caches that use the new encodings.
+
 ## N.I.N.A. 1.2.0.0 Beta and Atlas Server 1.5.0.0
 
 - Try the Mercury Atlas pilot. Queue the source mosaic and optional elevation

@@ -25,7 +25,7 @@ internal sealed class MarsRasterReader(string folder) : IDisposable {
     }
 
     private static string Extension(AtlasLayer layer) => layer.Codec switch {
-        "jpeg" => ".jpg", "png" => ".png", "float32" => ".f32", "height-delta" => ".dem", _ => ".tif"
+        "jpeg" => ".jpg", "png" => ".png", "float32" => ".f32", "height-delta" or "height-delta-rounded" => ".dem", _ => ".tif"
     };
 
     internal static void Verify(string folder, AtlasLayer layer, AtlasLevel level) {
@@ -163,33 +163,11 @@ internal sealed class MarsRasterReader(string folder) : IDisposable {
             }
         }
         byte[] raw = LunarPhotoArchive.ReadEntry(archive, name, w * h * 4 + 1);
-        return new(w, null, DecodeHeights(raw, w, h, layer.Codec == "height-delta"));
+        return new(w, null, DecodeHeights(raw, w, h, layer.Codec is "height-delta" or "height-delta-rounded"));
     }
 
-    internal static float[] DecodeHeights(byte[] bytes, int width, int height, bool predictive) {
-        var result = new float[width * height];
-        if (bytes.Length == 0) throw new InvalidDataException("Empty Mars height tile.");
-        if (!predictive || bytes[0] == 'F') {
-            int offset = predictive ? 1 : 0;
-            if (bytes.Length != result.Length * 4 + offset) throw new InvalidDataException("Invalid Mars Float32 tile.");
-            Buffer.BlockCopy(bytes, offset, result, 0, bytes.Length - offset);
-            return result;
-        }
-        if (bytes[0] != 'D' || bytes.Length != result.Length * 2 + 1)
-            throw new InvalidDataException("Invalid predictive Mars height tile.");
-        // Each 128-row block stores low and high byte planes. Prediction resets at each row.
-        for (int start = 0; start < result.Length; start += 128 * width) {
-            int size = Math.Min(128 * width, result.Length - start);
-            short value = 0;
-            for (int i = 0; i < size; i++) {
-                if (i % width == 0) value = 0;
-                int offset = 1 + start * 2 + i;
-                value = unchecked((short)(value + bytes[offset] + (bytes[offset + size] << 8)));
-                result[start + i] = value == short.MinValue ? float.NaN : value;
-            }
-        }
-        return result;
-    }
+    internal static float[] DecodeHeights(byte[] bytes, int width, int height, bool predictive) =>
+        AtlasHeightTile.Decode(bytes, width, height, predictive);
 
     public void Dispose() {
         lock (archives) {

@@ -13,7 +13,8 @@ namespace Zakfo.Unphased.Features.atlas;
 
 /// <summary>Tiles retain their source grid. Coordinates refer to pixel centres.</summary>
 internal sealed class LunarArchiveRaster : IDisposable {
-    internal const int SupportedVersion = 2;
+    internal const int SupportedVersion = 3;
+    private const string RoundedFormat = "unphased-archive-raster-v3";
     private const string Format = "unphased-archive-raster-v1";
     private const string EncodedFormat = "unphased-archive-raster-v2";
     internal sealed record EncodingOptions(string Format);
@@ -72,7 +73,8 @@ internal sealed class LunarArchiveRaster : IDisposable {
         Metadata = JsonSerializer.Deserialize<Header>(stream, Json);
         if (Metadata is not { TileSize: 512, Width: > 0 and <= 400000,
                 Height: > 0 and <= 400000, Geometry.Valid: true, Key.Length: > 0 }
-            || (Metadata.Format != Format && !(photo && Metadata.Format == EncodedFormat &&
+            || (Metadata.Format != Format && !(!photo && Metadata.Format == RoundedFormat &&
+                Metadata.Encoding?.Format == "height-delta-rounded") && !(photo && Metadata.Format == EncodedFormat &&
                 Metadata.Encoding?.Format is "jpeg" or "tiff" or "geotiff"))
             || Metadata.Catalogue != catalogue || Metadata.Kind != (photo ? "photo" : "height")
             || (!photo && (Metadata.HighestMeters is not { } max || !float.IsFinite(max)))
@@ -116,7 +118,7 @@ internal sealed class LunarArchiveRaster : IDisposable {
         archive ??= ZipFile.OpenRead(path);
         bool photo = Metadata.Kind == "photo";
         string encoding = Metadata.Format == EncodedFormat ? Metadata.Encoding.Format : null;
-        string extension = encoding switch { "jpeg" => "jpg", "tiff" or "geotiff" => "tif", _ => photo ? "png" : "f32" };
+        string extension = Metadata.Format == RoundedFormat ? "dem" : encoding switch { "jpeg" => "jpg", "tiff" or "geotiff" => "tif", _ => photo ? "png" : "f32" };
         string name = $"{col}-{row}.{extension}";
         var entry = archive.GetEntry(name);
         if (entry != null) {
@@ -146,9 +148,8 @@ internal sealed class LunarArchiveRaster : IDisposable {
                     mask[i] = pixels[4 * i + 3];
                 }
             } else {
-                heights = new float[width * height];
-                if (entry.Length != heights.Length * sizeof(float)) throw new InvalidDataException("Unexpected terrain tile size.");
-                stream.ReadExactly(MemoryMarshal.AsBytes(heights.AsSpan()));
+                var payload = LunarPhotoArchive.ReadEntry(archive, name, width * height * 4 + 1);
+                heights = AtlasHeightTile.Decode(payload, width, height, extension == "dem");
             }
             tile = new Tile(width, heights, values, mask);
         }

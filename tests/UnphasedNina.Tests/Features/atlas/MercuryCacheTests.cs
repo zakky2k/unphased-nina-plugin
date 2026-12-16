@@ -152,6 +152,8 @@ public sealed class MercuryCacheTests {
         Assert.That(cache.Read(67.5, 157.5).Height, Is.NaN);
         Assert.That(cache.Read(67.5, 202.5).Valid, Is.False);
         Assert.That(cache.Read(67.5, -22.5).Intensity, Is.EqualTo(3));
+        bool rounded = Environment.GetEnvironmentVariable("UNPHASED_MERCURY_ROUNDED") == "1";
+        Assert.That(cache.Read(67.5, -22.5).Height, Is.EqualTo(rounded ? 4f : 3.5f));
     }
 
     private string Package(bool terrain, string fault = null) => Package(root.FullName, terrain, fault);

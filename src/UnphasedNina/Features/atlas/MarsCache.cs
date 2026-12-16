@@ -153,7 +153,7 @@ internal sealed class MarsCache : IDisposable {
             if (layer.Encoding is { Format: null } || !Regex.IsMatch(layer.Key, @"\A" + layer.Catalogue + ":" + suffix + @"\z") ||
                 layer.HeightDatum != datum || layer.Kind != (datum == null ? "photo" : "height") ||
                 (datum == null ? layer.Codec is not ("png" or "jpeg" or "tiff" or "geotiff")
-                               : layer.Codec is not ("float32" or "height-delta")))
+                               : layer.Codec is not ("float32" or "height-delta" or "height-delta-rounded")))
                 throw Invalid($"unsupported grid, height datum or encoding for {layer.Key} ({layer.Codec})");
             string stem = layer.Key.Replace(':', '-');
             int i = 0, width = limit, height = limit;

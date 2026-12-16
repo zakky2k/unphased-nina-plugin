@@ -13,6 +13,7 @@ internal sealed class MercuryCache : IDisposable {
     internal const string ManifestName = "mercury-cache-set.json";
     private const int ManifestLimit = 1024 * 1024;
     private const int Side = 512;
+    private const float DemStep = 0.5f;
     private const string Prefix = "mercury-atlas/";
     internal static string InstalledFolder => Path.Combine(Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData), "Unphased", "mercury-atlas");
@@ -20,8 +21,9 @@ internal sealed class MercuryCache : IDisposable {
     private sealed record Member(string Path, long Bytes, string Sha256);
     private sealed record Level(int Width, int Height, string Photo, string Terrain);
     private sealed record Source(string Id, string Credits, string Sha256);
+    private sealed record Codecs(string Photo, string Terrain, double? HeightStep);
     private sealed record Manifest(string Format, string Body, string Id, string Label, string Credits,
-        Source[] Sources, Level[] Levels, Member[] Files);
+        Source[] Sources, Level[] Levels, Member[] Files, Codecs Codecs);
     internal readonly record struct Sample(byte Intensity, bool Valid, float Height);
 
     private readonly Manifest manifest;
@@ -48,12 +50,22 @@ internal sealed class MercuryCache : IDisposable {
         Manifest m;
         try { m = JsonSerializer.Deserialize<Manifest>(bytes, MarsCache.Json); }
         catch (JsonException error) { throw new InvalidDataException("Invalid Mercury manifest.", error); }
-        if (m is not { Body: "mercury", Format: "unphased-mercury-cache-v1", Levels.Length: >= 1 and <= 6,
+        if (m is not { Body: "mercury", Format: "unphased-mercury-cache-v1" or "unphased-mercury-cache-v2" or "unphased-mercury-cache-v3",
+                Levels.Length: >= 1 and <= 6,
                 Files.Length: >= 1 and <= 12, Sources.Length: >= 1 and <= 2 } ||
             !Guid.TryParseExact(m.Id, "N", out _) || string.IsNullOrWhiteSpace(m.Label) || m.Label.Length > 512 ||
             string.IsNullOrWhiteSpace(m.Credits) || m.Levels[0] == null) throw Invalid(ManifestName);
 
         bool terrain = m.Levels[0].Terrain != null;
+        if (m.Format == "unphased-mercury-cache-v3") {
+            if (!terrain || m.Codecs is not { Photo: "deflate" or "jpeg" or "png",
+                    Terrain: "height-delta-native", HeightStep: DemStep })
+                throw Invalid("native height codec");
+        } else if (m.Format == "unphased-mercury-cache-v2") {
+            if (m.Codecs?.Photo is not ("deflate" or "jpeg" or "png") ||
+                (terrain ? m.Codecs.Terrain is not ("deflate" or "height-delta") : m.Codecs.Terrain != null))
+                throw Invalid("layer codecs");
+        } else if (m.Codecs != null) throw Invalid("legacy codecs");
         var sourceIds = new HashSet<string> { "photo" };
         if (terrain) sourceIds.Add("terrain");
         foreach (var source in m.Sources)
@@ -122,8 +134,8 @@ internal sealed class MercuryCache : IDisposable {
                 AtlasCachePackage.Copy(staging, zip.GetEntry(Prefix + member.Path), member.Path, buffer, member.Sha256);
             }
             foreach (var level in m.Levels) {
-                Verify(staging, level, level.Photo, 2);
-                if (level.Terrain != null) Verify(staging, level, level.Terrain, 4);
+                Verify(staging, level, level.Photo, 2, m.Codecs?.Photo);
+                if (level.Terrain != null) Verify(staging, level, level.Terrain, 4, m.Codecs?.Terrain);
             }
             return new(m.Label, AtlasCachePackage.Activate(staging, target, "mercury-atlas"));
         } finally { AtlasCachePackage.Cleanup(staging); }
@@ -133,16 +145,40 @@ internal sealed class MercuryCache : IDisposable {
     private static int TileLength(Level level, int x, int y, int stride) =>
         TileWidth(level, x) * Math.Min(Side, level.Height - y * Side) * stride;
 
-    private static void Verify(string folder, Level level, string file, int stride) {
+    private static byte[] DecodeTile(ZipArchive archive, Level level, int x, int y, int stride, string codec) {
+        string stem = $"{x}_{y}";
+        int w = TileWidth(level, x), h = Math.Min(Side, level.Height - y * Side);
+        if (codec is "jpeg" or "png") {
+            string name = stem + (codec == "jpeg" ? ".jpg" : ".png");
+            if (codec == "png" && archive.GetEntry(stem + ".mask.png") != null) throw Invalid(name);
+            var pixels = LunarPhotoArchive.ReadEncodedTile(archive, name, w, h, codec);
+            var gray = new byte[w * h * 2];
+            for (int i = 0; i < w * h; i++) {
+                gray[2 * i] = pixels[4 * i];
+                gray[2 * i + 1] = pixels[4 * i + 3];
+            }
+            return gray;
+        }
+        int length = TileLength(level, x, y, stride);
+        if (codec is "height-delta" or "height-delta-native") {
+            var raw = LunarPhotoArchive.ReadEntry(archive, stem + ".dem", length + 1);
+            var heights = AtlasHeightTile.Decode(raw, w, h, true,
+                codec == "height-delta-native" ? DemStep : null);
+            return System.Runtime.InteropServices.MemoryMarshal.AsBytes(heights.AsSpan()).ToArray();
+        }
+        var bytes = LunarPhotoArchive.ReadEntry(archive, stem + ".bin", length);
+        if (bytes.Length != length) throw Invalid(stem);
+        return bytes;
+    }
+
+    private static void Verify(string folder, Level level, string file, int stride, string codec) {
         using var archive = ZipFile.OpenRead(Path.Combine(folder, file));
         int cols = (level.Width + Side - 1) / Side, rows = (level.Height + Side - 1) / Side;
-        if (archive.Entries.Count != cols * rows) throw Invalid(file);
+        int expected = cols * rows;
         for (int y = 0; y < rows; y++)
             for (int x = 0; x < cols; x++) {
-                string name = $"{x}_{y}.bin";
-                int length = TileLength(level, x, y, stride);
-                if (archive.GetEntry(name)?.Length != length) throw Invalid(name);
-                var bytes = LunarPhotoArchive.ReadEntry(archive, name, length);
+                if (codec == "jpeg" && archive.GetEntry($"{x}_{y}.mask.png") != null) expected++;
+                var bytes = DecodeTile(archive, level, x, y, stride, codec);
                 if (stride == 4) {
                     for (int i = 0; i < bytes.Length; i += 4)
                         if (float.IsInfinity(BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(i))))
@@ -152,6 +188,7 @@ internal sealed class MercuryCache : IDisposable {
                         if (bytes[i] is not (0 or 255)) throw Invalid("photo mask");
                 }
             }
+        if (archive.Entries.Count != expected) throw Invalid(file);
     }
 
     private byte[] Tile(Level level, string file, int x, int y, int stride) {
@@ -162,9 +199,8 @@ internal sealed class MercuryCache : IDisposable {
             LunarCacheStorage.RejectLink(path);
             archives.Add(file, archive = ZipFile.OpenRead(path));
         }
-        int length = TileLength(level, x, y, stride);
-        tile = LunarPhotoArchive.ReadEntry(archive, $"{x}_{y}.bin", length);
-        if (tile.Length != length) throw Invalid(file);
+        tile = DecodeTile(archive, level, x, y, stride,
+            stride == 2 ? manifest.Codecs?.Photo : manifest.Codecs?.Terrain);
         if (tiles.Count >= 32) tiles.Remove(admissionOrder.Dequeue());
         admissionOrder.Enqueue(key);
         tiles.Add(key, tile);
