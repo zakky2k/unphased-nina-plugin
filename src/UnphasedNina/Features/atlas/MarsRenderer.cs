@@ -164,19 +164,23 @@ internal sealed class MarsRenderer : IDisposable {
             Smooth((float)((options.Zoom * 100 - band.Start) / Math.Max(1, band.End - band.Start)));
         float detailWeight = Find("mars-viking") == null ? 1 : Transition(Cache.Draft.ArchivePhoto);
         float reliefWeight = Find("mars-mola") == null ? 1 : Transition(Cache.Draft.ArchiveTerrain);
-        Terrain Grid(string id) {
-            if (options.Shadow <= 0 || Find(id) is not { } l) return null;
+        Terrain Grid(AtlasLayer l) {
+            string id = l.Catalogue;
             if (!grids.TryGetValue(id, out var grid)) grids[id] = grid = new(Cache, l, token);
             return grid;
         }
-        var mola = Grid("mars-mola");
-        var dtm = reliefWeight > 0 ? Grid("mars-hrsc-areoid") : null;
+        var globalLayer = Find("mars-mola");
+        var regionalLayer = Find("mars-hrsc-areoid");
+        var plan = ViewerShadowStages.PlanMars(new(options.Shadow > 0, globalLayer != null,
+            regionalLayer != null, reliefWeight > 0, options.Moving, options.Full, ReducedMotionRays: true));
+        var mola = plan.Global ? Grid(globalLayer) : null;
+        var dtm = plan.Regional ? Grid(regionalLayer) : null;
         var path = ViewerRenderPolicy.Select(options.Gpu, active: mola != null || dtm != null,
-            eligible: !options.Moving, adapter: unavailable ? "unavailable" : "ready");
+            eligible: plan.AllowGpu, adapter: unavailable ? "unavailable" : "ready");
         bool gpuOn = path.TryGpu();
-        var globalMask = gpuOn ? Shadows(mola, 0, p, crop, w, h, solar, options.Full) : null;
+        var globalMask = gpuOn ? Shadows(mola, 0, p, crop, w, h, solar, plan.Full) : null;
         token.ThrowIfCancellationRequested();
-        var localMask = gpuOn ? Shadows(dtm, 1, p, crop, w, h, solar, options.Full) : null;
+        var localMask = gpuOn ? Shadows(dtm, 1, p, crop, w, h, solar, plan.Full) : null;
         token.ThrowIfCancellationRequested();
         var sun = p.Geometry.Sun;
         double pitch = Math.Max(crop.Width / w, crop.Height / h) * Degrees;
@@ -224,7 +228,7 @@ internal sealed class MarsRenderer : IDisposable {
                         if (!float.IsFinite(km)) return float.NaN;
                         if (observe) used |= ReferenceEquals(terrain, mola) ? 1 : 2;
                         float slope = terrain.Incidence(n, sun, lat, lon, mu);
-                        float shade = mask == null ? terrain.Occlusion(n, sun, mu, km, solar, options.Moving || !options.Full)
+                        float shade = mask == null ? terrain.Occlusion(n, sun, mu, km, solar, !plan.Full)
                             : (mask[i] >> 24) / 255f;
                         return Light(mu, slope, shade, solar);
                     }

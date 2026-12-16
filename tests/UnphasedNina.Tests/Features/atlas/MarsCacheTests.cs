@@ -8,6 +8,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using NUnit.Framework;
+using Zakfo.Unphased.Core;
 using Zakfo.Unphased.Features.atlas;
 
 namespace Zakfo.Unphased.Tests.Features.atlas;
@@ -162,6 +163,22 @@ public sealed class MarsCacheTests {
             if (cache.Layers[key].Kind == "height") {
                 Assert.That(pixel.Metres, Is.EqualTo(-321.25f));
                 Assert.That(cache.Layers[key].HeightDatum, Does.Contain("areoid"));
+                // Only the eastern half of this terrain fixture contains valid samples.
+                using var renderer = new MarsRenderer(target);
+                var geometry = LunarAtlasGeometry.CalculateMars(DateTimeOffset.UnixEpoch, new Site(50, 14),
+                    out double solar, true);
+                var options = new MarsRenderer.Options(32, .6, .8, new(1, 1, 1), false, false, true, []);
+                int Sample(double longitude, MarsRenderer.Options settings) {
+                    var projection = new LunarProjection(geometry, false, new LunarGlobeView(18, longitude), MarsRenderer.Radius);
+                    return renderer.Render(projection, new System.Windows.Rect(-.002, -.002, .004, .004),
+                        16, 16, (float)solar, settings, default, observe: true).TerrainUsed;
+                }
+                int bit = catalogue == "mars-mola" ? 1 : 2;
+                Assert.That(Sample(75.5, options), Is.EqualTo(bit));
+                Assert.That(Sample(75.5, options with { Moving = true }), Is.EqualTo(bit));
+                Assert.That(Sample(76.5, options), Is.Zero);
+                Assert.That(Sample(75.5, options with { Shadow = 0 }), Is.Zero);
+                Assert.That(Sample(75.5, options with { Hidden = [catalogue] }), Is.Zero);
             } else {
                 Assert.That((pixel.Red, pixel.Green, pixel.Blue), Is.EqualTo(((byte)111, (byte)97, (byte)5)));
             }

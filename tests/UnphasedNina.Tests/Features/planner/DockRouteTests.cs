@@ -111,7 +111,7 @@ public partial class PlannerPanelWiringTests {
     public void ObserveDockRoute() {
         var root = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_ACCEL_OUTPUT");
         string route = Environment.GetEnvironmentVariable("UNPHASED_DOCK_ROUTE");
-        bool marsDisplay = route == "mars-display", moonShadow = route == "moon-shadow";
+        bool marsShadow = route == "mars-shadow", marsDisplay = route is "mars-display" or "mars-shadow", moonShadow = route == "moon-shadow";
         Assert.That(Directory.Exists(root), Is.False);
         Directory.CreateDirectory(root);
         var path = Environment.GetEnvironmentVariable("UNPHASED_DOCK_TRACE");
@@ -189,6 +189,37 @@ public partial class PlannerPanelWiringTests {
                     Settled("body");
                     Assert.That(trace.Current.Scene.Body, Is.EqualTo("Mars"));
                     Assert.That(atlas.Detail.Source, Is.Not.Null);
+                    if (marsShadow) {
+                        int Frame() {
+                            if (Environment.GetEnvironmentVariable("UNPHASED_DOCK_IMAGES") == "1")
+                                atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                            return trace.Current.Id;
+                        }
+                        int cold = Frame();
+                        panel.AtlasInstant = InteractionInstant.AddSeconds(20);
+                        Settled("time");
+                        int warm = Frame();
+                        // Pin the globe camera without introducing mouse timing into paired runs.
+                        typeof(LunarAtlasView).GetMethod("SetDisplayMode",
+                            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                            .Invoke(atlas, new object[] { new LunarGlobeView(18.38, 77.45), true });
+                        panel.SetAtlasZoom(32);
+                        WaitInteraction(() => trace.Current?.Done == true && trace.Current.Id != warm,
+                            atlas, "Jezero zoom");
+                        Assert.That(trace.Current.Settled, Is.True);
+                        Assert.That(panel.AtlasZoom, Is.EqualTo(32));
+                        int refined = Frame();
+                        var peak = System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64;
+                        atlas.ShadowLevel.Value = 0;
+                        panel.AtlasInstant = InteractionInstant.AddSeconds(40);
+                        Settled("time");
+                        int off = Frame();
+                        File.WriteAllText(Path.Combine(root, "mars-shadow-actions.json"),
+                            JsonSerializer.Serialize(new { cold, warm, refined, off, peak }));
+                        panel.ShowPlannerCommand.Execute(null);
+                        Settled("planner");
+                        return [];
+                    }
                     SelectMarsPhoto(atlas);
                     Settled("redraw");
                     atlas.ShadowLevel.Value = .55;
