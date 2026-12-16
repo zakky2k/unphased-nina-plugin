@@ -140,10 +140,15 @@ internal sealed class MarsRenderer : IDisposable {
         return x * x * (3 - 2 * x);
     }
 
+    internal static float DiskLight(float incidence) =>
+        Smooth((incidence + .005f) / .01f) * Daylight(incidence);
+
+    private static float Daylight(float incidence) => .30f + .70f * MathF.Sqrt(Math.Max(incidence, 0));
+
     internal static float Light(float mu, float local, float shade, float solar) {
         float grazing = Math.Clamp(local * 5, 0, 1) * Smooth((mu + Grazing) / .008f);
         float sunlight = grazing + Smooth(mu / (2 * solar)) * (1 - grazing);
-        float lit = .30f + .70f * MathF.Sqrt(Math.Max(local, 0));
+        float lit = Daylight(local);
         return .19f + (lit - .19f) * sunlight * (1 - shade);
     }
 

@@ -20,14 +20,22 @@ public partial class LunarAtlasView {
     private MercuryView? mercuryShown;
 
     // Orthographic body-fixed frame. Picking uses the last published camera.
-    private readonly record struct MercuryView(Vector3 Axis, Vector3 Up, Vector3 Right) {
+    private readonly record struct MercuryView(Vector3 Axis, Vector3 Up, Vector3 Right, LunarProjection? Photo = null) {
         internal static MercuryView From(LunarGlobeView view) {
             var axis = LunarProjection.Direction(view.Latitude, view.Longitude);
             var up = LunarProjection.Direction(view.Latitude + 90, view.Longitude);
             return new(axis, up, Vector3.Cross(up, axis));
         }
 
-        internal LunarGlobeView? At(double x, double y) {
+        internal LunarGlobeView? At(double x, double y) => At(x, y, out _);
+
+        internal LunarGlobeView? At(double x, double y, out float light) {
+            light = 1;
+            if (Photo is { } frame) {
+                if (!frame.TryNormalAt((float)x, (float)y, out var normal, out _)) return null;
+                light = MarsRenderer.DiskLight(Vector3.Dot(normal, frame.Geometry.Sun));
+                return LunarGlobeView.FromObserver(normal);
+            }
             double remaining = 1 - x * x - y * y;
             return remaining < 0 ? null : LunarGlobeView.FromObserver(
                 Axis * (float)Math.Sqrt(remaining) + Right * (float)x - Up * (float)y);
@@ -56,7 +64,8 @@ public partial class LunarAtlasView {
 
     private async void RequestMercury() {
         if (dock == null || switchingBody || changingCache || !mercury ||
-            globe is not { } center || VisibleRaster() is not { } raster) return;
+            VisibleRaster() is not { } raster) return;
+        var center = globe;
         pending?.Cancel();
         using var job = new CancellationTokenSource();
         pending = job;
@@ -83,20 +92,38 @@ public partial class LunarAtlasView {
                 });
                 return;
             }
-            var view = MercuryView.From(center);
+            var site = dock.AtlasSettings.EffectiveAtlasSite();
+            var horizon = dock.AtlasSettings.ActiveHorizon;
+            if (center == null && site == null) {
+                ClearDetail();
+                mercuryShown = null;
+                dock.SetAtlasConsole("", "", "", "", "");
+                Status.Text = "Set an observing location in N.I.N.A. for the Earth-facing view.";
+                return;
+            }
             bool relief = cache.HasTerrain && MercuryRelief.IsChecked == true;
             bool night = dock.AtlasSettings.Scheme == ChartScheme.Night;
             var bounds = raster.Bounds;
-            double scale = Math.Min(1, (GlobePreview ? 384d : 2048d) / Math.Max(raster.Width, raster.Height));
+            double scale = PlanetRasterScale(GlobePreview, raster.Width, raster.Height);
             var request = new ViewerRenderRequest(Guid.NewGuid().ToString("N"), "mercury", cache.Id,
-                dock.AtlasInstant.ToUniversalTime(), default, "globe",
+                dock.AtlasInstant.ToUniversalTime(), site.GetValueOrDefault(), center.HasValue ? "globe" : "photo",
                 new ViewerViewport(Math.Max(1, (int)(raster.Width * scale)), Math.Max(1, (int)(raster.Height * scale)),
-                    scale, dock.AtlasZoom, pan.X, pan.Y, center.Latitude, center.Longitude,
-                    new ViewerCrop(bounds.X, bounds.Y, bounds.Width, bounds.Height)), false, GlobePreview, false, false);
+                    scale, dock.AtlasZoom, pan.X, pan.Y, center?.Latitude, center?.Longitude,
+                    new ViewerCrop(bounds.X, bounds.Y, bounds.Width, bounds.Height)), !center.HasValue && horizonUp, GlobePreview, false, false);
             if (!request.Preview) await Task.Delay(45, job.Token);
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
-            var image = await renders.RunAsync(() => DrawMercury(cache, view, request.Viewport.Width,
-                request.Viewport.Height, bounds, night, relief, job.Token), job.Token);
+            var (image, view) = await renders.RunAsync(() => {
+                MercuryView camera;
+                if (center is { } fixedView) camera = MercuryView.From(fixedView);
+                else {
+                    var geometry = LunarAtlasGeometry.CalculateMercury(request.Instant, request.Site, out _);
+                    var frame = new LunarProjection(geometry with { North = geometry.EquatorialNorth },
+                        request.HorizonUp, null, 2439.4);
+                    camera = new(default, default, default, frame);
+                }
+                return (DrawMercury(cache, camera, request.Viewport.Width, request.Viewport.Height,
+                    bounds, night, relief, job.Token), camera);
+            }, job.Token);
             var outcome = new ViewerRenderOutcome(request, "CPU", null, null,
                 System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             if (BeforeFramePublication is { } before) await before(outcome);
@@ -104,6 +131,12 @@ public partial class LunarAtlasView {
                 bool active = mercury && outcome.CanPresent(pending == job ? request.Id : null, job.IsCancellationRequested);
                 if (active) {
                     mercuryShown = view;
+                    projection = view.Photo;
+                    if (projection is { } frame) {
+                        var info = LunarAtlasScene.ConsoleReadouts(request.Instant, request.Site,
+                            frame.Geometry, CosineKitty.Body.Mercury, az => horizon?.GetAltitude(az) ?? 0);
+                        dock.SetAtlasConsole(info.Ra, info.Dec, info.Alt, info.Az, info.Phase);
+                    }
                     Detail.Source = image;
                     detailPlacement = (bounds, request.Viewport.Zoom);
                     PlaceDetailCrop(bounds);
@@ -121,9 +154,7 @@ public partial class LunarAtlasView {
             });
         } finally {
             await PublishOnUi(() => {
-                if (pending != job) return;
-                pending = null;
-                if (mercury && center != globe && !job.IsCancellationRequested) RequestFrame();
+                FinishGlobeFrame(job, center);
             });
         }
     }
@@ -133,16 +164,19 @@ public partial class LunarAtlasView {
         var pixels = new uint[width * height];
         float[] terrain = relief ? new float[pixels.Length] : null;
         double pitch = crop.Width / width * 180 / Math.PI;
+        float[] lighting = view.Photo.HasValue ? new float[pixels.Length] : null;
+        var sampler = new MercuryCache.Sampler(cache, pitch, relief);
         for (int y = 0; y < height; y++) {
             token.ThrowIfCancellationRequested();
             for (int x = 0; x < width; x++) {
                 if (view.At(crop.X + (x + .5) * crop.Width / width,
-                    crop.Y + (y + .5) * crop.Height / height) is not { } point) continue;
-                var sample = cache.Read(point.Latitude, point.Longitude, pitch, relief);
+                    crop.Y + (y + .5) * crop.Height / height, out float light) is not { } point) continue;
+                var sample = sampler.Read(point.Latitude, point.Longitude);
                 if (!sample.Valid) continue;
                 int i = y * width + x;
                 pixels[i] = 0xff000000u | sample.Intensity * (night ? 0x10000u : 0x10101u);
                 if (relief) terrain[i] = sample.Height;
+                if (lighting != null) lighting[i] = light;
             }
         }
         if (relief) {
@@ -157,6 +191,13 @@ public partial class LunarAtlasView {
                     var value = (uint)Math.Clamp((int)(pixels[i] >> 16 & 255) + Math.Clamp(slope * .05f, -55, 55), 0, 255);
                     pixels[i] = 0xff000000u | value * (night ? 0x10000u : 0x10101u);
                 }
+            }
+        }
+        if (lighting != null) {
+            for (int i = 0; i < pixels.Length; i++) {
+                if (pixels[i] == 0) continue;
+                uint value = (uint)Math.Clamp(MathF.Round((pixels[i] >> 16 & 255) * lighting[i]), 0, 255);
+                pixels[i] = 0xff000000u | value * (night ? 0x10000u : 0x10101u);
             }
         }
         var image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);

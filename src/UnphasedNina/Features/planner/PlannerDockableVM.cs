@@ -269,11 +269,18 @@ namespace Zakfo.Unphased.Features.planner {
             atlasConsoleTarget = "Click atlas to select",
             atlasConsolePhase = string.Empty, atlasConsoleCursor = string.Empty;
         private bool marsSelected, mercurySelected;
-        public bool AtlasSkyControls => !mercurySelected;
+        public bool AtlasSkyControls => !mercurySelected || mercuryPhoto;
+        public bool AtlasPrintAvailable => !mercurySelected;
+        private bool mercuryPhoto;
+        internal void SetMercuryPhoto(bool photo) {
+            mercuryPhoto = photo;
+            RaisePropertyChanged(nameof(AtlasSkyControls));
+        }
         public string AtlasTitle => mercurySelected ? "Mercury Atlas" : marsSelected ? "Mars Atlas" : "Lunar Atlas";
         public string AtlasConsoleTitle => mercurySelected ? "MERCURY CONSOLE" : marsSelected ? "MARS CONSOLE" : "LUNAR CONSOLE";
         internal void SelectAtlasBody(bool mars, bool mercury) {
             mercurySelected = mercury;
+            RaisePropertyChanged(nameof(AtlasPrintAvailable));
             RaisePropertyChanged(nameof(AtlasSkyControls));
             marsSelected = mars;
             RaisePropertyChanged(nameof(AtlasTitle));
@@ -313,9 +320,9 @@ namespace Zakfo.Unphased.Features.planner {
         // at once, stamped with the scrub date and time so a pasted block stands on its own.
         private IRelayCommand copyAtlasConsole;
         public IRelayCommand CopyAtlasConsoleCommand => copyAtlasConsole ??= new RelayCommand(() => {
-            var text = mercurySelected ? $"Mercury · north up\nTarget  {atlasConsoleTarget}\nCursor  {atlasConsoleCursor}" : string.Join(Environment.NewLine,
+            var text = !AtlasSkyControls ? $"Mercury · north up\nTarget  {atlasConsoleTarget}\nCursor  {atlasConsoleCursor}" : string.Join(Environment.NewLine,
                 $"{AtlasDateLabel} {AtlasTimeLabel}",
-                $"{(marsSelected ? "Mars" : "Moon")}  RA {atlasConsoleRa}  Dec {atlasConsoleDec}  Alt {atlasConsoleAlt}  Az {atlasConsoleAz}",
+                $"{(mercurySelected ? "Mercury" : marsSelected ? "Mars" : "Moon")}  RA {atlasConsoleRa}  Dec {atlasConsoleDec}  Alt {atlasConsoleAlt}  Az {atlasConsoleAz}",
                 $"Target  {atlasConsoleTarget}",
                 $"Phase  {atlasConsolePhase}",
                 $"Cursor  {atlasConsoleCursor}");

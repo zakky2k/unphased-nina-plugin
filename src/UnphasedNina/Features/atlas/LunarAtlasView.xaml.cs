@@ -207,7 +207,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void OnSiteChanged(object sender, PropertyChangedEventArgs e) {
-            if (mars && e.PropertyName is nameof(PluginSettings.AtlasGpuRelief) or nameof(PluginSettings.ActiveHorizon)) {
+            if ((mars || mercury) && e.PropertyName is nameof(PluginSettings.AtlasGpuRelief) or nameof(PluginSettings.ActiveHorizon)) {
                 Dispatcher.InvokeAsync(RequestFrame);
                 return;
             }
@@ -263,7 +263,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void OnDockChanged(object sender, PropertyChangedEventArgs e) {
-            if (!mercury && e.PropertyName == nameof(PlannerDockableVM.AtlasInstant)) RequestFrame();
+            if ((!mercury || !globe.HasValue) && e.PropertyName == nameof(PlannerDockableVM.AtlasInstant)) RequestFrame();
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasZoom)) UpdateViewport();
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasFullShadowResolution)) {
                 if (mars) RequestFrame();
@@ -466,11 +466,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 });
             } finally {
                 await PublishOnUi(() => {
-                    if (pending != job) return;
-                    pending = null;
-                    // Coalesce mouse motion while the preview renderer is busy.
-                    if (GlobePreview && globe != request.Globe) RequestFrame();
-                    CheckSettle();
+                    FinishGlobeFrame(job, request.Globe);
                 });
             }
         }
@@ -485,14 +481,14 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnOrientationMenu(object sender, RoutedEventArgs e) {
             var menu = new ContextMenu();
             menu.Items.Add(ModeOption("Horizon Up", "Aligns the view with the local sky at the selected site and time.", horizonUp, () => horizonUp = true));
-            menu.Items.Add(ModeOption(mars ? "Mars North Up" : "Moon North Up", "Keep the north pole at the top for comparison with maps.", !horizonUp, () => horizonUp = false));
+            menu.Items.Add(ModeOption(mercury ? "North Up" : mars ? "Mars North Up" : "Moon North Up", mercury ? "Keep celestial north at the top." : "Keep the north pole at the top for comparison with maps.", !horizonUp, () => horizonUp = false));
             OpenMenu(Orientation, menu);
         }
 
         private void OnDisplayMode(object sender, RoutedEventArgs e) {
             var menu = new ContextMenu();
-            if (mars) {
-                menu.Items.Add(ModeOption("Photo", "View Mars from the selected observing site.", !globe.HasValue,
+            if (mars || mercury) {
+                menu.Items.Add(ModeOption("Photo", "View the planet from the selected observing site.", !globe.HasValue,
                     () => { pan = default; SetDisplayMode(null, true); UpdateViewport(); }));
                 menu.Items.Add(ModeOption("Globe", "Drag to rotate. Shift-drag to pan.", globe.HasValue, () => OpenGlobe(true)));
                 OpenMenu(DisplayMode, menu);
@@ -537,11 +533,12 @@ namespace Zakfo.Unphased.Features.atlas {
             }
             globe = view;
             ((TextBlock)DisplayMode.Content).Text = view.HasValue ? (globePhoto ? "Globe photo ▾" : "Globe ▾") : "Display mode ▾";
-            if (mars) ((TextBlock)DisplayMode.Content).Text = view.HasValue ? "Globe ▾" : "Photo ▾";
+            dock?.SetMercuryPhoto(mercury && !view.HasValue);
+            if (mars || mercury) ((TextBlock)DisplayMode.Content).Text = view.HasValue ? "Globe ▾" : "Photo ▾";
             Orientation.IsEnabled = !view.HasValue;
-            PhotoPassthrough.Visibility = IsPhoto && !mars ? Visibility.Visible : Visibility.Collapsed;
+            PhotoPassthrough.Visibility = IsPhoto && !mars && !mercury ? Visibility.Visible : Visibility.Collapsed;
             PhotoContrast.Visibility = PhotoBrightness.Visibility = PhotoSaturation.Visibility =
-                IsPhoto ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+                IsPhoto && !mercury ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
             UpdateZoomCap();
         }
 
@@ -786,7 +783,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnFit(object sender, EventArgs e) {
             pan = default;
-            if (mercury) globe = new LunarGlobeView(0, 0);
+            if (mercury && globe.HasValue) globe = new LunarGlobeView(0, 0);
             else if (globe.HasValue && !mars) {
                 SetDisplayMode(null, photoMode);
                 if (Viewport.IsMouseCaptured) Viewport.ReleaseMouseCapture();
@@ -1271,6 +1268,18 @@ namespace Zakfo.Unphased.Features.atlas {
             movedDuringDrag = false;
             rotateDrag = globe.HasValue && allowRotation;
         }
+
+        // One in-flight globe preview per dock. Pointer input updates the camera
+        // while it renders. Only the current job can schedule the next frame.
+        private void FinishGlobeFrame(CancellationTokenSource job, LunarGlobeView? camera) {
+            if (pending != job) return;
+            pending = null;
+            if (GlobePreview && globe != camera && !job.IsCancellationRequested) RequestFrame();
+            CheckSettle();
+        }
+
+        private static double PlanetRasterScale(bool moving, int width, int height) =>
+            Math.Min(1, (moving ? 384d : 2048d) / Math.Max(width, height));
 
         internal void MoveDrag(Point cursor) {
             if (!movedDuringDrag && (cursor - dragStart).LengthSquared < 16) return;

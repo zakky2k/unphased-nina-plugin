@@ -208,19 +208,44 @@ internal sealed class MercuryCache : IDisposable {
     }
 
     internal Sample Read(double latitude, double longitude, double degreesPerPixel = 0, bool includeTerrain = true) {
-        var level = manifest.Levels[0];
-        foreach (var next in manifest.Levels) {
-            if (360d / next.Width > degreesPerPixel) break;
-            level = next;
+        return new Sampler(this, degreesPerPixel, includeTerrain).Read(latitude, longitude);
+    }
+
+    // As in MarsRasterReader, resolve the grid once and keep the last tile
+    // local to one render worker. Only cache misses require the archive lock.
+    internal sealed class Sampler {
+        private readonly MercuryCache owner;
+        private readonly Level level;
+        private readonly bool terrain;
+        private int lastCol = -1, lastRow = -1, stride;
+        private byte[] photo, heights;
+
+        internal Sampler(MercuryCache owner, double pitch, bool includeTerrain) {
+            this.owner = owner;
+            level = owner.manifest.Levels[0];
+            foreach (var next in owner.manifest.Levels) {
+                if (360d / next.Width > pitch) break;
+                level = next;
+            }
+            terrain = includeTerrain && level.Terrain != null;
         }
-        var (x, y) = MercuryGrid.Cell(longitude, latitude, level.Width, level.Height);
-        int col = x / Side, row = y / Side;
-        int offset = y % Side * TileWidth(level, col) + x % Side;
-        lock (tiles) {
-            ObjectDisposedException.ThrowIf(disposed, this);
-            var photo = Tile(level, level.Photo, col, row, 2);
-            float height = !includeTerrain || level.Terrain == null ? float.NaN :
-                BinaryPrimitives.ReadSingleLittleEndian(Tile(level, level.Terrain, col, row, 4).AsSpan(offset * 4));
+
+        internal Sample Read(double latitude, double longitude) {
+            var (x, y) = MercuryGrid.Cell(longitude, latitude, level.Width, level.Height);
+            int col = x / Side, row = y / Side;
+            if (lastCol != col || lastRow != row) {
+                lock (owner.tiles) {
+                    ObjectDisposedException.ThrowIf(owner.disposed, owner);
+                    photo = owner.Tile(level, level.Photo, col, row, 2);
+                    if (terrain) heights = owner.Tile(level, level.Terrain, col, row, 4);
+                }
+                lastCol = col;
+                lastRow = row;
+                stride = TileWidth(level, col);
+            }
+            int offset = y % Side * stride + x % Side;
+            float height = !terrain ? float.NaN :
+                BinaryPrimitives.ReadSingleLittleEndian(heights.AsSpan(offset * 4));
             return new(photo[offset * 2], photo[offset * 2 + 1] != 0, height);
         }
     }

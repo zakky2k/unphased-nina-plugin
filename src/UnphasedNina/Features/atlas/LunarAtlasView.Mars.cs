@@ -70,8 +70,10 @@ public partial class LunarAtlasView {
             mercury = nextMercury;
             dock.SelectAtlasBody(mars, mercury);
             dock.SetAtlasConsoleTarget("Click atlas to select");
-            Toolbar.Visibility = SliderBox.Visibility = Map.Visibility = VectorFallback.Visibility =
+            Toolbar.Visibility = Map.Visibility = VectorFallback.Visibility =
                 mercury ? Visibility.Collapsed : Visibility.Visible;
+            foreach (var control in new FrameworkElement[] { OverlayOptions, ImageCache, FeatureDetail, ShadowLevel, AtlasLabelSize })
+                ((FrameworkElement)control.Parent).Visibility = mercury ? Visibility.Collapsed : Visibility.Visible;
             MercuryTools.Visibility = mercury ? Visibility.Visible : Visibility.Collapsed;
             if (!mercury) ReleaseMercury();
             if (!mars) ReleaseMars();
@@ -81,7 +83,7 @@ public partial class LunarAtlasView {
                 mars ? Visibility.Visible : Visibility.Collapsed;
             if (!mars) MarsColourRow.Visibility = Visibility.Collapsed;
             var saved = mercury ? mercuryCamera : mars ? marsCamera : moonCamera;
-            saved ??= new(new LunarGlobeView(0, 0), !mercury, !mercury, default, 0, 1, 1, 0, 1, .8, FeatureDetail.Value);
+            saved ??= new(new LunarGlobeView(0, 0), !mercury, true, default, 0, 1, 1, 0, 1, .8, FeatureDetail.Value);
             horizonUp = saved.Horizon;
             SetDisplayMode(saved.Globe, saved.Photo);
             dock.SetAtlasZoom(saved.Zoom);
@@ -292,7 +294,7 @@ public partial class LunarAtlasView {
             var display = CaptureDisplay();
             var settings = MarsOptions(dock.AtlasZoom, display);
             FullShadowControl.IsEnabled = display.State.Available.Contains("FullResolutionShadows");
-            double scale = Math.Min(1, (settings.Moving ? 384d : 2048d) / Math.Max(raster.Width, raster.Height));
+            double scale = PlanetRasterScale(settings.Moving, raster.Width, raster.Height);
             var bounds = raster.Bounds;
             var contract = display.Apply(new ViewerRenderRequest(Guid.NewGuid().ToString("N"), "mars", renderer.Cache?.Id ?? "bundled",
                 instant.ToUniversalTime(), site.GetValueOrDefault(), camera.HasValue ? "globe" : "photo",
@@ -347,11 +349,7 @@ public partial class LunarAtlasView {
             });
         } finally {
             await PublishOnUi(() => {
-                if (pending == job) {
-                    pending = null;
-                    if (mars && camera != globe && !job.IsCancellationRequested) RequestFrame();
-                    CheckSettle();
-                }
+                FinishGlobeFrame(job, camera);
             });
         }
     }
