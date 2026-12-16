@@ -143,14 +143,15 @@ namespace Zakfo.Unphased.Features.planner {
             var dark = row.DarkIntervals;
             double frameEnd = row.Chart.FrameMinutes;
             double darkEnd = dark.Count == 0 ? 0 : dark[^1].End;
-            var samples = PlannerHorizon.Project(frameEnd, darkEnd, minutes => {
-                var time = row.Chart.TimeAtMinutes(minutes);
-                return reference.Planet switch {
-                    NOVAS.Body.Sun or NOVAS.Body.Moon => OverlayEphemeris.SolarHorizontal(reference.Planet.Value, site, time),
-                    { } planet => OverlayEphemeris.PlanetHorizontal(planet, site, time),
-                    _ => OverlayEphemeris.TargetHorizontal(reference.Target, site, time)
-                };
-            }, horizon.GetAltitude, cancelled);
+            var start = row.Chart.TimeAtMinutes(0);
+            Func<double, (double Altitude, double Azimuth)> horizontal = reference.Planet switch {
+                NOVAS.Body.Sun or NOVAS.Body.Moon => minutes =>
+                    OverlayEphemeris.SolarHorizontal(reference.Planet.Value, site, start.AddMinutes(minutes)),
+                { } planet => minutes => OverlayEphemeris.PlanetHorizontal(planet, site, start.AddMinutes(minutes)),
+                _ => PlannerHorizon.ObserverTrack(site, start, reference.Target.RightAscensionHours,
+                    reference.Target.DeclinationDegrees)
+            };
+            var samples = PlannerHorizon.Project(frameEnd, darkEnd, horizontal, horizon.GetAltitude, cancelled);
             if (samples == null) return null;
             var directions = samples.TakeWhile(sample => sample.Minutes <= frameEnd).ToArray();
             return new HorizonProjection(directions.Select(sample => (sample.Minutes, sample.Horizon)).ToArray(), directions,
