@@ -2,6 +2,7 @@
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using NUnit.Framework;
 using Zakfo.Unphased.Features.atlas;
@@ -10,6 +11,13 @@ using Zakfo.Unphased.Features.planner;
 namespace Zakfo.Unphased.Tests.Features.planner;
 
 public partial class PlannerPanelWiringTests {
+    private static void SelectMarsPhoto(LunarAtlasView atlas) {
+        atlas.DisplayMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var menu = atlas.DisplayMode.ContextMenu;
+        menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Photo")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.IsOpen = false;
+    }
+
     [Test]
     public void DockManifestUsesExactBytesAndRejectsAmbiguousIdentity() {
         var dir = Directory.CreateTempSubdirectory();
@@ -101,6 +109,7 @@ public partial class PlannerPanelWiringTests {
     [Test, Explicit("Compact Moon and optional Mars fixture, offscreen only")]
     public void ObserveDockRoute() {
         var root = Environment.GetEnvironmentVariable("UNPHASED_LUNAR_ACCEL_OUTPUT");
+        bool marsDisplay = Environment.GetEnvironmentVariable("UNPHASED_DOCK_ROUTE") == "mars-display";
         Assert.That(Directory.Exists(root), Is.False);
         Directory.CreateDirectory(root);
         var path = Environment.GetEnvironmentVariable("UNPHASED_DOCK_TRACE");
@@ -123,6 +132,26 @@ public partial class PlannerPanelWiringTests {
                 panel.Planner.SetMouseScrub((InteractionInstant - panel.Planner.SelectedNight.Payload.FrameNoon).TotalMinutes);
                 panel.ShowAtlasCommand.Execute(null);
                 Settled("first");
+                if (marsDisplay) {
+                    var fixture = Environment.GetEnvironmentVariable("UNPHASED_MARS_DOCK_FIXTURE");
+                    Assert.That(fixture, Is.Not.Null.And.Not.Empty);
+                    Assert.That(File.Exists(Path.Combine(fixture, MarsCache.ManifestName)), Is.True);
+                    atlas.MarsFolder = fixture;
+                    panel.AtlasFullShadowResolution = true;
+                    atlas.SwitchBody(true);
+                    Settled("body");
+                    Assert.That(trace.Current.Scene.Body, Is.EqualTo("Mars"));
+                    Assert.That(atlas.Detail.Source, Is.Not.Null);
+                    SelectMarsPhoto(atlas);
+                    Settled("redraw");
+                    atlas.ShadowLevel.Value = .55;
+                    panel.AtlasInstant = InteractionInstant.AddSeconds(20);
+                    Settled("time");
+                    Assert.That(atlas.Detail.Source, Is.Not.Null);
+                    panel.ShowPlannerCommand.Execute(null);
+                    Settled("planner");
+                    return [];
+                }
                 // M12: the Photo controls reduced the available height while the whole disk was in flight.
                 var scale = VisualTreeHelper.GetDpi(atlas.Viewport);
                 void Layout(int w, int h) => ResizeAtlas(atlas, w / scale.DpiScaleX, h / scale.DpiScaleY);
@@ -236,8 +265,10 @@ public partial class PlannerPanelWiringTests {
             string file = Directory.GetFiles(root, "dock-*.jsonl").Single();
             var records = File.ReadAllLines(file);
             Assert.That(records.Any(line => line.Contains("stale-apply")), Is.False);
-            Assert.That(records.Any(line => line.Contains("current-utc")), Is.True);
-            Assert.That(records.Any(line => line.Contains("unchanged")), Is.True);
+            if (!marsDisplay) {
+                Assert.That(records.Any(line => line.Contains("current-utc")), Is.True);
+                Assert.That(records.Any(line => line.Contains("unchanged")), Is.True);
+            }
             if (Environment.GetEnvironmentVariable("UNPHASED_DOCK_PUBLIC_SITE") == "prague-v1") {
                 using var sidecar = JsonDocument.Parse(File.ReadAllBytes(Directory.GetFiles(root, "*.context.json").Single()));
                 var context = sidecar.RootElement;

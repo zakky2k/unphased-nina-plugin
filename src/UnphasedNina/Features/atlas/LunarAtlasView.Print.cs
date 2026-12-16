@@ -49,16 +49,18 @@ namespace Zakfo.Unphased.Features.atlas {
                     Viewport.ActualWidth / radius, Viewport.ActualHeight / radius);
             }
             var printMap = Map.CopyForPrint();
-            printMap.SetLabelStyle(dock.AtlasSettings.AtlasLabelSize, dock.AtlasSettings.AtlasHighContrastLabels);
-            double shadowStrength = ShadowLevel.Value, contrast = ImageContrast.Value;
-            var displayGrade = DisplayPhotoGrade();
+            var display = CaptureDisplay();
+            printMap.SetLabelStyle(mars ? dock.AtlasSettings.AtlasLabelSize : (int)display.Number("LabelSize"),
+                mars ? dock.AtlasSettings.AtlasHighContrastLabels : display.Flag("HighContrastLabels"));
+            double shadowStrength = display.Number("ShadowIntensity"), contrast = display.Number("Contrast");
+            var displayGrade = display.MoonGrade;
             double zoom = fullDisk ? 1 : dock.AtlasZoom;
-            var blend = mars ? default : PhotoBlendAt(zoom);
-            var marsSettings = mars ? MarsOptions(zoom) : null;
+            var blend = mars ? default : display.Blend(zoom);
+            var marsSettings = mars ? MarsOptions(zoom, display) : null;
             string title = dock.AtlasTitle;
             string folder = MarsFolder;
             float solar = solarRadius;
-            bool fullShadows = dock.AtlasFullShadowResolution;
+            bool fullShadows = display.FullShadows;
             string mode = view.IsGlobe ? "Globe" : frame.Photo ? "Photo" : "Atlas";
             string orientation = frame.Horizon && !view.IsGlobe ? "Horizon up" : mars ? "Mars north up" : "Moon north up";
             var details = new List<string> {

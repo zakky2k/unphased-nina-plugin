@@ -286,21 +286,24 @@ namespace Zakfo.Unphased.Features.atlas {
             if (dock == null || changingCache || switchingBody) return;
             if (mars) { RequestMars(); return; }
             var site = dock.AtlasSettings.EffectiveAtlasSite();
-            var request = (Instant: dock.AtlasInstant, Site: site.GetValueOrDefault(), Horizon: horizonUp,
-                NightVision: dock.AtlasSettings.Scheme == ChartScheme.Night, Photo: IsPhoto,
-                PolarPhoto: IsPhoto && LunarPolarPhoto.Enabled, RegionalPhoto: IsPhoto ? LunarRegionalPhoto.Selected() : null,
-                WacPhoto: IsPhoto && LunarWacPhoto.Enabled, Globe: globe, Preview: GlobePreview);
-            bool hasBlendSource = request.WacPhoto || request.PolarPhoto || request.RegionalPhoto != null;
+            bool canPhoto = IsPhoto && LunarAtlasAssets.HasPhotoCache;
+            bool polar = canPhoto && LunarPolarPhoto.Enabled, wac = canPhoto && LunarWacPhoto.Enabled;
+            var regional = canPhoto ? LunarRegionalPhoto.Selected() : null;
+            var display = CaptureDisplay(!IsPhoto || canPhoto, wac || polar || regional != null, regional?.IsKaguya == true);
+            var request = (Instant: dock.AtlasInstant, Site: site.GetValueOrDefault(), Horizon: display.Flag("HorizonUp"),
+                NightVision: dock.AtlasSettings.Scheme == ChartScheme.Night, Photo: display.Photo,
+                PolarPhoto: polar, RegionalPhoto: regional, WacPhoto: wac, Globe: globe, Preview: GlobePreview);
             var savedTone = LunarLayerRecipe.Active?.Tone;
-            ColourPassthrough.IsEnabled = hasBlendSource;
-            LuminosityPassthrough.IsEnabled = hasBlendSource && savedTone == null;
+            ColourPassthrough.IsEnabled = display.State.Available.Contains("ColorPassthrough");
+            LuminosityPassthrough.IsEnabled = display.State.Available.Contains("LuminosityPassthrough") && savedTone == null;
             LiveLuminosityReadout.Visibility = savedTone == null ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
             RecipeLuminosityReadout.Visibility = savedTone == null ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
             RecipeLuminosityReadout.Text = savedTone == null ? "" : $"{savedTone.Luminance}%";
             LuminosityPassthrough.ToolTip = savedTone == null
                 ? "Trim WAC brightness toward the base photo after calibration."
                 : "This cache uses the luminance passthrough saved in its Build recipe.";
-            DetailPassthrough.IsEnabled = request.RegionalPhoto?.IsKaguya == true;
+            DetailPassthrough.IsEnabled = display.State.Available.Contains("DetailPassthrough");
+            FullShadowControl.IsEnabled = display.State.Available.Contains("FullResolutionShadows");
             if (site.HasValue && displayed == request && !clearGpuOnFrame) {
                 Reused("unchanged", true);
                 CheckSettle();
@@ -309,7 +312,7 @@ namespace Zakfo.Unphased.Features.atlas {
             bool globeTransition = request.Globe.HasValue || projection is { IsGlobe: true };
             var previewGeometry = request.Preview && displayed is { } previous &&
                 previous.Instant == request.Instant && previous.Site == request.Site ? projection?.Geometry : null;
-            bool showShadows = ShadowLevel.Value > 0;
+            bool showShadows = display.Number("ShadowIntensity") > 0;
             var visibleShadow = showShadows ? shadowProjection : null;
             var previousGlobeShadow = globeShadow;
             int shadowSize = ReliefPixels;
@@ -350,8 +353,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 return;
             }
 
-            double contrast = ImageContrast.Value;
-            var displayGrade = DisplayPhotoGrade();
+            double contrast = display.Number("Contrast");
+            var displayGrade = display.MoonGrade;
             bool earthPhoto = request.Photo && !request.Globe.HasValue;
             var settings = dock.AtlasSettings;
             using var job = new CancellationTokenSource();
@@ -359,20 +362,21 @@ namespace Zakfo.Unphased.Features.atlas {
             var observed = Observe("moon", true);
             int size = request.Preview ? GlobePreviewSize
                 : request.Globe.HasValue ? GlobePhotoSize : LunarAtlasRenderer.FrameSize;
-            var contract = new ViewerRenderRequest(Guid.NewGuid().ToString("N"), "moon",
+            var contract = display.Apply(new ViewerRenderRequest(Guid.NewGuid().ToString("N"), "moon",
                 Path.GetFileName(Path.TrimEndingDirectorySeparator(LunarAtlasAssets.FolderPath)),
                 request.Instant.ToUniversalTime(), request.Site,
                 request.Globe.HasValue ? "globe" : request.Photo ? "photo" : "atlas",
                 new ViewerViewport(size, size, 1, 1, 0, 0, request.Globe?.Latitude, request.Globe?.Longitude,
                     new ViewerCrop(-1, -1, 2, 2)),
                 request.Horizon, request.Preview, settings.AtlasGpuPhoto || settings.AtlasGpuRelief,
-                dock.AtlasFullShadowResolution);
+                dock.AtlasFullShadowResolution));
+            FrameSettingsResolved?.Invoke(contract, display, null);
             try {
                 if (!contract.Preview) await Task.Delay(90, job.Token).ConfigureAwait(false);
                 var frame = await renders.RunAsync(() => {
                     var started = System.Diagnostics.Stopwatch.GetTimestamp();
-                    if (earthPhoto && settings.AtlasGpuPhoto) _ = LunarGpuPhoto.Warm();
-                    if (earthPhoto && settings.AtlasGpuRelief) LunarGpuRelief.Warm();
+                    if (earthPhoto && display.GpuPhoto) _ = LunarGpuPhoto.Warm();
+                    if (earthPhoto && display.GpuRelief) LunarGpuRelief.Warm();
                     var geometry = previewGeometry ?? LunarAtlasGeometry.Calculate(contract.Instant, contract.Site);
                     var projection = new LunarProjection(geometry, contract.HorizonUp, request.Globe);
                     var photo = request.Photo
@@ -560,16 +564,19 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void UpdateOverlays() {
             var settings = dock?.AtlasSettings;
+            var display = settings == null ? null : CaptureDisplay();
             var surface = PlannerPalette.ParseHex(settings?.AtlasSurfaceColor);
             var mare = PlannerPalette.ParseHex(settings?.AtlasMareColor);
-            Map.SetOverlays(settings?.AtlasGrid == true, ShadowLevel.Value,
-                settings?.AtlasNightLabels == true,
+            Map.SetOverlays(display?.Flag("Grid") == true, display?.Number("ShadowIntensity") ?? ShadowLevel.Value,
+                !mars && display != null ? display.Flag("NightLabels") : settings?.AtlasNightLabels == true,
                 (settings?.AtlasOverlayColorBrush ?? PlannerPalette.AtlasOverlayDefault).Color,
                 (settings?.AtlasGridColorBrush ?? PlannerPalette.AtlasGridDefault).Color,
-                settings?.AtlasNightInvert != false, settings?.AtlasLandings != false,
+                !mars && display != null ? display.Flag("InvertNight") : settings?.AtlasNightInvert != false,
+                !mars && display != null ? display.Flag("Landings") : settings?.AtlasLandings != false,
                 surface, mare);
             VectorFallback?.SetBackdropColours(surface, mare);
-            Map.SetLabelStyle(settings?.AtlasLabelSize ?? 0, settings?.AtlasHighContrastLabels == true);
+            Map.SetLabelStyle(!mars && display != null ? (int)display.Number("LabelSize") : settings?.AtlasLabelSize ?? 0,
+                !mars && display != null ? display.Flag("HighContrastLabels") : settings?.AtlasHighContrastLabels == true);
             ShowFeature(Map.Selected);
         }
 
@@ -588,7 +595,9 @@ namespace Zakfo.Unphased.Features.atlas {
             // The initial XAML value fires this handler before the rest of the view exists.
             if (Map == null || FeatureDetail == null) return;
             if (dock != null && !mars && !switchingBody) dock.AtlasSettings.AtlasOverlayDetail = FeatureDetail.Value;
-            Map.SetLevels(FeatureDetail.Value);
+            double detail = dock != null && !mars && !switchingBody
+                ? CaptureDisplay().Number("OverlayDetail") : FeatureDetail.Value;
+            Map.SetLevels(detail);
             if (FeatureDetail.Value == 0) ShowFeature(Map.Selected);
         }
 
@@ -906,8 +915,9 @@ namespace Zakfo.Unphased.Features.atlas {
             var observed = Observe(request.Detail.HasValue ? "shadow-detail" : "shadow-overview");
             bool includeSlope = !IsPhoto;
             try {
-                bool fullResolution = dock?.AtlasFullShadowResolution == true;
-                var path = ViewerRenderPolicy.Select(dock?.AtlasSettings.AtlasGpuRelief == true,
+                var display = CaptureDisplay();
+                bool fullResolution = display.FullShadows;
+                var path = ViewerRenderPolicy.Select(display.GpuRelief,
                     eligible: request.Detail.HasValue && !includeSlope && LunarLayerRecipe.Active == null);
                 bool gpu = path.TryGpu();
                 var result = await renders.RunAsync(() => request.Detail is { } visible
@@ -984,9 +994,7 @@ namespace Zakfo.Unphased.Features.atlas {
             contrastTimer.Start();
         }
 
-        private LunarPhotoTone.Grade? DisplayPhotoGrade() =>
-            ImageBrightness.Value == 0 && ImageSaturation.Value == 1 ? null
-                : new LunarPhotoTone.Grade(Math.Pow(2, ImageBrightness.Value), 1, ImageSaturation.Value);
+        private LunarPhotoTone.Grade? DisplayPhotoGrade() => CaptureDisplay().MoonGrade;
 
         private void OnPhotoPassthroughChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
             if (switchingBody) return;
@@ -999,12 +1007,6 @@ namespace Zakfo.Unphased.Features.atlas {
                 passthroughTimer.Start();
         }
 
-        private LunarPhotoBlend PhotoBlendAt(double zoom) {
-            var settings = dock.AtlasSettings;
-            return LunarPhotoBlend.AtZoom(zoom, settings.AtlasColourPassthrough, settings.AtlasLuminosityPassthrough,
-                settings.AtlasDetailPassthrough);
-        }
-
         // Recolor the photo layers with the current tone curve without touching the shadow mask.
         private async void RefreshImage() {
             if (mars || switchingBody) return;
@@ -1014,8 +1016,9 @@ namespace Zakfo.Unphased.Features.atlas {
             imagePending = job;
             var observed = Observe("recolour");
             try {
-                double contrast = ImageContrast.Value;
-                var displayGrade = DisplayPhotoGrade();
+                var display = CaptureDisplay();
+                double contrast = display.Number("Contrast");
+                var displayGrade = display.MoonGrade;
                 var photo = await renders.RunAsync(() => LunarAtlasScene.RenderPhoto(frame, new Rect(-1, -1, 2, 2),
                     LunarAtlasRenderer.FrameSize, LunarAtlasRenderer.FrameSize, job.Token, key.NightVision,
                     key.PolarPhoto, key.RegionalPhoto, contrast, LunarPhotoBlend.AtZoom(1), displayGrade: displayGrade),
@@ -1074,16 +1077,17 @@ namespace Zakfo.Unphased.Features.atlas {
                 VisibleRaster() is not { } crop) return;
             detailPending?.Cancel();
             double zoom = dock.AtlasZoom;
-            var path = ViewerRenderPolicy.Select(dock.AtlasSettings.AtlasGpuPhoto,
+            var display = CaptureDisplay();
+            var path = ViewerRenderPolicy.Select(display.GpuPhoto,
                 eligible: !frame.IsGlobe && LunarLayerRecipe.Active == null);
             int memory = path.TryGpu() ? LunarGpuPhoto.AvailableMemoryMiB : 0;
             if (path.TryGpu()) path = ViewerRenderPolicy.Select(true, requiredBytes: 1,
                 availableBytes: memory * MiB);
-            if (TryRestorePhoto(frame, crop, zoom, memory)) {
+            if (TryRestorePhoto(frame, crop, zoom, memory, display)) {
                 CheckSettle();
                 return;
             }
-            var input = DetailInputs(zoom, memory > 0);
+            var input = DetailInputs(zoom, memory > 0, display);
             using var job = new CancellationTokenSource();
             detailPending = job;
             var observed = Observe("photo-detail");
@@ -1132,16 +1136,19 @@ namespace Zakfo.Unphased.Features.atlas {
                     recipeZoom: zoom, displayGrade: input.Grade);
         }
 
-        private PhotoInputs DetailInputs(double zoom, bool gpu) => new(ImageContrast.Value, DisplayPhotoGrade(), PhotoBlendAt(zoom),
-            dock.AtlasSettings.AtlasGpuRelief, gpu ? LunarShadowRelief.PhotoTwilightFloor(
-                (dock.AtlasSettings.AtlasGpuRelief ? LunarGpuRelief.ReadyTwilightIncidence : null)
+        private static PhotoInputs DetailInputs(double zoom, bool gpu, DockDisplay display) =>
+            new(display.Number("Contrast"), display.MoonGrade, display.Blend(zoom),
+            display.GpuRelief, gpu ? LunarShadowRelief.PhotoTwilightFloor(
+                (display.GpuRelief ? LunarGpuRelief.ReadyTwilightIncidence : null)
                 ?? LunarShadowRelief.HighestPossibleTwilightIncidence) : 0);
 
-        private bool TryRestorePhoto(LunarProjection frame, ViewportRaster visible, double zoom, int memory) {
-            if (frame.IsGlobe || !dock.AtlasSettings.AtlasGpuPhoto || LunarLayerRecipe.Active != null) return false;
+        private bool TryRestorePhoto(LunarProjection frame, ViewportRaster visible, double zoom, int memory, DockDisplay display = null) {
+            if (frame.IsGlobe || LunarLayerRecipe.Active != null) return false;
+            display ??= CaptureDisplay();
+            if (!display.GpuPhoto) return false;
             photoHistory.Trim(PhotoCacheBytes(memory), 16);
             if (memory <= 0) return false;
-            var input = DetailInputs(zoom, true);
+            var input = DetailInputs(zoom, true, display);
             if (!photoHistory.TryGet(saved => saved.Inputs == input && Covers(saved.Raster, visible)
                 && saved.Raster.Width * visible.Bounds.Width / saved.Raster.Bounds.Width + 1 >= visible.Width
                 && saved.Raster.Height * visible.Bounds.Height / saved.Raster.Bounds.Height + 1 >= visible.Height, out var cached)) return false;

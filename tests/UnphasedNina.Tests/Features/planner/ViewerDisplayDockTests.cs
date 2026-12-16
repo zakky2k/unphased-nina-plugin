@@ -1,4 +1,4 @@
-// This Source Code Form is subject to the Mozilla Public License, v. 2.0.
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 using System;
 using System.IO;
 using System.Linq;
@@ -15,10 +15,11 @@ namespace Zakfo.Unphased.Tests.Features.planner;
 public partial class PlannerPanelWiringTests {
     [Test]
     public void SharedViewerDisplaySettingsMapOfflineDockControls() {
-        PluginSettings.Shared?.Dispose();
-        var dock = new PlannerDockableVM(ProfilesWithNoSite(),
-            new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
-        using var settings = dock.AtlasSettings;
+        var profiles = ProfilesWithNoSite();
+        using var settings = new PluginSettings(profiles, Path.Combine(TestEnvironment.Root, "display-proof.json"));
+        settings.Initialize();
+        var dock = new PlannerDockableVM(profiles,
+            new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object, null, settings);
         settings.SiteLatOverride = "50.0755";
         settings.SiteLonOverride = "14.4378";
         var atlas = Only<LunarAtlasView>(Panel(dock));

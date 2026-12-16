@@ -91,7 +91,7 @@
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
                             <TextBlock Text="Full-resolution shadows" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <CheckBox IsChecked="{Binding AtlasFullShadowResolution, Mode=TwoWay}"
+                            <CheckBox x:Name="FullShadowControl" IsChecked="{Binding AtlasFullShadowResolution, Mode=TwoWay}"
                                       AutomationProperties.Name="Full-resolution shadows"
                                       ToolTip="Refine the shadow mask at viewport resolution instead of a smaller budget stretched across the view. Sunlit rims just past the terminator are always drawn. This can take several seconds and increase CPU and memory use."/>
                         </StackPanel>

@@ -239,10 +239,13 @@ public partial class LunarAtlasView {
         OpenMenu(overlays ? OverlayOptions : ImageCache, menu);
     }
 
-    private MarsRenderer.Options MarsOptions(double zoom) => new(zoom, MarsColour.Value, ShadowLevel.Value,
-        new(Math.Pow(2, ImageBrightness.Value), ImageContrast.Value, ImageSaturation.Value),
-        dock.AtlasSettings.Scheme == ChartScheme.Night, dock.AtlasSettings.AtlasGpuRelief,
-        dock.AtlasFullShadowResolution, hiddenMars.ToArray(), GlobePreview);
+    private MarsRenderer.Options MarsOptions(double zoom, DockDisplay display = null) {
+        display ??= CaptureDisplay();
+        return new(zoom, display.Number("ColorPassthrough"), display.Number("ShadowIntensity"),
+            display.Grade with { Contrast = display.Number("Contrast") },
+            dock.AtlasSettings.Scheme == ChartScheme.Night, display.GpuRelief,
+            display.FullShadows, hiddenMars.ToArray(), GlobePreview);
+    }
 
     private async void RequestMars() {
         if (changingCache || switchingBody || dock == null || !mars || VisibleRaster() is not { } raster) return;
@@ -253,9 +256,7 @@ public partial class LunarAtlasView {
         var camera = globe;
         var instant = dock.AtlasInstant;
         var site = dock.AtlasSettings.EffectiveAtlasSite();
-        var settings = MarsOptions(dock.AtlasZoom);
         var horizon = dock.AtlasSettings.ActiveHorizon;
-        bool align = horizonUp;
         displayed = null;
         var observed = Observe(marsRenderer == null ? "mars-open" : "mars", true);
         try {
@@ -281,14 +282,18 @@ public partial class LunarAtlasView {
                 });
                 return;
             }
+            var display = CaptureDisplay();
+            var settings = MarsOptions(dock.AtlasZoom, display);
+            FullShadowControl.IsEnabled = display.State.Available.Contains("FullResolutionShadows");
             double scale = Math.Min(1, (settings.Moving ? 384d : 2048d) / Math.Max(raster.Width, raster.Height));
             var bounds = raster.Bounds;
-            var contract = new ViewerRenderRequest(Guid.NewGuid().ToString("N"), "mars", renderer.Cache?.Id ?? "bundled",
+            var contract = display.Apply(new ViewerRenderRequest(Guid.NewGuid().ToString("N"), "mars", renderer.Cache?.Id ?? "bundled",
                 instant.ToUniversalTime(), site.GetValueOrDefault(), camera.HasValue ? "globe" : "photo",
                 new ViewerViewport(Math.Max(1, (int)(raster.Width * scale)), Math.Max(1, (int)(raster.Height * scale)),
                     scale, settings.Zoom, 0, 0, camera?.Latitude, camera?.Longitude,
                     new ViewerCrop(bounds.X, bounds.Y, bounds.Width, bounds.Height)),
-                align, settings.Moving, settings.Gpu, settings.Full);
+                horizonUp, settings.Moving, settings.Gpu, settings.Full));
+            FrameSettingsResolved?.Invoke(contract, display, settings);
             if (!contract.Preview) await Task.Delay(55, job.Token);
             var (frame, radius, image, console, outcome) = await renders.RunAsync(() => {
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -312,7 +317,7 @@ public partial class LunarAtlasView {
                 }
                 projection = frame;
                 solarRadius = radius;
-                displayed = (instant, site.GetValueOrDefault(), align, settings.Night, true, false, null, false, camera, settings.Moving);
+                displayed = (instant, site.GetValueOrDefault(), contract.HorizonUp, settings.Night, true, false, null, false, camera, settings.Moving);
                 Detail.Source = image.Image;
                 detailPlacement = (raster.Bounds, settings.Zoom);
                 PlaceDetailCrop(raster.Bounds);
