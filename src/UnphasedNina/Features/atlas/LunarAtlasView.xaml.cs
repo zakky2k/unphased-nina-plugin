@@ -34,6 +34,9 @@ namespace Zakfo.Unphased.Features.atlas {
         internal const int GlobeShadowSize = LunarAtlasScene.GlobeShadowSize;
         private bool globePhoto;
         private readonly AtlasRenderCoordinator renders = new();
+        // Per-view probes used by the offline dock test after the worker lane is free.
+        internal Func<ViewerRenderOutcome, Task> BeforeFramePublication { get; set; }
+        internal Action<ViewerRenderOutcome, bool> FramePublication { get; set; }
         private PlannerDockableVM dock;
         private IAstrometrySettings astrometry;
         private CancellationTokenSource pending;
@@ -392,15 +395,19 @@ namespace Zakfo.Unphased.Features.atlas {
                         shadow == null ? null : "CPU", null, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                     return (Projection: projection, Photo: photo, Shadow: shadow, Readout: readout, Outcome: outcome);
                 }, job.Token, observed).ConfigureAwait(false);
+                if (BeforeFramePublication is { } beforePublication)
+                    await beforePublication(frame.Outcome).ConfigureAwait(false);
                 await PublishOnUi(() => {
                     if (!frame.Outcome.CanPresent(pending == job ? contract.Id : null, job.IsCancellationRequested)) {
                         observed?.Discard(job.IsCancellationRequested);
+                        FramePublication?.Invoke(frame.Outcome, false);
                         return;
                     }
                     // Site and palette notifications can race the render worker.
                     if (dock.AtlasSettings.EffectiveAtlasSite() != request.Site ||
                         (dock.AtlasSettings.Scheme == ChartScheme.Night) != request.NightVision) {
                         observed?.Discard(false);
+                        FramePublication?.Invoke(frame.Outcome, false);
                         RequestFrame();
                         return;
                     }
@@ -436,6 +443,7 @@ namespace Zakfo.Unphased.Features.atlas {
                         contrastTimer.Stop();
                         contrastTimer.Start();
                     }
+                    FramePublication?.Invoke(frame.Outcome, true);
                 });
             } catch (OperationCanceledException) when (job.IsCancellationRequested) {
                 observed?.Discard(true);

@@ -302,9 +302,12 @@ public partial class LunarAtlasView {
                     null, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                 return (view, (float)solar, image, readout, result);
             }, job.Token, observed);
+            if (BeforeFramePublication is { } beforePublication)
+                await beforePublication(outcome);
             await PublishOnUi(() => {
                 if (!mars || !outcome.CanPresent(pending == job ? contract.Id : null, job.IsCancellationRequested)) {
                     observed?.Discard(job.IsCancellationRequested);
+                    FramePublication?.Invoke(outcome, false);
                     return;
                 }
                 projection = frame;
@@ -318,6 +321,7 @@ public partial class LunarAtlasView {
                     site.HasValue ? console.Alt : "", site.HasValue ? console.Az : "", site.HasValue ? console.Phase : "Set a site for altitude");
                 Status.Text = "";
                 if (observed != null) Applied(observed, MarsStages(image, settings.Gpu && !settings.Moving), "mars-applied");
+                FramePublication?.Invoke(outcome, true);
             });
         } catch (OperationCanceledException) when (job.IsCancellationRequested) {
             observed?.Discard(true);
