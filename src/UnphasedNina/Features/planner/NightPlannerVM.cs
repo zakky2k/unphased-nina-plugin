@@ -108,6 +108,14 @@ namespace Zakfo.Unphased.Features.planner {
                         pendingOccultation = null;
                         RequestRecompute();
                     });
+                if (e.PropertyName == nameof(PluginSettings.Display)) {
+                    foreach (var row in Nights) row.Reformat(settings.Display);
+                    RaisePropertyChanged(nameof(SelectedDateLabel));
+                    RaisePropertyChanged(nameof(ScrubLabel));
+                    RaisePropertyChanged(nameof(ScrubUtcClock));
+                    RaisePropertyChanged(nameof(ScrubUtcDate));
+                    RaisePropertyChanged(nameof(ScrubLocalClock));
+                }
                 if (e.PropertyName == nameof(PluginSettings.Scheme))
                     OnUi(() => {
                         RaisePropertyChanged(nameof(Scheme));
@@ -237,7 +245,7 @@ namespace Zakfo.Unphased.Features.planner {
 
         /// <summary>Header caption; follows the selected row, not just the anchor date.</summary>
         public string SelectedDateLabel =>
-            selectedNight?.NightSpanLabel ?? FirstMorning.ToString("ddd d MMM yyyy", CultureInfo.CurrentCulture);
+            selectedNight?.NightSpanLabel ?? settings.Display.Date(FirstMorning);
 
         private NightRowVM FindNight(DateOnly day) => Nights.FirstOrDefault(r => DateOnly.FromDateTime(r.MorningDay) == day);
 
@@ -342,7 +350,10 @@ namespace Zakfo.Unphased.Features.planner {
             // Replace the selected row directly. A temporary null would clip the
             // last hour of a 25-hour night to the unloaded window's nominal span.
             Nights.Clear();
-            foreach (var row in rows) Nights.Add(row);
+            foreach (var row in rows) {
+                row.Reformat(settings.Display);
+                Nights.Add(row);
+            }
             SetSelectedNight(session, FindNight(session.FirstNight));
         }
 
@@ -364,11 +375,12 @@ namespace Zakfo.Unphased.Features.planner {
             ScrubMinutes is double minutes && selectedNight != null ? selectedNight.Chart.ScrubTime(minutes) : "off";
 
         public bool CanEditScrubTime => selectedNight != null && session.SelectedUtc.HasValue;
-        public string ScrubUtcDate => session.SelectedUtc?.UtcDateTime.ToString("yyyy-MM-dd",
-            System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        public string ScrubUtcDate => session.SelectedUtc is { } time ? settings.Display.Date(time.UtcDateTime) : "";
         public string ScrubLocalClock => session.SelectedUtc is { } instant && selectedNight is { } night
-            ? PlannerClockText.Local(night.Payload.ClockTime(instant))
+            ? settings.Display.Clock(night.Payload.ClockTime(instant), false)
             : "Local: —";
+        public string ScrubUtcClock => session.SelectedUtc is { } time
+            ? settings.Display.Clock(time, true) : "UTC:";
         public string ScrubUtcTime {
             get => session.SelectedUtc is { } instant ? PlannerClockText.UtcTime(instant) : "";
             set {
@@ -419,6 +431,7 @@ namespace Zakfo.Unphased.Features.planner {
         }
 
         private void NotifyScrubEditor() {
+            RaisePropertyChanged(nameof(ScrubUtcClock));
             RaisePropertyChanged(nameof(CanEditScrubTime));
             RaisePropertyChanged(nameof(ScrubUtcDate));
             RaisePropertyChanged(nameof(ScrubLocalClock));

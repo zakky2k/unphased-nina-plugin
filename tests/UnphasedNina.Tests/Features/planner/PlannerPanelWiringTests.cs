@@ -292,7 +292,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             timeInput.GetBindingExpression(TextBox.TextProperty).UpdateSource();
             Assert.That(panel.AtlasInstant, Is.EqualTo(new DateTimeOffset(2026, 1, 26, 6, 0, 0, TimeSpan.Zero)));
             panel.ScrubForwardCommand.Execute(null);
-            Assert.That(Group(root, "TIME SCRUB").Status, Is.EqualTo("07:00 UTC"));
+            Assert.That(Group(root, "TIME SCRUB").Status, Is.EqualTo("UTC: 07:00"));
             var beforeNow = DateTimeOffset.UtcNow;
             now.Command.Execute(null);
             Assert.That(panel.AtlasInstant, Is.InRange(beforeNow, DateTimeOffset.UtcNow));
@@ -548,7 +548,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             panel.AtlasInstant = instant;
             WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0 && atlas.Map.ShadowMask != null, atlas);
             var fit = atlas.CreatePrintPage();
-            Assert.That(fit.Details, Has.Some.Contains("18:00:00 UTC"));
+            Assert.That(fit.Details, Has.Some.Contains("UTC: 18:00:00"));
             Assert.That(fit.Details, Has.Some.Contains("RA " + panel.AtlasConsoleRa));
             Assert.That(fit.Legend.Select(item => item.Label), Does.Contain("Latitude and longitude"));
             panel.SetAtlasZoom(3);
@@ -2678,6 +2678,45 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         /// <summary>A profile with no astrometry settings, so the panel has no site to compute for.</summary>
+        [Test]
+        public void DisplayPreferencesReformatWithoutChangingObservation() {
+            PluginSettings.Shared?.Dispose();
+            var profiles = ProfilesWithNoSite();
+            var panel = new PlannerDockableVM(profiles, new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            var planner = panel.Planner;
+            planner.ShowWindow(new[] { PlannerFixture.Night(2026, 11, 24, 691, .99) });
+            planner.SelectedDate = PlannerFixture.Local(2026, 11, 25, 0, 0);
+            var root = Panel(panel);
+            planner.SetScrub(300);
+            var row = planner.SelectedNight;
+            var utc = planner.ScrubUtcTime;
+            var draft = Visual<AtlasTimeBox>((Border)root.FindName("PlannerUtcField")).Single();
+            draft.SetCurrentValue(TextBox.TextProperty, "13:4");
+            var instant = panel.AtlasInstant;
+            Assert.That(settings.DisplayPreview, Is.EqualTo("2026-12-31   ·   Local: 22:53 (UTC+01:00)   ·   UTC: 21:53"));
+            settings.DateOrder = 1;
+            settings.ClockStyle = 1;
+            settings.ClockLayout = 1;
+            Assert.That(settings.DisplayPreview, Is.EqualTo("31/12/2026   ·   10:53 PM Local (UTC+01:00)   ·   09:53 PM UTC"));
+            Assert.That(planner.SelectedNight, Is.SameAs(row));
+            Assert.That(planner.ScrubUtcTime, Is.EqualTo(utc));
+            Assert.That(draft.Text, Is.EqualTo("13:4"));
+            Assert.That(planner.ScrubUtcClock, Does.EndWith(" UTC"));
+            Assert.That(panel.AtlasInstant, Is.EqualTo(instant));
+            Assert.That(panel.AtlasTimeLabel, Does.EndWith(" UTC"));
+            Assert.That(panel.OrreryTimeLabel, Does.EndWith(" UTC"));
+            Assert.That(row.SunsetChip, Does.EndWith(" PM"));
+            Assert.That(Group(root, "DATE").Status, Does.Contain("/11/2026"));
+            Assert.That(planner.ScrubLocalClock, Does.Contain(" PM Local (UTC"));
+            using var reopened = new PluginSettings(profiles);
+            Assert.That(reopened.Display, Is.EqualTo(settings.Display));
+            using var other = new PluginSettings(ProfilesWithNoSite());
+            Assert.That(other.Display, Is.EqualTo(new Zakfo.Unphased.Core.DisplayFormat()));
+            settings.ResetDisplayCommand.Execute(null);
+            Assert.That(settings.Display, Is.EqualTo(other.Display));
+        }
+
         private static IProfileService ProfilesWithNoSite() {
             var profiles = new Mock<IProfileService>();
             var profile = new Mock<IProfile>();

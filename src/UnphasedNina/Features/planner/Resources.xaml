@@ -17,6 +17,27 @@
 
     <BooleanToVisibilityConverter x:Key="CurveSwatchVisibility"/>
     <planner:IsBelowWidthConverter x:Key="IsBelowWidth"/>
+    <!-- Keep the underlying UTC editor numeric. Switching formats never commits a draft. -->
+    <Style x:Key="NumericUtcEditor" TargetType="StackPanel">
+        <Setter Property="Opacity" Value="0"/>
+        <Style.Triggers>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter Property="Opacity" Value="1"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="FormattedUtc" TargetType="TextBlock">
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}"/>
+        <Setter Property="IsHitTestVisible" Value="False"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True">
+                <Setter Property="Opacity" Value="0"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
 
     <!-- The thick line that frames each header cluster, so the five groups read as
          groups. The colour is N.I.N.A.'s own "Button background" theme element, asked for
@@ -216,7 +237,7 @@
                                     <Setter Property="Status" Value="{Binding AtlasDateLabel}"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsOrreryActive}" Value="True">
-                                    <Setter Property="Status" Value="{Binding Orrery.Instant, StringFormat={}{0:ddd d MMM yyyy}}"/>
+                                    <Setter Property="Status" Value="{Binding OrreryDateLabel}"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -325,7 +346,7 @@
                                     <Setter Property="Status" Value="{Binding AtlasTimeLabel}"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsOrreryActive}" Value="True">
-                                    <Setter Property="Status" Value="{Binding Orrery.Instant, StringFormat={}{0:HH:mm:ss}}"/>
+                                    <Setter Property="Status" Value="{Binding OrreryTimeLabel}"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -365,18 +386,21 @@
                             <Border Grid.ColumnSpan="3" Height="30" Padding="5,0" CornerRadius="2" BorderThickness="1"
                                 Background="{DynamicResource SecondaryBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}"
                                 Visibility="{Binding UsesUtc, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                    <TextBlock Text="UTC:" VerticalAlignment="Center" Margin="0,0,3,0"
-                                        Foreground="{DynamicResource PrimaryBrush}"/>
-                                    <atlas:AtlasTimeBox x:Name="AtlasUtcTimeInput" GotKeyboardFocus="PauseOrreryForEdit" Width="56" Padding="0" BorderThickness="0"
-                                        TextAlignment="Center" VerticalContentAlignment="Center"
-                                        Foreground="{DynamicResource PrimaryBrush}" Background="Transparent"
-                                        CaretBrush="{DynamicResource PrimaryBrush}"
-                                        Style="{DynamicResource {x:Type TextBox}}"
-                                        AutomationProperties.Name="Time in UTC"
-                                        ToolTip="UTC time (HH:mm; seconds also accepted). Press Enter to apply."
-                                        Text="{Binding AtlasTimeForEditing, Mode=TwoWay, ValidatesOnExceptions=True}"/>
-                                </StackPanel>
+                                <Grid>
+                                    <StackPanel Style="{StaticResource NumericUtcEditor}" HorizontalAlignment="Center" Orientation="Horizontal">
+                                        <TextBlock Text="UTC:" VerticalAlignment="Center" Margin="0,0,3,0"
+                                            Foreground="{DynamicResource PrimaryBrush}"/>
+                                        <atlas:AtlasTimeBox x:Name="AtlasUtcTimeInput" GotKeyboardFocus="PauseOrreryForEdit" Width="56" Padding="0" BorderThickness="0"
+                                            TextAlignment="Center" VerticalContentAlignment="Center"
+                                            Foreground="{DynamicResource PrimaryBrush}" Background="Transparent"
+                                            CaretBrush="{DynamicResource PrimaryBrush}"
+                                            Style="{DynamicResource {x:Type TextBox}}"
+                                            AutomationProperties.Name="Time in UTC"
+                                            ToolTip="UTC time (HH:mm; seconds also accepted). Press Enter to apply."
+                                            Text="{Binding AtlasTimeForEditing, Mode=TwoWay, ValidatesOnExceptions=True}"/>
+                                    </StackPanel>
+                                    <TextBlock FontSize="12" Style="{StaticResource FormattedUtc}" Text="{Binding ActiveUtcLabel}"/>
+                                </Grid>
                             </Border>
                         </Grid>
                         <Button Grid.Column="4" Height="32" Padding="0,4"
@@ -420,19 +444,22 @@
                                 IsEnabled="{Binding Planner.CanEditScrubTime}"
                                 BorderThickness="1" CornerRadius="2" BorderBrush="{DynamicResource BorderBrush}"
                                 Background="{DynamicResource SecondaryBackgroundBrush}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="UTC:" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0"
-                                           Foreground="{DynamicResource PrimaryBrush}"/>
-                                <atlas:AtlasTimeBox Width="35" FontSize="12" Padding="0" BorderThickness="0"
-                                    TextAlignment="Center" VerticalContentAlignment="Center"
-                                    Foreground="{DynamicResource PrimaryBrush}"
-                                    Background="Transparent"
-                                    CaretBrush="{DynamicResource PrimaryBrush}"
-                                    AutomationProperties.Name="Planner time in UTC"
-                                    AutomationProperties.HelpText="{Binding Planner.ScrubUtcDate, StringFormat='UTC date {0}. Enter a time as HH:mm.'}"
-                                    ToolTip="{Binding Planner.ScrubUtcDate, StringFormat='UTC date {0}. Enter applies HH:mm. Escape cancels.'}"
-                                    Text="{Binding Planner.ScrubUtcTime, Mode=TwoWay, UpdateSourceTrigger=Explicit, ValidatesOnExceptions=True}"/>
-                            </StackPanel>
+                            <Grid>
+                                <StackPanel Style="{StaticResource NumericUtcEditor}" HorizontalAlignment="Center" Orientation="Horizontal">
+                                    <TextBlock Text="UTC:" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0"
+                                               Foreground="{DynamicResource PrimaryBrush}"/>
+                                    <atlas:AtlasTimeBox Width="35" FontSize="12" Padding="0" BorderThickness="0"
+                                        TextAlignment="Center" VerticalContentAlignment="Center"
+                                        Foreground="{DynamicResource PrimaryBrush}"
+                                        Background="Transparent"
+                                        CaretBrush="{DynamicResource PrimaryBrush}"
+                                        AutomationProperties.Name="Planner time in UTC"
+                                        AutomationProperties.HelpText="{Binding Planner.ScrubUtcDate, StringFormat='UTC date {0}. Enter a time as HH:mm.'}"
+                                        ToolTip="{Binding Planner.ScrubUtcDate, StringFormat='UTC date {0}. Enter applies HH:mm. Escape cancels.'}"
+                                        Text="{Binding Planner.ScrubUtcTime, Mode=TwoWay, UpdateSourceTrigger=Explicit, ValidatesOnExceptions=True}"/>
+                                </StackPanel>
+                                <TextBlock FontSize="12" Style="{StaticResource FormattedUtc}" Text="{Binding Planner.ScrubUtcClock}"/>
+                            </Grid>
                         </Border>
                         <Button Grid.Row="2" Grid.Column="4" Height="32" FontSize="13" FontWeight="SemiBold"
                             Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}}"
@@ -1132,7 +1159,7 @@
                 Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"/>
             <DockPanel Grid.Row="2" Grid.Column="1" Visibility="{Binding IsOrreryActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}">
                 <DockPanel DockPanel.Dock="Bottom" Margin="4">
-                    <TextBlock DockPanel.Dock="Left" Text="{Binding Orrery.Instant, StringFormat={}{0:yyyy-MM-dd HH:mm:ss} UTC}" VerticalAlignment="Center"/>
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding OrreryStamp}" VerticalAlignment="Center"/>
                     <Button DockPanel.Dock="Right" Content="{Binding Orrery.AtlasLabel}" Command="{Binding Orrery.ActionCommand}" CommandParameter="atlas-handoff"
                             Visibility="{Binding Orrery.State.Zoom.Offer, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"/>
                     <TextBlock Text="{Binding Orrery.Readout}" Margin="12,0,0,0" TextWrapping="Wrap" VerticalAlignment="Center"/>

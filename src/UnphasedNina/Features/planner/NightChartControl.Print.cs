@@ -49,15 +49,17 @@ namespace Zakfo.Unphased.Features.planner {
             var payload = row.Payload;
             var start = payload.ClockTime(payload.FrameNoon);
             var end = payload.ClockTime(payload.FrameNoon.AddMinutes(row.Chart.FrameMinutes));
+            var display = row.Chart.Display;
+            string Stamp(DateTimeOffset t) => $"{display.Date(t.DateTime)} {display.Time(t.DateTime)} {t:zzz}";
             var details = new List<string> {
-                $"Chart window  {start:ddd d MMM yyyy HH:mm zzz}  →  {end:ddd d MMM yyyy HH:mm zzz}",
+                $"Chart window  {Stamp(start)}  →  {Stamp(end)}",
                 $"{ChartPrint.SiteText(payload.Location)}  ·  Times in {payload.TimeZone.Id}",
-                $"Night of {payload.ClockTime(payload.NightStart):d MMM}  ·  " +
-                    $"Sunset {payload.ClockTime(payload.Sunset):HH:mm}  ·  Sunrise {payload.ClockTime(payload.Sunrise):HH:mm}" +
+                $"Night of {row.DateLabel}  ·  " +
+                    $"Sunset {display.Time(payload.ClockTime(payload.Sunset).DateTime)}  ·  Sunrise {display.Time(payload.ClockTime(payload.Sunrise).DateTime)}" +
                     $"  ·  {row.DarkChip}  ·  {row.MoonlessChip}  ·  Moon {payload.MidnightIllumFraction:P0} at midnight"
             };
             if (scrubMinutes is double minutes && minutes >= 0 && minutes <= row.Chart.FrameMinutes)
-                details.Add($"Time marker  {payload.ClockTime(row.Chart.TimeAtMinutes(minutes)):ddd d MMM HH:mm zzz}");
+                details.Add($"Time marker  {Stamp(payload.ClockTime(row.Chart.TimeAtMinutes(minutes)))}");
 
             return new ChartPrintPage("Night Planner", details, snapshot.PrintLegend(), (dc, bounds) => {
                 var chart = ChartPrint.Fit(PrintChartSize, bounds);

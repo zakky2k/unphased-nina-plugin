@@ -46,7 +46,7 @@ namespace Zakfo.Unphased.Features.planner {
             ToolTip = null;
             if (occurrence == null) return;
 
-            var tooltip = new ToolTip { Content = occurrence.Details, PlacementTarget = this };
+            var tooltip = new ToolTip { Content = occurrence.FormatDetails(row.Chart.Display), PlacementTarget = this };
             ToolTip = tooltip;
             if (!activate) return;
 

@@ -27,8 +27,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             // The row the user sees highlighted reads 25 Nov (its evening); the
             // header quotes the same night explicitly, so there is no off-by-one.
             Assert.That(planner.SelectedDateLabel, Is.EqualTo(planner.SelectedNight.NightSpanLabel));
-            Assert.That(planner.SelectedDateLabel, Does.Contain("Wed 25 Nov"));
-            Assert.That(planner.SelectedDateLabel, Does.Contain("Thu 26 Nov 2026"));
+            Assert.That(planner.SelectedDateLabel, Does.Contain("2026-11-25"));
+            Assert.That(planner.SelectedDateLabel, Does.Contain("2026-11-26"));
         }
 
         [Test]
@@ -75,7 +75,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             planner.SelectedDate = PlannerFixture.Local(2026, 11, 25, 0, 0);
 
             Assert.That(planner.SelectedNight, Is.Null);
-            Assert.That(planner.SelectedDateLabel, Does.Contain("25 Nov 2026"));
+            Assert.That(planner.SelectedDateLabel, Does.Contain("2026-11-25"));
         }
 
         // ---- Scrub marker -----------------------------------------------------------------

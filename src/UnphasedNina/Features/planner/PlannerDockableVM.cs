@@ -43,7 +43,15 @@ namespace Zakfo.Unphased.Features.planner {
             // in two different containers, so an imported part would be a second settings
             // object that the options page never writes to.
             this.settings = settings;
+            settings.PropertyChanged += (_, e) => {
+                if (e.PropertyName != nameof(PluginSettings.Display)) return;
+                RaisePropertyChanged(nameof(ActiveUtcLabel));
+                RaisePropertyChanged(nameof(AtlasDateLabel));
+                RaisePropertyChanged(nameof(AtlasTimeLabel));
+                NotifyOrreryClock();
+            };
             Orrery.HeaderChanged += () => {
+                NotifyOrreryClock();
                 if (!IsOrreryActive) return;
                 RaisePropertyChanged(nameof(HeaderDate));
                 RaisePropertyChanged(nameof(AtlasTimeForEditing));
@@ -164,10 +172,20 @@ namespace Zakfo.Unphased.Features.planner {
         public string DatePickerToolTip => UsesUtc
             ? "Pick the date in UTC. The current UTC time of day is kept."
             : "Pick the calendar day the night ends on.";
-        public string AtlasDateLabel => AtlasInstant.ToString("ddd d MMM yyyy", CultureInfo.CurrentCulture);
+        private void NotifyOrreryClock() {
+            RaisePropertyChanged(nameof(ActiveUtcLabel));
+            RaisePropertyChanged(nameof(OrreryDateLabel));
+            RaisePropertyChanged(nameof(OrreryTimeLabel));
+            RaisePropertyChanged(nameof(OrreryStamp));
+        }
+        public string OrreryDateLabel => settings.Display.Date(Orrery.Instant.UtcDateTime);
+        public string OrreryTimeLabel => settings.Display.Clock(Orrery.Instant, true, true);
+        public string OrreryStamp => $"{OrreryDateLabel} {OrreryTimeLabel}";
+        public string AtlasDateLabel => settings.Display.Date(AtlasInstant.UtcDateTime);
         // Display is to the minute: the scrub keeps full sub-second precision internally, but
         // the header never shows seconds or the chart's fractional dust.
-        public string AtlasTimeLabel => AtlasInstant.ToString("HH:mm 'UTC'", CultureInfo.InvariantCulture);
+        public string ActiveUtcLabel => IsOrreryActive ? OrreryTimeLabel : AtlasTimeLabel;
+        public string AtlasTimeLabel => settings.Display.Clock(AtlasInstant, true);
         private static readonly string[] AtlasTimeInputFormats = { "HH:mm", "HH:mm:ss", "HH:mm:ss.FFFFFFF" };
         public string AtlasTimeForEditing {
             get => (IsOrreryActive ? Orrery.Instant : AtlasInstant).ToString("HH:mm", CultureInfo.InvariantCulture);
@@ -225,6 +243,7 @@ namespace Zakfo.Unphased.Features.planner {
                 RaisePropertyChanged(nameof(AtlasInstant));
                 if (IsAtlasActive) RaisePropertyChanged(nameof(HeaderDate));
                 RaisePropertyChanged(nameof(AtlasDateLabel));
+                RaisePropertyChanged(nameof(ActiveUtcLabel));
                 RaisePropertyChanged(nameof(AtlasTimeLabel));
                 RaisePropertyChanged(nameof(AtlasTimeForEditing));
             }
@@ -313,6 +332,7 @@ namespace Zakfo.Unphased.Features.planner {
             RaisePropertyChanged(nameof(PlannerModeCommand));
             RaisePropertyChanged(nameof(BackLabel));
             RaisePropertyChanged(nameof(ForwardLabel));
+            RaisePropertyChanged(nameof(ActiveUtcLabel));
             RaisePropertyChanged(nameof(AtlasTimeForEditing));
             RaisePropertyChanged(nameof(HeaderDate));
             RaisePropertyChanged(nameof(DatePickerToolTip));

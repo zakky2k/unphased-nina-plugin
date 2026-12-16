@@ -10,18 +10,22 @@ namespace Zakfo.Unphased.Features.planner {
         internal TimeZoneInfo TimeZone { get; init; } = TimeZoneInfo.Local;
         private DateTimeOffset ClockTime(DateTimeOffset time) => TimeZoneInfo.ConvertTime(time, TimeZone);
 
-        internal string Details => EdgeClearanceArcminutes is { } clearance ? DeepSkyDetails(clearance)
-            : $"Lunar occultation · {Choice.Name}\n"
-            + $"Predicted start: {ClockTime(Start):ddd HH:mm:ss}\n"
-            + $"Closest: {ClockTime(Closest):ddd HH:mm:ss} · {SeparationDegrees * 60:0.##}′ separation\n"
-            + $"Predicted end: {ClockTime(End):ddd HH:mm:ss}";
+        internal string Details => FormatDetails(new DisplayFormat());
+        private string Stamp(DateTimeOffset t, DisplayFormat display) =>
+            $"{ClockTime(t):ddd} {display.Time(ClockTime(t).DateTime, true)}";
 
-        private string DeepSkyDetails(double clearance) {
+        internal string FormatDetails(DisplayFormat display) => EdgeClearanceArcminutes is { } clearance ? DeepSkyDetails(clearance, display)
+            : $"Lunar occultation · {Choice.Name}\n"
+            + $"Predicted start: {Stamp(Start, display)}\n"
+            + $"Closest: {Stamp(Closest, display)} · {SeparationDegrees * 60:0.##}′ separation\n"
+            + $"Predicted end: {Stamp(End, display)}";
+
+        private string DeepSkyDetails(double clearance, DisplayFormat display) {
             var distance = clearance < 0 ? "estimated overlap" : $"{clearance:0.##}′ estimated clearance";
             return $"Moon near deep-sky target · {Choice.Name}\n"
-                + $"Enters range: {ClockTime(Start):ddd HH:mm:ss}\n"
-                + $"Closest: {ClockTime(Closest):ddd HH:mm:ss} · {distance} ({SeparationDegrees * 60:0.##}′ centre separation)\n"
-                + $"Leaves range: {ClockTime(End):ddd HH:mm:ss}";
+                + $"Enters range: {Stamp(Start, display)}\n"
+                + $"Closest: {Stamp(Closest, display)} · {distance} ({SeparationDegrees * 60:0.##}′ centre separation)\n"
+                + $"Leaves range: {Stamp(End, display)}";
         }
     }
 

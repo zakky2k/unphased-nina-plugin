@@ -40,6 +40,7 @@ namespace Zakfo.Unphased.Features.planner {
         public static double HourGridMinutes(double frameMinutes) =>
             NightsInFrame(frameMinutes) switch { <= 2 => 240, <= 4 => 480, _ => 720 };
 
+        internal DisplayFormat Display { get; set; } = new();
         public NightPayload Payload { get; }
         private readonly double frameMinutes;
 
@@ -286,7 +287,7 @@ namespace Zakfo.Unphased.Features.planner {
 
         internal string ScrubReadout(double minutes, double? moonFraction, bool includeMoon = true) {
             var t = TimeAtMinutes(minutes);
-            string sun = $"{Payload.ClockTime(t):HH:mm}  sun {Signed(SunAltitudeAt(t))}";
+            string sun = $"{Display.Time(Payload.ClockTime(t).DateTime)}  sun {Signed(SunAltitudeAt(t))}";
             if (!includeMoon) return sun;
             // The illuminated fraction rides along because the moon's phase is now read
             // from the scrub glyph and nowhere else on the chart: the fixed glyph at the
@@ -302,7 +303,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// the chart itself, and the whole sentence would not fit a 230 DIP status box without
         /// turning into an ellipsis.
         /// </summary>
-        public string ScrubTime(double minutes) => $"{Payload.ClockTime(TimeAtMinutes(minutes)):HH:mm}";
+        public string ScrubTime(double minutes) => Display.Time(Payload.ClockTime(TimeAtMinutes(minutes)).DateTime);
 
         private static string Signed(double altitude) =>
             double.IsNaN(altitude) ? "n/a"

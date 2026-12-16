@@ -153,6 +153,7 @@ namespace Zakfo.Unphased.Features.settings {
         internal PluginSettings(IProfileService profiles, string settingsPath) {
             this.profiles = profiles;
             var id = new Plugin().Identifier;
+            ResetDisplayCommand = new RelayCommand(() => { DateOrder = ClockStyle = ClockLayout = 0; });
             profileOptions = new PluginOptionsAccessor(profiles, Guid.Parse(id));
             globalPath = settingsPath ?? Path.Combine(CoreUtil.APPLICATIONTEMPPATH, "PluginSettings", id, "settings.json");
             Groups = new GroupExpansionState(SaveGlobal);
@@ -881,6 +882,48 @@ namespace Zakfo.Unphased.Features.settings {
             set => WriteSiteOverride(nameof(SiteLonOverride), value);
         }
 
+        public IReadOnlyList<string> DateOrders { get; } = new[] { "YYYY-MM-DD", "DD/MM/YYYY", "MM/DD/YYYY" };
+        public IReadOnlyList<string> ClockStyles { get; } = new[] { "24-hour", "12-hour AM/PM" };
+        public IReadOnlyList<string> ClockLayouts { get; } = new[] { "Label first", "Time first" };
+
+        private int Choice(string name, int count) =>
+            int.TryParse(ReadSiteOverride(name), out var value) && value >= 0 && value < count ? value : 0;
+
+        private void SetChoice(string name, int value, int count) {
+            if (value < 0 || value >= count || Choice(name, count) == value) return;
+            WriteSiteOverride(name, value.ToString(CultureInfo.InvariantCulture));
+            UpdateDisplay();
+        }
+
+        public int DateOrder {
+            get => Choice(nameof(DateOrder), DateOrders.Count);
+            set => SetChoice(nameof(DateOrder), value, DateOrders.Count);
+        }
+        public int ClockStyle {
+            get => Choice(nameof(ClockStyle), ClockStyles.Count);
+            set => SetChoice(nameof(ClockStyle), value, ClockStyles.Count);
+        }
+        public int ClockLayout {
+            get => Choice(nameof(ClockLayout), ClockLayouts.Count);
+            set => SetChoice(nameof(ClockLayout), value, ClockLayouts.Count);
+        }
+
+        private Core.DisplayFormat display;
+        public Core.DisplayFormat Display => display ??= new(
+            DateOrder switch { 1 => "dmy", 2 => "mdy", _ => "ymd" }, ClockStyle == 1, ClockLayout == 1);
+        public string DisplayPreview {
+            get {
+                var value = new DateTimeOffset(2026, 12, 31, 22, 53, 0, TimeSpan.FromHours(1));
+                return $"{Display.Date(value.DateTime)}   ·   {Display.Clock(value, false)}   ·   {Display.Clock(value, true)}";
+            }
+        }
+        public IRelayCommand ResetDisplayCommand { get; private set; }
+        private void UpdateDisplay() {
+            display = null;
+            RaisePropertyChanged(nameof(Display));
+            RaisePropertyChanged(nameof(DisplayPreview));
+        }
+
         public IReadOnlyList<KeyValuePair<string, string>> ObservatoryTimeZones => TimeZoneChoices;
         private static readonly IReadOnlyList<KeyValuePair<string, string>> TimeZoneChoices =
             new[] { new KeyValuePair<string, string>(string.Empty, "Windows local time") }
@@ -1172,6 +1215,10 @@ namespace Zakfo.Unphased.Features.settings {
             RaisePropertyChanged(nameof(ActiveAstrometry));
             RaisePropertyChanged(nameof(OverlayTargetsJson));
             RaisePropertyChanged(nameof(ActiveHorizon));
+            RaisePropertyChanged(nameof(DateOrder));
+            RaisePropertyChanged(nameof(ClockStyle));
+            RaisePropertyChanged(nameof(ClockLayout));
+            UpdateDisplay();
             RaisePropertyChanged(nameof(ObservatoryTimeZoneId));
             RaisePropertyChanged(nameof(SiteLatOverride));
             RaisePropertyChanged(nameof(SiteLonOverride));

@@ -64,7 +64,7 @@ namespace Zakfo.Unphased.Features.atlas {
             string mode = view.IsGlobe ? "Globe" : frame.Photo ? "Photo" : "Atlas";
             string orientation = frame.Horizon && !view.IsGlobe ? "Horizon up" : mars ? "Mars north up" : "Moon north up";
             var details = new List<string> {
-                $"{frame.Instant.UtcDateTime:ddd d MMM yyyy HH:mm:ss 'UTC'}  ·  " +
+                $"{dock.AtlasSettings.Display.Date(frame.Instant.UtcDateTime)} {dock.AtlasSettings.Display.Clock(frame.Instant, true, true)}  ·  " +
                     $"{mode}  ·  {orientation}  ·  {zoom:P0}",
                 ChartPrint.SiteText(frame.Site),
                 $"RA {dock.AtlasConsoleRa}  ·  Dec {dock.AtlasConsoleDec}  ·  Alt {dock.AtlasConsoleAlt}  ·  Az {dock.AtlasConsoleAz}",

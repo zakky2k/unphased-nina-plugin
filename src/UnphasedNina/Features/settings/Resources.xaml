@@ -89,6 +89,28 @@
                 </ComboBox>
             </StackPanel>
 
+            <planner:ControlGroup Header="DATE AND TIME DISPLAY" Status="{x:Null}" IsExpanded="False" Margin="0,12,0,0"
+                                  HorizontalAlignment="Left" MaxWidth="840" Style="{StaticResource ControlGroupStyle}">
+                <StackPanel>
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock Text="Date format"/>
+                            <ComboBox Width="145" AutomationProperties.Name="Date format" ItemsSource="{Binding Settings.DateOrders}" SelectedIndex="{Binding Settings.DateOrder, Mode=TwoWay}"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock Text="Time format"/>
+                            <ComboBox Width="150" AutomationProperties.Name="Time format" ItemsSource="{Binding Settings.ClockStyles}" SelectedIndex="{Binding Settings.ClockStyle, Mode=TwoWay}"/>
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="Clock layout"/>
+                            <ComboBox Width="125" AutomationProperties.Name="Clock layout" ItemsSource="{Binding Settings.ClockLayouts}" SelectedIndex="{Binding Settings.ClockLayout, Mode=TwoWay}"/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding Settings.DisplayPreview}" Margin="0,8" TextWrapping="Wrap"/>
+                    <Button Content="Restore defaults" HorizontalAlignment="Left" Command="{Binding Settings.ResetDisplayCommand}"/>
+                </StackPanel>
+            </planner:ControlGroup>
+
             <planner:ControlGroup Header="NIGHT PLANNER DEFAULTS" Status="{x:Null}" IsExpanded="False" Margin="0,12,0,0"
                                   ToolTip="Set the chart palette, colours, and visibility defaults for Night Planner."
                                   HorizontalAlignment="Left" MaxWidth="840" Style="{StaticResource ControlGroupStyle}">

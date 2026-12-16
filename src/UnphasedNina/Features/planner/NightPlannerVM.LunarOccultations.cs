@@ -153,7 +153,8 @@ namespace Zakfo.Unphased.Features.planner {
                     if (Cancelled()) return;
                     SetFindingOccultation(false);
                     if (next != null && day is { } chartDay) {
-                        OccultationSearchNotice = $"{next.Choice.Name} · {TimeZoneInfo.ConvertTime(next.Closest, zone):ddd d MMM HH:mm}";
+                        var local = TimeZoneInfo.ConvertTime(next.Closest, zone).DateTime;
+                        OccultationSearchNotice = $"{next.Choice.Name} · {settings.Display.Date(local)} {settings.Display.Time(local)}";
                         pendingOccultation = (chartDay, next.Closest);
                         SelectedDate = chartDay;
                         ApplyPendingOccultationScrub();

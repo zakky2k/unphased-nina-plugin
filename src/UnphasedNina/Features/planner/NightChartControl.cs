@@ -131,6 +131,7 @@ namespace Zakfo.Unphased.Features.planner {
         };
 
         private void PlannerChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e) {
+            if (e.PropertyName == nameof(NightPlannerVM.SelectedDateLabel)) RequestRerender();
             if (e.PropertyName == nameof(NightPlannerVM.Scheme)) SetScheme(hookedPlanner.Scheme);
             if (e.PropertyName == nameof(NightPlannerVM.ScrubMinutes)) SetScrub(hookedPlanner.ScrubMinutes);
             if (e.PropertyName == nameof(NightPlannerVM.MeasureScrub) && !hookedPlanner.MeasureScrub) dragMetrics = null;

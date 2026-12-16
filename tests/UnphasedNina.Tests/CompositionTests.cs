@@ -111,7 +111,7 @@ namespace Zakfo.Unphased.Tests {
                         "Settings.EnhancedSchemeCommand", "Settings.NightSchemeCommand",
                         "Settings.PickHorizonColorCommand", "Settings.PickMoonColorCommand",
                         "Settings.PickSunColorCommand", "Settings.ResetColorsCommand",
-                        "Settings.ResetSiteCommand", "Settings.ResetAtlasColoursCommand",
+                        "Settings.ResetSiteCommand", "Settings.ResetAtlasColoursCommand", "Settings.ResetDisplayCommand",
                     }),
                     "each Options button has a settings command");
                 Assert.That(
@@ -126,13 +126,17 @@ namespace Zakfo.Unphased.Tests {
                 Assert.That(preset.ContentTemplate, Is.Not.Null, "the default visibility editor uses the chart element controls");
                 var groups = all.OfType<Zakfo.Unphased.Features.planner.ControlGroup>().ToList();
                 Assert.That(groups.Select(group => group.Header),
-                    Is.EquivalentTo(new[] { "NIGHT PLANNER DEFAULTS", "LUNAR ATLAS DEFAULTS",
+                    Is.EquivalentTo(new[] { "DATE AND TIME DISPLAY", "NIGHT PLANNER DEFAULTS", "LUNAR ATLAS DEFAULTS",
                         "ABOUT" }));
                 Assert.That(groups.All(group => !group.IsExpanded), Is.True,
                     "every Options group opens collapsed, so the page starts short");
                 Assert.That(groups.All(group =>
                         group.GetBindingExpression(Zakfo.Unphased.Features.planner.ControlGroup.IsExpandedProperty) == null),
                     Is.True, "the collapsed start is stated on each group, not saved or bound state");
+                Assert.That(all.OfType<System.Windows.Controls.ComboBox>()
+                    .Select(box => box.GetBindingExpression(System.Windows.Controls.Primitives.Selector.SelectedIndexProperty)
+                        ?.ParentBinding?.Path?.Path), Is.SupersetOf(new[] {
+                            "Settings.DateOrder", "Settings.ClockStyle", "Settings.ClockLayout" }));
                 var zonePicker = (System.Windows.Controls.ComboBox)((FrameworkElement)root).FindName("ObservatoryTimeZonePicker");
                 var entry = new System.Windows.Controls.ContentPresenter { ContentTemplate = zonePicker.ItemTemplate };
                 entry.Content = new System.Collections.Generic.KeyValuePair<string, string>("Pacific Standard Time", "Pacific Time");
