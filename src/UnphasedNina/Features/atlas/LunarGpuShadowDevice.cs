@@ -24,12 +24,15 @@ internal unsafe sealed class LunarGpuShadowDevice : IDisposable {
             scene => gpu.Render(scene), gpu);
     }
 
-    internal LunarGpuShadowDevice(string code, ulong terrainBytes, bool floatOverview = false, bool maskOnly = false) {
+    internal LunarGpuShadowDevice(string code, ulong terrainBytes, bool floatOverview = false, bool maskOnly = false,
+        ulong? availableLimit = null) {
         planetTerrain = maskOnly;
         try {
             Adapter = CreateDevice(out device, out context, out memoryAdapter, out ulong dedicatedBytes);
-            if (!TryQueryMemory(memoryAdapter, out var memory) || memory.CurrentUsage > Math.Min(dedicatedBytes, memory.Budget)
-                || Math.Min(dedicatedBytes, memory.Budget) - memory.CurrentUsage < terrainBytes + (128UL << 20))
+            bool queried = TryQueryMemory(memoryAdapter, out var memory);
+            ulong budget = Math.Min(dedicatedBytes, memory.Budget);
+            ulong available = queried && memory.CurrentUsage < budget ? budget - memory.CurrentUsage : 0;
+            if (Math.Min(available, availableLimit ?? ulong.MaxValue) < terrainBytes + (128UL << 20))
                 throw new OutOfMemoryException("Insufficient local GPU memory for the selected elevation maps.");
             if (maskOnly) code = "#define PLANET_TERRAIN\n" + code;
             if (floatOverview) code = "#define FLOAT_OVERVIEW\n" + code;

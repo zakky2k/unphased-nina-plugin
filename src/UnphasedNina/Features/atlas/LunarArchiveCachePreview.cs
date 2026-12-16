@@ -2,6 +2,7 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.IO;
+using System.Diagnostics;
 using System.Numerics;
 using System.Text.Json;
 using System.Windows;
@@ -97,6 +98,10 @@ internal static class LunarArchiveCachePreview {
         double zoom, bool gpu, Action<string> report, CancellationToken token) =>
         RenderConfigured(cache, output, preset, latitude, longitude, zoom, report, token, lighting: false, gpu: gpu);
 
+    internal static void RenderLitInteractive(string cache, string output, string preset, double latitude, double longitude,
+        double zoom, bool gpu, Action<string> report, CancellationToken token) =>
+        RenderConfigured(cache, output, preset, latitude, longitude, zoom, report, token, lighting: true, gpu: gpu);
+
     internal static void SampleCoverage(string cache, string output, string catalogue, double[][] points,
         Action<string> report, CancellationToken token) {
         LunarRasterDiagnostics.StandaloneReport = report;
@@ -139,6 +144,7 @@ internal static class LunarArchiveCachePreview {
 
     private static void RenderConfigured(string cache, string output, string preset, double latitude, double longitude,
         double zoom, Action<string> report, CancellationToken token, bool lighting, bool gpu = false) {
+        var elapsed = Stopwatch.StartNew();
         LunarRasterDiagnostics.StandaloneReport = report;
         LunarAtlasAssets.FolderPath = cache;
         string policy = Path.Combine(cache, LunarLayerRecipe.FileName);
@@ -162,6 +168,17 @@ internal static class LunarArchiveCachePreview {
         int width = lighting ? Width : Width * 2, height = lighting ? Height : Height * 2;
         double vertical = 2 / zoom, horizontal = vertical * width / height;
         var crop = new Rect(-horizontal / 2, -vertical / 2, horizontal, vertical);
+        var shadowTerrain = lighting && gpu && !recipe.UsesSphericalTerrain && !recipe.VectorBase
+            ? LunarGpuRelief.ViewerRecipeElevation(recipe) : null;
+        var shadowPath = ViewerRenderPolicy.Select(gpu, active: lighting && !recipe.UsesSphericalTerrain,
+            supported: shadowTerrain != null, eligible: LunarGpuRelief.SupportsViewport(frame, crop, width, height));
+        bool attemptGpuShadow = shadowPath.TryGpu();
+        // A private diagnostic worker can exercise admission with a lower budget.
+        // This cap cannot increase available memory or affect the Viewer.
+        ulong? availableLimit = attemptGpuShadow &&
+            ulong.TryParse(Environment.GetEnvironmentVariable("ATLAS_LIT_PREVIEW_TEST_GPU_BUDGET_BYTES"), out ulong budget)
+            ? budget : null;
+        if (attemptGpuShadow) LunarGpuRelief.Warm(shadowTerrain, availableLimit);
 
         using var regional = LunarRegionalPhoto.Selected()?.OpenLayer(detail: true);
         using var wac = LunarWacPhoto.Enabled ? LunarWacPhoto.OpenInstalled() : null;
@@ -172,7 +189,7 @@ internal static class LunarArchiveCachePreview {
         bool archiveBlend = archiveWeight > 0 && recipe.ArchiveLayers?.Any(LunarArchiveRasterSet.IsPhoto) == true;
         bool regionalBlend = archiveBlend || (blend.Wac > 0 && (wac != null || regional is { IsKaguya: false }))
             || (blend.UsesKaguya && regional is { IsKaguya: true });
-        var gpuPreparation = gpu && fallback != null ? LunarGpuPhoto.Warm(tileLimitMiB: 512) : null;
+        var gpuPreparation = !lighting && gpu && fallback != null ? LunarGpuPhoto.Warm(tileLimitMiB: 512) : null;
         bool gpuInitializing = gpuPreparation is { IsCompleted: false };
         bool gpuReady = !gpuInitializing && gpuPreparation is { IsCompletedSuccessfully: true }
             && LunarGpuPhoto.Adapter != null;
@@ -197,15 +214,27 @@ internal static class LunarArchiveCachePreview {
         Save(raw, output, "blend-raw.png");
         using var terrain = recipe.UsesSphericalTerrain
             ? null : new LunarElevation.RenderTerrain(zoom, vertical / height, detail: true);
+        double? shadowMs = null, composeMs = null;
+        bool usedShadowGpu = false;
         if (lighting) {
             report(recipe.UsesSphericalTerrain ? "Rendering spherical illumination"
                 : "Rendering dynamic shadows from the selected terrain");
             var image = LunarAtlasRenderer.RenderWithSlopeLighting(frame, crop, width, height, token, nightVision: false,
                 detail: true, regionalPhoto: regional, wacPhoto: wac, blend: blend, recipeZoom: zoom);
             Save(image.Unlit, output, "blend.png");
-            var shadow = LunarShadowRelief.Render(frame, crop, width, height, token, refineEdges: true,
+            double shadowStart = elapsed.Elapsed.TotalMilliseconds;
+            var shadow = attemptGpuShadow
+                ? LunarGpuRelief.TryRender(frame, crop, width, height, token, shadowTerrain, availableLimit) : null;
+            usedShadowGpu = shadow != null;
+            var gpuFailure = LunarGpuRelief.IsPreparing ? "adapter-initializing" :
+                LunarGpuRelief.FailureReason ?? (LunarGpuRelief.Adapter == null ? "adapter-unavailable" : null);
+            shadowPath = shadowPath.Complete(usedShadowGpu, failure: gpuFailure);
+            token.ThrowIfCancellationRequested();
+            shadow ??= LunarShadowRelief.Render(frame, crop, width, height, token, refineEdges: true,
                 includeSlope: false, grazingSunlight: true, grid: terrain?.Grid, recipeZoom: zoom);
+            shadowMs = elapsed.Elapsed.TotalMilliseconds - shadowStart;
             Save(shadow, output, "shadow.png");
+            double composeStart = elapsed.Elapsed.TotalMilliseconds;
             var bounds = new Rect(0, 0, width, height);
             var visual = new DrawingVisual();
             using (var context = visual.RenderOpen()) {
@@ -216,6 +245,7 @@ internal static class LunarArchiveCachePreview {
             }
             var result = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
             result.Render(visual);
+            composeMs = elapsed.Elapsed.TotalMilliseconds - composeStart;
             Save(result, output, "lighting.png");
         } else {
             var result = raw;
@@ -232,13 +262,14 @@ internal static class LunarArchiveCachePreview {
             ? new LunarArchiveRasterSet(recipe.ArchiveLayers, photo: true) : null;
         var archivePhotosAtCentre = new HashSet<string>();
         archivePhoto?.Photo(latitude, longitude, 0, vertical / height, archivePhotosAtCentre);
+        token.ThrowIfCancellationRequested();
         File.WriteAllText(Path.Combine(output, "render.json"), JsonSerializer.Serialize(new {
             preset, sunAltitude = altitude, latitude, longitude, zoom, width, height, lighting, archivePhotosAtCentre,
             previewRender = new {
                 reference = recipe.VectorBase ? "vector" : baseFrame.UsedGpu ? "GPU" : "CPU",
                 merged = merged == null ? "CPU" : regionalBlend ? "GPU regional photo" : "GPU photo",
-                adapter = gpu ? LunarGpuPhoto.Adapter : null,
-                fallback = !gpu || merged != null ? null : recipe.VectorBase ? "Vector-backed recipe" :
+                adapter = !lighting && gpu ? LunarGpuPhoto.Adapter : null,
+                fallback = lighting || !gpu || merged != null ? null : recipe.VectorBase ? "Vector-backed recipe" :
                     gpuInitializing ? "GPU initializing" :
                     !gpuReady ? "GPU unavailable" :
                     regionalBlend ? "Regional recipe or GPU budget requires CPU blending" : "GPU projection fell back",
@@ -246,6 +277,15 @@ internal static class LunarArchiveCachePreview {
                 reusedTiles = metrics.Sum(item => Math.Max(0, item.RequestedTiles - item.UploadedTiles)),
                 peakTileMiB = metrics.Count == 0 ? 0 : metrics.Max(item => item.AllocatedMiB),
                 tileBudgetMiB = metrics.Count == 0 ? 0 : metrics.Max(item => item.MemoryLimitMiB)
+            },
+            terrainShadow = !lighting ? null : new {
+                requested = gpu ? "Automatic" : "CPU",
+                backend = shadowPath.Backend ?? "Spherical",
+                reason = shadowPath.Reason,
+                adapter = usedShadowGpu ? LunarGpuRelief.Adapter : null,
+                residentTerrainBytes = attemptGpuShadow ? LunarGpuRelief.ResidentTerrainBytes : 0,
+                preparationMs = usedShadowGpu ? LunarGpuRelief.PreparationMs : null,
+                shadowMs, composeMs, helperMs = elapsed.Elapsed.TotalMilliseconds,
             },
             vectorBackdrop = recipe.VectorBase,
             sphericalLighting = recipe.UsesSphericalTerrain,
