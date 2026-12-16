@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Zakfo.Unphased.Features.planner;
 
 namespace Zakfo.Unphased.Tests.Features.planner {
@@ -160,6 +161,26 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Move(1.1);
             Button(UIElement.MouseLeftButtonUpEvent, 1.1);
             Assert.That(planner.ScrubMinutes, Is.EqualTo(span));
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.That(planner.ScrubMetrics, Does.StartWith("Drag on the chart"));
+
+            planner.MeasureScrub = true;
+            Button(UIElement.MouseLeftButtonDownEvent, .37);
+            Move(.48);
+            Button(UIElement.MouseLeftButtonUpEvent, .53);
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            var inputCount = System.Text.RegularExpressions.Regex.Match(planner.ScrubMetrics, @"\b(\d+) inputs\b");
+            Assert.That(inputCount.Success && int.Parse(inputCount.Groups[1].Value) >= 3, Is.True, planner.ScrubMetrics);
+            Assert.That(planner.ScrubMetrics, Does.Contain("draws"));
+            Assert.That(planner.ScrubMinutes, Is.EqualTo(span * .53).Within(.00001));
+            string measured = planner.ScrubMetrics;
+            TestContext.Progress.WriteLine($"Opt-in WPF measurement: {measured}");
+            planner.MeasureScrub = false;
+            Button(UIElement.MouseLeftButtonDownEvent, .44);
+            Button(UIElement.MouseLeftButtonUpEvent, .57);
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.That(planner.ScrubMetrics, Is.EqualTo(measured));
+            Assert.That(planner.ScrubMinutes, Is.EqualTo(span * .57).Within(.00001));
             Assert.That(planner.SelectedNight, Is.SameAs(row));
         }
 
