@@ -8,7 +8,7 @@ namespace Zakfo.Unphased.Features.planner;
 
 public sealed class OrreryVM : BaseINPC {
     public sealed record Scale(int Max, int Value, string Text, bool Offer);
-    public sealed record Scene(long Utc, bool Playing, int Rate, string Unit, int Tick, int Ticks,
+    public sealed record Scene(long Utc, bool Playing, int Rate, string Unit, int Tick, int Ticks, long FirstUtc, long LastUtc,
         string View, string Focus, string Selected, string Status, string Readout, string Message,
         string Site, Scale Zoom, JsonElement Camera, string[] Layers, string[] Overlays, string StyleName, int Size);
 
@@ -151,7 +151,8 @@ public sealed class OrreryVM : BaseINPC {
             if (old?.View != next.View) RaisePropertyChanged(nameof(EarthLabel));
             RaisePropertyChanged(nameof(Readout));
             if (old?.Utc != next.Utc) RaisePropertyChanged(nameof(Instant));
-            if (old?.Utc != next.Utc || old?.Unit != next.Unit) HeaderChanged?.Invoke();
+            if (old?.Utc != next.Utc || old?.Unit != next.Unit ||
+                old.FirstUtc != next.FirstUtc || old.LastUtc != next.LastUtc) HeaderChanged?.Invoke();
         } finally {
             updating = false;
         }

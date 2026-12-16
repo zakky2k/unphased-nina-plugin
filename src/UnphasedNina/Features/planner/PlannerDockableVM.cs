@@ -177,6 +177,16 @@ namespace Zakfo.Unphased.Features.planner {
             RaisePropertyChanged(nameof(OrreryDateLabel));
             RaisePropertyChanged(nameof(OrreryTimeLabel));
             RaisePropertyChanged(nameof(OrreryStamp));
+            RaisePropertyChanged(nameof(OrreryRangeStart));
+            RaisePropertyChanged(nameof(OrreryRangeEnd));
+        }
+        public string OrreryRangeStart => RangeLabel(Orrery.State?.FirstUtc);
+        public string OrreryRangeEnd => RangeLabel(Orrery.State?.LastUtc);
+        private string RangeLabel(long? milliseconds) {
+            if (milliseconds == null) return "";
+            var utc = DateTimeOffset.FromUnixTimeMilliseconds(milliseconds.Value).UtcDateTime;
+            var date = settings.Display.Date(utc);
+            return Orrery.Unit == "hour" ? $"{date} {settings.Display.Time(utc)}" : date;
         }
         public string OrreryDateLabel => settings.Display.Date(Orrery.Instant.UtcDateTime);
         public string OrreryTimeLabel => settings.Display.Clock(Orrery.Instant, true, true);

@@ -348,6 +348,14 @@
                                 <DataTrigger Binding="{Binding IsOrreryActive}" Value="True">
                                     <Setter Property="Status" Value="{Binding OrreryTimeLabel}"/>
                                 </DataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsOrreryActive}" Value="True"/>
+                                        <Condition Binding="{Binding IsExpanded, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Width" Value="432"/>
+                                    <Setter Property="MaxWidth" Value="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}"/>
+                                </MultiDataTrigger>
                             </Style.Triggers>
                         </Style>
                     </planner:ControlGroup.Style>
@@ -355,7 +363,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="HeaderModifier"/>
                             <ColumnDefinition Width="4"/>
-                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="4"/>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="HeaderModifier"/>
                         </Grid.ColumnDefinitions>
@@ -422,9 +430,15 @@
                                     <ComboBoxItem Tag="day">Day</ComboBoxItem>
                                     <ComboBoxItem Tag="month">Month</ComboBoxItem>
                                     <ComboBoxItem Tag="year">Year</ComboBoxItem>
+                                    <ComboBoxItem Tag="10 years">10 years</ComboBoxItem>
+                                    <ComboBoxItem Tag="100 years">100 years</ComboBoxItem>
                                 </ComboBox>
                             </StackPanel>
                             <Slider IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" Maximum="{Binding Orrery.State.Ticks, FallbackValue=60}" Value="{Binding Orrery.Tick, Mode=TwoWay}" AutomationProperties.Name="Scrub time"/>
+                            <Grid TextElement.FontSize="12" TextElement.Foreground="{DynamicResource SecondaryBrush}">
+                                <TextBlock Text="{Binding OrreryRangeStart}" HorizontalAlignment="Left" AutomationProperties.Name="Slider start UTC"/>
+                                <TextBlock Text="{Binding OrreryRangeEnd}" HorizontalAlignment="Right" AutomationProperties.Name="Slider end UTC"/>
+                            </Grid>
                         </StackPanel>
                         <TextBlock x:Name="PlannerLocalClock" Grid.Row="1" Grid.ColumnSpan="5"
                                    Text="{Binding Planner.ScrubLocalClock}"
