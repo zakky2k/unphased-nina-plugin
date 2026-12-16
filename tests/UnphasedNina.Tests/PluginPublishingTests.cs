@@ -106,8 +106,15 @@ namespace Zakfo.Unphased.Tests {
                 Assert.That(plugin.Identifier, Is.EqualTo("09572065-E196-4DBA-B954-48F84B351DD1").IgnoreCase);
                 Assert.That(plugin.Homepage, Is.EqualTo(plugin.Repository));
                 // NINA fetches plain Markdown for its changelog view. Release builds link to the notes for their version.
-                Assert.That(plugin.ChangelogURL, Is.EqualTo($"{rawRoot}/RELEASE-NOTES.md").Or.EqualTo(
-                    $"{plugin.Repository}/releases/download/v{plugin.Version}/UnphasedNina.{plugin.Version}-notes.md"));
+                string notes = $"UnphasedNina.{plugin.Version}-notes.md";
+                NUnit.Framework.Constraints.Constraint changelog = Is.EqualTo($"{rawRoot}/RELEASE-NOTES.md").Or.EqualTo(
+                    $"{plugin.Repository}/releases/download/v{plugin.Version}/{notes}");
+                if (publicRepo == "zakky2k/unphased-nina-plugin") {
+                    // A coordinated release groups versioned assets under the Benchmark tag.
+                    changelog = changelog.Or.Matches(
+                        $@"^https://github\.com/zakky2k/unphased-nina-plugin/releases/download/benchmark-v\d+\.\d+\.\d+\.\d+/{System.Text.RegularExpressions.Regex.Escape(notes)}$");
+                }
+                Assert.That(plugin.ChangelogURL, changelog);
                 Assert.That(plugin.Descriptions.FeaturedImageURL, Is.EqualTo($"{rawRoot}/assets/unphased-256.png"));
             });
         }
