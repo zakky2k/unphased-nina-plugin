@@ -21,7 +21,7 @@ internal sealed class MarsRenderer : IDisposable {
     private const float Grazing = .035f;
     internal MarsCache Cache { get; }
     private readonly Dictionary<string, Terrain> grids = new();
-    private (string Adapter, Action<int, float[], int, int> Upload, Func<float[], int, int, uint[]> Render, IDisposable Device) gpu;
+    private (string Adapter, Action<int, float[], int, int> Upload, Func<TerrainShadowRequest, uint[]> Render, IDisposable Device) gpu;
     private string gpuFailure;
     private bool unavailable;
     private readonly Terrain[] uploads = new Terrain[2];
@@ -114,13 +114,13 @@ internal sealed class MarsRenderer : IDisposable {
                 gpu.Upload(slot, t.Heights, t.Width, t.Height);
                 uploads[slot] = t;
             }
-            var v = p.ViewDirection; var right = p.Right; var up = p.Up; var sun = p.Geometry.Sun;
             float d = p.DistanceRadii;
-            return gpu.Render([v.X, v.Y, v.Z, solar, right.X, right.Y, right.Z, slot,
-                up.X, up.Y, up.Z, t.East - t.West >= 359.925 ? 1 : 0, sun.X, sun.Y, sun.Z, -Grazing,
+            var geometry = new TerrainShadowGeometry(p.ViewDirection, p.Right, p.Up, p.Geometry.Sun,
                 (float)crop.X, (float)crop.Y, (float)crop.Width / w, (float)crop.Height / h,
-                d, 1 / MathF.Sqrt(d * d - 1), t.Step, t.Peak, w, h, t.Width, t.Height,
-                Radius, Radius, 0, full ? 1 : 0, t.West, t.South, t.East, t.North], w, h);
+                d, 1 / MathF.Sqrt(d * d - 1), t.Step, t.Peak, w, h, t.Width, t.Height);
+            var settings = new PlanetShadowSettings(solar, slot, t.East - t.West >= 359.925,
+                -Grazing, Radius, full, t.West, t.South, t.East, t.North);
+            return gpu.Render(new(geometry, settings, null));
         } catch (Exception ex) when (ex is not OperationCanceledException) {
             unavailable = true;
             gpuFailure = ex switch {

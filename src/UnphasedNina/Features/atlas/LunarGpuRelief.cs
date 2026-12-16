@@ -227,19 +227,12 @@ internal sealed class LunarGpuReliefSession : IDisposable {
         float distance = (float)(frame.Geometry.ObserverDistanceKm / LunarAtlasGeometry.RadiusKm);
         float dx = (float)(bounds.Width / width), dy = (float)(bounds.Height / height);
         float step = LunarShadowRelief.RayStep(cellKm, false);
-        var sun = frame.Geometry.Sun;
-        Span<float> constants = stackalloc float[] {
-            frame.ViewDirection.X, frame.ViewDirection.Y, frame.ViewDirection.Z, 0,
-            frame.Right.X, frame.Right.Y, frame.Right.Z, 0,
-            frame.Up.X, frame.Up.Y, frame.Up.Z, 0,
-            sun.X, sun.Y, sun.Z, 0,
-            (float)bounds.X, (float)bounds.Y, dx, dy,
-            distance, 1 / MathF.Sqrt(distance * distance - 1), step, peak,
-            width, height, demWidth, demHeight,
-            (float)LunarAtlasGeometry.RadiusKm - 10, (float)LunarAtlasGeometry.RadiusKm, 5, Math.Max(dx, dy) <= step * .5f ? 1 : 0,
-            capSize, capPitch, twilight, 0
-        };
-        return device.Render(constants, width, height, slopes);
+        var geometry = new TerrainShadowGeometry(frame.ViewDirection, frame.Right, frame.Up, frame.Geometry.Sun,
+            (float)bounds.X, (float)bounds.Y, dx, dy, distance, 1 / MathF.Sqrt(distance * distance - 1),
+            step, peak, width, height, demWidth, demHeight);
+        var settings = new LunarShadowSettings((float)LunarAtlasGeometry.RadiusKm - 10, (float)LunarAtlasGeometry.RadiusKm,
+            5, Math.Max(dx, dy) <= step * .5f, capSize, capPitch, twilight);
+        return device.Render(new(geometry, null, settings), slopes);
     }
 
     private float Upload(int index, string path, LunarAtlasAssets.NasaAsset asset, CancellationToken token) {

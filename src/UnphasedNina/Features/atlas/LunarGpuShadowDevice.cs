@@ -2,6 +2,7 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 using System.IO;
+using Zakfo.Unphased.Core;
 using static Zakfo.Unphased.Features.atlas.LunarD3D11;
 
 namespace Zakfo.Unphased.Features.atlas;
@@ -10,19 +11,21 @@ namespace Zakfo.Unphased.Features.atlas;
 internal unsafe sealed class LunarGpuShadowDevice : IDisposable {
     private nint device, context, memoryAdapter, shader, refineShader, slopeShader;
     private readonly nint[] terrains = new nint[3], views = new nint[4];
+    private readonly bool planetTerrain;
     internal string Adapter { get; }
 
     // The standalone helper loads the same device and embedded shader as the Moon.
     // Only the descriptor and height units change for other spherical bodies.
-    internal static (string, Action<int, float[], int, int>, Func<float[], int, int, uint[]>, IDisposable)
+    internal static (string, Action<int, float[], int, int>, Func<TerrainShadowRequest, uint[]>, IDisposable)
         OpenPlanet(ulong bytes) {
         using var source = new StreamReader(typeof(LunarGpuShadowDevice).Assembly.GetManifestResourceStream("LunarAtlas.GpuShadow.hlsl"));
         var gpu = new LunarGpuShadowDevice(source.ReadToEnd(), bytes, floatOverview: true, maskOnly: true);
         return (gpu.Adapter, (slot, data, w, h) => gpu.UploadOverview(data, w, h, slot),
-            (scene, w, h) => gpu.Render(scene, w, h), gpu);
+            scene => gpu.Render(scene), gpu);
     }
 
     internal LunarGpuShadowDevice(string code, ulong terrainBytes, bool floatOverview = false, bool maskOnly = false) {
+        planetTerrain = maskOnly;
         try {
             Adapter = CreateDevice(out device, out context, out memoryAdapter, out ulong dedicatedBytes);
             if (!TryQueryMemory(memoryAdapter, out var memory) || memory.CurrentUsage > Math.Min(dedicatedBytes, memory.Budget)
@@ -58,9 +61,13 @@ internal unsafe sealed class LunarGpuShadowDevice : IDisposable {
         views[index] = View(device, terrains[index]);
     }
 
-    internal uint[] Render(ReadOnlySpan<float> constants, int width, int height, bool slopes = false) {
+    internal uint[] Render(TerrainShadowRequest request, bool slopes = false) {
+        if (planetTerrain != request.Planet.HasValue || planetTerrain && slopes)
+            throw new ArgumentException("Terrain request does not match the shader variant.");
+        Span<float> constants = stackalloc float[TerrainShadowRequest.ConstantCount];
+        request.Pack(constants);
+        int width = request.Geometry.Width, height = request.Geometry.Height;
         bool refine = !slopes;
-        if (constants.Length != 36 || width <= 0 || height <= 0) throw new ArgumentException("Invalid dispatch.");
         nint output = 0, refined = 0, staging = 0, unordered = 0, refinedUav = 0, buffer = 0;
         try {
             output = Texture(device, width, height, R32Uint, UnorderedAccess | (refine ? ShaderResource : 0));

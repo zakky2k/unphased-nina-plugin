@@ -3,6 +3,8 @@
 
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using NUnit.Framework;
@@ -63,6 +65,9 @@ public sealed class LunarGpuViewportPrototype : LunarBenchmarkFixture {
             clock.Restart();
             var gains = gpu.RenderSlopes(projection, bounds, width, height);
             double gpuGainsMs = clock.Elapsed.TotalMilliseconds;
+            TestContext.Progress.WriteLine($"GPU evidence {workload} / {repeat + 1} mask " +
+                $"{Convert.ToHexString(SHA256.HashData(mask))} slope " +
+                Convert.ToHexString(SHA256.HashData(MemoryMarshal.AsBytes(gains.AsSpan()))));
             using var freshWac = LunarWacPhoto.OpenInstalled();
             var gpuPhoto = LunarAtlasRenderer.RenderPhoto(projection, bounds, width, height,
                 CancellationToken.None, false, null, null, detail: true, wacPhoto: freshWac, daySideDetail: true, lightingGains: gains);
