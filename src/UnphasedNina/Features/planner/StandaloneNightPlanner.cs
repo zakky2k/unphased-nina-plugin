@@ -177,7 +177,7 @@ internal static partial class StandaloneNightPlanner {
         notice = null;
         if (request.Session is not { } selection)
             return new PlannerSession(Morning(request.Date), zone, request.Nights);
-        var session = PlannerSession.Restore(DateTimeOffset.FromUnixTimeMilliseconds(selection.Instant), zone,
+        var session = ObservingClock.Open(DateTimeOffset.FromUnixTimeMilliseconds(selection.Instant), zone,
             request.Nights, request.Date == null ? null : Morning(request.Date));
         if (selection.Actions is not { Length: <= 64 }) throw new InvalidDataException("Invalid Planner actions.");
         foreach (var action in selection.Actions) {
