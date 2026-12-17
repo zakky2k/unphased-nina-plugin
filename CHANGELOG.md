@@ -1,5 +1,16 @@
 # Changelog
 
+## N.I.N.A. 1.4.0.0 Beta and Atlas Server 1.7.0.0
+
+- Explore Io in Globe or Photo in both hosts. Photo uses the approximate
+  sight line to Jupiter and Io's own rotation.
+- Build a cache from the historical false-colour Voyager and Galileo mosaic.
+  Add optional Tvashtar imagery and local relief, then export the map for
+  offline use in N.I.N.A.
+- Choose 26 November 1999 or 22 February 2000 to centre on Tvashtar.
+  The selected images replace the mosaic only inside their mapped area
+  on that UTC date. The elevation model shows relative relief.
+
 ## N.I.N.A. 1.3.0.0 Beta and Atlas Server 1.6.0.0
 
 - Explore Enceladus in Atlas Server and N.I.N.A. Download the Cassini ISS

@@ -68,11 +68,14 @@
                         <Button Content="Import…" Click="OnImportCache" Padding="6,2" Margin="0,0,10,0"/>
                         <CheckBox x:Name="MercuryGrid" Content="Grid" VerticalAlignment="Center"
                                   Click="OnMercuryRelief" Margin="0,0,10,0" ToolTip="Show latitude and longitude lines."/>
-                        <Button Content="Reset options" Click="OnResetOptions" Padding="6,2" Margin="0,0,10,0"/>
+                        <Button x:Name="RasterReset" Content="Reset options" Click="OnResetOptions" Padding="6,2" Margin="0,0,10,0"/>
                         <TextBlock x:Name="MercuryReliefLabel" Text="Terrain relief" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,4,0"/>
                         <CheckBox x:Name="MercuryRelief" IsChecked="True" Visibility="Collapsed" IsEnabled="False" VerticalAlignment="Center"
                                   AutomationProperties.Name="Terrain relief" ToolTip="Shade the map using the installed elevation layer"
                                   Click="OnMercuryRelief" Margin="0,0,10,0"/>
+                        <ComboBox x:Name="IoObservation" AutomationProperties.Name="Tvashtar observation (UTC)" Visibility="Collapsed" Margin="0,0,8,0"
+                                  ToolTip="Centre on Tvashtar and set the UTC date. Only mapped pixels on that date replace the historical mosaic."
+                                  SelectionChanged="OnIoObservation"/>
                         <TextBlock x:Name="MercuryCredit" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="360"/>
                     </WrapPanel>
                     <WrapPanel x:Name="MarsLighting" Visibility="Collapsed" Margin="0,0,0,4"

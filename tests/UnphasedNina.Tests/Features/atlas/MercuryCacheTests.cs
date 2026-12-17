@@ -187,6 +187,7 @@ public sealed class MercuryCacheTests {
                 for (byte i = 0; i < (fault == "tile" ? 31 : 32); i++) {
                     if (id == "photo") {
                         writer.Write(i);
+                        if (bodyId == "io") { writer.Write((byte)80); writer.Write((byte)120); }
                         writer.Write((byte)(fault == "mask" ? 7 : i == 1 ? 0 : 255));
                     } else writer.Write(i == 1 ? float.NaN : i - 100f);
                 }
@@ -203,8 +204,11 @@ public sealed class MercuryCacheTests {
         if (fault == "mixed") archive.CreateEntry("mars-atlas/" + MarsCache.ManifestName);
         Add(MercuryCache.ManifestFor(bodyId), JsonSerializer.SerializeToUtf8Bytes(new {
             body = fault == "body" ? "mars" : bodyId,
-            format = fault == "version" ? "unphased-mercury-cache-v2" : $"unphased-{bodyId}-cache-v1",
-            id = Guid.NewGuid().ToString("N"), label = bodyId == "mercury" ? "MDIS" : "ISS", credits = bodyId == "mercury" ? "MESSENGER" : "Cassini", sources, files,
+            channels = bodyId == "io" ? "RGBA" : null,
+            observations = bodyId == "io" ? Array.Empty<string>() : null,
+            codecs = bodyId == "io" ? new { photo = "deflate" } : null,
+            format = bodyId == "io" ? "unphased-io-cache-v2" : fault == "version" ? "unphased-mercury-cache-v2" : $"unphased-{bodyId}-cache-v1",
+            id = Guid.NewGuid().ToString("N"), label = bodyId == "mercury" ? "MDIS" : "ISS", credits = bodyId == "io" ? "Galileo" : bodyId == "mercury" ? "MESSENGER" : "Cassini", sources, files,
             levels = new[] { new { width = fault == "shape" ? int.MaxValue : 8, height = 4,
                 photo = "photo0.zip", terrain = terrain ? "terrain0.zip" : null } }
         }));

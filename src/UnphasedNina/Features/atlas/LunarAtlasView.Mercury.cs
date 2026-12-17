@@ -16,7 +16,7 @@ public partial class LunarAtlasView {
     internal string MercuryFolder { get; set; } = MercuryCache.InstalledFolder;
     private MercuryCache mercuryCache;
     private bool mercury;
-    // The monochrome raster controls and render queue are shared. Identity, cache
+    // The raster controls and render queue are shared. Identity, cache
     // and saved cameras always follow the registration selected in the dock.
     private string rasterId = "mercury";
     private readonly Dictionary<string, Camera> rasterCameras = new();
@@ -26,7 +26,7 @@ public partial class LunarAtlasView {
     private MercuryView? mercuryShown;
 
     // Orthographic body-fixed frame. Picking uses the last published camera.
-    private readonly record struct MercuryView(Vector3 Axis, Vector3 Up, Vector3 Right, LunarProjection? Photo = null) {
+    private readonly record struct MercuryView(Vector3 Axis, Vector3 Up, Vector3 Right, LunarProjection? Photo = null, bool Io = false) {
         internal static MercuryView From(LunarGlobeView view) {
             var axis = LunarProjection.Direction(view.Latitude, view.Longitude);
             var up = LunarProjection.Direction(view.Latitude + 90, view.Longitude);
@@ -37,6 +37,13 @@ public partial class LunarAtlasView {
 
         internal LunarGlobeView? At(double x, double y, out float light) {
             light = 1;
+            if (Io) {
+                if (!IoGrid.Intersect(Photo?.ViewDirection ?? Axis,
+                    (Photo?.Right ?? Right) * (float)x - (Photo?.Up ?? Up) * (float)y,
+                    out var position, out var surface)) return null;
+                if (Photo is { } observer) light = MarsRenderer.DiskLight(Vector3.Dot(surface, observer.Geometry.Sun));
+                return LunarGlobeView.FromObserver(Vector3.Normalize(position));
+            }
             if (Photo is { } frame) {
                 if (!frame.TryNormalAt((float)x, (float)y, out var normal, out _)) return null;
                 light = MarsRenderer.DiskLight(Vector3.Dot(normal, frame.Geometry.Sun));
@@ -61,24 +68,43 @@ public partial class LunarAtlasView {
         RequestMercury();
     }
 
-    private sealed record MercuryDisplay(byte[] Tone, bool Grid, bool Relief, bool Night);
+    private string SelectedIoDay() {
+        var day = dock.AtlasInstant.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        return (IoObservation.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as string == day ? day : null;
+    }
+
+    private void OnIoObservation(object sender, System.Windows.Controls.SelectionChangedEventArgs e) {
+        if (!mercury || switchingBody || mercuryCache?.Colour != true || IoObservation.Visibility != Visibility.Visible) return;
+        if (IoObservation.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: string day }) {
+            dock.AtlasInstant = DateTimeOffset.Parse(day + (day.StartsWith("1999") ? "T04:47Z" : "T15:03Z"),
+                System.Globalization.CultureInfo.InvariantCulture);
+            SetDisplayMode(new LunarGlobeView(63, 239), false);
+            dock.SetAtlasZoom(12);
+            pan = default;
+        }
+        RequestMercury();
+    }
+
+    private sealed record MercuryDisplay(byte[] Tone, bool Grid, bool Relief, bool Night,
+        LunarPhotoTone.Grade Grade, string Day);
     private MercuryDisplay MercuryOptions() {
         var settings = ViewerDisplaySettings.Resolve(RasterBody.DisplayProfile,
             globe.HasValue ? "globe" : "photo", new Dictionary<string, bool> {
                 ["elevation"] = mercuryCache?.HasTerrain == true
             }, new Dictionary<string, System.Text.Json.JsonElement> {
+                ["Saturation"] = System.Text.Json.JsonSerializer.SerializeToElement(ImageSaturation.Value),
                 ["Contrast"] = System.Text.Json.JsonSerializer.SerializeToElement(ImageContrast.Value),
                 ["Brightness"] = System.Text.Json.JsonSerializer.SerializeToElement(ImageBrightness.Value),
                 ["Grid"] = System.Text.Json.JsonSerializer.SerializeToElement(MercuryGrid.IsChecked == true),
                 ["Relief"] = System.Text.Json.JsonSerializer.SerializeToElement(MercuryRelief.IsChecked == true)
             }).Settings;
         var grade = new LunarPhotoTone.Grade(Math.Pow(2, settings["Brightness"].GetDouble()),
-            settings["Contrast"].GetDouble(), 1);
+            settings["Contrast"].GetDouble(), settings["Saturation"].GetDouble());
         var tone = new byte[256];
         for (int i = 0; i < tone.Length; i++)
             tone[i] = (byte)Math.Clamp(MathF.Round(grade.Apply(new Vector3(i)).X), 0, 255);
         return new(tone, settings["Grid"].GetBoolean(), settings["Relief"].GetBoolean(),
-            dock.AtlasSettings.Scheme == ChartScheme.Night);
+            dock.AtlasSettings.Scheme == ChartScheme.Night, grade, SelectedIoDay());
     }
 
     private bool mercurySettled;
@@ -87,6 +113,8 @@ public partial class LunarAtlasView {
         var old = mercuryCache;
         mercuryCache = null;
         mercuryShown = null;
+        IoObservation.Visibility = Visibility.Collapsed;
+        IoObservation.Items.Clear();
         MercuryCredit.Text = "";
         MercuryRelief.IsEnabled = false;
         MercuryReliefLabel.Visibility = MercuryRelief.Visibility = Visibility.Collapsed;
@@ -117,6 +145,13 @@ public partial class LunarAtlasView {
                         return;
                     }
                     mercuryCache = opened;
+                    if (opened.Days.Any()) {
+                        IoObservation.Items.Add("Io · historical mosaic");
+                        foreach (var day in opened.Days.Order())
+                            IoObservation.Items.Add(new System.Windows.Controls.ComboBoxItem { Tag = day, Content = "Tvashtar · " + day });
+                        IoObservation.SelectedIndex = 0;
+                        IoObservation.Visibility = Visibility.Visible;
+                    }
                     MercuryCredit.Text = $"{opened.Label} · {opened.Credits}";
                     MercuryRelief.IsEnabled = opened.HasTerrain;
                     MercuryReliefLabel.Visibility = MercuryRelief.Visibility =
@@ -148,13 +183,15 @@ public partial class LunarAtlasView {
                 MercuryView camera;
                 if (center is { } fixedView) camera = MercuryView.From(fixedView);
                 else {
-                    var geometry = body.Adapter == "cassini"
+                    var geometry = body.Id == "io" ? LunarAtlasGeometry.CalculateIo(request.Instant, request.Site)
+                        : body.Adapter == "cassini"
                         ? LunarAtlasGeometry.CalculateEnceladus(request.Instant, request.Site)
                         : LunarAtlasGeometry.CalculateMercury(request.Instant, request.Site, out _);
                     var frame = new LunarProjection(geometry with { North = geometry.EquatorialNorth },
                         request.HorizonUp, null, body.RadiusKm);
                     camera = new(default, default, default, frame);
                 }
+                camera = camera with { Io = cache.Colour };
                 return (DrawMercury(cache, camera, request.Viewport.Width, request.Viewport.Height,
                     bounds, display, job.Token), camera);
             }, job.Token);
@@ -169,8 +206,9 @@ public partial class LunarAtlasView {
                     projection = view.Photo;
                     if (projection is { } frame) {
                         var info = LunarAtlasScene.ConsoleReadouts(request.Instant, request.Site,
-                            frame.Geometry, body.Adapter == "cassini" ? CosineKitty.Body.Saturn : CosineKitty.Body.Mercury, az => horizon?.GetAltitude(az) ?? 0);
+                            frame.Geometry, body.Id == "io" ? CosineKitty.Body.Jupiter : body.Adapter == "cassini" ? CosineKitty.Body.Saturn : CosineKitty.Body.Mercury, az => horizon?.GetAltitude(az) ?? 0);
                         dock.SetAtlasConsole(info.Ra, info.Dec, info.Alt, info.Az,
+                            body.Id == "io" ? info.Phase + " · Approximate Jupiter sight line" :
                             body.Adapter == "cassini" ? info.Phase + " · Approximate Saturn sight line" : info.Phase);
                     }
                     Detail.Source = image;
@@ -203,7 +241,15 @@ public partial class LunarAtlasView {
         float[] terrain = relief ? new float[pixels.Length] : null;
         double pitch = crop.Width / width * 180 / Math.PI;
         float[] lighting = view.Photo.HasValue ? new float[pixels.Length] : null;
-        var sampler = new MercuryCache.Sampler(cache, pitch, relief);
+        var sampler = new MercuryCache.Sampler(cache, pitch, relief, display.Day);
+        static uint Pack(Vector3 bgr, bool night) {
+            static uint Channel(float value) => (uint)Math.Clamp(MathF.Round(value), 0, 255);
+            return 0xff000000u | (Channel(bgr.Z) << 16) | (night ? 0u : (Channel(bgr.Y) << 8) | Channel(bgr.X));
+        }
+        uint Adjust(uint pixel, float gain, float offset) {
+            var bgr = new Vector3(pixel & 255, (pixel >> 8) & 255, (pixel >> 16) & 255);
+            return Pack(bgr * gain + new Vector3(offset), night);
+        }
         for (int y = 0; y < height; y++) {
             token.ThrowIfCancellationRequested();
             for (int x = 0; x < width; x++) {
@@ -212,7 +258,9 @@ public partial class LunarAtlasView {
                 var sample = sampler.Read(point.Latitude, point.Longitude);
                 if (!sample.Valid) continue;
                 int i = y * width + x;
-                pixels[i] = 0xff000000u | display.Tone[sample.Intensity] * (night ? 0x10000u : 0x10101u);
+                pixels[i] = cache.Colour
+                    ? Pack(display.Grade.Apply(new Vector3(sample.Blue, sample.Green, sample.Intensity)), night)
+                    : 0xff000000u | display.Tone[sample.Intensity] * (night ? 0x10000u : 0x10101u);
                 if (grid != null) {
                     var half = Math.Min(2, pitch * .6);
                     grid[i] = Math.Abs(Math.IEEERemainder(point.Latitude, 15)) <= half ||
@@ -231,23 +279,20 @@ public partial class LunarAtlasView {
                         pixels[i+1] == 0 || pixels[i-width] == 0 || pixels[i+width] == 0) continue;
                     float slope = terrain[i-1] - terrain[i+1] + terrain[i-width] - terrain[i+width];
                     if (!float.IsFinite(slope)) continue;
-                    var value = (uint)Math.Clamp((int)(pixels[i] >> 16 & 255) + Math.Clamp(slope * .05f, -55, 55), 0, 255);
-                    pixels[i] = 0xff000000u | value * (night ? 0x10000u : 0x10101u);
+                    pixels[i] = Adjust(pixels[i], 1, Math.Clamp(slope * .05f, -55, 55));
                 }
             }
         }
         if (lighting != null) {
             for (int i = 0; i < pixels.Length; i++) {
                 if (pixels[i] == 0) continue;
-                uint value = (uint)Math.Clamp(MathF.Round((pixels[i] >> 16 & 255) * lighting[i]), 0, 255);
-                pixels[i] = 0xff000000u | value * (night ? 0x10000u : 0x10101u);
+                pixels[i] = Adjust(pixels[i], lighting[i], 0);
             }
         }
         if (grid != null) {
             for (int i = 0; i < pixels.Length; i++) {
                 if (!grid[i]) continue;
-                uint value = ((pixels[i] >> 16 & 255) + 230) / 2;
-                pixels[i] = 0xff000000u | value * (night ? 0x10000u : 0x10101u);
+                pixels[i] = Adjust(pixels[i], .5f, 115);
             }
         }
         var image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);

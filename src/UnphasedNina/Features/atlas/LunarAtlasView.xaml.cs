@@ -264,7 +264,11 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void OnDockChanged(object sender, PropertyChangedEventArgs e) {
-            if ((!mercury || !globe.HasValue) && e.PropertyName == nameof(PlannerDockableVM.AtlasInstant)) RequestFrame();
+            if (e.PropertyName == nameof(PlannerDockableVM.AtlasInstant)) {
+                if (mercury && IoObservation.SelectedIndex > 0 && SelectedIoDay() == null)
+                    IoObservation.SelectedIndex = 0;
+                else if (!mercury || !globe.HasValue) RequestFrame();
+            }
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasZoom)) UpdateViewport();
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasFullShadowResolution)) {
                 if (mars) RequestFrame();
@@ -546,7 +550,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void UpdateSaturation() {
-            bool colour = mars || (!mercury && (!IsPhoto || LunarAtlasAssets.HasColourPhoto));
+            bool colour = mars || (mercury && RasterBody.DisplayProfile == "rasterColour") || (!mercury && (!IsPhoto || LunarAtlasAssets.HasColourPhoto));
             ImageSaturation.IsEnabled = colour;
             PhotoSaturation.ToolTip = colour ? null : "This image is monochrome.";
             ImageSaturation.ToolTip = colour ? "Adjust colour strength. At 0% the image is grayscale." : "This image is monochrome.";
@@ -558,7 +562,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 MercuryGrid.IsChecked = false;
                 MercuryRelief.IsChecked = true;
                 ImageBrightness.Value = 0;
-                ImageContrast.Value = 1;
+                ImageContrast.Value = ImageSaturation.Value = 1;
                 SavePlanetDisplay();
                 RequestMercury();
                 return;

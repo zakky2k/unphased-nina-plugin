@@ -330,6 +330,100 @@ public partial class PlannerPanelWiringTests {
         } finally { temp.Delete(true); }
     }
 
+    [Test]
+    public void IoDockRoundTrip() {
+        var temp = Directory.CreateTempSubdirectory("galileo-dock-");
+        try {
+            PluginSettings.Shared?.Dispose();
+            var profiles = ProfilesWithNoSite();
+            using var settings = new PluginSettings(profiles, Path.Combine(temp.FullName, "viewer.json"));
+            settings.Initialize();
+            settings.SiteLatOverride = "51.4773207";
+            settings.SiteLonOverride = "0";
+            var panel = new PlannerDockableVM(profiles, new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object, null, settings);
+            var root = Panel(panel);
+            var atlas = Only<LunarAtlasView>(root);
+            atlas.MercuryFolder = Path.Combine(temp.FullName, "mercury-atlas");
+            var arrow = (Button)root.FindName("AtlasBodyMenu");
+            arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var choices = arrow.ContextMenu.Items.OfType<MenuItem>().Where(item => item.IsCheckable);
+            choices.Single(item => ((TextBlock)((StackPanel)item.Header).Children[0]).Text == "Io Atlas")
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            arrow.ContextMenu.IsOpen = false;
+            host.UpdateLayout();
+            WaitForAtlas(() => atlas.Status.Text.Contains("No Io map"), atlas);
+            string Fixture(string fault = null) => Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.Package(
+                temp.FullName, false, fault, "io");
+            var external = Environment.GetEnvironmentVariable("UNPHASED_IO_ZIP");
+            var zip = external ?? Fixture();
+            var import = atlas.ImportZipAsync(zip, request => AtlasCachePackage.ImportChoice.Replace);
+            WaitForAtlas(() => import.IsCompleted, atlas);
+            Assert.That(import.GetAwaiter().GetResult().RasterId, Is.EqualTo("io"));
+            if (external == null) File.Delete(zip);
+            WaitForAtlas(() => atlas.Detail.Source != null && atlas.CapturePrintJob(true) != null, atlas);
+            Assert.That(panel.AtlasTitle, Is.EqualTo("Io Atlas"));
+            Assert.That(atlas.MercuryCredit.Text, Does.Contain("Galileo"));
+            Assert.That(atlas.MercuryRelief.IsEnabled, Is.EqualTo(external != null));
+            Assert.That(atlas.ImageSaturation.IsEnabled, Is.True);
+            Assert.That(atlas.PhotoSaturation.Visibility, Is.EqualTo(Visibility.Visible));
+            if (external != null) {
+                Assert.That(atlas.IoObservation.Items.Count, Is.EqualTo(3));
+                atlas.IoObservation.SelectedIndex = 1;
+                WaitForAtlas(() => panel.AtlasInstant.UtcDateTime.Date == new DateTime(1999,11,26)
+                    && atlas.CapturePrintJob(true) != null, atlas);
+                panel.AtlasInstant = panel.AtlasInstant.AddDays(1);
+                Assert.That(atlas.IoObservation.SelectedIndex, Is.Zero);
+            }
+            atlas.ImageSaturation.Value = .4;
+            atlas.ImageBrightness.Value = .25;
+            panel.SetAtlasZoom(2);
+            atlas.SwitchBody(false, true);
+            WaitForAtlas(() => atlas.Status.Text.Contains("No Mercury map"), atlas);
+            Assert.That(panel.AtlasTitle, Is.EqualTo("Mercury Atlas"));
+            Assert.That(atlas.ImageBrightness.Value, Is.Zero);
+            atlas.SwitchBody(false, true, "io");
+            WaitForAtlas(() => atlas.Detail.Source != null, atlas);
+            Assert.That(panel.AtlasZoom, Is.EqualTo(2));
+            Assert.That(atlas.ImageBrightness.Value, Is.EqualTo(.25));
+            Assert.That(atlas.ImageSaturation.Value, Is.EqualTo(.4));
+            atlas.RasterReset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.That(atlas.ImageSaturation.Value, Is.EqualTo(1));
+            Assert.That(atlas.ImageBrightness.Value, Is.Zero);
+            Assert.That(panel.AtlasZoom, Is.EqualTo(2));
+            var previous = atlas.Detail.Source;
+            atlas.BeginDrag(new Point(120, 110), true);
+            atlas.MoveDrag(new Point(148, 105));
+            atlas.EndDrag();
+            WaitForAtlas(() => atlas.Detail.Source != previous && atlas.CapturePrintJob() != null, atlas);
+            atlas.DisplayMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var menu = atlas.DisplayMode.ContextMenu;
+            menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Photo"))
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.IsOpen = false;
+            WaitForAtlas(() => panel.AtlasConsolePhase.Contains("Jupiter") && atlas.Detail.Source != null, atlas);
+            Assert.That(atlas.Orientation.IsEnabled, Is.True);
+            var folder = atlas.RasterFolder("io");
+            using var opened = MercuryCache.Open(folder, "io");
+            foreach (var fault in new[] { "body", "mixed", "digest", "mask" })
+                Assert.Throws<InvalidDataException>(() => AtlasCachePackage.Install(Fixture(fault),
+                    temp.FullName, temp.FullName, rasterFolder: atlas.RasterFolder));
+            Assert.That(opened.Colour, Is.True);
+            if (external != null) {
+                var first = new MercuryCache.Sampler(opened, .001, true, "1999-11-26").Read(63, 239);
+                var second = new MercuryCache.Sampler(opened, .001, true, "2000-02-22").Read(63, 239);
+                Assert.That(first.Height, Is.EqualTo(3516));
+                Assert.That(first.Intensity, Is.EqualTo(75));
+                Assert.That(second.Intensity, Is.EqualTo(172));
+                Assert.That(first.Green, Is.EqualTo(first.Intensity));
+            }
+            using var retained = MercuryCache.Open(folder, "io");
+            Assert.That(retained.Id, Is.EqualTo(opened.Id));
+            Assert.That(Directory.Exists(atlas.MercuryFolder), Is.False);
+            panel.ShowPlannerCommand.Execute(null);
+            host.UpdateLayout();
+        } finally { temp.Delete(true); }
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public void MercuryDockOfflineGlobe(bool terrain) {

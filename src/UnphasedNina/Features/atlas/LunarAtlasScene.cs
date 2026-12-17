@@ -85,7 +85,7 @@ internal static class LunarAtlasScene {
         var equator = Astronomy.Equator(body, at, observer, EquatorEpoch.OfDate, Aberration.Corrected);
         var horizon = Astronomy.Horizon(at, observer, equator.ra, equator.dec, Refraction.None);
         string planetPhase = null;
-        if (body is Body.Mercury or Body.Saturn) {
+        if (body is Body.Mercury or Body.Saturn or Body.Jupiter) {
             string visibility = horizon.altitude > (horizonAt?.Invoke(horizon.azimuth) ?? 0) ? "Above" : "Below";
             planetPhase = FormattableString.Invariant($"{geometry.IlluminatedFraction:P1} lit · {visibility} horizon");
         }

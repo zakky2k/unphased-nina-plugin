@@ -22,7 +22,7 @@ public partial class LunarAtlasView {
             var (isMars, isRaster, folder) = body.Adapter switch {
                 "lunar" => (false, false, LunarAtlasAssets.FolderPath),
                 "martian" => (true, false, MarsFolder),
-                "mdis" or "cassini" => (false, true, RasterFolder(body.Id)),
+                _ when body.UsesRasterWorkspace() => (false, true, RasterFolder(body.Id)),
                 _ => throw new InvalidDataException($"Missing Atlas reader for {body.Id}")
             };
             string label = AtlasCachePackage.CacheLabel(folder, isMars, isRaster, body.Id);

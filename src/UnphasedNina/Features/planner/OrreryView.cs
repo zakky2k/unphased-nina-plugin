@@ -122,7 +122,7 @@ public sealed class OrreryView : ContentControl {
                 Dispatcher.BeginInvoke(() => {
                     if (current != browser) return;
                     panel.ShowAtlasCommand.Execute(null);
-                    Atlas.SwitchBody(mars, target.Adapter is "mdis" or "cassini", target.Id);
+                    Atlas.SwitchBody(mars, target.UsesRasterWorkspace(), target.Id);
                     panel.AtlasInstant = DateTimeOffset.FromUnixTimeMilliseconds(utc);
                 });
             };

@@ -23,7 +23,7 @@ internal static class AtlasCachePackage {
         using var archive = ZipFile.OpenRead(zipPath);
         bool mars = archive.GetEntry("mars-atlas/" + MarsCache.ManifestName) != null;
         var rasters = Zakfo.Unphased.Core.AtlasBodies.All.Values
-            .Where(b => b.Adapter is "mdis" or "cassini")
+            .Where(b => b.UsesRasterWorkspace())
             .Where(b => archive.GetEntry(MercuryCache.PrefixFor(b.Id) + MercuryCache.ManifestFor(b.Id)) != null)
             .Select(b => b.Id).ToArray();
         string raster = rasters.FirstOrDefault();
