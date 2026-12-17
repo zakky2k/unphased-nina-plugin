@@ -772,6 +772,31 @@ public partial class PlannerPanelWiringTests {
                 Assert.That(pixel[3], Is.EqualTo(255));
                 return pixel[2];
             }
+            Assert.That(atlas.MercurySolarPanel.Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(atlas.MercurySolar.Value, Is.EqualTo(.7));
+            Assert.That(panel.AtlasTimeControls && !panel.AtlasSkyControls, Is.True);
+            atlas.Options.IsExpanded = true;
+            var options = (ScrollViewer)atlas.Options.Content;
+            foreach (var width in new[] { 304, 240, 200 }) {
+                options.Width = width;
+                host.UpdateLayout();
+                foreach (var slider in new[] { atlas.ImageContrast, atlas.ImageBrightness, atlas.MercurySolar }) {
+                    Assert.That(slider.ActualWidth, Is.GreaterThanOrEqualTo(Math.Min(180, width - 60)), slider.Name);
+                    Assert.That(slider.ActualWidth, Is.LessThanOrEqualTo(width));
+                }
+            }
+            options.ClearValue(FrameworkElement.WidthProperty);
+            atlas.Options.IsExpanded = false;
+            host.UpdateLayout();
+            var night = new DateTimeOffset(2026, 5, 11, 0, 0, 0, TimeSpan.Zero);
+            CheckRedraw(() => panel.AtlasInstant = night);
+            Assert.That(RedAt(.625, .625), Is.EqualTo(5));
+            CheckRedraw(() => atlas.MercurySolar.Value = 1);
+            Assert.That(RedAt(.625, .625), Is.Zero);
+            CheckRedraw(() => panel.AtlasInstant = night.AddDays(-80));
+            Assert.That(RedAt(.625, .625), Is.GreaterThan(13));
+            CheckRedraw(() => atlas.MercurySolar.Value = 0);
+            CheckRedraw(() => panel.AtlasInstant = utc);
             // The 8 by 4 fixture numbers cells from north to south, starting at 0 east.
             Assert.That(RedAt(.625, .375), Is.EqualTo(8));
             Assert.That(RedAt(.375, .375), Is.EqualTo(15));
@@ -783,7 +808,7 @@ public partial class PlannerPanelWiringTests {
             Assert.That(atlas.ImageSaturation.IsEnabled, Is.False);
             Assert.That(atlas.ImageSaturation.ToolTip.ToString(), Does.Contain("monochrome"));
             Assert.That(atlas.ImageBrightness.IsEnabled && atlas.ImageContrast.IsEnabled, Is.True);
-            Assert.That(atlas.ImageBrightness.TickFrequency, Is.EqualTo(.05));
+            Assert.That(atlas.ImageBrightness.TickFrequency, Is.EqualTo(.01));
             var moonContrast = settings.AtlasPhotoContrast;
             void CheckRedraw(Action change) {
                 var old = atlas.Detail.Source;
@@ -792,6 +817,22 @@ public partial class PlannerPanelWiringTests {
                     atlas.CapturePrintJob() != null, atlas);
                 original = (BitmapSource)atlas.Detail.Source;
             }
+            var editor = (StackPanel)((WrapPanel)atlas.PhotoBrightness.Children[0]).Children[1];
+            var percent = (TextBox)editor.Children[1];
+            CheckRedraw(() => ((Button)editor.Children[3]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
+            Assert.That(percent.Text, Is.EqualTo("1"));
+            Assert.That(atlas.ImageBrightness.Value, Is.EqualTo(.01));
+            void EnterPercent(string text, System.Windows.Input.Key key) {
+                percent.Text = text;
+                percent.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                    PresentationSource.FromVisual(root), 0, key) { RoutedEvent = UIElement.PreviewKeyDownEvent });
+            }
+            CheckRedraw(() => EnterPercent("2", System.Windows.Input.Key.Enter));
+            EnterPercent("101", System.Windows.Input.Key.Enter);
+            Assert.That(percent.Text, Is.EqualTo("2"));
+            EnterPercent("20", System.Windows.Input.Key.Escape);
+            Assert.That(atlas.ImageBrightness.Value, Is.EqualTo(.02));
+            Assert.That(percent.Text, Is.EqualTo("2"));
             CheckRedraw(() => atlas.ImageBrightness.Value = 1);
             Assert.That(RedAt(.625, .625), Is.EqualTo(30));
             CheckRedraw(() => atlas.ImageContrast.Value = 1.5);
@@ -804,6 +845,8 @@ public partial class PlannerPanelWiringTests {
             });
             Assert.That(RedAt(.5, .5), Is.GreaterThan(100));
             CheckRedraw(() => atlas.ResetAtlasOptions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
+            Assert.That(atlas.MercurySolar.Value, Is.EqualTo(.7));
+            CheckRedraw(() => atlas.MercurySolar.Value = 0);
             Assert.That(RedAt(.625, .625), Is.EqualTo(16));
             Assert.That(atlas.MercuryGrid.IsChecked, Is.False);
             if (Environment.GetEnvironmentVariable("UNPHASED_MERCURY_EVIDENCE") is { Length: > 0 } output) {
@@ -828,6 +871,7 @@ public partial class PlannerPanelWiringTests {
             atlas.SwitchBody(false, true);
             WaitForAtlas(() => atlas.Detail.Source != null, atlas);
             Assert.That(panel.AtlasZoom, Is.EqualTo(2));
+            Assert.That(atlas.MercurySolar.Value, Is.Zero);
             Assert.That(panel.AtlasInstant, Is.EqualTo(utc));
             void SelectOption(Button button, string name) {
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -844,6 +888,7 @@ public partial class PlannerPanelWiringTests {
             panel.AtlasInstant = new DateTimeOffset(2026, 12, 13, 0, 0, 0, TimeSpan.Zero);
             WaitForAtlas(() => atlas.Detail.Source != null && panel.AtlasConsolePhase.Contains($"{95.6:0.0}"), atlas);
             Assert.That(panel.AtlasSkyControls && atlas.Orientation.IsEnabled, Is.True);
+            Assert.That(atlas.MercurySolarPanel.Visibility, Is.EqualTo(Visibility.Collapsed));
             CheckRedraw(() => atlas.ImageBrightness.Value = .25);
             using (var restored = new PluginSettings(profiles, viewerPath)) {
                 restored.Initialize();
@@ -858,6 +903,7 @@ public partial class PlannerPanelWiringTests {
             WaitForAtlas(() => panel.AtlasConsolePhase.Contains($"{3.4:0.0}"), atlas);
             SelectOption(atlas.DisplayMode, "Globe");
             Assert.That(atlas.Orientation.IsEnabled, Is.False);
+            Assert.That(atlas.MercurySolarPanel.Visibility, Is.EqualTo(Visibility.Visible));
             panel.ShowPlannerCommand.Execute(null);
             host.UpdateLayout();
         } finally { temp.Delete(true); }
@@ -879,6 +925,8 @@ public partial class PlannerPanelWiringTests {
         panel.AtlasInstant = new DateTimeOffset(2026, 12, 13, 6, 0, 0, TimeSpan.Zero);
         WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
         double moonStrength = atlas.ShadowLevel.Value;
+        atlas.ImageBrightness.Value = .02;
+        Assert.That(settings.ViewerPreferences("moon")["Brightness"].GetDouble(), Is.EqualTo(.02));
         Assert.That(panel.AtlasTitle, Is.EqualTo("Lunar Atlas"));
         panel.SetAtlasZoom(3);
         string moon = panel.AtlasConsoleRa;
@@ -886,6 +934,7 @@ public partial class PlannerPanelWiringTests {
         WaitForAtlas(() => atlas.Detail.Source != null && panel.AtlasConsolePhase.Contains("MSD"), atlas);
         Assert.That(panel.AtlasZoom, Is.EqualTo(1));
         Assert.That(panel.AtlasConsoleRa, Is.Not.EqualTo(moon));
+        Assert.That(atlas.ImageBrightness.Value, Is.Zero);
         Assert.That(atlas.MarsTiles.IsEnabled, Is.False);
         Assert.That(atlas.Map.Targets, Is.Empty);
         var utc = panel.AtlasInstant;

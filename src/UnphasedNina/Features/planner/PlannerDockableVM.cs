@@ -272,9 +272,11 @@ namespace Zakfo.Unphased.Features.planner {
         private string rasterId = "mercury";
         private string RasterName => Zakfo.Unphased.Core.AtlasBodies.All[rasterId].Name;
         public bool AtlasSkyControls => !mercurySelected || mercuryPhoto;
+        public bool AtlasTimeControls => AtlasSkyControls || rasterId == "mercury";
         private bool mercuryPhoto;
         internal void SetMercuryPhoto(bool photo) {
             mercuryPhoto = photo;
+            RaisePropertyChanged(nameof(AtlasTimeControls));
             RaisePropertyChanged(nameof(AtlasSkyControls));
         }
         public string AtlasTitle => Zakfo.Unphased.Core.AtlasBodies.All[mercurySelected ? rasterId : marsSelected ? "mars" : "moon"].Title;
@@ -282,6 +284,7 @@ namespace Zakfo.Unphased.Features.planner {
         internal void SelectAtlasBody(bool mars, bool mercury, string raster = "mercury") {
             rasterId = raster;
             mercurySelected = mercury;
+            RaisePropertyChanged(nameof(AtlasTimeControls));
             RaisePropertyChanged(nameof(AtlasSkyControls));
             marsSelected = mars;
             RaisePropertyChanged(nameof(AtlasTitle));

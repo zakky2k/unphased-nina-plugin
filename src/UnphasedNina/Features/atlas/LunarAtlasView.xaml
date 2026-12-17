@@ -265,28 +265,26 @@
                                     </TextBlock.Style>
                                 </TextBlock>
                             </StackPanel>
-                            <StackPanel x:Name="PhotoContrast" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
-                                <TextBlock Text="Contrast" VerticalAlignment="Center" Margin="0,0,4,0"
-                                           Foreground="{DynamicResource PrimaryBrush}"/>
-                                <Slider x:Name="ImageContrast" Width="76" Minimum="0.5" Maximum="1.5" Value="{x:Static atlas:LunarAtlasView.DefaultPhotoContrast}" Margin="0,0,4,0"
-                                        VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.05"
-                                        SmallChange="0.05" LargeChange="0.05" ValueChanged="OnContrastChanged"
-                                        AutomationProperties.Name="Photo contrast"
-                                        ToolTip="Stretches the photo tones in 5% steps around mid grey, redrawn live while dragging: below 100% the surface looks flatter, above 100% bright and dark areas separate more. The 2025 16-bit mosaic is already auto-balanced to match the 2019 mosaic, so use this to taste. Names, outlines and terrain shading are not affected."/>
-                                <TextBlock VerticalAlignment="Center" Width="34"
-                                           Foreground="{DynamicResource PrimaryBrush}"
-                                           Text="{Binding Value, ElementName=ImageContrast, StringFormat={}{0:P0}}"/>
+                            <StackPanel x:Name="MercurySolarPanel" VerticalAlignment="Center" Visibility="Collapsed"
+                                        Width="204" MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}" Margin="0,2">
+                                <Slider x:Name="MercurySolar" Minimum="0" Maximum="1" Value="0.7" Margin="4,0"
+                                        IsSnapToTickEnabled="True" TickFrequency="0.01" SmallChange="0.01" LargeChange="0.05"
+                                        ValueChanged="OnContrastChanged" AutomationProperties.Name="Solar lighting"
+                                        ToolTip="Simulate sunlight at the selected time. Set to 0% for the original mosaic lighting."/>
                             </StackPanel>
-                            <StackPanel x:Name="PhotoBrightness" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
-                                <TextBlock Text="Brightness" VerticalAlignment="Center" Margin="0,0,4,0"
-                                           Foreground="{DynamicResource PrimaryBrush}"/>
-                                <Slider x:Name="ImageBrightness" Width="76" Minimum="-1" Maximum="1" Value="0" Margin="0,0,4,0"
-                                        VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.05"
-                                        SmallChange="0.05" LargeChange="0.1" ValueChanged="OnContrastChanged"
-                                        AutomationProperties.Name="Photo brightness"
-                                        ToolTip="Brighten or darken the displayed photo while preserving room for highlights."/>
-                                <TextBlock VerticalAlignment="Center" Width="34" Foreground="{DynamicResource PrimaryBrush}"
-                                           Text="{Binding Value, ElementName=ImageBrightness, StringFormat={}{0:P0}}"/>
+                            <StackPanel x:Name="PhotoContrast" VerticalAlignment="Center" Visibility="Collapsed"
+                                        Width="204" MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}" Margin="0,2">
+                                <Slider x:Name="ImageContrast" Minimum="0.5" Maximum="1.5" Value="{x:Static atlas:LunarAtlasView.DefaultPhotoContrast}" Margin="4,0"
+                                        IsSnapToTickEnabled="True" TickFrequency="0.01" SmallChange="0.01" LargeChange="0.05"
+                                        ValueChanged="OnContrastChanged" AutomationProperties.Name="Contrast"
+                                        ToolTip="Stretch tones around mid-grey. Neutral at 100%."/>
+                            </StackPanel>
+                            <StackPanel x:Name="PhotoBrightness" VerticalAlignment="Center" Visibility="Collapsed"
+                                        Width="204" MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}" Margin="0,2">
+                                <Slider x:Name="ImageBrightness" Minimum="-1" Maximum="1" Value="0" Margin="4,0"
+                                        IsSnapToTickEnabled="True" TickFrequency="0.01" SmallChange="0.01" LargeChange="0.05"
+                                        ValueChanged="OnContrastChanged" AutomationProperties.Name="Brightness"
+                                        ToolTip="Brighten or darken the displayed photo. Neutral at 0%."/>
                             </StackPanel>
                             <StackPanel x:Name="PhotoSaturation" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
                                 <TextBlock Text="Saturation" VerticalAlignment="Center" Margin="0,0,4,0"

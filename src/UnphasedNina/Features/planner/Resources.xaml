@@ -239,7 +239,7 @@
                                 <MultiDataTrigger>
                                     <MultiDataTrigger.Conditions>
                                         <Condition Binding="{Binding IsAtlasActive}" Value="True"/>
-                                        <Condition Binding="{Binding AtlasSkyControls}" Value="False"/>
+                                        <Condition Binding="{Binding AtlasTimeControls}" Value="False"/>
                                     </MultiDataTrigger.Conditions>
                                     <Setter Property="Visibility" Value="Collapsed"/>
                                 </MultiDataTrigger>
@@ -355,7 +355,7 @@
                                 <MultiDataTrigger>
                                     <MultiDataTrigger.Conditions>
                                         <Condition Binding="{Binding IsAtlasActive}" Value="True"/>
-                                        <Condition Binding="{Binding AtlasSkyControls}" Value="False"/>
+                                        <Condition Binding="{Binding AtlasTimeControls}" Value="False"/>
                                     </MultiDataTrigger.Conditions>
                                     <Setter Property="Visibility" Value="Collapsed"/>
                                 </MultiDataTrigger>

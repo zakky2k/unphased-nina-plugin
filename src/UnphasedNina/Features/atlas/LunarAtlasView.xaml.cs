@@ -97,6 +97,9 @@ namespace Zakfo.Unphased.Features.atlas {
 
         public LunarAtlasView() {
             InitializeComponent();
+            AddPercentEditor(PhotoContrast, ImageContrast);
+            AddPercentEditor(PhotoBrightness, ImageBrightness);
+            AddPercentEditor(MercurySolarPanel, MercurySolar);
             // ElementName bindings inside the Options group follow its new parent.
             // Keep a local scope for the width and readout bindings when it's hosted there.
             var optionsScope = new NameScope();
@@ -165,6 +168,9 @@ namespace Zakfo.Unphased.Features.atlas {
                 FeatureDetail.Value = dock.AtlasSettings.AtlasOverlayDetail;
                 ShadowLevel.Value = dock.AtlasSettings.AtlasShadowIntensity;
                 ImageContrast.Value = dock.AtlasSettings.AtlasPhotoContrast;
+                var saved = dock.AtlasSettings.ViewerPreferences("moon");
+                ImageBrightness.Value = ViewerDisplaySettings.Resolve("moon", "photo",
+                    new Dictionary<string, bool>(), saved).Settings["Brightness"].GetDouble();
             }
             UpdateOverlays();
             ObserveAstrometry();
@@ -267,7 +273,7 @@ namespace Zakfo.Unphased.Features.atlas {
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasInstant)) {
                 if (mercury && IoObservation.SelectedIndex > 0 && SelectedIoDay() == null)
                     IoObservation.SelectedIndex = 0;
-                else if (!mercury || !globe.HasValue || rasterId == "saturn") RequestFrame();
+                else if (!mercury || !globe.HasValue || rasterId is "saturn" or "mercury") RequestFrame();
             }
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasZoom)) UpdateViewport();
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasFullShadowResolution)) {
@@ -548,6 +554,8 @@ namespace Zakfo.Unphased.Features.atlas {
             Orientation.IsEnabled = !view.HasValue;
             PhotoPassthrough.Visibility = IsPhoto && !mars && !mercury ? Visibility.Visible : Visibility.Collapsed;
             UpdateSaturation();
+            MercurySolarPanel.Visibility = mercury && rasterId == "mercury" && view.HasValue
+                ? Visibility.Visible : Visibility.Collapsed;
             PhotoContrast.Visibility = PhotoBrightness.Visibility = PhotoSaturation.Visibility =
                 (IsPhoto || mercury) ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
             UpdateZoomCap();
@@ -567,6 +575,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (rasterId == "saturn") SetSaturnOptions();
                 MercuryGrid.IsChecked = false;
                 MercuryRelief.IsChecked = true;
+                if (rasterId == "mercury") MercurySolar.Value = .7;
                 ImageBrightness.Value = 0;
                 ImageContrast.Value = ImageSaturation.Value = 1;
                 SavePlanetDisplay();
@@ -1037,6 +1046,57 @@ namespace Zakfo.Unphased.Features.atlas {
             return (mask, RenderedRaster(visible, crop), false);
         }
 
+        // The slider remains the source of truth for rendering, persistence and reset.
+        private static void AddPercentEditor(StackPanel host, Slider slider) {
+            var title = System.Windows.Automation.AutomationProperties.GetName(slider);
+            var row = new WrapPanel { Margin = new Thickness(4, 0, 4, 0) };
+            row.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "PrimaryBrush");
+            var editor = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            var entry = new TextBox { MinWidth = 43, Padding = new Thickness(2), TextAlignment = TextAlignment.Right,
+                VerticalContentAlignment = VerticalAlignment.Center };
+            System.Windows.Automation.AutomationProperties.SetName(entry, title + " percent");
+            void Sync() => entry.Text = Math.Round(slider.Value * 100).ToString(CultureInfo.CurrentCulture);
+            void Commit() {
+                if (int.TryParse(entry.Text, out int percent) && percent >= slider.Minimum * 100 && percent <= slider.Maximum * 100)
+                    slider.Value = percent / 100d;
+                Sync();
+            }
+            void Step(int delta) {
+                slider.Value = Math.Clamp((Math.Round(slider.Value * 100) + delta) / 100, slider.Minimum, slider.Maximum);
+                Sync();
+            }
+            Button Change(int delta) {
+                var button = new Button { Content = delta < 0 ? "−" : "+", MinWidth = 23, Padding = new Thickness(2) };
+                System.Windows.Automation.AutomationProperties.SetName(button,
+                    (delta < 0 ? "Decrease " : "Increase ") + title + " by one percentage point");
+                button.Click += (_, _) => Step(delta);
+                return button;
+            }
+            entry.LostKeyboardFocus += (_, _) => Commit();
+            entry.PreviewKeyDown += (_, e) => {
+                switch (e.Key) {
+                    case Key.Enter: Commit(); break;
+                    case Key.Escape: Sync(); break;
+                    case Key.Up: Step(1); break;
+                    case Key.Down: Step(-1); break;
+                    case Key.PageUp: Step(5); break;
+                    case Key.PageDown: Step(-5); break;
+                    default: return;
+                }
+                e.Handled = true;
+            };
+            slider.ValueChanged += (_, _) => Sync();
+            Sync();
+            editor.Children.Add(Change(-1));
+            editor.Children.Add(entry);
+            editor.Children.Add(new TextBlock { Text = "%", VerticalAlignment = VerticalAlignment.Center });
+            editor.Children.Add(Change(1));
+            row.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 4, 0) });
+            row.Children.Add(editor);
+            host.Children.Insert(0, row);
+        }
+
         private void OnContrastChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
             if (switchingBody) return;
             if (mercury || mars) {
@@ -1046,6 +1106,16 @@ namespace Zakfo.Unphased.Features.atlas {
                 return;
             }
             if (dock != null && sender == ImageContrast) dock.AtlasSettings.AtlasPhotoContrast = ImageContrast.Value;
+            if (dock != null && sender == ImageBrightness) {
+                var saved = dock.AtlasSettings.ViewerPreferences("moon");
+                if (!saved.TryGetValue("Brightness", out var current) || current.ValueKind != System.Text.Json.JsonValueKind.Number
+                    || !current.TryGetDouble(out var value)
+                    || value != ImageBrightness.Value) {
+                    var updated = saved.ToDictionary(item => item.Key, item => (object)item.Value);
+                    updated["Brightness"] = ImageBrightness.Value;
+                    dock.AtlasSettings.SaveViewerPreferences("moon", updated);
+                }
+            }
             if (dock == null || !IsPhoto || displayed is not { Photo: true } || projection == null) return;
             imagePending?.Cancel();
             detailPending?.Cancel();

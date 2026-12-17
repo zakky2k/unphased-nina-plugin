@@ -27,7 +27,7 @@ public partial class LunarAtlasView {
 
     // Orthographic body-fixed frame. Picking uses the last published camera.
     private readonly record struct MercuryView(Vector3 Axis, Vector3 Up, Vector3 Right, LunarProjection? Photo = null, bool Io = false, bool Jupiter = false,
-        SaturnCamera Saturn = null, bool Source = false, bool Rings = false) {
+        SaturnCamera Saturn = null, bool Source = false, bool Rings = false, Vector3? Sun = null, float Strength = 0) {
         internal static MercuryView From(LunarGlobeView view) {
             var axis = LunarProjection.Direction(view.Latitude, view.Longitude);
             var up = LunarProjection.Direction(view.Latitude + 90, view.Longitude);
@@ -58,8 +58,11 @@ public partial class LunarAtlasView {
                 return LunarGlobeView.FromObserver(normal);
             }
             double remaining = 1 - x * x - y * y;
-            return remaining < 0 ? null : LunarGlobeView.FromObserver(
-                Axis * (float)Math.Sqrt(remaining) + Right * (float)x - Up * (float)y);
+            if (remaining < 0) return null;
+            var point = Axis * (float)Math.Sqrt(remaining) + Right * (float)x - Up * (float)y;
+            if (Sun is { } sun)
+                light = 1 + Strength * (MarsRenderer.DiskLight(Vector3.Dot(point, sun)) - 1);
+            return LunarGlobeView.FromObserver(point);
         }
     }
 
@@ -279,6 +282,7 @@ public partial class LunarAtlasView {
                 return;
             }
             var display = MercuryOptions();
+            float strength = body.Id == "mercury" && center.HasValue ? (float)MercurySolar.Value : 0;
             var bounds = raster.Bounds;
             double scale = PlanetRasterScale(GlobePreview, raster.Width, raster.Height);
             var request = new ViewerRenderRequest(Guid.NewGuid().ToString("N"), body.Id, cache.Id,
@@ -291,7 +295,13 @@ public partial class LunarAtlasView {
             var (image, view) = await renders.RunAsync(() => {
                 MercuryView camera;
                 if (cache.Saturn) camera = SaturnView(request, center, display.Saturn, body.RadiusKm);
-                else if (center is { } fixedView) camera = MercuryView.From(fixedView);
+                else if (center is { } fixedView) {
+                    camera = MercuryView.From(fixedView);
+                    if (strength > 0) camera = camera with {
+                        Sun = LunarAtlasGeometry.CalculateMercury(request.Instant, default, out _, globe: true).Sun,
+                        Strength = strength
+                    };
+                }
                 else {
                     var geometry = cache.Venus ? LunarAtlasGeometry.CalculateVenus(request.Instant,request.Site)
                         : cache.Jupiter ? LunarAtlasGeometry.CalculateJupiter(request.Instant, request.Site)
@@ -359,7 +369,7 @@ public partial class LunarAtlasView {
         bool[] grid = display.Grid ? new bool[pixels.Length] : null;
         float[] terrain = relief ? new float[pixels.Length] : null;
         double pitch = crop.Width / width * 180 / Math.PI;
-        float[] lighting = view.Photo.HasValue ? new float[pixels.Length] : null;
+        float[] lighting = view.Photo.HasValue || view.Sun.HasValue ? new float[pixels.Length] : null;
         var sampler = new MercuryCache.Sampler(cache, pitch, relief, display.Day, display.Band);
         static uint Pack(Vector3 bgr, bool night) {
             static uint Channel(float value) => (uint)Math.Clamp(MathF.Round(value), 0, 255);

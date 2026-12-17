@@ -40,6 +40,7 @@ public partial class LunarAtlasView {
             ["Saturation"] = ImageSaturation.Value
         };
         if (mercury) {
+            if (rasterId == "mercury") values["SolarLighting"] = MercurySolar.Value;
             if (rasterId == "ganymede" && SelectedBand != null) values["GanymedeBand"] = SelectedBand;
             if (rasterId == "europa" && SelectedBand != null) values["EuropaSite"] = SelectedBand;
             if (rasterId == "venus" && SelectedBand != null) values["RadarBand"] = SelectedBand;
@@ -77,6 +78,7 @@ public partial class LunarAtlasView {
                     ? item.ValueKind == System.Text.Json.JsonValueKind.True : fallback;
                 SetSaturnOptions(Flag("Rings"), Flag("RingShadow"), Flag("PlanetShadow"), Flag("Fill"), Flag("SourceMap", false));
             }
+            if (key == "mercury") MercurySolar.Value = display.Settings["SolarLighting"].GetDouble();
             MercuryGrid.IsChecked = display.Settings["Grid"].GetBoolean();
             MercuryRelief.IsChecked = display.Settings["Relief"].GetBoolean();
         } else {
