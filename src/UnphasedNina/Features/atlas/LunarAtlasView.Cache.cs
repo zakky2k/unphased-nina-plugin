@@ -12,21 +12,23 @@ namespace Zakfo.Unphased.Features.atlas;
 
 public partial class LunarAtlasView {
     private bool changingCache;
+    private string ActiveBodyId => mercury ? rasterId : mars ? "mars" : "moon";
+    private static string BodyName(string id) => Zakfo.Unphased.Core.AtlasBodies.All[id].Name;
 
     internal void OpenBodyMenu(Button button) {
         if (changingCache) return;
         var menu = new ContextMenu();
         foreach (var body in Zakfo.Unphased.Core.AtlasBodies.All.Values) {
-            var (isMars, isMercury, folder) = body.Adapter switch {
+            var (isMars, isRaster, folder) = body.Adapter switch {
                 "lunar" => (false, false, LunarAtlasAssets.FolderPath),
                 "martian" => (true, false, MarsFolder),
-                "mdis" => (false, true, MercuryFolder),
+                "mdis" or "cassini" => (false, true, RasterFolder(body.Id)),
                 _ => throw new InvalidDataException($"Missing Atlas reader for {body.Id}")
             };
-            string label = AtlasCachePackage.CacheLabel(folder, isMars, isMercury);
-            var row = MenuAction(body.Title, label, () => ShowBody(isMars, isMercury));
+            string label = AtlasCachePackage.CacheLabel(folder, isMars, isRaster, body.Id);
+            var row = MenuAction(body.Title, label, () => ShowBody(isMars, isRaster, body.Id));
             row.IsCheckable = true;
-            row.IsChecked = mars == isMars && mercury == isMercury;
+            row.IsChecked = mars == isMars && mercury == isRaster && (!isRaster || rasterId == body.Id);
             System.Windows.Automation.AutomationProperties.SetName(row, $"{body.Title}, {label}");
             var header = new StackPanel { MaxWidth = 300, Margin = new Thickness(0, 3, 0, 3) };
             header.Children.Add(new TextBlock { Text = body.Title, FontWeight = FontWeights.SemiBold });
@@ -41,11 +43,11 @@ public partial class LunarAtlasView {
         OpenMenu(button, menu);
     }
 
-    private void ShowBody(bool next, bool nextMercury) {
+    private void ShowBody(bool next, bool nextRaster, string id) {
         if (changingCache || DataContext is not PlannerDockableVM panel) return;
         panel.ShowAtlasCommand.Execute(null);
         Connect();
-        SwitchBody(next, nextMercury);
+        SwitchBody(next, nextRaster, nextRaster ? id : "mercury");
     }
 
     private static string SizeLabel(long bytes) => bytes switch {
@@ -55,7 +57,7 @@ public partial class LunarAtlasView {
     };
 
     private AtlasCachePackage.ImportChoice ConfirmImport(Window owner, AtlasCachePackage.ImportRequest request) {
-        bool switching = mars != request.Mars || mercury != request.Mercury;
+        bool switching = ActiveBodyId != request.BodyId;
         if (!switching && request.PreviousBytes == null) return AtlasCachePackage.ImportChoice.Replace;
         var dialog = CreateImportDialog(owner, request, out var keep);
         if (dialog.ShowDialog() != true) return AtlasCachePackage.ImportChoice.Cancel;
@@ -63,9 +65,9 @@ public partial class LunarAtlasView {
     }
 
     internal Window CreateImportDialog(Window owner, AtlasCachePackage.ImportRequest request, out CheckBox keep) {
-        bool switching = mars != request.Mars || mercury != request.Mercury;
-        string body = request.Mercury ? "Mercury" : request.Mars ? "Mars" : "Moon";
-        string current = mercury ? "Mercury" : mars ? "Mars" : "the Moon";
+        bool switching = ActiveBodyId != request.BodyId;
+        string body = BodyName(request.BodyId);
+        string current = mercury ? RasterBody.Name : mars ? "Mars" : "the Moon";
         var dialog = new Window {
             Owner = owner, Title = $"Import {body} cache?", ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
@@ -121,7 +123,7 @@ public partial class LunarAtlasView {
             return;
         }
         if (result == null) return;
-        string message = $"“{result.Label}” is now the active {(result.Mercury ? "Mercury" : result.Mars ? "Mars" : "Moon")} cache.";
+        string message = $"“{result.Label}” is now the active {BodyName(result.BodyId)} cache.";
         if (result.PreviousCache != null)
             message += $"\n\nThe previous cache was saved at:\n{result.PreviousCache}";
         if (result.CleanupWarning != null) message += "\n\n" + result.CleanupWarning;
@@ -143,11 +145,11 @@ public partial class LunarAtlasView {
         AtlasCachePackage.Result result = null;
         try {
             result = await ChangeCache(() => AtlasCachePackage.Install(zipPath, LunarAtlasAssets.InstalledFolder,
-                marsFolder, progress, request => Dispatcher.Invoke(() => confirm(request)), MercuryFolder));
+                marsFolder, progress, request => Dispatcher.Invoke(() => confirm(request)), MercuryFolder, RasterFolder));
         } finally {
             await Dispatcher.InvokeAsync(() => {
                 EndCacheChange(refreshCache: result != null);
-                if (result != null) ShowBody(result.Mars, result.Mercury);
+                if (result != null) ShowBody(result.Mars, result.RasterId != null, result.RasterId);
             });
         }
         return result;

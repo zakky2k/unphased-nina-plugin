@@ -42,18 +42,19 @@ namespace Zakfo.Unphased.Features.atlas {
                 Detail.Source is not BitmapSource image || detailPlacement is not { } placement) return null;
             var bounds = fullDisk ? new Rect(-1, -1, 2, 2) : placement.Item1;
             var display = MercuryOptions();
-            var folder = MercuryFolder;
+            var body = RasterBody;
+            var folder = RasterFolder(body.Id);
             var id = mercuryCache.Id;
             var details = new[] { MercuryCredit.Text, camera.Photo.HasValue ?
                 dock.AtlasInstant.ToUniversalTime().ToString("u") : "Globe" };
             BitmapSource Picture(CancellationToken token) {
                 if (!fullDisk) return image;
-                using var cache = MercuryCache.Open(folder);
-                if (cache.Id != id) throw new InvalidOperationException("The selected Mercury map changed.");
+                using var cache = MercuryCache.Open(folder, body.Id);
+                if (cache.Id != id) throw new InvalidOperationException("The selected map changed.");
                 return DrawMercury(cache, camera, 1200, 1200, bounds, display, token);
             }
             ChartPrintPage Page(PrintOptions options, BitmapSource source) =>
-                new("Mercury Atlas", details, [], (dc, box) => {
+                new(body.Title, details, [], (dc, box) => {
                     double scale = Math.Min(box.Width / bounds.Width, box.Height / bounds.Height);
                     double w = bounds.Width * scale, h = bounds.Height * scale;
                     dc.DrawImage(PrintPicture.Lighten(source, options.Level),

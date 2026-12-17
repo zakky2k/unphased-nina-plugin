@@ -46,7 +46,7 @@ public sealed class OrreryVM : BaseINPC {
     public string EarthLabel => State?.View == "observer" ? "Leave Earth view" : "From Earth";
     public string SizeLabel => $"{Math.Pow(2, Size / 4):0.00}×";
     public string AtlasLabel => "Switch to Atlas · " + State?.Selected;
-    public bool HasAtlas => State?.Selected is "Moon" or "Mars";
+    public bool HasAtlas => Core.AtlasBodies.All.Values.Any(b => b.Name == State?.Selected);
     public string Readout => string.Join("  ·  ", new[] {
         Size > 0 ? $"Disks enlarged {SizeLabel}" : "Disks to scale · Tiny bodies marked", State?.Status, State?.Readout, State?.Site, State?.Message }
         .Where(x => !string.IsNullOrEmpty(x)));

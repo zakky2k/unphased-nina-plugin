@@ -16,7 +16,13 @@ public partial class LunarAtlasView {
     internal string MercuryFolder { get; set; } = MercuryCache.InstalledFolder;
     private MercuryCache mercuryCache;
     private bool mercury;
-    private Camera mercuryCamera;
+    // The monochrome raster controls and render queue are shared. Identity, cache
+    // and saved cameras always follow the registration selected in the dock.
+    private string rasterId = "mercury";
+    private readonly Dictionary<string, Camera> rasterCameras = new();
+    private Zakfo.Unphased.Core.AtlasBody RasterBody => AtlasBodies.All[rasterId];
+    internal string RasterFolder(string id) => id == "mercury" ? MercuryFolder :
+        Path.Combine(Path.GetDirectoryName(MercuryFolder)!, id + "-atlas");
     private MercuryView? mercuryShown;
 
     // Orthographic body-fixed frame. Picking uses the last published camera.
@@ -57,7 +63,7 @@ public partial class LunarAtlasView {
 
     private sealed record MercuryDisplay(byte[] Tone, bool Grid, bool Relief, bool Night);
     private MercuryDisplay MercuryOptions() {
-        var settings = ViewerDisplaySettings.Resolve(AtlasBodies.All["mercury"].DisplayProfile,
+        var settings = ViewerDisplaySettings.Resolve(RasterBody.DisplayProfile,
             globe.HasValue ? "globe" : "photo", new Dictionary<string, bool> {
                 ["elevation"] = mercuryCache?.HasTerrain == true
             }, new Dictionary<string, System.Text.Json.JsonElement> {
@@ -95,18 +101,19 @@ public partial class LunarAtlasView {
         pending?.Cancel();
         using var job = new CancellationTokenSource();
         pending = job;
-        var folder = MercuryFolder;
+        var body = RasterBody;
+        var folder = RasterFolder(body.Id);
         var cache = mercuryCache;
         try {
             if (cache == null) {
                 ClearDetail();
-                Status.Text = "Opening Mercury…";
-                var opened = await renders.RunAsync(() => File.Exists(Path.Combine(folder, MercuryCache.ManifestName))
-                    ? MercuryCache.Open(folder) : null, job.Token);
+                Status.Text = $"Opening {body.Name}…";
+                var opened = await renders.RunAsync(() => File.Exists(Path.Combine(folder, MercuryCache.ManifestFor(body.Id)))
+                    ? MercuryCache.Open(folder, body.Id) : null, job.Token);
                 await PublishOnUi(() => {
                     if (pending != job || job.IsCancellationRequested) { opened?.Dispose(); return; }
                     if (opened == null) {
-                        Status.Text = "No Mercury map installed. Choose Import… in Atlas options to open a Mercury ZIP.";
+                        Status.Text = $"No {body.Name} map installed. Choose Import… in Atlas options to open a {body.Name} ZIP.";
                         return;
                     }
                     mercuryCache = opened;
@@ -130,7 +137,7 @@ public partial class LunarAtlasView {
             var display = MercuryOptions();
             var bounds = raster.Bounds;
             double scale = PlanetRasterScale(GlobePreview, raster.Width, raster.Height);
-            var request = new ViewerRenderRequest(Guid.NewGuid().ToString("N"), "mercury", cache.Id,
+            var request = new ViewerRenderRequest(Guid.NewGuid().ToString("N"), body.Id, cache.Id,
                 dock.AtlasInstant.ToUniversalTime(), site.GetValueOrDefault(), center.HasValue ? "globe" : "photo",
                 new ViewerViewport(Math.Max(1, (int)(raster.Width * scale)), Math.Max(1, (int)(raster.Height * scale)),
                     scale, dock.AtlasZoom, pan.X, pan.Y, center?.Latitude, center?.Longitude,
@@ -141,9 +148,11 @@ public partial class LunarAtlasView {
                 MercuryView camera;
                 if (center is { } fixedView) camera = MercuryView.From(fixedView);
                 else {
-                    var geometry = LunarAtlasGeometry.CalculateMercury(request.Instant, request.Site, out _);
+                    var geometry = body.Adapter == "cassini"
+                        ? LunarAtlasGeometry.CalculateEnceladus(request.Instant, request.Site)
+                        : LunarAtlasGeometry.CalculateMercury(request.Instant, request.Site, out _);
                     var frame = new LunarProjection(geometry with { North = geometry.EquatorialNorth },
-                        request.HorizonUp, null, 2439.4);
+                        request.HorizonUp, null, body.RadiusKm);
                     camera = new(default, default, default, frame);
                 }
                 return (DrawMercury(cache, camera, request.Viewport.Width, request.Viewport.Height,
@@ -153,15 +162,16 @@ public partial class LunarAtlasView {
                 System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             if (BeforeFramePublication is { } before) await before(outcome);
             await PublishOnUi(() => {
-                bool active = mercury && outcome.CanPresent(pending == job ? request.Id : null, job.IsCancellationRequested);
+                bool active = mercury && body.Id == rasterId && outcome.CanPresent(pending == job ? request.Id : null, job.IsCancellationRequested);
                 if (active) {
                     mercurySettled = !request.Preview;
                     mercuryShown = view;
                     projection = view.Photo;
                     if (projection is { } frame) {
                         var info = LunarAtlasScene.ConsoleReadouts(request.Instant, request.Site,
-                            frame.Geometry, CosineKitty.Body.Mercury, az => horizon?.GetAltitude(az) ?? 0);
-                        dock.SetAtlasConsole(info.Ra, info.Dec, info.Alt, info.Az, info.Phase);
+                            frame.Geometry, body.Adapter == "cassini" ? CosineKitty.Body.Saturn : CosineKitty.Body.Mercury, az => horizon?.GetAltitude(az) ?? 0);
+                        dock.SetAtlasConsole(info.Ra, info.Dec, info.Alt, info.Az,
+                            body.Adapter == "cassini" ? info.Phase + " · Approximate Saturn sight line" : info.Phase);
                     }
                     Detail.Source = image;
                     detailPlacement = (bounds, request.Viewport.Zoom);
@@ -175,7 +185,7 @@ public partial class LunarAtlasView {
             await PublishOnUi(() => {
                 if (pending != job || job.IsCancellationRequested) return;
                 ClearDetail();
-                Status.Text = "Could not read the Mercury map. Check the installed cache.";
+                Status.Text = $"Could not read the {body.Name} map. Check the installed cache.";
                 Logger.Error(Status.Text, ex);
             });
         } finally {

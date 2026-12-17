@@ -8,31 +8,46 @@ using System.Security.Cryptography;
 namespace Zakfo.Unphased.Features.atlas;
 
 internal static class AtlasCachePackage {
-    internal sealed record Result(string Label, string PreviousCache, bool Mars, string CleanupWarning = null, bool Mercury = false);
-    internal sealed record ImportRequest(bool Mars, string Label, string PreviousLabel, long? PreviousBytes, bool Mercury = false);
+    internal sealed record Result(string Label, string PreviousCache, bool Mars, string CleanupWarning = null, string RasterId = null) {
+        internal bool Mercury => RasterId == "mercury";
+        internal string BodyId => RasterId ?? (Mars ? "mars" : "moon");
+    }
+    internal sealed record ImportRequest(bool Mars, string Label, string PreviousLabel, long? PreviousBytes, string RasterId = null) {
+        internal bool Mercury => RasterId == "mercury";
+        internal string BodyId => RasterId ?? (Mars ? "mars" : "moon");
+    }
     internal enum ImportChoice { Cancel, Replace, KeepBackup }
 
     internal static Result Install(string zipPath, string moonFolder, string marsFolder, IProgress<string> progress = null,
-        Func<ImportRequest, ImportChoice> confirm = null, string mercuryFolder = null) {
+        Func<ImportRequest, ImportChoice> confirm = null, string mercuryFolder = null, Func<string, string> rasterFolder = null) {
         using var archive = ZipFile.OpenRead(zipPath);
         bool mars = archive.GetEntry("mars-atlas/" + MarsCache.ManifestName) != null;
-        bool mercury = archive.GetEntry("mercury-atlas/" + MercuryCache.ManifestName) != null;
+        var rasters = Zakfo.Unphased.Core.AtlasBodies.All.Values
+            .Where(b => b.Adapter is "mdis" or "cassini")
+            .Where(b => archive.GetEntry(MercuryCache.PrefixFor(b.Id) + MercuryCache.ManifestFor(b.Id)) != null)
+            .Select(b => b.Id).ToArray();
+        string raster = rasters.FirstOrDefault();
+        bool isRaster = raster != null;
         // Legacy Moon imports accept case-insensitive entry names.
         bool moon = archive.Entries.Any(e => e.FullName.Equals("lunar-atlas/" + LunarImageCache.SetManifestName,
             StringComparison.OrdinalIgnoreCase));
-        if ((mars ? 1 : 0) + (moon ? 1 : 0) + (mercury ? 1 : 0) != 1)
+        if ((mars ? 1 : 0) + (moon ? 1 : 0) + rasters.Length != 1)
             throw new InvalidDataException("Expected one supported Atlas cache manifest.");
-        if (mercury && string.IsNullOrWhiteSpace(mercuryFolder))
-            throw new InvalidDataException("No Mercury installation folder is configured.");
-        string target = mercury ? mercuryFolder : mars ? marsFolder : moonFolder;
+        string target = raster switch {
+            null => mars ? marsFolder : moonFolder,
+            "mercury" when mercuryFolder != null => mercuryFolder,
+            _ => rasterFolder?.Invoke(raster)
+        };
+        if (string.IsNullOrWhiteSpace(target))
+            throw new InvalidDataException("No installation folder is configured for this body.");
         var choice = ImportChoice.KeepBackup;
 
         // Readers call this under the target lock, after checking the manifest and before staging.
         bool Confirm(string label) {
             if (confirm == null) return true;
             bool replacing = Directory.Exists(target);
-            var request = new ImportRequest(mars, label, replacing ? CacheLabel(target, mars, mercury) : null,
-                replacing ? LunarCacheStorage.Measure(target) : null, mercury);
+            var request = new ImportRequest(mars, label, replacing ? CacheLabel(target, mars, isRaster, raster) : null,
+                replacing ? LunarCacheStorage.Measure(target) : null, raster);
             choice = confirm(request);
             if (choice == ImportChoice.Replace && replacing &&
                 Path.GetFullPath(zipPath).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(target)) +
@@ -41,7 +56,7 @@ internal static class AtlasCachePackage {
             return choice != ImportChoice.Cancel;
         }
 
-        var installed = mercury ? MercuryCache.Install(archive, target, progress, Confirm)
+        var installed = isRaster ? MercuryCache.Install(archive, target, progress, Confirm, raster)
                              : mars ? MarsCache.Install(archive, target, progress, Confirm)
                              : LunarCacheImport.Install(archive, target, progress, Confirm);
         if (installed == null) return null;
@@ -54,17 +69,17 @@ internal static class AtlasCachePackage {
                 previous = null;
             } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
                 return new(installed.Label, null, mars,
-                    $"The new cache is active, but cleanup was incomplete at {previous}.\n{error.Message}", mercury);
+                    $"The new cache is active, but cleanup was incomplete at {previous}.\n{error.Message}", raster);
             }
         }
-        return new(installed.Label, previous, mars, Mercury: mercury);
+        return new(installed.Label, previous, mars, RasterId: raster);
     }
 
-    internal static string CacheLabel(string folder, bool mars, bool mercury = false) {
+    internal static string CacheLabel(string folder, bool mars, bool mercury = false, string raster = "mercury") {
         if (!Directory.Exists(folder)) return "No cache installed";
         try {
             LunarCacheStorage.RejectLink(folder);
-            string file = Path.Combine(folder, mercury ? MercuryCache.ManifestName : mars ? MarsCache.ManifestName : LunarImageCache.SetManifestName);
+            string file = Path.Combine(folder, mercury ? MercuryCache.ManifestFor(raster) : mars ? MarsCache.ManifestName : LunarImageCache.SetManifestName);
             if (!mars && !mercury && !File.Exists(file)) file = Path.Combine(folder, LunarImageCache.FileName);
             if (!File.Exists(file)) return Directory.EnumerateFileSystemEntries(folder).Any()
                 ? "Cache installed" : "No cache installed";

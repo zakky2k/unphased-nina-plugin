@@ -114,7 +114,7 @@ public sealed class OrreryView : ContentControl {
                     return;
                 }
                 if (!value.TryGetProperty("body", out var body) || body.ValueKind != JsonValueKind.String ||
-                    body.GetString() is not ("Moon" or "Mars") || !value.TryGetProperty("utc", out var time) ||
+                    !Core.AtlasBodies.All.TryGetValue(body.GetString().ToLowerInvariant(), out var target) || target.Name != body.GetString() || !value.TryGetProperty("utc", out var time) ||
                     time.ValueKind != JsonValueKind.Number || !time.TryGetInt64(out long utc) ||
                     utc < Core.OrreryEphemeris.Start.ToUnixTimeMilliseconds() ||
                     utc > Core.OrreryEphemeris.End.ToUnixTimeMilliseconds()) return;
@@ -122,14 +122,16 @@ public sealed class OrreryView : ContentControl {
                 Dispatcher.BeginInvoke(() => {
                     if (current != browser) return;
                     panel.ShowAtlasCommand.Execute(null);
-                    Atlas.SwitchBody(mars);
+                    Atlas.SwitchBody(mars, target.Adapter is "mdis" or "cassini", target.Id);
                     panel.AtlasInstant = DateTimeOffset.FromUnixTimeMilliseconds(utc);
                 });
             };
             core.NavigationCompleted += (_, e) => {
                 if (!e.IsSuccess && current == browser) Content = "Orrery files unavailable. Check the plugin package.";
             };
-            core.Navigate(Page);
+            var viewers = Core.AtlasBodies.All.Values.ToDictionary(b => b.Name, b => b.Prefix + "/viewer");
+            await core.AddScriptToExecuteOnDocumentCreatedAsync("window.atlasViewers = " + JsonSerializer.Serialize(viewers) + ";");
+            if (current == browser) core.Navigate(Page);
         } catch (Exception error) {
             if (browser != current) return;
             Close();

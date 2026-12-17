@@ -49,11 +49,11 @@ public partial class LunarAtlasView {
             values["ShadowIntensity"] = marsGlobeLight;
             values["PhotoLighting"] = marsPhotoLight;
         }
-        dock.AtlasSettings.SaveViewerPreferences(mercury ? "mercury" : "mars", values);
+        dock.AtlasSettings.SaveViewerPreferences(mercury ? rasterId : "mars", values);
     }
 
     private void LoadPlanetDisplay() {
-        var key = mercury ? "mercury" : "mars";
+        var key = mercury ? rasterId : "mars";
         var saved = dock.AtlasSettings.ViewerPreferences(key);
         var display = ViewerDisplaySettings.Resolve(AtlasBodies.All[key].DisplayProfile, "globe",
             new Dictionary<string, bool>(), saved);
@@ -103,13 +103,13 @@ public partial class LunarAtlasView {
     private Camera CaptureCamera() => new(globe, IsPhoto, horizonUp, pan, panFitDiameter, dock.AtlasZoom, ImageContrast.Value,
         ImageBrightness.Value, ImageSaturation.Value, ShadowLevel.Value, FeatureDetail.Value);
 
-    internal void SwitchBody(bool next, bool nextMercury = false) {
+    internal void SwitchBody(bool next, bool nextMercury = false, string nextRaster = "mercury") {
         if (dock == null || switchingBody || changingCache) return;
-        if (next == mars && nextMercury == mercury) return;
-        dock.Observation?.Begin("body", nextMercury ? "Mercury" : next ? "Mars" : "Moon");
+        if (next == mars && nextMercury == mercury && (!mercury || nextRaster == rasterId)) return;
+        dock.Observation?.Begin("body", nextMercury ? AtlasBodies.All[nextRaster].Name : next ? "Mars" : "Moon");
         switchingBody = true;
         try {
-            if (mercury) mercuryCamera = CaptureCamera();
+            if (mercury) rasterCameras[rasterId] = CaptureCamera();
             else if (mars) marsCamera = CaptureCamera();
             else moonCamera = CaptureCamera();
             if (Viewport.IsMouseCaptured) Viewport.ReleaseMouseCapture();
@@ -136,8 +136,10 @@ public partial class LunarAtlasView {
             dock.SetAtlasConsole("", "", "", "", "");
             dock.SetAtlasConsoleCursor("");
             mars = next;
+            if (nextMercury && rasterId != nextRaster) ReleaseMercury();
+            rasterId = nextRaster;
             mercury = nextMercury;
-            dock.SelectAtlasBody(mars, mercury);
+            dock.SelectAtlasBody(mars, mercury, rasterId);
             dock.SetAtlasConsoleTarget("Click atlas to select");
             Toolbar.Visibility = Map.Visibility = VectorFallback.Visibility =
                 mercury ? Visibility.Collapsed : Visibility.Visible;
@@ -151,7 +153,7 @@ public partial class LunarAtlasView {
             MarsTools.Visibility = MarsTiles.Visibility = MarsBoundaryOptions.Visibility =
                 mars ? Visibility.Visible : Visibility.Collapsed;
             if (!mars) MarsColourRow.Visibility = Visibility.Collapsed;
-            var saved = mercury ? mercuryCamera : mars ? marsCamera : moonCamera;
+            var saved = mercury ? rasterCameras.GetValueOrDefault(rasterId) : mars ? marsCamera : moonCamera;
             saved ??= new(new LunarGlobeView(0, 0), !mercury, true, default, 0, 1, 1, 0, 1, .8, FeatureDetail.Value);
             horizonUp = saved.Horizon;
             SetDisplayMode(saved.Globe, saved.Photo);

@@ -146,9 +146,12 @@ public sealed class MercuryCacheTests {
         // The extra workspace uses the same MDIS portable format with elevation disabled.
         if (Environment.GetEnvironmentVariable("UNPHASED_PROBE_ZIP") is { Length: > 0 } path) {
             var probeFolder = PathFor("probe");
-            var result = AtlasCachePackage.Install(path, PathFor("moon"), PathFor("mars"), mercuryFolder: probeFolder);
-            Assert.That(result.Mercury, Is.True);
-            using var probe = MercuryCache.Open(probeFolder);
+            // The production dispatcher must reject an unregistered ID even with a familiar reader.
+            Assert.Throws<InvalidDataException>(() =>
+                AtlasCachePackage.Install(path, PathFor("moon"), PathFor("mars"), mercuryFolder: Target));
+            using var zip = ZipFile.OpenRead(path);
+            MercuryCache.Install(zip, probeFolder, null, _ => true, "probe");
+            using var probe = MercuryCache.Open(probeFolder, "probe");
             Assert.That(probe.HasTerrain, Is.False);
             Assert.That(probe.Read(67.5, 22.5).Intensity, Is.EqualTo(4));
             Assert.That(probe.Read(67.5, 202.5).Valid, Is.False);
@@ -168,11 +171,11 @@ public sealed class MercuryCacheTests {
 
     private string Package(bool terrain, string fault = null) => Package(root.FullName, terrain, fault);
 
-    internal static string Package(string folder, bool terrain, string fault = null) {
+    internal static string Package(string folder, bool terrain, string fault = null, string bodyId = "mercury") {
         string path = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".zip");
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         void Add(string name, byte[] bytes) {
-            using var output = archive.CreateEntry("mercury-atlas/" + name).Open();
+            using var output = archive.CreateEntry(MercuryCache.PrefixFor(bodyId) + name).Open();
             output.Write(bytes);
         }
         var files = new List<object>();
@@ -198,10 +201,10 @@ public sealed class MercuryCacheTests {
             if (fault == "duplicate") Add(name, data);
         }
         if (fault == "mixed") archive.CreateEntry("mars-atlas/" + MarsCache.ManifestName);
-        Add(MercuryCache.ManifestName, JsonSerializer.SerializeToUtf8Bytes(new {
-            body = fault == "body" ? "mars" : "mercury",
-            format = fault == "version" ? "unphased-mercury-cache-v2" : "unphased-mercury-cache-v1",
-            id = Guid.NewGuid().ToString("N"), label = "MDIS", credits = "MESSENGER", sources, files,
+        Add(MercuryCache.ManifestFor(bodyId), JsonSerializer.SerializeToUtf8Bytes(new {
+            body = fault == "body" ? "mars" : bodyId,
+            format = fault == "version" ? "unphased-mercury-cache-v2" : $"unphased-{bodyId}-cache-v1",
+            id = Guid.NewGuid().ToString("N"), label = bodyId == "mercury" ? "MDIS" : "ISS", credits = bodyId == "mercury" ? "MESSENGER" : "Cassini", sources, files,
             levels = new[] { new { width = fault == "shape" ? int.MaxValue : 8, height = 4,
                 photo = "photo0.zip", terrain = terrain ? "terrain0.zip" : null } }
         }));

@@ -244,11 +244,13 @@ public partial class PlannerPanelWiringTests {
             var menu = arrow.ContextMenu;
             Assert.That(menu.IsOpen, Is.True);
             var entries = menu.Items.OfType<MenuItem>().ToArray();
-            Assert.That(entries.Length, Is.EqualTo(4));
+            Assert.That(entries.Length, Is.EqualTo(AtlasBodies.All.Count + 1));
             Assert.That(entries[toMars ? 0 : 1].IsChecked, Is.True);
             Assert.That(((TextBlock)((StackPanel)entries[1].Header).Children[1]).Text, Is.EqualTo("No cache installed"));
-            Assert.That(((TextBlock)((StackPanel)entries[2].Header).Children[0]).Text, Is.EqualTo("Mercury Atlas"));
-            Assert.That(entries[3].Header, Is.EqualTo("Import…"));
+            var titles = entries.Where(item => item.IsCheckable)
+                .Select(item => ((TextBlock)((StackPanel)item.Header).Children[0]).Text);
+            Assert.That(titles, Is.EqualTo(AtlasBodies.All.Values.Select(body => body.Title)));
+            Assert.That(entries[^1].Header, Is.EqualTo("Import…"));
             entries[toMars ? 1 : 0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.IsOpen = false;
             host.UpdateLayout();
@@ -261,6 +263,71 @@ public partial class PlannerPanelWiringTests {
                 Assert.That(panel.AtlasTitle, Is.EqualTo("Mars Atlas"));
             }
         }
+    }
+
+    [Test]
+    public void EnceladusDockRoundTrip() {
+        var temp = Directory.CreateTempSubdirectory("cassini-dock-");
+        try {
+            PluginSettings.Shared?.Dispose();
+            var profiles = ProfilesWithNoSite();
+            using var settings = new PluginSettings(profiles, Path.Combine(temp.FullName, "viewer.json"));
+            settings.Initialize();
+            settings.SiteLatOverride = "51.4773207";
+            settings.SiteLonOverride = "0";
+            var panel = new PlannerDockableVM(profiles, new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object, null, settings);
+            var root = Panel(panel);
+            var atlas = Only<LunarAtlasView>(root);
+            atlas.MercuryFolder = Path.Combine(temp.FullName, "mercury-atlas");
+            var arrow = (Button)root.FindName("AtlasBodyMenu");
+            arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var choices = arrow.ContextMenu.Items.OfType<MenuItem>().Where(item => item.IsCheckable);
+            choices.Single(item => ((TextBlock)((StackPanel)item.Header).Children[0]).Text == "Enceladus Atlas")
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            arrow.ContextMenu.IsOpen = false;
+            host.UpdateLayout();
+            WaitForAtlas(() => atlas.Status.Text.Contains("No Enceladus map"), atlas);
+            string Fixture(string fault = null) => Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.Package(
+                temp.FullName, true, fault, "enceladus");
+            var external = Environment.GetEnvironmentVariable("UNPHASED_ENCELADUS_ZIP");
+            var zip = external ?? Fixture();
+            var import = atlas.ImportZipAsync(zip, request => AtlasCachePackage.ImportChoice.Replace);
+            WaitForAtlas(() => import.IsCompleted, atlas);
+            Assert.That(import.GetAwaiter().GetResult().RasterId, Is.EqualTo("enceladus"));
+            if (external == null) File.Delete(zip);
+            WaitForAtlas(() => atlas.Detail.Source != null && atlas.CapturePrintJob(true) != null, atlas);
+            Assert.That(panel.AtlasTitle, Is.EqualTo("Enceladus Atlas"));
+            Assert.That(atlas.MercuryCredit.Text, Does.Contain("Cassini"));
+            Assert.That(atlas.MercuryRelief.IsEnabled, Is.True);
+            Assert.That(atlas.ImageSaturation.IsEnabled, Is.False);
+            Assert.That(atlas.PhotoSaturation.Visibility, Is.EqualTo(Visibility.Visible));
+            atlas.ImageBrightness.Value = .25;
+            panel.SetAtlasZoom(2);
+            atlas.SwitchBody(false, true);
+            WaitForAtlas(() => atlas.Status.Text.Contains("No Mercury map"), atlas);
+            Assert.That(panel.AtlasTitle, Is.EqualTo("Mercury Atlas"));
+            Assert.That(atlas.ImageBrightness.Value, Is.Zero);
+            atlas.SwitchBody(false, true, "enceladus");
+            WaitForAtlas(() => atlas.Detail.Source != null, atlas);
+            Assert.That(panel.AtlasZoom, Is.EqualTo(2));
+            Assert.That(atlas.ImageBrightness.Value, Is.EqualTo(.25));
+            atlas.DisplayMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var menu = atlas.DisplayMode.ContextMenu;
+            menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Photo"))
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.IsOpen = false;
+            WaitForAtlas(() => panel.AtlasConsolePhase.Contains("Saturn") && atlas.Detail.Source != null, atlas);
+            Assert.That(atlas.Orientation.IsEnabled, Is.True);
+            var folder = atlas.RasterFolder("enceladus");
+            using var opened = MercuryCache.Open(folder, "enceladus");
+            Assert.Throws<InvalidDataException>(() => AtlasCachePackage.Install(Fixture("digest"),
+                temp.FullName, temp.FullName, rasterFolder: atlas.RasterFolder));
+            using var retained = MercuryCache.Open(folder, "enceladus");
+            Assert.That(retained.Id, Is.EqualTo(opened.Id));
+            Assert.That(Directory.Exists(atlas.MercuryFolder), Is.False);
+            panel.ShowPlannerCommand.Execute(null);
+            host.UpdateLayout();
+        } finally { temp.Delete(true); }
     }
 
     [TestCase(true)]

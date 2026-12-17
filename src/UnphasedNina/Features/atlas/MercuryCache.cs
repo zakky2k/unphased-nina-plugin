@@ -14,7 +14,8 @@ internal sealed class MercuryCache : IDisposable {
     private const int ManifestLimit = 1024 * 1024;
     private const int Side = 512;
     private const float DemStep = 0.5f;
-    private const string Prefix = "mercury-atlas/";
+    internal static string ManifestFor(string body) => body + "-cache-set.json";
+    internal static string PrefixFor(string body) => body + "-atlas/";
     internal static string InstalledFolder => Path.Combine(Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData), "Unphased", "mercury-atlas");
 
@@ -43,25 +44,27 @@ internal sealed class MercuryCache : IDisposable {
         manifest = index;
     }
 
-    private static InvalidDataException Invalid(string name) => new($"Invalid Mercury cache: {name}.");
+    private static InvalidDataException Invalid(string name) => new($"Invalid raster cache: {name}.");
     private static bool Digest(string value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
 
-    private static Manifest Parse(byte[] bytes) {
+    private static Manifest Parse(byte[] bytes, string body) {
         Manifest m;
         try { m = JsonSerializer.Deserialize<Manifest>(bytes, MarsCache.Json); }
-        catch (JsonException error) { throw new InvalidDataException("Invalid Mercury manifest.", error); }
-        if (m is not { Body: "mercury", Format: "unphased-mercury-cache-v1" or "unphased-mercury-cache-v2" or "unphased-mercury-cache-v3",
+        catch (JsonException error) { throw new InvalidDataException("Invalid raster manifest.", error); }
+        string prefix = $"unphased-{body}-cache-v";
+        if (m?.Body != body || (m.Format != prefix + "1" && m.Format != prefix + "2" &&
+                !(body == "mercury" && m.Format == prefix + "3")) || m is not {
                 Levels.Length: >= 1 and <= 6,
                 Files.Length: >= 1 and <= 12, Sources.Length: >= 1 and <= 2 } ||
             !Guid.TryParseExact(m.Id, "N", out _) || string.IsNullOrWhiteSpace(m.Label) || m.Label.Length > 512 ||
-            string.IsNullOrWhiteSpace(m.Credits) || m.Levels[0] == null) throw Invalid(ManifestName);
+            string.IsNullOrWhiteSpace(m.Credits) || m.Levels[0] == null) throw Invalid(ManifestFor(body));
 
         bool terrain = m.Levels[0].Terrain != null;
         if (m.Format == "unphased-mercury-cache-v3") {
             if (!terrain || m.Codecs is not { Photo: "deflate" or "jpeg" or "png",
                     Terrain: "height-delta-native", HeightStep: DemStep })
                 throw Invalid("native height codec");
-        } else if (m.Format == "unphased-mercury-cache-v2") {
+        } else if (m.Format == prefix + "2") {
             if (m.Codecs?.Photo is not ("deflate" or "jpeg" or "png") ||
                 (terrain ? m.Codecs.Terrain is not ("deflate" or "height-delta") : m.Codecs.Terrain != null))
                 throw Invalid("layer codecs");
@@ -94,15 +97,15 @@ internal sealed class MercuryCache : IDisposable {
         return m;
     }
 
-    internal static MercuryCache Open(string folder) {
+    internal static MercuryCache Open(string folder, string body = "mercury") {
         LunarCacheStorage.RejectLink(folder);
-        string file = Path.Combine(folder, ManifestName);
+        string file = Path.Combine(folder, ManifestFor(body));
         LunarCacheStorage.RejectLink(file);
         using var stream = File.OpenRead(file);
-        if (stream.Length is <= 0 or > ManifestLimit) throw Invalid(ManifestName);
+        if (stream.Length is <= 0 or > ManifestLimit) throw Invalid(ManifestFor(body));
         var bytes = new byte[stream.Length];
         stream.ReadExactly(bytes);
-        var index = Parse(bytes);
+        var index = Parse(bytes, body);
         foreach (var member in index.Files) {
             string path = Path.Combine(folder, member.Path);
             LunarCacheStorage.RejectLink(path);
@@ -112,32 +115,32 @@ internal sealed class MercuryCache : IDisposable {
     }
 
     internal static LunarCacheImport.Result Install(ZipArchive zip, string target, IProgress<string> progress,
-        Func<string, bool> confirm) {
-        var index = LunarPhotoArchive.ReadEntry(zip, Prefix + ManifestName, ManifestLimit);
-        var m = Parse(index);
+        Func<string, bool> confirm, string body = "mercury") {
+        var index = LunarPhotoArchive.ReadEntry(zip, PrefixFor(body) + ManifestFor(body), ManifestLimit);
+        var m = Parse(index, body);
         if (zip.Entries.Count != m.Files.Length + 1 ||
-            m.Files.Any(f => zip.GetEntry(Prefix + f.Path)?.Length != f.Bytes)) throw Invalid("ZIP entries");
+            m.Files.Any(f => zip.GetEntry(PrefixFor(body) + f.Path)?.Length != f.Bytes)) throw Invalid("ZIP entries");
         string parent = Path.GetDirectoryName(Path.GetFullPath(target));
         Directory.CreateDirectory(parent);
         LunarCacheStorage.RejectLink(parent);
         using var cacheLock = LunarCacheStorage.LockForChange(target);
         if (!confirm(m.Label)) return null;
         if (new DriveInfo(Path.GetPathRoot(parent)).AvailableFreeSpace < index.Length + m.Files.Sum(f => f.Bytes))
-            throw new IOException("Insufficient space to stage the Mercury cache.");
-        string staging = Path.Combine(parent, ".mercury-atlas-import-" + Guid.NewGuid().ToString("N"));
+            throw new IOException("Insufficient space to stage the map cache.");
+        string staging = Path.Combine(parent, "." + body + "-atlas-import-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(staging);
         try {
-            File.WriteAllBytes(Path.Combine(staging, ManifestName), index);
+            File.WriteAllBytes(Path.Combine(staging, ManifestFor(body)), index);
             byte[] buffer = new byte[1024 * 1024];
             foreach (var member in m.Files) {
                 progress?.Report(member.Path);
-                AtlasCachePackage.Copy(staging, zip.GetEntry(Prefix + member.Path), member.Path, buffer, member.Sha256);
+                AtlasCachePackage.Copy(staging, zip.GetEntry(PrefixFor(body) + member.Path), member.Path, buffer, member.Sha256);
             }
             foreach (var level in m.Levels) {
                 Verify(staging, level, level.Photo, 2, m.Codecs?.Photo);
                 if (level.Terrain != null) Verify(staging, level, level.Terrain, 4, m.Codecs?.Terrain);
             }
-            return new(m.Label, AtlasCachePackage.Activate(staging, target, "mercury-atlas"));
+            return new(m.Label, AtlasCachePackage.Activate(staging, target, body + "-atlas"));
         } finally { AtlasCachePackage.Cleanup(staging); }
     }
 

@@ -269,15 +269,18 @@ namespace Zakfo.Unphased.Features.planner {
             atlasConsoleTarget = "Click atlas to select",
             atlasConsolePhase = string.Empty, atlasConsoleCursor = string.Empty;
         private bool marsSelected, mercurySelected;
+        private string rasterId = "mercury";
+        private string RasterName => Zakfo.Unphased.Core.AtlasBodies.All[rasterId].Name;
         public bool AtlasSkyControls => !mercurySelected || mercuryPhoto;
         private bool mercuryPhoto;
         internal void SetMercuryPhoto(bool photo) {
             mercuryPhoto = photo;
             RaisePropertyChanged(nameof(AtlasSkyControls));
         }
-        public string AtlasTitle => Zakfo.Unphased.Core.AtlasBodies.All[mercurySelected ? "mercury" : marsSelected ? "mars" : "moon"].Title;
-        public string AtlasConsoleTitle => mercurySelected ? "MERCURY CONSOLE" : marsSelected ? "MARS CONSOLE" : "LUNAR CONSOLE";
-        internal void SelectAtlasBody(bool mars, bool mercury) {
+        public string AtlasTitle => Zakfo.Unphased.Core.AtlasBodies.All[mercurySelected ? rasterId : marsSelected ? "mars" : "moon"].Title;
+        public string AtlasConsoleTitle => mercurySelected ? RasterName.ToUpperInvariant() + " CONSOLE" : marsSelected ? "MARS CONSOLE" : "LUNAR CONSOLE";
+        internal void SelectAtlasBody(bool mars, bool mercury, string raster = "mercury") {
+            rasterId = raster;
             mercurySelected = mercury;
             RaisePropertyChanged(nameof(AtlasSkyControls));
             marsSelected = mars;
@@ -318,9 +321,9 @@ namespace Zakfo.Unphased.Features.planner {
         // at once, stamped with the scrub date and time so a pasted block stands on its own.
         private IRelayCommand copyAtlasConsole;
         public IRelayCommand CopyAtlasConsoleCommand => copyAtlasConsole ??= new RelayCommand(() => {
-            var text = !AtlasSkyControls ? $"Mercury · north up\nTarget  {atlasConsoleTarget}\nCursor  {atlasConsoleCursor}" : string.Join(Environment.NewLine,
+            var text = !AtlasSkyControls ? $"{RasterName} · north up\nTarget  {atlasConsoleTarget}\nCursor  {atlasConsoleCursor}" : string.Join(Environment.NewLine,
                 $"{AtlasDateLabel} {AtlasTimeLabel}",
-                $"{(mercurySelected ? "Mercury" : marsSelected ? "Mars" : "Moon")}  RA {atlasConsoleRa}  Dec {atlasConsoleDec}  Alt {atlasConsoleAlt}  Az {atlasConsoleAz}",
+                $"{(mercurySelected ? RasterName : marsSelected ? "Mars" : "Moon")}  RA {atlasConsoleRa}  Dec {atlasConsoleDec}  Alt {atlasConsoleAlt}  Az {atlasConsoleAz}",
                 $"Target  {atlasConsoleTarget}",
                 $"Phase  {atlasConsolePhase}",
                 $"Cursor  {atlasConsoleCursor}");

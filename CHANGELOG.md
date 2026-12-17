@@ -1,5 +1,16 @@
 # Changelog
 
+## N.I.N.A. 1.3.0.0 Beta and Atlas Server 1.6.0.0
+
+- Explore Enceladus in Atlas Server and N.I.N.A. Download the Cassini ISS
+  mosaic and optional elevation data in Local Archive, build a cache and
+  export it for offline use in the plugin.
+- Use Globe to explore the mosaic or Photo for an approximate view from
+  Earth. Photo uses the sight line to Saturn and the rotation of Enceladus.
+  Relief is limited to the coverage and resolution of the elevation data.
+- Enceladus and Mercury keep separate maps, camera positions and display
+  settings. Planner and Orrery remember which Atlas to return to.
+
 ## N.I.N.A. 1.2.2.0 Beta and Atlas Server 1.5.2.0
 
 - Rotate Mercury more smoothly or choose Photo to see it from your

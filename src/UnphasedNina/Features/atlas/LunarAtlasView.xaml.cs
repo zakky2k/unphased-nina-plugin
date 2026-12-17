@@ -155,7 +155,7 @@ namespace Zakfo.Unphased.Features.atlas {
             Disconnect();
             dock = visibleDock;
             if (dock == null) return;
-            dock.SelectAtlasBody(mars, mercury);
+            dock.SelectAtlasBody(mars, mercury, rasterId);
             if (craterCatalogRevision == 0) RefreshCraterCatalog();
             dock.PropertyChanged += OnDockChanged;
             dock.AtlasFitRequested += OnFit;
