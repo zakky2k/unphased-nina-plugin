@@ -1,5 +1,17 @@
 # Changelog
 
+## N.I.N.A. 1.7.0.0 Beta and Atlas Server 1.10.0.0
+
+- Explore Saturn with either Hubble OPAL rotation from 29 August 2025
+  and optional methane imagery. The viewing clock moves the observer
+  and sunlight while the selected observation stays fixed.
+- Inspect simulated rings and mutual shadows, compare the original map
+  with the estimated equatorial strip and jump to the Cassini Division
+  or Encke gap. Six viewing presets include a shadow study.
+- Discover and queue the supported OPAL files in Local Archive. Build
+  a cache in Atlas Server and import the ZIP into Saturn Atlas in N.I.N.A.
+- Centre the map and fit the workspace on all shared raster viewers.
+
 ## N.I.N.A. 1.6.0.0 Beta and Atlas Server 1.9.0.0
 
 - Explore Venus in Globe and Photo using Magellan synthetic colour

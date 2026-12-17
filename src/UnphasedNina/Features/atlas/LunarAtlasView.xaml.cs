@@ -267,7 +267,7 @@ namespace Zakfo.Unphased.Features.atlas {
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasInstant)) {
                 if (mercury && IoObservation.SelectedIndex > 0 && SelectedIoDay() == null)
                     IoObservation.SelectedIndex = 0;
-                else if (!mercury || !globe.HasValue) RequestFrame();
+                else if (!mercury || !globe.HasValue || rasterId == "saturn") RequestFrame();
             }
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasZoom)) UpdateViewport();
             if (e.PropertyName == nameof(PlannerDockableVM.AtlasFullShadowResolution)) {
@@ -525,6 +525,10 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void OpenGlobe(bool photo) {
+            if (mercury && rasterId == "saturn") {
+                SetDisplayMode(globe ?? new LunarGlobeView(18, 0), photo);
+                return;
+            }
             SetDisplayMode(globe ?? (projection is { } frame
                 ? LunarGlobeView.FromObserver(frame.Geometry.Observer) : default(LunarGlobeView)), photo);
         }
@@ -559,6 +563,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnResetOptions(object sender, RoutedEventArgs e) {
             if (dock == null) return;
             if (mercury) {
+                if (rasterId == "saturn") SetSaturnOptions();
                 MercuryGrid.IsChecked = false;
                 MercuryRelief.IsChecked = true;
                 ImageBrightness.Value = 0;
@@ -768,7 +773,7 @@ namespace Zakfo.Unphased.Features.atlas {
         // Deep zoom is only useful while a NASA map finer than the bundled ones is active.
         private void UpdateZoomCap() {
             if (dock == null) return;
-            if (mercury) { dock.SetAtlasZoomCap(rasterId == "venus" ? 512 : 64, regionalPhoto: true); return; }
+            if (mercury) { dock.SetAtlasZoomCap(rasterId is "venus" or "saturn" ? 512 : 64, regionalPhoto: true); return; }
             if (mars) { dock.SetAtlasZoomCap(192, true); return; }
             double limit = LunarAtlasScene.ZoomCap(globe.HasValue, IsPhoto);
             dock.SetAtlasZoomCap(limit, regionalPhoto: limit > 48);
@@ -806,7 +811,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnFit(object sender, EventArgs e) {
             pan = default;
-            if (mercury && globe.HasValue) globe = new LunarGlobeView(0, 0);
+            if (mercury && globe.HasValue) globe = new LunarGlobeView(rasterId == "saturn" ? 18 : 0, 0);
             else if (globe.HasValue && !mars) {
                 SetDisplayMode(null, photoMode);
                 if (Viewport.IsMouseCaptured) Viewport.ReleaseMouseCapture();
@@ -1294,7 +1299,7 @@ namespace Zakfo.Unphased.Features.atlas {
         internal void BeginDrag(Point cursor, bool allowRotation) {
             dragStart = dragPosition = cursor;
             movedDuringDrag = false;
-            rotateDrag = globe.HasValue && allowRotation;
+            rotateDrag = globe.HasValue && allowRotation && !(mercury && rasterId == "saturn" && SaturnSource.IsChecked == true);
         }
 
         // One in-flight globe preview per dock. Pointer input updates the camera

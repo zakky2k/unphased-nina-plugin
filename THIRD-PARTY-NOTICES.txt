@@ -171,6 +171,26 @@ unmodified from https://github.com/isbeorn/nina.plugin.manifests (MPL-2.0, N.I.N
 The revision is pinned in build/vendor/PROVENANCE.md. They are build inputs and are not part of
 the plugin archive.
 
+Saturn Atlas ring model and observation masks
+---------------------------------------------
+The ring model uses NASA Planetary Data System Cassini VIMS Gamma Crucis
+occultations, CO-SR-VIMS-4/5-OCC-V2.1, 2017 day 102 with day 251 for comparison.
+https://pds.nasa.gov/ds-view/pds/viewProfile.jsp?dsid=CO-SR-VIMS-4%2F5-OCC-V2.1
+
+The colour and scattering coefficients derive from Voyager and Cassini ring
+profiles by Björn Jónsson. Atlas normalises the brightness and colour ratios
+and estimates a visible-light response separately from VIMS optical depth.
+https://bjj.mmedia.is/data/s_rings/
+https://bjj.mmedia.is/acknow.html
+
+Outlier masks derive from the 29 August 2025 Saturn maps by A. Simon and
+the OPAL team, NASA/ESA HST WFC3/UVIS, STScI/AURA and MAST, DOI 10.17909/T9G593.
+The masks flag suspect pixels in each rotation and filter combination. Cache
+Builder converts user-downloaded maps to 8-bit display composites. Atlas
+reprojects them with optional interpolation across the equatorial strip.
+https://archive.stsci.edu/hlsp/opal
+https://creativecommons.org/licenses/by/4.0/
+
 Optional bundled Mars cache
 ---------------------------
 Mars Viking Colorized Global Mosaic 232m: NASA Ames and the USGS Astrogeology

@@ -26,7 +26,8 @@ public partial class LunarAtlasView {
     private MercuryView? mercuryShown;
 
     // Orthographic body-fixed frame. Picking uses the last published camera.
-    private readonly record struct MercuryView(Vector3 Axis, Vector3 Up, Vector3 Right, LunarProjection? Photo = null, bool Io = false, bool Jupiter = false) {
+    private readonly record struct MercuryView(Vector3 Axis, Vector3 Up, Vector3 Right, LunarProjection? Photo = null, bool Io = false, bool Jupiter = false,
+        SaturnCamera Saturn = null, bool Source = false, bool Rings = false) {
         internal static MercuryView From(LunarGlobeView view) {
             var axis = LunarProjection.Direction(view.Latitude, view.Longitude);
             var up = LunarProjection.Direction(view.Latitude + 90, view.Longitude);
@@ -66,6 +67,7 @@ public partial class LunarAtlasView {
         double radius = FitDiameter * (dock?.AtlasZoom ?? 1) / 2;
         if (radius <= 0) return "";
         var delta = (cursor - ViewCenter - pan) / radius;
+        if (mercuryShown is { Saturn: not null } saturn) return SaturnCoordinates(saturn, delta.X, delta.Y);
         return mercuryShown?.At(delta.X, delta.Y) is { } p
             ? mercuryShown.Value.Jupiter
                 ? $"{p.Latitude:0.000}°  {JupiterGrid.West(p.Longitude):0.000}°W (III)"
@@ -88,6 +90,13 @@ public partial class LunarAtlasView {
         }
         bool methane = MercuryCache.Methane(key);
         string rotation = key is "photo" or "methaneA" ? "A" : "B";
+        if (mercuryCache?.Saturn == true) {
+            var time = key switch {
+                "photo" => "05:53–13:53", "rgbB" => "15:19–23:19",
+                "methaneA" => "06:06–13:58", _ => "15:32–23:24"
+            };
+            return $"{rotation} · 29 Aug 2025 {time} UTC · " + (methane ? "Methane FQ727N" : "Colour");
+        }
         return $"{rotation} · {JupiterGrid.Interval(methane ? key : rotation)} · " +
             (methane ? "Methane FQ889N" : "Colour");
     }
@@ -125,7 +134,7 @@ public partial class LunarAtlasView {
     }
 
     private sealed record MercuryDisplay(byte[] Tone, bool Grid, bool Relief, bool Night,
-        LunarPhotoTone.Grade Grade, string Day, string Band);
+        LunarPhotoTone.Grade Grade, string Day, string Band, SaturnOptions Saturn);
     private MercuryDisplay MercuryOptions() {
         var settings = ViewerDisplaySettings.Resolve(RasterBody.DisplayProfile,
             globe.HasValue ? "globe" : "photo", new Dictionary<string, bool> {
@@ -144,7 +153,10 @@ public partial class LunarAtlasView {
         for (int i = 0; i < tone.Length; i++)
             tone[i] = (byte)Math.Clamp(MathF.Round(grade.Apply(new Vector3(i)).X), 0, 255);
         return new(tone, settings["Grid"].GetBoolean(), settings["Relief"].GetBoolean(),
-            dock.AtlasSettings.Scheme == ChartScheme.Night, grade, SelectedIoDay(), SelectedBand);
+            dock.AtlasSettings.Scheme == ChartScheme.Night, grade, SelectedIoDay(), SelectedBand,
+            new SaturnOptions(0, MercuryCache.Methane(SelectedBand), SaturnFill.IsChecked == true,
+                SaturnRings.IsChecked == true, SaturnRingShadow.IsChecked == true, SaturnPlanetShadow.IsChecked == true,
+                GlobePreview, settings["Grid"].GetBoolean(), SaturnSource.IsChecked == true));
     }
 
     private bool mercurySettled;
@@ -153,6 +165,9 @@ public partial class LunarAtlasView {
         var old = mercuryCache;
         mercuryCache = null;
         mercuryShown = null;
+        MercuryGrid.IsEnabled = true;
+        SaturnControls.Visibility = Visibility.Collapsed;
+        SaturnInfo.Text = "";
         OpalBand.Visibility = Visibility.Collapsed;
         OpalBand.Items.Clear();
         IoObservation.Visibility = Visibility.Collapsed;
@@ -187,12 +202,13 @@ public partial class LunarAtlasView {
                         return;
                     }
                     mercuryCache = opened;
-                    if (opened.Jupiter || opened.Venus) {
+                    if (opened.Saturn) OpenSaturnControls();
+                    if (opened.Opal || opened.Venus) {
                         OpalBand.ToolTip = opened.Venus
                             ? "Select a 75 m left-look radar region to centre it. Grey radar replaces synthetic colour only where mapped. Photo uses radar, not visible clouds."
                             : "Fixed Hubble observations. Viewer time changes geometry. Methane may show residual fringes.";
                         System.Windows.Automation.AutomationProperties.SetName(OpalBand,
-                            opened.Venus ? "Magellan imagery" : "Jupiter rotation and filter");
+                            opened.Venus ? "Magellan imagery" : $"{body.Name} rotation and filter");
                         var saved = dock.AtlasSettings.ViewerPreferences(body.Id);
                         var last = saved.TryGetValue(opened.Venus ? "RadarBand" : "OpalBand", out var value) &&
                             value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() : null;
@@ -238,7 +254,8 @@ public partial class LunarAtlasView {
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var (image, view) = await renders.RunAsync(() => {
                 MercuryView camera;
-                if (center is { } fixedView) camera = MercuryView.From(fixedView);
+                if (cache.Saturn) camera = SaturnView(request, center, display.Saturn, body.RadiusKm);
+                else if (center is { } fixedView) camera = MercuryView.From(fixedView);
                 else {
                     var geometry = cache.Venus ? LunarAtlasGeometry.CalculateVenus(request.Instant,request.Site)
                         : cache.Jupiter ? LunarAtlasGeometry.CalculateJupiter(request.Instant, request.Site)
@@ -265,13 +282,14 @@ public partial class LunarAtlasView {
                     projection = view.Photo;
                     if (projection is { } frame) {
                         var info = LunarAtlasScene.ConsoleReadouts(request.Instant, request.Site,
-                            frame.Geometry, cache.Venus ? CosineKitty.Body.Venus : body.Id is "io" or "jupiter" ? CosineKitty.Body.Jupiter : body.Adapter == "cassini" ? CosineKitty.Body.Saturn : CosineKitty.Body.Mercury, az => horizon?.GetAltitude(az) ?? 0);
+                            frame.Geometry, cache.Venus ? CosineKitty.Body.Venus : body.Id is "io" or "jupiter" ? CosineKitty.Body.Jupiter : cache.Saturn || body.Adapter == "cassini" ? CosineKitty.Body.Saturn : CosineKitty.Body.Mercury, az => horizon?.GetAltitude(az) ?? 0);
                         dock.SetAtlasConsole(info.Ra, info.Dec, info.Alt, info.Az,
                             cache.Venus ? info.Phase + " · Radar surface, simulated lighting" :
-                            cache.Jupiter ? info.Phase + $" · System III {JupiterGrid.West(LunarGlobeView.FromObserver(frame.Geometry.Observer).Longitude):0.00}° W" :
+                            cache.Opal ? info.Phase + $" · System III {JupiterGrid.West(LunarGlobeView.FromObserver(frame.Geometry.Observer).Longitude):0.00}° W" :
                             body.Id == "io" ? info.Phase + " · Approximate Jupiter sight line" :
                             body.Adapter == "cassini" ? info.Phase + " · Approximate Saturn sight line" : info.Phase);
                     }
+                    if (view.Saturn != null) SaturnInfo.Text = SaturnDescription(view.Saturn, display.Saturn);
                     Detail.Source = image;
                     detailPlacement = (bounds, request.Viewport.Zoom);
                     PlaceDetailCrop(bounds);
@@ -296,6 +314,7 @@ public partial class LunarAtlasView {
 
     private static BitmapSource DrawMercury(MercuryCache cache, MercuryView view, int width, int height,
         Rect crop, MercuryDisplay display, CancellationToken token) {
+        if (view.Saturn != null) return DrawSaturn(cache, view.Saturn, width, height, crop, display, token);
         bool night = display.Night, relief = display.Relief;
         var pixels = new uint[width * height];
         bool[] grid = display.Grid ? new bool[pixels.Length] : null;

@@ -46,13 +46,14 @@ namespace Zakfo.Unphased.Features.atlas {
             var folder = RasterFolder(body.Id);
             var id = mercuryCache.Id;
             var details = new[] { display.Band == null ? MercuryCredit.Text : BandTitle(display.Band) + " · " + MercuryCredit.Text,
+                camera.Saturn != null ? $"{dock.AtlasInstant:u} · {SaturnDescription(camera.Saturn, display.Saturn)}" :
                 camera.Photo.HasValue ?
                 dock.AtlasInstant.ToUniversalTime().ToString("u") : display.Day ?? "Globe" };
             BitmapSource Picture(CancellationToken token) {
                 if (!fullDisk) return image;
                 using var cache = MercuryCache.Open(folder, body.Id);
                 if (cache.Id != id) throw new InvalidOperationException("The selected map changed.");
-                return DrawMercury(cache, camera, 1200, 1200, bounds, display, token);
+                return DrawMercury(cache, camera, 1200, 1200, bounds, display with { Saturn = display.Saturn with { Draft = false } }, token);
             }
             ChartPrintPage Page(PrintOptions options, BitmapSource source) =>
                 new(body.Title, details, [], (dc, box) => {

@@ -41,7 +41,14 @@ public partial class LunarAtlasView {
         };
         if (mercury) {
             if (rasterId == "venus" && SelectedBand != null) values["RadarBand"] = SelectedBand;
-            if (rasterId == "jupiter" && SelectedBand != null) values["OpalBand"] = SelectedBand;
+            if (rasterId == "saturn") {
+                values["Rings"] = SaturnRings.IsChecked == true;
+                values["RingShadow"] = SaturnRingShadow.IsChecked == true;
+                values["PlanetShadow"] = SaturnPlanetShadow.IsChecked == true;
+                values["Fill"] = SaturnFill.IsChecked == true;
+                values["SourceMap"] = SaturnSource.IsChecked == true;
+            }
+            if (rasterId is "jupiter" or "saturn" && SelectedBand != null) values["OpalBand"] = SelectedBand;
             values["Grid"] = MercuryGrid.IsChecked == true;
             values["Relief"] = MercuryRelief.IsChecked == true;
         } else {
@@ -63,6 +70,11 @@ public partial class LunarAtlasView {
         ImageBrightness.Value = display.Settings["Brightness"].GetDouble();
         ImageSaturation.Value = display.Settings["Saturation"].GetDouble();
         if (mercury) {
+            if (rasterId == "saturn") {
+                bool Flag(string key, bool fallback = true) => saved.TryGetValue(key, out var item)
+                    ? item.ValueKind == System.Text.Json.JsonValueKind.True : fallback;
+                SetSaturnOptions(Flag("Rings"), Flag("RingShadow"), Flag("PlanetShadow"), Flag("Fill"), Flag("SourceMap", false));
+            }
             MercuryGrid.IsChecked = display.Settings["Grid"].GetBoolean();
             MercuryRelief.IsChecked = display.Settings["Relief"].GetBoolean();
         } else {
@@ -156,7 +168,7 @@ public partial class LunarAtlasView {
                 mars ? Visibility.Visible : Visibility.Collapsed;
             if (!mars) MarsColourRow.Visibility = Visibility.Collapsed;
             var saved = mercury ? rasterCameras.GetValueOrDefault(rasterId) : mars ? marsCamera : moonCamera;
-            saved ??= new(new LunarGlobeView(0, 0), !mercury, true, default, 0, 1, 1, 0, 1, .8, FeatureDetail.Value);
+            saved ??= new(new LunarGlobeView(mercury && rasterId == "saturn" ? 18 : 0, 0), !mercury, true, default, 0, 1, 1, 0, 1, .8, FeatureDetail.Value);
             horizonUp = saved.Horizon;
             SetDisplayMode(saved.Globe, saved.Photo);
             dock.SetAtlasZoom(saved.Zoom);

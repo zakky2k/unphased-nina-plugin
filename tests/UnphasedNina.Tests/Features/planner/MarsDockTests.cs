@@ -430,9 +430,12 @@ public partial class PlannerPanelWiringTests {
     [Test]
     public void VenusDockRoundTrip() => ObservationDock(true);
 
-    private void ObservationDock(bool venus) {
-        string body = venus ? "venus" : "jupiter";
-        string name = venus ? "Venus" : "Jupiter";
+    [Test]
+    public void SaturnDockRoundTrip() => ObservationDock(false, true);
+
+    private void ObservationDock(bool venus, bool saturn = false) {
+        string body = venus ? "venus" : saturn ? "saturn" : "jupiter";
+        string name = venus ? "Venus" : saturn ? "Saturn" : "Jupiter";
         int mono = venus ? 1 : 2;
         var temp = Directory.CreateTempSubdirectory(body+"-dock-");
         try {
@@ -454,8 +457,20 @@ public partial class PlannerPanelWiringTests {
             arrow.ContextMenu.IsOpen = false;
             host.UpdateLayout();
             WaitForAtlas(() => atlas.Status.Text.Contains("No "+name+" map"), atlas);
-            string Fixture(string fault = null) => Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.ObservationPackage(temp.FullName, fault, venus);
-            var external = Environment.GetEnvironmentVariable(venus ? "UNPHASED_VENUS_ZIP" : "UNPHASED_JUPITER_ZIP");
+            string Fixture(string fault = null) => Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.ObservationPackage(temp.FullName, fault, venus, saturn);
+            var external = Environment.GetEnvironmentVariable($"UNPHASED_{body.ToUpperInvariant()}_ZIP");
+            if (saturn) panel.AtlasInstant = new DateTimeOffset(2017, 6, 15, 0, 0, 0, TimeSpan.Zero);
+            ViewerRenderOutcome last = default;
+            atlas.FramePublication = (result, active) => { if (active) last = result; };
+            void Capture(string name) {
+                if (!saturn || external == null || Environment.GetEnvironmentVariable("UNPHASED_SATURN_FRAMES") is not string path) return;
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create((BitmapSource)atlas.Detail.Source));
+                using var output = File.Open(Path.Combine(path, name+".png"), FileMode.CreateNew);
+                encoder.Save(output);
+                using var info = File.Open(Path.Combine(path, name+".json"), FileMode.CreateNew);
+                System.Text.Json.JsonSerializer.Serialize(info, last);
+            }
             var zip = external ?? Fixture();
             var import = atlas.ImportZipAsync(zip, request => AtlasCachePackage.ImportChoice.Replace);
             WaitForAtlas(() => import.IsCompleted, atlas);
@@ -467,6 +482,39 @@ public partial class PlannerPanelWiringTests {
             Assert.That(atlas.MercuryRelief.IsEnabled, Is.EqualTo(venus && external != null));
             Assert.That(atlas.ImageSaturation.IsEnabled, Is.True);
             Assert.That(atlas.OpalBand.Items.Count, Is.EqualTo(venus ? 2 : 4));
+            Assert.That(atlas.SaturnControls.Visibility == Visibility.Visible, Is.EqualTo(saturn));
+            if (saturn) {
+                Assert.That(atlas.SaturnInfo.Text, Does.Contain("mutual shadows"));
+                Capture("globe");
+                atlas.SaturnEncke.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                WaitForAtlas(() => atlas.CapturePrintJob(true) != null, atlas);
+                Assert.That(panel.AtlasZoom, Is.EqualTo(48));
+                Assert.That(atlas.MercuryCoordinates(new Point(atlas.Viewport.ActualWidth/2, atlas.Viewport.ActualHeight/2)),
+                    Does.Contain("Encke gap"));
+                Capture("encke");
+                Assert.That(atlas.SaturnViews.Items.Count, Is.EqualTo(7));
+                atlas.SaturnViews.SelectedIndex = 5;
+                WaitForAtlas(() => atlas.CapturePrintJob(true) != null && panel.AtlasConsolePhase.Contains("System III"), atlas);
+                Assert.That(panel.AtlasInstant, Is.EqualTo(new DateTimeOffset(2025,5,6,15,35,0,TimeSpan.Zero)));
+                atlas.SaturnViews.SelectedIndex = 1;
+                WaitForAtlas(() => atlas.CapturePrintJob(true) != null, atlas);
+                Assert.That(atlas.OpalBand.SelectedIndex, Is.Zero);
+                Assert.That(panel.AtlasInstant, Is.EqualTo(new DateTimeOffset(2017,6,15,0,0,0,TimeSpan.Zero)));
+                Capture("shadows");
+                void Toggle(CheckBox check) {
+                    check.IsChecked = !check.IsChecked;
+                    check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    WaitForAtlas(() => atlas.CapturePrintJob(true) != null, atlas);
+                }
+                Toggle(atlas.SaturnSource);
+                Assert.That(atlas.SaturnInfo.Text, Does.Contain("Source map"));
+                Assert.That(atlas.SaturnRings.IsEnabled, Is.False);
+                Toggle(atlas.SaturnSource);
+                Toggle(atlas.SaturnRings);
+                Assert.That(atlas.SaturnPlanetShadow.IsEnabled, Is.False);
+                Toggle(atlas.SaturnFill);
+                Assert.That(atlas.SaturnInfo.Text, Does.Contain("masked equator"));
+            }
             atlas.ImageBrightness.Value = .25;
             atlas.ImageSaturation.Value = .4;
             atlas.OpalBand.SelectedIndex = mono;
@@ -486,12 +534,17 @@ public partial class PlannerPanelWiringTests {
             Assert.That(atlas.ImageBrightness.Value, Is.EqualTo(.25));
             Assert.That(atlas.ImageSaturation.Value, Is.EqualTo(.4));
             Assert.That(atlas.OpalBand.SelectedIndex, Is.EqualTo(mono));
+            if (saturn) {
+                Assert.That(atlas.SaturnRings.IsChecked, Is.False);
+                Assert.That(atlas.SaturnFill.IsChecked, Is.False);
+            }
             atlas.OpalBand.SelectedIndex = venus ? 0 : 1;
             Assert.That(atlas.ImageSaturation.IsEnabled, Is.True);
             atlas.RasterReset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.That(atlas.ImageSaturation.Value, Is.EqualTo(1));
             Assert.That(atlas.ImageBrightness.Value, Is.Zero);
             Assert.That(panel.AtlasZoom, Is.EqualTo(2));
+            if (saturn) Assert.That(atlas.SaturnRings.IsChecked, Is.True);
             var previous = atlas.Detail.Source;
             atlas.BeginDrag(new Point(120, 110), true);
             atlas.MoveDrag(new Point(148, 105));
@@ -504,6 +557,12 @@ public partial class PlannerPanelWiringTests {
             menu.IsOpen = false;
             WaitForAtlas(() => panel.AtlasConsolePhase.Contains(venus ? "Radar surface" : "System III") && atlas.Detail.Source != null, atlas);
             Assert.That(atlas.Orientation.IsEnabled, Is.True);
+            if (saturn) {
+                atlas.OpalBand.SelectedIndex = 0;
+                panel.SetAtlasZoom(1);
+                WaitForAtlas(() => atlas.CapturePrintJob(true) != null, atlas);
+                Capture("photo");
+            }
             var folder = atlas.RasterFolder(body);
             using var opened = MercuryCache.Open(folder, body);
             foreach (var fault in new[] { "body", "mixed", "digest", "mask", venus ? "look" : "filter", venus ? "edition" : "rotation" })
@@ -521,8 +580,11 @@ public partial class PlannerPanelWiringTests {
                 }
                 Assert.That(samples[0].Read(0,0), Is.EqualTo(samples[1].Read(0,0)));
             } else {
-                Assert.That(samples.All(s => !s.Read(85, 120).Valid && s.Read(0, 120).Valid), Is.True);
-                Assert.That(samples.Select(s => s.Read(0, 120)).Distinct().Count(), Is.GreaterThanOrEqualTo(3));
+                if (saturn) {
+                    Assert.That(samples.All(s => s.Read(20, 120).Valid), Is.True);
+                    if (external != null) Assert.That(samples.All(s => !s.Read(89.9,120).Valid), Is.True);
+                } else Assert.That(samples.All(s => !s.Read(85, 120).Valid && s.Read(0, 120).Valid), Is.True);
+                Assert.That(samples.Select(s => s.Read(saturn ? 20 : 0, 120)).Distinct().Count(), Is.GreaterThanOrEqualTo(3));
             }
             using var retained = MercuryCache.Open(folder, body);
             Assert.That(retained.Id, Is.EqualTo(opened.Id));

@@ -66,8 +66,11 @@
                 <StackPanel>
                     <WrapPanel x:Name="MercuryTools" Visibility="Collapsed" TextElement.Foreground="{DynamicResource PrimaryBrush}">
                         <Button Content="Import…" Click="OnImportCache" Padding="6,2" Margin="0,0,10,0"/>
-                        <CheckBox x:Name="MercuryGrid" Content="Grid" VerticalAlignment="Center"
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            <CheckBox x:Name="MercuryGrid" AutomationProperties.Name="Grid" VerticalAlignment="Center"
                                   Click="OnMercuryRelief" Margin="0,0,10,0" ToolTip="Show latitude and longitude lines."/>
+                        </StackPanel>
                         <Button x:Name="RasterReset" Content="Reset options" Click="OnResetOptions" Padding="6,2" Margin="0,0,10,0"/>
                         <TextBlock x:Name="MercuryReliefLabel" Text="Terrain relief" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,4,0"/>
                         <CheckBox x:Name="MercuryRelief" IsChecked="True" Visibility="Collapsed" IsEnabled="False" VerticalAlignment="Center"
@@ -76,6 +79,38 @@
                         <ComboBox x:Name="OpalBand" AutomationProperties.Name="Jupiter rotation and filter" Visibility="Collapsed"
                                   Margin="0,0,8,0" SelectionChanged="OnOpalBand"
                                   ToolTip="Fixed Hubble observations. Viewer time changes the viewing geometry. No terrain or polar coverage. Methane may show residual fringes."/>
+                        <WrapPanel x:Name="SaturnControls" Visibility="Collapsed" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Show rings" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <CheckBox x:Name="SaturnRings" AutomationProperties.Name="Show rings" Margin="0,3,10,3" Click="OnSaturnOption" ToolTip="Simulated light and opacity from a radial ring profile."/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Ring shadow on Saturn" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <CheckBox x:Name="SaturnRingShadow" AutomationProperties.Name="Ring shadow on Saturn" Margin="0,3,10,3" Click="OnSaturnOption"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Saturn’s shadow on rings" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <CheckBox x:Name="SaturnPlanetShadow" AutomationProperties.Name="Saturn’s shadow on rings" Margin="0,3,10,3" Click="OnSaturnOption"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Estimate equatorial gap" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <CheckBox x:Name="SaturnFill" AutomationProperties.Name="Estimate equatorial gap" Margin="0,3,10,3" Click="OnSaturnOption"
+                                      ToolTip="Interpolate the narrow masked strip from the same observation. Missing poles stay grey."/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Source map" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <CheckBox x:Name="SaturnSource" AutomationProperties.Name="Source map" Margin="0,3,10,3" Click="OnSaturnOption"
+                                      ToolTip="Show the unprojected observation with original gaps and shadows. No simulation."/>
+                            </StackPanel>
+                            <ComboBox x:Name="SaturnViews" AutomationProperties.Name="Saturn viewing presets"
+                                      ToolTip="Set the viewing time and camera. Keep the selected cloud observation."
+                                      Margin="0,0,8,0" SelectionChanged="OnSaturnPreset"/>
+                            <Button Content="Fit rings" Click="OnFitRings" Margin="0,0,6,0" Padding="6,2"/>
+                            <Button x:Name="SaturnDisc" Content="Fit disc" Click="OnFitDisc" Margin="0,0,10,0" Padding="6,2"/>
+                            <Button x:Name="SaturnCassini" Content="Cassini Division" Click="OnSaturnRegion" Margin="0,0,6,0" Padding="6,2"/>
+                            <Button x:Name="SaturnEncke" Content="Encke gap" Click="OnSaturnRegion" Margin="0,0,10,0" Padding="6,2"/>
+                            <TextBlock x:Name="SaturnInfo" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                        </WrapPanel>
                         <ComboBox x:Name="IoObservation" AutomationProperties.Name="Tvashtar observation (UTC)" Visibility="Collapsed" Margin="0,0,8,0"
                                   ToolTip="Centre on Tvashtar and set the UTC date. Only mapped pixels on that date replace the historical mosaic."
                                   SelectionChanged="OnIoObservation"/>

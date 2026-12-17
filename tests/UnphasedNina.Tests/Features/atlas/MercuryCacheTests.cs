@@ -171,12 +171,13 @@ public sealed class MercuryCacheTests {
 
     private string Package(bool terrain, string fault = null) => Package(root.FullName, terrain, fault);
 
-    internal static string ObservationPackage(string folder, string fault = null, bool venus = false) {
+    internal static string ObservationPackage(string folder, string fault = null, bool venus = false, bool saturn = false) {
+        string body = venus ? "venus" : saturn ? "saturn" : "jupiter";
         const string radar = "sar258106_26470_8_4";
         string path = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".zip");
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         void Add(string name, byte[] bytes) {
-            using var output = archive.CreateEntry(MercuryCache.PrefixFor(venus ? "venus" : "jupiter") + name).Open();
+            using var output = archive.CreateEntry(MercuryCache.PrefixFor(body) + name).Open();
             output.Write(bytes);
         }
         var bands = venus ? new[] { "photo", radar } : new[] { "photo", "rgbB", "methaneA", "methaneB" };
@@ -198,7 +199,7 @@ public sealed class MercuryCacheTests {
             if (fault == "digest") data[0] ^= 1;
             Add(name, data);
         }
-        var sources = new[] { "af631n", "af502n", "af395n", "bf631n", "bf502n", "bf395n", "afq889n", "bfq889n" }
+        var sources = new[] { "af631n", "af502n", "af395n", "bf631n", "bf502n", "bf395n", saturn ? "afq727n" : "afq889n", saturn ? "bfq727n" : "bfq889n" }
             .Select(id => new { id, rotation = fault == "rotation" ? "A" : id[..1].ToUpperInvariant(),
                 filter = fault == "filter" ? "F631N" : id[1..].ToUpperInvariant(), credits = "OPAL", sha256 = new string('a',64) });
         if (fault == "mixed") archive.CreateEntry("mars-atlas/" + MarsCache.ManifestName);
@@ -215,10 +216,10 @@ public sealed class MercuryCacheTests {
             }));
             return path;
         }
-        Add(MercuryCache.ManifestFor("jupiter"), JsonSerializer.SerializeToUtf8Bytes(new {
-            body = fault == "body" ? "io" : "jupiter", channels = "OPAL", bands,
+        Add(MercuryCache.ManifestFor(body), JsonSerializer.SerializeToUtf8Bytes(new {
+            body = fault == "body" ? "io" : body, channels = "OPAL", bands,
             codecs = bands.ToDictionary(key => key, key => "deflate"),
-            format = "unphased-jupiter-cache-v2", id = Guid.NewGuid().ToString("N"),
+            format = $"unphased-{body}-cache-v2", id = Guid.NewGuid().ToString("N"),
             label = "OPAL", credits = "OPAL", sources, files,
             levels = new[] { new { width = 8, height = 4, photo = "photo0.zip", rgbB = "rgbB0.zip",
                 methaneA = "methaneA0.zip", methaneB = "methaneB0.zip" } }

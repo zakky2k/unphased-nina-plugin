@@ -60,12 +60,16 @@ internal sealed class MercuryCache : IDisposable {
         return new(window.Width,window.Height,key+".zip",null);
     }
     private static readonly string[] OpalBands = ["photo", "rgbB", "methaneA", "methaneB"];
+    internal bool Saturn => manifest.Body == "saturn";
+    internal bool Opal => Jupiter || Saturn;
+    private SaturnMaterial rings;
+    internal SaturnMaterial Rings => rings ??= new SaturnMaterial();
     internal bool Jupiter => manifest.Body == "jupiter";
     internal string[] Bands => Venus ? ["photo", ..manifest.Observations] : manifest.Bands ?? [];
     internal static bool Methane(string key) => key is "methaneA" or "methaneB";
 
     private static HashSet<string> CheckOpal(Manifest m) {
-        if (m.Channels != "OPAL" || m.Format != "unphased-jupiter-cache-v2" || m.Observations != null ||
+        if (m.Channels != "OPAL" || m.Format != $"unphased-{m.Body}-cache-v2" || m.Observations != null ||
             m.Codecs == null || m.Codecs.Terrain != null || m.Bands is not { Length: > 0 and <= 4 } ||
             !OpalBands.Where(b => m.Bands.Contains(b)).SequenceEqual(m.Bands) ||
             m.Bands.Contains("methaneA") && !m.Bands.Contains("photo") ||
@@ -79,7 +83,7 @@ internal sealed class MercuryCache : IDisposable {
             }
             if (codec is not ("deflate" or "png" or "jpeg")) throw Invalid("band encoding");
             string rotation = band is "photo" or "methaneA" ? "a" : "b";
-            if (Methane(band)) ids.Add(rotation + "fq889n");
+            if (Methane(band)) ids.Add(rotation + (m.Body == "saturn" ? "fq727n" : "fq889n"));
             else foreach (string filter in new[] { "f631n", "f502n", "f395n" }) ids.Add(rotation + filter);
         }
         foreach (var s in m.Sources)
@@ -130,7 +134,7 @@ internal sealed class MercuryCache : IDisposable {
             string.IsNullOrWhiteSpace(m.Credits) || m.Levels[0] == null) throw Invalid(ManifestFor(body));
 
         bool terrain = m.Levels[0].Terrain != null, io = body == "io";
-        bool opal = body == "jupiter", venus = body == "venus";
+        bool opal = body is "jupiter" or "saturn", venus = body == "venus";
         if (!venus && (m.Files.Length > 12 || m.Sources.Length > 8 || m.Radar != null || m.RadarEdition != null))
             throw Invalid("unexpected radar metadata");
         if (venus) {
@@ -242,7 +246,7 @@ internal sealed class MercuryCache : IDisposable {
                 AtlasCachePackage.Copy(staging, zip.GetEntry(PrefixFor(body) + member.Path), member.Path, buffer, member.Sha256);
             }
             foreach (var level in m.Levels) {
-                if (body == "jupiter") {
+                if (body is "jupiter" or "saturn") {
                     foreach (var band in m.Bands)
                         Verify(staging, level, level.For(band), Methane(band) ? 2 : 4, m.Codecs.For(band));
                     continue;
@@ -324,7 +328,7 @@ internal sealed class MercuryCache : IDisposable {
             archives.Add(file, archive = ZipFile.OpenRead(path));
         }
         tile = DecodeTile(archive, level, x, y, stride,
-            Jupiter ? manifest.Codecs.For(file == level.Photo ? "photo" : file == level.RgbB ? "rgbB" :
+            Opal ? manifest.Codecs.For(file == level.Photo ? "photo" : file == level.RgbB ? "rgbB" :
                 file == level.MethaneA ? "methaneA" : "methaneB") :
             file == level.Terrain ? manifest.Codecs?.Terrain : (file.StartsWith("ssi", StringComparison.Ordinal) || file.StartsWith("sar", StringComparison.Ordinal))
                 ? manifest.Codecs.For(Path.GetFileNameWithoutExtension(file)) : manifest.Codecs?.Photo);
@@ -391,13 +395,13 @@ internal sealed class MercuryCache : IDisposable {
 
         internal Sampler(MercuryCache owner, double pitch, bool includeTerrain, string day = null, string band = null) {
             this.owner = owner;
-            this.band = owner.Jupiter ? band ?? owner.Bands[0] : "photo";
-            if (owner.Jupiter && !owner.Bands.Contains(this.band)) throw Invalid("unavailable band");
+            this.band = owner.Opal ? band ?? owner.Bands[0] : "photo";
+            if (owner.Opal && !owner.Bands.Contains(this.band)) throw Invalid("unavailable band");
             if (owner.Venus && band != null && band != "photo") {
                 if (!owner.manifest.Observations.Contains(band)) throw Invalid("unavailable radar");
                 regions = [new Region(band)];
             }
-            Rgb = owner.Colour || owner.Venus || (owner.Jupiter && !Methane(this.band));
+            Rgb = owner.Colour || owner.Venus || (owner.Opal && !Methane(this.band));
             level = owner.manifest.Levels[0];
             foreach (var next in owner.manifest.Levels) {
                 if (360d / next.Width > pitch) break;
