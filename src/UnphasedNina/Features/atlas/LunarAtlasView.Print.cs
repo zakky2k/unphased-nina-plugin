@@ -45,7 +45,8 @@ namespace Zakfo.Unphased.Features.atlas {
             var body = RasterBody;
             var folder = RasterFolder(body.Id);
             var id = mercuryCache.Id;
-            var details = new[] { MercuryCredit.Text, camera.Photo.HasValue ?
+            var details = new[] { display.Band == null ? MercuryCredit.Text : BandTitle(display.Band) + " · " + MercuryCredit.Text,
+                camera.Photo.HasValue ?
                 dock.AtlasInstant.ToUniversalTime().ToString("u") : display.Day ?? "Globe" };
             BitmapSource Picture(CancellationToken token) {
                 if (!fullDisk) return image;

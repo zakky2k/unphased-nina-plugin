@@ -1,5 +1,14 @@
 # Changelog
 
+## N.I.N.A. 1.5.0.0 Beta and Atlas Server 1.8.0.0
+
+- Explore Jupiter in Globe and Photo using either Hubble OPAL rotation
+  from 17 April 2018. Changing viewer time keeps the observation fixed.
+- Build and export colour maps with optional monochrome methane layers.
+  Choose the encoding for each map and import the ZIP in N.I.N.A.
+- Read System III west longitude on the oblate disk. Unmapped polar
+  regions remain blank. These historical cloud maps have no terrain.
+
 ## N.I.N.A. 1.4.0.0 Beta and Atlas Server 1.7.0.0
 
 - Explore Io in Globe or Photo in both hosts. Photo uses the approximate

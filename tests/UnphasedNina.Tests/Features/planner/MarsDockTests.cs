@@ -424,6 +424,93 @@ public partial class PlannerPanelWiringTests {
         } finally { temp.Delete(true); }
     }
 
+    [Test]
+    public void JupiterDockRoundTrip() {
+        var temp = Directory.CreateTempSubdirectory("opal-dock-");
+        try {
+            PluginSettings.Shared?.Dispose();
+            var profiles = ProfilesWithNoSite();
+            using var settings = new PluginSettings(profiles, Path.Combine(temp.FullName, "viewer.json"));
+            settings.Initialize();
+            settings.SiteLatOverride = "51.4773207";
+            settings.SiteLonOverride = "0";
+            var panel = new PlannerDockableVM(profiles, new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object, null, settings);
+            var root = Panel(panel);
+            var atlas = Only<LunarAtlasView>(root);
+            atlas.MercuryFolder = Path.Combine(temp.FullName, "mercury-atlas");
+            var arrow = (Button)root.FindName("AtlasBodyMenu");
+            arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var choices = arrow.ContextMenu.Items.OfType<MenuItem>().Where(item => item.IsCheckable);
+            choices.Single(item => ((TextBlock)((StackPanel)item.Header).Children[0]).Text == "Jupiter Atlas")
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            arrow.ContextMenu.IsOpen = false;
+            host.UpdateLayout();
+            WaitForAtlas(() => atlas.Status.Text.Contains("No Jupiter map"), atlas);
+            string Fixture(string fault = null) => Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.OpalPackage(temp.FullName, fault);
+            var external = Environment.GetEnvironmentVariable("UNPHASED_JUPITER_ZIP");
+            var zip = external ?? Fixture();
+            var import = atlas.ImportZipAsync(zip, request => AtlasCachePackage.ImportChoice.Replace);
+            WaitForAtlas(() => import.IsCompleted, atlas);
+            Assert.That(import.GetAwaiter().GetResult().RasterId, Is.EqualTo("jupiter"));
+            if (external == null) File.Delete(zip);
+            WaitForAtlas(() => atlas.Detail.Source != null && atlas.CapturePrintJob(true) != null, atlas);
+            Assert.That(panel.AtlasTitle, Is.EqualTo("Jupiter Atlas"));
+            Assert.That(atlas.MercuryCredit.Text, Does.Contain("OPAL"));
+            Assert.That(atlas.MercuryRelief.IsEnabled, Is.False);
+            Assert.That(atlas.ImageSaturation.IsEnabled, Is.True);
+            Assert.That(atlas.OpalBand.Items.Count, Is.EqualTo(4));
+            atlas.ImageBrightness.Value = .25;
+            atlas.ImageSaturation.Value = .4;
+            atlas.OpalBand.SelectedIndex = 2;
+            Assert.That(atlas.ImageSaturation.IsEnabled, Is.False);
+            panel.AtlasInstant = panel.AtlasInstant.AddDays(1);
+            WaitForAtlas(() => atlas.CapturePrintJob(true) != null, atlas);
+            Assert.That(atlas.OpalBand.SelectedIndex, Is.EqualTo(2));
+            panel.SetAtlasZoom(2);
+            atlas.SwitchBody(false, true);
+            WaitForAtlas(() => atlas.Status.Text.Contains("No Mercury map"), atlas);
+            Assert.That(panel.AtlasTitle, Is.EqualTo("Mercury Atlas"));
+            Assert.That(atlas.ImageBrightness.Value, Is.Zero);
+            atlas.SwitchBody(false, true, "jupiter");
+            WaitForAtlas(() => atlas.Detail.Source != null, atlas);
+            Assert.That(panel.AtlasZoom, Is.EqualTo(2));
+            Assert.That(atlas.ImageBrightness.Value, Is.EqualTo(.25));
+            Assert.That(atlas.ImageSaturation.Value, Is.EqualTo(.4));
+            Assert.That(atlas.OpalBand.SelectedIndex, Is.EqualTo(2));
+            atlas.OpalBand.SelectedIndex = 1;
+            Assert.That(atlas.ImageSaturation.IsEnabled, Is.True);
+            atlas.RasterReset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.That(atlas.ImageSaturation.Value, Is.EqualTo(1));
+            Assert.That(atlas.ImageBrightness.Value, Is.Zero);
+            Assert.That(panel.AtlasZoom, Is.EqualTo(2));
+            var previous = atlas.Detail.Source;
+            atlas.BeginDrag(new Point(120, 110), true);
+            atlas.MoveDrag(new Point(148, 105));
+            atlas.EndDrag();
+            WaitForAtlas(() => atlas.Detail.Source != previous && atlas.CapturePrintJob() != null, atlas);
+            atlas.DisplayMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var menu = atlas.DisplayMode.ContextMenu;
+            menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Photo"))
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.IsOpen = false;
+            WaitForAtlas(() => panel.AtlasConsolePhase.Contains("System III") && atlas.Detail.Source != null, atlas);
+            Assert.That(atlas.Orientation.IsEnabled, Is.True);
+            var folder = atlas.RasterFolder("jupiter");
+            using var opened = MercuryCache.Open(folder, "jupiter");
+            foreach (var fault in new[] { "body", "mixed", "digest", "mask", "filter", "rotation" })
+                Assert.Throws<InvalidDataException>(() => AtlasCachePackage.Install(Fixture(fault),
+                    temp.FullName, temp.FullName, rasterFolder: atlas.RasterFolder));
+            var samples = opened.Bands.Select(b => new MercuryCache.Sampler(opened, .001, false, band: b)).ToArray();
+            Assert.That(samples.All(s => !s.Read(85, 120).Valid && s.Read(0, 120).Valid), Is.True);
+            Assert.That(samples.Select(s => s.Read(0, 120)).Distinct().Count(), Is.GreaterThanOrEqualTo(3));
+            using var retained = MercuryCache.Open(folder, "jupiter");
+            Assert.That(retained.Id, Is.EqualTo(opened.Id));
+            Assert.That(Directory.Exists(atlas.MercuryFolder), Is.False);
+            panel.ShowPlannerCommand.Execute(null);
+            host.UpdateLayout();
+        } finally { temp.Delete(true); }
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public void MercuryDockOfflineGlobe(bool terrain) {

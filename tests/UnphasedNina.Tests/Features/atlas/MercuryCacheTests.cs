@@ -171,6 +171,47 @@ public sealed class MercuryCacheTests {
 
     private string Package(bool terrain, string fault = null) => Package(root.FullName, terrain, fault);
 
+    internal static string OpalPackage(string folder, string fault = null) {
+        string path = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".zip");
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+        void Add(string name, byte[] bytes) {
+            using var output = archive.CreateEntry(MercuryCache.PrefixFor("jupiter") + name).Open();
+            output.Write(bytes);
+        }
+        var bands = new[] { "photo", "rgbB", "methaneA", "methaneB" };
+        var files = new List<object>();
+        foreach (var band in bands) {
+            using var raster = new MemoryStream();
+            using (var tiles = new ZipArchive(raster, ZipArchiveMode.Create, true))
+            using (var writer = new BinaryWriter(tiles.CreateEntry("0_0.bin").Open())) {
+                for (byte i = 0; i < 32; i++) {
+                    writer.Write((byte)(i + Array.IndexOf(bands, band) * 32));
+                    if (!band.StartsWith("methane")) { writer.Write((byte)80); writer.Write((byte)120); }
+                    writer.Write((byte)(fault == "mask" ? 7 : 255));
+                }
+            }
+            byte[] data = raster.ToArray();
+            string sha256 = Convert.ToHexString(SHA256.HashData(data));
+            string name = band + "0.zip";
+            files.Add(new { path = name, bytes = data.Length, sha256 });
+            if (fault == "digest") data[0] ^= 1;
+            Add(name, data);
+        }
+        var sources = new[] { "af631n", "af502n", "af395n", "bf631n", "bf502n", "bf395n", "afq889n", "bfq889n" }
+            .Select(id => new { id, rotation = fault == "rotation" ? "A" : id[..1].ToUpperInvariant(),
+                filter = fault == "filter" ? "F631N" : id[1..].ToUpperInvariant(), credits = "OPAL", sha256 = new string('a',64) });
+        if (fault == "mixed") archive.CreateEntry("mars-atlas/" + MarsCache.ManifestName);
+        Add(MercuryCache.ManifestFor("jupiter"), JsonSerializer.SerializeToUtf8Bytes(new {
+            body = fault == "body" ? "io" : "jupiter", channels = "OPAL", bands,
+            codecs = bands.ToDictionary(key => key, key => "deflate"),
+            format = "unphased-jupiter-cache-v2", id = Guid.NewGuid().ToString("N"),
+            label = "OPAL", credits = "OPAL", sources, files,
+            levels = new[] { new { width = 8, height = 4, photo = "photo0.zip", rgbB = "rgbB0.zip",
+                methaneA = "methaneA0.zip", methaneB = "methaneB0.zip" } }
+        }));
+        return path;
+    }
+
     internal static string Package(string folder, bool terrain, string fault = null, string bodyId = "mercury") {
         string path = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".zip");
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);

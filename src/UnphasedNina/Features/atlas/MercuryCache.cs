@@ -20,16 +20,51 @@ internal sealed class MercuryCache : IDisposable {
         Environment.SpecialFolder.LocalApplicationData), "Unphased", "mercury-atlas");
 
     private sealed record Member(string Path, long Bytes, string Sha256);
-    private sealed record Level(int Width, int Height, string Photo, string Terrain);
-    private sealed record Source(string Id, string Credits, string Sha256);
+    private sealed record Level(int Width, int Height, string Photo, string Terrain,
+        string RgbB = null, string MethaneA = null, string MethaneB = null) {
+        internal string For(string key) => key switch {
+            "photo" => Photo, "rgbB" => RgbB, "methaneA" => MethaneA, "methaneB" => MethaneB,
+            _ => throw Invalid("OPAL band")
+        };
+    }
+    private sealed record Source(string Id, string Credits, string Sha256, string Rotation, string Filter);
     private sealed record Codecs(string Photo, string Terrain, double? HeightStep,
-        string Ssi5700, string Ssi5713, string Ssi9426) {
+        string Ssi5700, string Ssi5713, string Ssi9426, string RgbB, string MethaneA, string MethaneB) {
         internal string For(string id) => id switch {
+            "photo" => Photo, "rgbB" => RgbB, "methaneA" => MethaneA, "methaneB" => MethaneB,
             "ssi5700" => Ssi5700, "ssi5713" => Ssi5713, "ssi9426" => Ssi9426, _ => null
         };
     }
     private sealed record Manifest(string Format, string Body, string Id, string Label, string Credits,
-        Source[] Sources, Level[] Levels, Member[] Files, Codecs Codecs, string Channels, string[] Observations);
+        Source[] Sources, Level[] Levels, Member[] Files, Codecs Codecs, string Channels, string[] Observations, string[] Bands);
+    private static readonly string[] OpalBands = ["photo", "rgbB", "methaneA", "methaneB"];
+    internal bool Jupiter => manifest.Body == "jupiter";
+    internal string[] Bands => manifest.Bands ?? [];
+    internal static bool Methane(string key) => key is "methaneA" or "methaneB";
+
+    private static HashSet<string> CheckOpal(Manifest m) {
+        if (m.Channels != "OPAL" || m.Format != "unphased-jupiter-cache-v2" || m.Observations != null ||
+            m.Codecs == null || m.Codecs.Terrain != null || m.Bands is not { Length: > 0 and <= 4 } ||
+            !OpalBands.Where(b => m.Bands.Contains(b)).SequenceEqual(m.Bands) ||
+            m.Bands.Contains("methaneA") && !m.Bands.Contains("photo") ||
+            m.Bands.Contains("methaneB") && !m.Bands.Contains("rgbB")) throw Invalid("OPAL selection");
+        var ids = new HashSet<string>();
+        foreach (var band in OpalBands) {
+            var codec = m.Codecs.For(band);
+            if (!m.Bands.Contains(band)) {
+                if (codec != null) throw Invalid("unselected band");
+                continue;
+            }
+            if (codec is not ("deflate" or "png" or "jpeg")) throw Invalid("band encoding");
+            string rotation = band is "photo" or "methaneA" ? "a" : "b";
+            if (Methane(band)) ids.Add(rotation + "fq889n");
+            else foreach (string filter in new[] { "f631n", "f502n", "f395n" }) ids.Add(rotation + filter);
+        }
+        foreach (var s in m.Sources)
+            if (s == null || !ids.Contains(s.Id) || s.Rotation != s.Id[..1].ToUpperInvariant() ||
+                s.Filter != s.Id[1..].ToUpperInvariant()) throw Invalid("OPAL rotation or filter");
+        return ids;
+    }
     private static Level RegionalLevel(string key) => key switch {
         "terrain" => new(286, 641, null, "terrain0.zip"),
         "ssi5700" or "ssi5713" => new(1391, 3118, key + ".zip", null),
@@ -68,23 +103,27 @@ internal sealed class MercuryCache : IDisposable {
         if (m?.Body != body || (m.Format != prefix + "1" && m.Format != prefix + "2" &&
                 !(body == "mercury" && m.Format == prefix + "3")) || m is not {
                 Levels.Length: >= 1 and <= 6,
-                Files.Length: >= 1 and <= 12, Sources.Length: >= 1 and <= 5 } ||
+                Files.Length: >= 1 and <= 12, Sources.Length: >= 1 and <= 8 } ||
             !Guid.TryParseExact(m.Id, "N", out _) || string.IsNullOrWhiteSpace(m.Label) || m.Label.Length > 512 ||
             string.IsNullOrWhiteSpace(m.Credits) || m.Levels[0] == null) throw Invalid(ManifestFor(body));
 
         bool terrain = m.Levels[0].Terrain != null, io = body == "io";
-        if (io ? m.Channels != "RGBA" || m.Format != prefix + "2" || m.Observations is not { Length: <= 3 }
-               : m.Channels != null || m.Observations != null) throw Invalid("channels or observations");
+        bool opal = body == "jupiter";
+        if (!opal && m.Bands != null) throw Invalid("unexpected bands");
+        var sourceIds = opal ? CheckOpal(m) : new HashSet<string> { "photo" };
+        if (!opal && (io ? m.Channels != "RGBA" || m.Format != prefix + "2" || m.Observations is not { Length: <= 3 }
+               : m.Channels != null || m.Observations != null)) throw Invalid("channels or observations");
         if (m.Format == "unphased-mercury-cache-v3") {
             if (!terrain || m.Codecs is not { Photo: "deflate" or "jpeg" or "png",
                     Terrain: "height-delta-native", HeightStep: DemStep })
                 throw Invalid("native height codec");
+        } else if (opal) {
+            if (terrain) throw Invalid("OPAL terrain");
         } else if (m.Format == prefix + "2") {
             if (m.Codecs?.Photo is not ("deflate" or "jpeg" or "png") ||
                 (terrain ? m.Codecs.Terrain is not ("deflate" or "height-delta") : m.Codecs.Terrain != null))
                 throw Invalid("layer codecs");
         } else if (m.Codecs != null) throw Invalid("legacy codecs");
-        var sourceIds = new HashSet<string> { "photo" };
         if (terrain) sourceIds.Add("terrain");
         foreach (var id in m.Observations ?? [])
             if (m.Codecs.For(id) is not ("deflate" or "jpeg" or "png") || !sourceIds.Add(id))
@@ -100,10 +139,18 @@ internal sealed class MercuryCache : IDisposable {
         for (int i = 0; i < m.Levels.Length; i++, width /= 2) {
             var level = m.Levels[i];
             if (level == null || width is < 2 or > 23040 || level.Width != width ||
-                level.Height != width / 2 || width % 2 != 0 || level.Photo != $"photo{i}.zip" ||
+                level.Height != width / 2 || width % 2 != 0 || !opal && level.Photo != $"photo{i}.zip" ||
                 level.Terrain != (terrain && (!io || i == 0) ? $"terrain{i}.zip" : null) ||
                 (width > 1024) != (i + 1 < m.Levels.Length)) throw Invalid("grid");
             long pixels = (long)width * level.Height;
+            if (opal) {
+                foreach (var band in OpalBands) {
+                    var path = level.For(band);
+                    if (path != (m.Bands.Contains(band) ? $"{band}{i}.zip" : null)) throw Invalid("OPAL grid");
+                    if (path != null) expected.Add(path, pixels * (Methane(band) ? 3 : 5) + ManifestLimit);
+                }
+                continue;
+            }
             expected.Add(level.Photo, pixels * (io ? 5 : 3) + ManifestLimit);
             if (level.Terrain != null) expected.Add(level.Terrain, (io ? 286L * 641 : pixels) * 5 + ManifestLimit);
         }
@@ -159,6 +206,11 @@ internal sealed class MercuryCache : IDisposable {
                 AtlasCachePackage.Copy(staging, zip.GetEntry(PrefixFor(body) + member.Path), member.Path, buffer, member.Sha256);
             }
             foreach (var level in m.Levels) {
+                if (body == "jupiter") {
+                    foreach (var band in m.Bands)
+                        Verify(staging, level, level.For(band), Methane(band) ? 2 : 4, m.Codecs.For(band));
+                    continue;
+                }
                 Verify(staging, level, level.Photo, body == "io" ? 4 : 2, m.Codecs?.Photo);
                 if (level.Terrain != null) Verify(staging, body == "io" ? RegionalLevel("terrain") : level,
                     level.Terrain, 4, m.Codecs?.Terrain);
@@ -236,6 +288,8 @@ internal sealed class MercuryCache : IDisposable {
             archives.Add(file, archive = ZipFile.OpenRead(path));
         }
         tile = DecodeTile(archive, level, x, y, stride,
+            Jupiter ? manifest.Codecs.For(file == level.Photo ? "photo" : file == level.RgbB ? "rgbB" :
+                file == level.MethaneA ? "methaneA" : "methaneB") :
             file == level.Terrain ? manifest.Codecs?.Terrain : file.StartsWith("ssi", StringComparison.Ordinal)
                 ? manifest.Codecs.For(Path.GetFileNameWithoutExtension(file)) : manifest.Codecs?.Photo);
         if (tiles.Count >= 32) tiles.Remove(admissionOrder.Dequeue());
@@ -258,6 +312,8 @@ internal sealed class MercuryCache : IDisposable {
         private byte[] photo, heights;
 
         private readonly Region[] regions;
+        private readonly string band;
+        internal bool Rgb { get; }
         private sealed class Region {
             private readonly Level grid;
             private readonly int pitch;
@@ -285,8 +341,11 @@ internal sealed class MercuryCache : IDisposable {
             }
         }
 
-        internal Sampler(MercuryCache owner, double pitch, bool includeTerrain, string day = null) {
+        internal Sampler(MercuryCache owner, double pitch, bool includeTerrain, string day = null, string band = null) {
             this.owner = owner;
+            this.band = owner.Jupiter ? band ?? owner.Bands[0] : "photo";
+            if (owner.Jupiter && !owner.Bands.Contains(this.band)) throw Invalid("unavailable band");
+            Rgb = owner.Colour || (owner.Jupiter && !Methane(this.band));
             level = owner.manifest.Levels[0];
             foreach (var next in owner.manifest.Levels) {
                 if (360d / next.Width > pitch) break;
@@ -303,12 +362,13 @@ internal sealed class MercuryCache : IDisposable {
         }
 
         internal Sample Read(double latitude, double longitude) {
+            if (owner.Jupiter && !JupiterGrid.Covered(latitude)) return default;
             var (x, y) = MercuryGrid.Cell(longitude, latitude, level.Width, level.Height);
             int col = x / Side, row = y / Side;
             if (lastCol != col || lastRow != row) {
                 lock (owner.tiles) {
                     ObjectDisposedException.ThrowIf(owner.disposed, owner);
-                    photo = owner.Tile(level, level.Photo, col, row, owner.Colour ? 4 : 2);
+                    photo = owner.Tile(level, level.For(band), col, row, Rgb ? 4 : 2);
                     if (terrain) heights = owner.Tile(level, level.Terrain, col, row, 4);
                 }
                 lastCol = col;
@@ -316,10 +376,10 @@ internal sealed class MercuryCache : IDisposable {
                 stride = TileWidth(level, col);
             }
             int offset = y % Side * stride + x % Side;
-            if (owner.Colour) {
+            if (Rgb) {
                 int i = offset*4;
                 var value = new Sample(photo[i], photo[i+3] != 0, float.NaN, photo[i+1], photo[i+2]);
-                if (latitude > 55 && latitude < 74)
+                if (owner.Colour && latitude > 55 && latitude < 74)
                     foreach (var region in regions) region.Apply(owner, latitude, longitude, ref value);
                 return value;
             }

@@ -73,6 +73,9 @@
                         <CheckBox x:Name="MercuryRelief" IsChecked="True" Visibility="Collapsed" IsEnabled="False" VerticalAlignment="Center"
                                   AutomationProperties.Name="Terrain relief" ToolTip="Shade the map using the installed elevation layer"
                                   Click="OnMercuryRelief" Margin="0,0,10,0"/>
+                        <ComboBox x:Name="OpalBand" AutomationProperties.Name="Jupiter rotation and filter" Visibility="Collapsed"
+                                  Margin="0,0,8,0" SelectionChanged="OnOpalBand"
+                                  ToolTip="Fixed Hubble observations. Viewer time changes the viewing geometry. No terrain or polar coverage. Methane may show residual fringes."/>
                         <ComboBox x:Name="IoObservation" AutomationProperties.Name="Tvashtar observation (UTC)" Visibility="Collapsed" Margin="0,0,8,0"
                                   ToolTip="Centre on Tvashtar and set the UTC date. Only mapped pixels on that date replace the historical mosaic."
                                   SelectionChanged="OnIoObservation"/>
