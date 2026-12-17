@@ -30,6 +30,75 @@ public partial class LunarAtlasView {
     private sealed record Camera(LunarGlobeView? Globe, bool Photo, bool Horizon, Vector Pan, double PanFitDiameter, double Zoom,
         double Contrast, double Brightness, double Saturation, double Shadow, double Detail);
     private Camera moonCamera, marsCamera;
+    private double marsGlobeLight, marsPhotoLight = 1;
+    private bool restoringLight;
+
+    private void SavePlanetDisplay() {
+        if (switchingBody || dock == null || (!mars && !mercury)) return;
+        var values = new Dictionary<string, object> {
+            ["Brightness"] = ImageBrightness.Value, ["Contrast"] = ImageContrast.Value,
+            ["Saturation"] = ImageSaturation.Value
+        };
+        if (mercury) {
+            values["Grid"] = MercuryGrid.IsChecked == true;
+            values["Relief"] = MercuryRelief.IsChecked == true;
+        } else {
+            values["NightPassthrough"] = MarsNight.Value;
+            values["Relief"] = MarsRelief.IsChecked == true;
+            values["CastShadows"] = MarsCast.IsChecked == true;
+            values["ShadowIntensity"] = marsGlobeLight;
+            values["PhotoLighting"] = marsPhotoLight;
+        }
+        dock.AtlasSettings.SaveViewerPreferences(mercury ? "mercury" : "mars", values);
+    }
+
+    private void LoadPlanetDisplay() {
+        var key = mercury ? "mercury" : "mars";
+        var saved = dock.AtlasSettings.ViewerPreferences(key);
+        var display = ViewerDisplaySettings.Resolve(AtlasBodies.All[key].DisplayProfile, "globe",
+            new Dictionary<string, bool>(), saved);
+        ImageContrast.Value = display.Settings["Contrast"].GetDouble();
+        ImageBrightness.Value = display.Settings["Brightness"].GetDouble();
+        ImageSaturation.Value = display.Settings["Saturation"].GetDouble();
+        if (mercury) {
+            MercuryGrid.IsChecked = display.Settings["Grid"].GetBoolean();
+            MercuryRelief.IsChecked = display.Settings["Relief"].GetBoolean();
+        } else {
+            marsGlobeLight = display.Settings["ShadowIntensity"].GetDouble();
+            marsPhotoLight = saved.TryGetValue("PhotoLighting", out var light) &&
+                light.ValueKind == System.Text.Json.JsonValueKind.Number && light.TryGetDouble(out var strength)
+                && strength is >= 0 and <= 1 ? strength : 1;
+            MarsNight.Value = display.Settings["NightPassthrough"].GetDouble();
+            // Retain terrain choices even while lighting is off.
+            MarsRelief.IsChecked = !saved.TryGetValue("Relief", out var relief) || relief.ValueKind != System.Text.Json.JsonValueKind.False;
+            MarsCast.IsChecked = !saved.TryGetValue("CastShadows", out var cast) || cast.ValueKind != System.Text.Json.JsonValueKind.False;
+            SetMarsLight();
+        }
+    }
+
+    private void SetMarsLight() {
+        restoringLight = true;
+        try { ShadowLevel.Value = globe.HasValue ? marsGlobeLight : marsPhotoLight; }
+        finally { restoringLight = false; }
+        SyncMarsLighting();
+    }
+
+    private void OnMarsLighting(object sender, RoutedEventArgs args) {
+        if (!mars || switchingBody || restoringLight || dock == null) return;
+        if (globe.HasValue) marsGlobeLight = ShadowLevel.Value;
+        else marsPhotoLight = ShadowLevel.Value;
+        SyncMarsLighting();
+        SavePlanetDisplay();
+        RequestFrame();
+    }
+
+    private void SyncMarsLighting() {
+        var enabled = CaptureDisplay().State.Available;
+        MarsNight.IsEnabled = enabled.Contains("NightPassthrough");
+        MarsRelief.IsEnabled = enabled.Contains("Relief");
+        MarsCast.IsEnabled = enabled.Contains("CastShadows");
+        FullShadowControl.IsEnabled = enabled.Contains("FullResolutionShadows");
+    }
 
     private Camera CaptureCamera() => new(globe, IsPhoto, horizonUp, pan, panFitDiameter, dock.AtlasZoom, ImageContrast.Value,
         ImageBrightness.Value, ImageSaturation.Value, ShadowLevel.Value, FeatureDetail.Value);
@@ -94,6 +163,11 @@ public partial class LunarAtlasView {
             ImageSaturation.Value = saved.Saturation;
             ShadowLevel.Value = saved.Shadow;
             FeatureDetail.Value = saved.Detail;
+            MarsLighting.Visibility = mars ? Visibility.Visible : Visibility.Collapsed;
+            LightingLabel.Text = mars ? "Solar lighting" : "Shadow intensity";
+            ShadowLevel.SmallChange = ShadowLevel.TickFrequency = mars ? .05 : .1;
+            FullShadowControl.IsEnabled = true;
+            if (mars || mercury) LoadPlanetDisplay();
             if (!mercury) UpdateOverlays();
         } finally { switchingBody = false; }
         UpdateViewport();
@@ -109,7 +183,12 @@ public partial class LunarAtlasView {
     private void ResetMarsOptions() {
         ImageContrast.Value = ImageSaturation.Value = 1;
         ImageBrightness.Value = 0;
-        ShadowLevel.Value = .8;
+        marsGlobeLight = 0;
+        marsPhotoLight = 1;
+        MarsNight.Value = .2;
+        MarsRelief.IsChecked = MarsCast.IsChecked = true;
+        SetMarsLight();
+        SavePlanetDisplay();
         FeatureDetail.Value = DefaultOverlayDetail;
         MarsColour.Value = (marsRenderer?.Cache?.Draft.BaseColour ?? 0) / 100;
         hiddenMars.Clear();
@@ -121,6 +200,7 @@ public partial class LunarAtlasView {
 
     private void LoadMarsControls() {
         var cache = marsRenderer.Cache;
+        SyncMarsLighting();
         if (marsCacheId != cache?.Id) {
             hiddenMars.Clear();
             hiddenVectors.Clear();
@@ -253,7 +333,8 @@ public partial class LunarAtlasView {
         return new(zoom, display.Number("ColorPassthrough"), display.Number("ShadowIntensity"),
             display.Grade with { Contrast = display.Number("Contrast") },
             dock.AtlasSettings.Scheme == ChartScheme.Night, display.GpuRelief,
-            display.FullShadows, hiddenMars.ToArray(), GlobePreview);
+            display.FullShadows, hiddenMars.ToArray(), GlobePreview, display.Flag("Relief"),
+            display.Flag("CastShadows"), (float)display.Number("NightPassthrough"));
     }
 
     private async void RequestMars() {
@@ -293,6 +374,8 @@ public partial class LunarAtlasView {
             }
             var display = CaptureDisplay();
             var settings = MarsOptions(dock.AtlasZoom, display);
+            MarsRelief.IsEnabled = display.State.Available.Contains("Relief");
+            MarsCast.IsEnabled = display.State.Available.Contains("CastShadows");
             FullShadowControl.IsEnabled = display.State.Available.Contains("FullResolutionShadows");
             double scale = PlanetRasterScale(settings.Moving, raster.Width, raster.Height);
             var bounds = raster.Bounds;

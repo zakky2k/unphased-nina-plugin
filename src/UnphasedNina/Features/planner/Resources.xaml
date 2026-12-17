@@ -660,9 +660,9 @@
                             </StackPanel>
                         </Border>
                         <StackPanel Margin="6,0,0,0" VerticalAlignment="Bottom">
-                            <Button x:Name="PrintAtlas" Visibility="{Binding AtlasPrintAvailable, Converter={StaticResource CurveSwatchVisibility}}" Click="OnPrintAtlas" CommandParameter="{Binding ElementName=AtlasView}"
+                            <Button x:Name="PrintAtlas" Click="OnPrintAtlas" CommandParameter="{Binding ElementName=AtlasView}"
                                     Padding="0,2" Margin="0,0,0,3" AutomationProperties.Name="Print lunar atlas"
-                                    ToolTip="Print the displayed lunar view with its console readouts and legend">
+                                    ToolTip="Print the displayed Atlas view">
                                 <TextBlock Text="Print" Margin="5,0"/>
                             </Button>
                             <Button Command="{Binding CopyAtlasConsoleCommand}" Padding="0,2"

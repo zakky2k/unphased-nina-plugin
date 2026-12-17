@@ -143,6 +143,16 @@ public sealed class MercuryCacheTests {
 
     [Test, Explicit("Supply the 8 by 4 photo + terrain fixture exported by the Python Mercury builder.")]
     public void ImportPythonExport() {
+        // The extra workspace uses the same MDIS portable format with elevation disabled.
+        if (Environment.GetEnvironmentVariable("UNPHASED_PROBE_ZIP") is { Length: > 0 } path) {
+            var probeFolder = PathFor("probe");
+            var result = AtlasCachePackage.Install(path, PathFor("moon"), PathFor("mars"), mercuryFolder: probeFolder);
+            Assert.That(result.Mercury, Is.True);
+            using var probe = MercuryCache.Open(probeFolder);
+            Assert.That(probe.HasTerrain, Is.False);
+            Assert.That(probe.Read(67.5, 22.5).Intensity, Is.EqualTo(4));
+            Assert.That(probe.Read(67.5, 202.5).Valid, Is.False);
+        }
         Install(Environment.GetEnvironmentVariable("UNPHASED_MERCURY_TEST_ZIP"));
         using var cache = MercuryCache.Open(Target);
         Assert.That(cache.Credits, Is.Not.Empty);

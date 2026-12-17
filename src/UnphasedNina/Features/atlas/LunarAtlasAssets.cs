@@ -145,6 +145,9 @@ namespace Zakfo.Unphased.Features.atlas {
         internal static string ResolveCacheFolder(string installed, string packaged) =>
             Directory.Exists(installed) || !Directory.Exists(packaged) ? installed : packaged;
 
+        // WAC, Kaguya and NAC are monochrome when no global colour layer is installed.
+        internal static bool HasColourPhoto => LunarLayerRecipe.Active is { } recipe ? !recipe.VectorBase : Selected(false) != null;
+
         internal static bool HasPhotoCache {
             get {
                 var recipe = LunarLayerRecipe.Active;

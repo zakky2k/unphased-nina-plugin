@@ -269,15 +269,22 @@ public partial class PlannerPanelWiringTests {
         var temp = Directory.CreateTempSubdirectory("mercury-dock-");
         try {
             PluginSettings.Shared?.Dispose();
-            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
-            using var settings = panel.AtlasSettings;
+            var profiles = ProfilesWithNoSite();
+            var viewerPath = Path.Combine(temp.FullName, "viewer.json");
+            using var settings = new PluginSettings(profiles, viewerPath);
+            settings.Initialize();
+            var panel = new PlannerDockableVM(profiles, new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object, null, settings);
             var root = Panel(panel);
             var atlas = Only<LunarAtlasView>(root);
             atlas.MercuryFolder = Path.Combine(temp.FullName, "mercury-atlas");
             var arrow = (Button)root.FindName("AtlasBodyMenu");
             arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var menu = arrow.ContextMenu;
-            menu.Items.OfType<MenuItem>().ElementAt(2).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            var choices = menu.Items.OfType<MenuItem>().TakeWhile(item => item.IsCheckable).ToArray();
+            Assert.That(choices.Select(item => ((TextBlock)((StackPanel)item.Header).Children[0]).Text),
+                Is.EqualTo(AtlasBodies.All.Values.Select(body => body.Title)), "WPF Atlas body registration");
+            choices.Single(item => ((TextBlock)((StackPanel)item.Header).Children[0]).Text == "Mercury Atlas")
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.IsOpen = false;
             host.UpdateLayout();
             Assert.That(panel.AtlasTitle, Is.EqualTo("Mercury Atlas"));
@@ -307,6 +314,36 @@ public partial class PlannerPanelWiringTests {
             Assert.That(RedAt(.625, .375), Is.EqualTo(8));
             Assert.That(RedAt(.375, .375), Is.EqualTo(15));
             Assert.That(RedAt(.625, .625), Is.EqualTo(16));
+            Assert.That(panel.BoundAtlasZoom(100), Is.EqualTo(64));
+            Assert.That(atlas.PhotoBrightness.Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(atlas.PhotoContrast.Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(atlas.PhotoSaturation.Visibility, Is.EqualTo(Visibility.Visible));
+            Assert.That(atlas.ImageSaturation.IsEnabled, Is.False);
+            Assert.That(atlas.ImageSaturation.ToolTip.ToString(), Does.Contain("monochrome"));
+            Assert.That(atlas.ImageBrightness.IsEnabled && atlas.ImageContrast.IsEnabled, Is.True);
+            Assert.That(atlas.ImageBrightness.TickFrequency, Is.EqualTo(.05));
+            var moonContrast = settings.AtlasPhotoContrast;
+            void CheckRedraw(Action change) {
+                var old = atlas.Detail.Source;
+                change();
+                WaitForAtlas(() => atlas.Detail.Source != null && atlas.Detail.Source != old &&
+                    atlas.CapturePrintJob() != null, atlas);
+                original = (BitmapSource)atlas.Detail.Source;
+            }
+            CheckRedraw(() => atlas.ImageBrightness.Value = 1);
+            Assert.That(RedAt(.625, .625), Is.EqualTo(30));
+            CheckRedraw(() => atlas.ImageContrast.Value = 1.5);
+            Assert.That(RedAt(.625, .625), Is.LessThan(30));
+            Assert.That(settings.AtlasPhotoContrast, Is.EqualTo(moonContrast));
+            Assert.That(atlas.CapturePrintJob().Page(atlas.DefaultPrintOptions()).Title, Is.EqualTo("Mercury Atlas"));
+            CheckRedraw(() => {
+                atlas.MercuryGrid.IsChecked = true;
+                atlas.MercuryGrid.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            });
+            Assert.That(RedAt(.5, .5), Is.GreaterThan(100));
+            CheckRedraw(() => atlas.ResetAtlasOptions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
+            Assert.That(RedAt(.625, .625), Is.EqualTo(16));
+            Assert.That(atlas.MercuryGrid.IsChecked, Is.False);
             if (Environment.GetEnvironmentVariable("UNPHASED_MERCURY_EVIDENCE") is { Length: > 0 } output) {
                 ((FrameworkElement)root.FindName("StartupIntro")).Visibility = Visibility.Collapsed;
                 host.UpdateLayout();
@@ -330,6 +367,35 @@ public partial class PlannerPanelWiringTests {
             WaitForAtlas(() => atlas.Detail.Source != null, atlas);
             Assert.That(panel.AtlasZoom, Is.EqualTo(2));
             Assert.That(panel.AtlasInstant, Is.EqualTo(utc));
+            void SelectOption(Button button, string name) {
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var popup = button.ContextMenu;
+                var entry = popup.Items.OfType<MenuItem>().Single(i => Equals(i.Header, name));
+                Assert.That(entry.IsEnabled, Is.True, name);
+                entry.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                popup.IsOpen = false;
+            }
+            SelectOption(atlas.DisplayMode, "Photo");
+            WaitForAtlas(() => atlas.Status.Text.Contains("observing location"), atlas);
+            settings.SiteLatOverride = "51.4773207";
+            settings.SiteLonOverride = "0";
+            panel.AtlasInstant = new DateTimeOffset(2026, 12, 13, 0, 0, 0, TimeSpan.Zero);
+            WaitForAtlas(() => atlas.Detail.Source != null && panel.AtlasConsolePhase.Contains($"{95.6:0.0}"), atlas);
+            Assert.That(panel.AtlasSkyControls && atlas.Orientation.IsEnabled, Is.True);
+            CheckRedraw(() => atlas.ImageBrightness.Value = .25);
+            using (var restored = new PluginSettings(profiles, viewerPath)) {
+                restored.Initialize();
+                Assert.That(restored.ViewerPreferences("mercury")["Brightness"].GetDouble(), Is.EqualTo(.25));
+                Assert.That(restored.ViewerPreferences("mars"), Is.Empty);
+            }
+            Assert.That(atlas.ImageSaturation.IsEnabled, Is.False);
+            var prior = atlas.Detail.Source;
+            SelectOption(atlas.Orientation, "North Up");
+            WaitForAtlas(() => atlas.Detail.Source != prior, atlas);
+            panel.AtlasInstant = new DateTimeOffset(2026, 11, 7, 12, 0, 0, TimeSpan.Zero);
+            WaitForAtlas(() => panel.AtlasConsolePhase.Contains($"{3.4:0.0}"), atlas);
+            SelectOption(atlas.DisplayMode, "Globe");
+            Assert.That(atlas.Orientation.IsEnabled, Is.False);
             panel.ShowPlannerCommand.Execute(null);
             host.UpdateLayout();
         } finally { temp.Delete(true); }
@@ -338,8 +404,11 @@ public partial class PlannerPanelWiringTests {
     [Test]
     public void MoonMarsSwitchKeepsCamerasAndCancelsStaleFrames() {
         PluginSettings.Shared?.Dispose();
-        var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
-        using var settings = panel.AtlasSettings;
+        var profiles = ProfilesWithNoSite();
+        var viewerPath = Path.Combine(NINA.Core.Utility.CoreUtil.APPLICATIONTEMPPATH, "mars-switch-" + Guid.NewGuid() + ".json");
+        using var settings = new PluginSettings(profiles, viewerPath);
+        settings.Initialize();
+        var panel = new PlannerDockableVM(profiles, new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object, null, settings);
         settings.SiteLatOverride = "50.0755";
         settings.SiteLonOverride = "14.4378";
         var atlas = Only<LunarAtlasView>(Panel(panel));
@@ -371,6 +440,8 @@ public partial class PlannerPanelWiringTests {
         var menu = atlas.DisplayMode.ContextMenu;
         menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Photo")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         menu.IsOpen = false;
+        Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(1), "Photo starts fully lit independently of Globe");
+        atlas.ShadowLevel.Value = .65;
         panel.SetAtlasZoom(2);
         WaitForAtlas(() => atlas.CapturePrintJob() != null, atlas);
         Assert.That(atlas.Orientation.IsEnabled, Is.True);
@@ -382,9 +453,14 @@ public partial class PlannerPanelWiringTests {
         Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(moonStrength));
         atlas.SwitchBody(true);
         WaitForAtlas(() => atlas.CapturePrintJob() != null, atlas);
-        Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(.4).Within(.0001));
+        Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(.65).Within(.0001));
         Assert.That(panel.AtlasZoom, Is.EqualTo(2));
         Assert.That(atlas.Orientation.IsEnabled, Is.True);
+        atlas.DisplayMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        menu = atlas.DisplayMode.ContextMenu;
+        menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Globe")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.IsOpen = false;
+        Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(.4).Within(.0001), "Globe lighting survived both switches");
     }
 }
 

@@ -103,6 +103,7 @@ namespace Zakfo.Unphased.Features.atlas {
             NameScope.SetNameScope(OptionsGroup, optionsScope);
             optionsScope.RegisterName(nameof(Toolbar), Toolbar);
             optionsScope.RegisterName(nameof(FeatureDetail), FeatureDetail);
+            optionsScope.RegisterName(nameof(MarsNight), MarsNight);
             optionsScope.RegisterName(nameof(ShadowLevel), ShadowLevel);
             optionsScope.RegisterName(nameof(ImageContrast), ImageContrast);
             optionsScope.RegisterName(nameof(ImageBrightness), ImageBrightness);
@@ -532,18 +533,36 @@ namespace Zakfo.Unphased.Features.atlas {
                 globeShadow = null;
             }
             globe = view;
+            if (mars && !switchingBody) SetMarsLight();
             ((TextBlock)DisplayMode.Content).Text = view.HasValue ? (globePhoto ? "Globe photo ▾" : "Globe ▾") : "Display mode ▾";
             dock?.SetMercuryPhoto(mercury && !view.HasValue);
             if (mars || mercury) ((TextBlock)DisplayMode.Content).Text = view.HasValue ? "Globe ▾" : "Photo ▾";
             Orientation.IsEnabled = !view.HasValue;
             PhotoPassthrough.Visibility = IsPhoto && !mars && !mercury ? Visibility.Visible : Visibility.Collapsed;
+            UpdateSaturation();
             PhotoContrast.Visibility = PhotoBrightness.Visibility = PhotoSaturation.Visibility =
-                IsPhoto && !mercury ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+                (IsPhoto || mercury) ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
             UpdateZoomCap();
+        }
+
+        private void UpdateSaturation() {
+            bool colour = mars || (!mercury && (!IsPhoto || LunarAtlasAssets.HasColourPhoto));
+            ImageSaturation.IsEnabled = colour;
+            PhotoSaturation.ToolTip = colour ? null : "This image is monochrome.";
+            ImageSaturation.ToolTip = colour ? "Adjust colour strength. At 0% the image is grayscale." : "This image is monochrome.";
         }
 
         private void OnResetOptions(object sender, RoutedEventArgs e) {
             if (dock == null) return;
+            if (mercury) {
+                MercuryGrid.IsChecked = false;
+                MercuryRelief.IsChecked = true;
+                ImageBrightness.Value = 0;
+                ImageContrast.Value = 1;
+                SavePlanetDisplay();
+                RequestMercury();
+                return;
+            }
             if (mars) { ResetMarsOptions(); return; }
             // The button returns the Atlas to the values recorded as defaults on the Options
             // page, which start out as the shipped ones. What it does not touch is the mode, the
@@ -588,7 +607,7 @@ namespace Zakfo.Unphased.Features.atlas {
             // The initial XAML value fires this handler before the rest of the view exists.
             if (Map == null || ShadowLevel == null) return;
             if (switchingBody) return;
-            if (mars) { RequestFrame(); return; }
+            if (mars) { OnMarsLighting(sender, e); return; }
             if (dock != null) dock.AtlasSettings.AtlasShadowIntensity = ShadowLevel.Value;
             UpdateOverlays();
             if (ShadowLevel.Value == 0) shadowPending?.Cancel();
@@ -745,7 +764,7 @@ namespace Zakfo.Unphased.Features.atlas {
         // Deep zoom is only useful while a NASA map finer than the bundled ones is active.
         private void UpdateZoomCap() {
             if (dock == null) return;
-            if (mercury) { dock.SetAtlasZoomCap(48); return; }
+            if (mercury) { dock.SetAtlasZoomCap(64, regionalPhoto: true); return; }
             if (mars) { dock.SetAtlasZoomCap(192, true); return; }
             double limit = LunarAtlasScene.ZoomCap(globe.HasValue, IsPhoto);
             dock.SetAtlasZoomCap(limit, regionalPhoto: limit > 48);
@@ -1010,7 +1029,12 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void OnContrastChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
             if (switchingBody) return;
-            if (mars) { RequestFrame(); return; }
+            if (mercury || mars) {
+                SavePlanetDisplay();
+                if (mercury) RequestMercury();
+                else RequestFrame();
+                return;
+            }
             if (dock != null && sender == ImageContrast) dock.AtlasSettings.AtlasPhotoContrast = ImageContrast.Value;
             if (dock == null || !IsPhoto || displayed is not { Photo: true } || projection == null) return;
             imagePending?.Cancel();

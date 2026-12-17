@@ -13,7 +13,8 @@ namespace Zakfo.Unphased.Features.atlas;
 // A session belongs to one cache revision. The dock scheduler serializes its frames.
 internal sealed class MarsRenderer : IDisposable {
     internal sealed record Options(double Zoom, double Colour, double Shadow, LunarPhotoTone.Grade Grade,
-        bool Night, bool Gpu, bool Full, string[] Hidden, bool Moving = false);
+        bool Night, bool Gpu, bool Full, string[] Hidden, bool Moving = false,
+        bool Relief = true, bool CastShadows = true, float NightPassthrough = .2f);
     internal sealed record Frame(BitmapSource Image, bool UsedGpu, int TerrainUsed = 0,
         bool GlobalGpu = false, bool RegionalGpu = false, ViewerStagePath ShadowPath = default);
     internal const float Radius = 3396.19f;
@@ -143,13 +144,17 @@ internal sealed class MarsRenderer : IDisposable {
     internal static float DiskLight(float incidence) =>
         Smooth((incidence + .005f) / .01f) * Daylight(incidence);
 
+    private static float DiskLightWithNight(float incidence, float night) =>
+        night + Smooth((incidence + .005f) / .01f) * (Daylight(incidence) - night);
+
     private static float Daylight(float incidence) => .30f + .70f * MathF.Sqrt(Math.Max(incidence, 0));
 
-    internal static float Light(float mu, float local, float shade, float solar) {
+    internal static float Light(float mu, float local, float shade, float solar, float night = .19f) {
         float grazing = Math.Clamp(local * 5, 0, 1) * Smooth((mu + Grazing) / .008f);
         float sunlight = grazing + Smooth(mu / (2 * solar)) * (1 - grazing);
         float lit = Daylight(local);
-        return .19f + (lit - .19f) * sunlight * (1 - shade);
+        float ambient = night + (Math.Min(night, .30f) - night) * Smooth(mu / Grazing);
+        return ambient + Math.Max(lit - ambient, 0) * sunlight * (1 - shade);
     }
 
     internal static Vector3 Colour(Vector3 detail, Vector3 backdrop, float amount) {
@@ -176,11 +181,11 @@ internal sealed class MarsRenderer : IDisposable {
         }
         var globalLayer = Find("mars-mola");
         var regionalLayer = Find("mars-hrsc-areoid");
-        var plan = ViewerShadowStages.PlanMars(new(options.Shadow > 0, globalLayer != null,
+        var plan = ViewerShadowStages.PlanMars(new(options.Shadow > 0 && options.Relief, globalLayer != null,
             regionalLayer != null, reliefWeight > 0, options.Moving, options.Full, ReducedMotionRays: true));
         var mola = plan.Global ? Grid(globalLayer) : null;
         var dtm = plan.Regional ? Grid(regionalLayer) : null;
-        var path = ViewerRenderPolicy.Select(options.Gpu, active: mola != null || dtm != null,
+        var path = ViewerRenderPolicy.Select(options.Gpu && options.CastShadows, active: mola != null || dtm != null,
             eligible: plan.AllowGpu, adapter: unavailable ? "unavailable" : "ready");
         bool gpuOn = path.TryGpu();
         var globalMask = gpuOn ? Shadows(mola, 0, p, crop, w, h, solar, plan.Full) : null;
@@ -228,17 +233,17 @@ internal sealed class MarsRenderer : IDisposable {
                     int i = y * w + x;
                     float mu = Vector3.Dot(n, sun);
                     float Lit(Terrain terrain, uint[] mask) {
-                        if (terrain == null) return Light(mu, mu, 0, solar);
+                        if (terrain == null) return DiskLightWithNight(mu, options.NightPassthrough);
                         float km = terrain.HeightAt(lat, lon);
                         if (!float.IsFinite(km)) return float.NaN;
                         if (observe) used |= ReferenceEquals(terrain, mola) ? 1 : 2;
                         float slope = terrain.Incidence(n, sun, lat, lon, mu);
-                        float shade = mask == null ? terrain.Occlusion(n, sun, mu, km, solar, !plan.Full)
+                        float shade = !options.CastShadows ? 0 : mask == null ? terrain.Occlusion(n, sun, mu, km, solar, !plan.Full)
                             : (mask[i] >> 24) / 255f;
-                        return Light(mu, slope, shade, solar);
+                        return Light(mu, slope, shade, solar, options.NightPassthrough);
                     }
                     float light = Lit(mola, globalMask);
-                    if (!float.IsFinite(light)) light = Light(mu, mu, 0, solar);
+                    if (!float.IsFinite(light)) light = DiskLightWithNight(mu, options.NightPassthrough);
                     if (dtm != null) {
                         float regionalLight = Lit(dtm, localMask);
                         if (float.IsFinite(regionalLight)) light += (regionalLight - light) * reliefWeight;

@@ -270,17 +270,15 @@ namespace Zakfo.Unphased.Features.planner {
             atlasConsolePhase = string.Empty, atlasConsoleCursor = string.Empty;
         private bool marsSelected, mercurySelected;
         public bool AtlasSkyControls => !mercurySelected || mercuryPhoto;
-        public bool AtlasPrintAvailable => !mercurySelected;
         private bool mercuryPhoto;
         internal void SetMercuryPhoto(bool photo) {
             mercuryPhoto = photo;
             RaisePropertyChanged(nameof(AtlasSkyControls));
         }
-        public string AtlasTitle => mercurySelected ? "Mercury Atlas" : marsSelected ? "Mars Atlas" : "Lunar Atlas";
+        public string AtlasTitle => Zakfo.Unphased.Core.AtlasBodies.All[mercurySelected ? "mercury" : marsSelected ? "mars" : "moon"].Title;
         public string AtlasConsoleTitle => mercurySelected ? "MERCURY CONSOLE" : marsSelected ? "MARS CONSOLE" : "LUNAR CONSOLE";
         internal void SelectAtlasBody(bool mars, bool mercury) {
             mercurySelected = mercury;
-            RaisePropertyChanged(nameof(AtlasPrintAvailable));
             RaisePropertyChanged(nameof(AtlasSkyControls));
             marsSelected = mars;
             RaisePropertyChanged(nameof(AtlasTitle));

@@ -429,7 +429,9 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 root.Arrange(new Rect(0, 0, 900, 1600));
                 root.UpdateLayout();
             }
-            Assert.That(opened.Count, Is.EqualTo(3));
+            Assert.That(opened.Select(group => group.Header?.ToString()), Is.EquivalentTo(new[] {
+                "DATE AND TIME DISPLAY", "NIGHT PLANNER DEFAULTS", "LUNAR ATLAS DEFAULTS", "ABOUT"
+            }));
 
             root.Measure(new Size(900, 1600));
             root.Arrange(new Rect(0, 0, 900, 1600));

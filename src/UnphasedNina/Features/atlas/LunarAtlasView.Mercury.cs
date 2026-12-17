@@ -50,7 +50,32 @@ public partial class LunarAtlasView {
             ? $"{p.Latitude:0.000}°  {(p.Longitude + 360) % 360:0.000}°E" : "";
     }
 
-    private void OnMercuryRelief(object sender, RoutedEventArgs e) => RequestMercury();
+    private void OnMercuryRelief(object sender, RoutedEventArgs e) {
+        SavePlanetDisplay();
+        RequestMercury();
+    }
+
+    private sealed record MercuryDisplay(byte[] Tone, bool Grid, bool Relief, bool Night);
+    private MercuryDisplay MercuryOptions() {
+        var settings = ViewerDisplaySettings.Resolve(AtlasBodies.All["mercury"].DisplayProfile,
+            globe.HasValue ? "globe" : "photo", new Dictionary<string, bool> {
+                ["elevation"] = mercuryCache?.HasTerrain == true
+            }, new Dictionary<string, System.Text.Json.JsonElement> {
+                ["Contrast"] = System.Text.Json.JsonSerializer.SerializeToElement(ImageContrast.Value),
+                ["Brightness"] = System.Text.Json.JsonSerializer.SerializeToElement(ImageBrightness.Value),
+                ["Grid"] = System.Text.Json.JsonSerializer.SerializeToElement(MercuryGrid.IsChecked == true),
+                ["Relief"] = System.Text.Json.JsonSerializer.SerializeToElement(MercuryRelief.IsChecked == true)
+            }).Settings;
+        var grade = new LunarPhotoTone.Grade(Math.Pow(2, settings["Brightness"].GetDouble()),
+            settings["Contrast"].GetDouble(), 1);
+        var tone = new byte[256];
+        for (int i = 0; i < tone.Length; i++)
+            tone[i] = (byte)Math.Clamp(MathF.Round(grade.Apply(new Vector3(i)).X), 0, 255);
+        return new(tone, settings["Grid"].GetBoolean(), settings["Relief"].GetBoolean(),
+            dock.AtlasSettings.Scheme == ChartScheme.Night);
+    }
+
+    private bool mercurySettled;
 
     private void ReleaseMercury() {
         var old = mercuryCache;
@@ -65,6 +90,7 @@ public partial class LunarAtlasView {
     private async void RequestMercury() {
         if (dock == null || switchingBody || changingCache || !mercury ||
             VisibleRaster() is not { } raster) return;
+        mercurySettled = false;
         var center = globe;
         pending?.Cancel();
         using var job = new CancellationTokenSource();
@@ -101,8 +127,7 @@ public partial class LunarAtlasView {
                 Status.Text = "Set an observing location in N.I.N.A. for the Earth-facing view.";
                 return;
             }
-            bool relief = cache.HasTerrain && MercuryRelief.IsChecked == true;
-            bool night = dock.AtlasSettings.Scheme == ChartScheme.Night;
+            var display = MercuryOptions();
             var bounds = raster.Bounds;
             double scale = PlanetRasterScale(GlobePreview, raster.Width, raster.Height);
             var request = new ViewerRenderRequest(Guid.NewGuid().ToString("N"), "mercury", cache.Id,
@@ -122,7 +147,7 @@ public partial class LunarAtlasView {
                     camera = new(default, default, default, frame);
                 }
                 return (DrawMercury(cache, camera, request.Viewport.Width, request.Viewport.Height,
-                    bounds, night, relief, job.Token), camera);
+                    bounds, display, job.Token), camera);
             }, job.Token);
             var outcome = new ViewerRenderOutcome(request, "CPU", null, null,
                 System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
@@ -130,6 +155,7 @@ public partial class LunarAtlasView {
             await PublishOnUi(() => {
                 bool active = mercury && outcome.CanPresent(pending == job ? request.Id : null, job.IsCancellationRequested);
                 if (active) {
+                    mercurySettled = !request.Preview;
                     mercuryShown = view;
                     projection = view.Photo;
                     if (projection is { } frame) {
@@ -160,8 +186,10 @@ public partial class LunarAtlasView {
     }
 
     private static BitmapSource DrawMercury(MercuryCache cache, MercuryView view, int width, int height,
-        Rect crop, bool night, bool relief, CancellationToken token) {
+        Rect crop, MercuryDisplay display, CancellationToken token) {
+        bool night = display.Night, relief = display.Relief;
         var pixels = new uint[width * height];
+        bool[] grid = display.Grid ? new bool[pixels.Length] : null;
         float[] terrain = relief ? new float[pixels.Length] : null;
         double pitch = crop.Width / width * 180 / Math.PI;
         float[] lighting = view.Photo.HasValue ? new float[pixels.Length] : null;
@@ -174,7 +202,12 @@ public partial class LunarAtlasView {
                 var sample = sampler.Read(point.Latitude, point.Longitude);
                 if (!sample.Valid) continue;
                 int i = y * width + x;
-                pixels[i] = 0xff000000u | sample.Intensity * (night ? 0x10000u : 0x10101u);
+                pixels[i] = 0xff000000u | display.Tone[sample.Intensity] * (night ? 0x10000u : 0x10101u);
+                if (grid != null) {
+                    var half = Math.Min(2, pitch * .6);
+                    grid[i] = Math.Abs(Math.IEEERemainder(point.Latitude, 15)) <= half ||
+                        Math.Abs(Math.IEEERemainder(point.Longitude, 15)) <= half;
+                }
                 if (relief) terrain[i] = sample.Height;
                 if (lighting != null) lighting[i] = light;
             }
@@ -197,6 +230,13 @@ public partial class LunarAtlasView {
             for (int i = 0; i < pixels.Length; i++) {
                 if (pixels[i] == 0) continue;
                 uint value = (uint)Math.Clamp(MathF.Round((pixels[i] >> 16 & 255) * lighting[i]), 0, 255);
+                pixels[i] = 0xff000000u | value * (night ? 0x10000u : 0x10101u);
+            }
+        }
+        if (grid != null) {
+            for (int i = 0; i < pixels.Length; i++) {
+                if (!grid[i]) continue;
+                uint value = ((pixels[i] >> 16 & 255) + 230) / 2;
                 pixels[i] = 0xff000000u | value * (night ? 0x10000u : 0x10101u);
             }
         }

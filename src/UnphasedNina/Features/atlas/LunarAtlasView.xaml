@@ -66,11 +66,26 @@
                 <StackPanel>
                     <WrapPanel x:Name="MercuryTools" Visibility="Collapsed" TextElement.Foreground="{DynamicResource PrimaryBrush}">
                         <Button Content="Import…" Click="OnImportCache" Padding="6,2" Margin="0,0,10,0"/>
+                        <CheckBox x:Name="MercuryGrid" Content="Grid" VerticalAlignment="Center"
+                                  Click="OnMercuryRelief" Margin="0,0,10,0" ToolTip="Show latitude and longitude lines."/>
+                        <Button Content="Reset options" Click="OnResetOptions" Padding="6,2" Margin="0,0,10,0"/>
                         <TextBlock x:Name="MercuryReliefLabel" Text="Terrain relief" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,4,0"/>
                         <CheckBox x:Name="MercuryRelief" IsChecked="True" Visibility="Collapsed" IsEnabled="False" VerticalAlignment="Center"
                                   AutomationProperties.Name="Mercury relief" ToolTip="Shade the map using Mercury elevation"
                                   Click="OnMercuryRelief" Margin="0,0,10,0"/>
                         <TextBlock x:Name="MercuryCredit" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="360"/>
+                    </WrapPanel>
+                    <WrapPanel x:Name="MarsLighting" Visibility="Collapsed" Margin="0,0,0,4"
+                               TextElement.Foreground="{DynamicResource PrimaryBrush}">
+                        <TextBlock VerticalAlignment="Center" Text="Night-side passthrough" Margin="0,0,4,0"/>
+                        <Slider x:Name="MarsNight" Minimum="0" Maximum="1" Value="0.2" Width="76"
+                                AutomationProperties.Name="Night-side passthrough" TickFrequency="0.05"
+                                IsSnapToTickEnabled="True" SmallChange="0.05" ValueChanged="OnMarsLighting"/>
+                        <TextBlock Text="{Binding Value, ElementName=MarsNight, StringFormat={}{0:P0}}" Width="42" VerticalAlignment="Center"/>
+                        <CheckBox x:Name="MarsRelief" IsChecked="True" Content="Terrain relief"
+                                  VerticalAlignment="Center" Click="OnMarsLighting" Margin="0,0,10,0"/>
+                        <CheckBox x:Name="MarsCast" IsChecked="True" Content="Terrain shadows"
+                                  VerticalAlignment="Center" Click="OnMarsLighting"/>
                     </WrapPanel>
                     <WrapPanel x:Name="Toolbar" Margin="0,0,0,4" TextElement.Foreground="{DynamicResource PrimaryBrush}">
                         <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
@@ -185,7 +200,7 @@
                                 </TextBlock>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="Shadow intensity" VerticalAlignment="Center" Margin="0,0,4,0"
+                                <TextBlock x:Name="LightingLabel" Text="Shadow intensity" VerticalAlignment="Center" Margin="0,0,4,0"
                                            Foreground="{DynamicResource PrimaryBrush}"/>
                                 <Slider x:Name="ShadowLevel" Width="76" Minimum="0" Maximum="1" Value="{x:Static atlas:LunarAtlasView.DefaultShadowIntensity}" Margin="0,0,4,0"
                                         VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.1"
@@ -235,7 +250,7 @@
                             <StackPanel x:Name="PhotoSaturation" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
                                 <TextBlock Text="Saturation" VerticalAlignment="Center" Margin="0,0,4,0"
                                            Foreground="{DynamicResource PrimaryBrush}"/>
-                                <Slider x:Name="ImageSaturation" Width="76" Minimum="0" Maximum="2" Value="1" Margin="0,0,4,0"
+                                <Slider ToolTipService.ShowOnDisabled="True" x:Name="ImageSaturation" Width="76" Minimum="0" Maximum="2" Value="1" Margin="0,0,4,0"
                                         VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.05"
                                         SmallChange="0.05" LargeChange="0.1" ValueChanged="OnContrastChanged"
                                         AutomationProperties.Name="Photo saturation"

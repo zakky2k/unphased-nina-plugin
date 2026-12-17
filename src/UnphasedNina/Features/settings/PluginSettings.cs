@@ -220,6 +220,11 @@ namespace Zakfo.Unphased.Features.settings {
                     showStartupMessages = startupMessages.GetBoolean();
                 atlasOverlayDetail = Number("atlasOverlayDetail", atlasOverlayDetail, 0, 1);
                 atlasShadowIntensity = Number("atlasShadowIntensity", atlasShadowIntensity, 0, 1);
+                if (root.TryGetProperty("viewerPreferences", out var viewers) && viewers.ValueKind == JsonValueKind.Object)
+                    foreach (var body in viewers.EnumerateObject())
+                        if (body.Value.ValueKind == JsonValueKind.Object)
+                            viewerPreferences[body.Name] = body.Value.EnumerateObject()
+                                .ToDictionary(item => item.Name, item => item.Value.Clone());
                 atlasPhotoContrast = Number("atlasPhotoContrast", atlasPhotoContrast, MinPhotoContrast, MaxPhotoContrast);
                 atlasColourPassthrough = Number("atlasColourPassthrough", atlasColourPassthrough, 0, 1);
                 atlasLuminosityPassthrough = Number("atlasLuminosityPassthrough", atlasLuminosityPassthrough, 0, 1);
@@ -555,6 +560,16 @@ namespace Zakfo.Unphased.Features.settings {
                 SaveGlobal();
                 RaisePropertyChanged(nameof(AtlasShadowIntensity));
             }
+        }
+
+        // The resolver validates each value against the display profile on restore.
+        private readonly Dictionary<string, Dictionary<string, JsonElement>> viewerPreferences = new();
+        internal IReadOnlyDictionary<string, JsonElement> ViewerPreferences(string body) =>
+            viewerPreferences.TryGetValue(body, out var saved) ? saved : new Dictionary<string, JsonElement>();
+
+        internal void SaveViewerPreferences(string body, Dictionary<string, object> values) {
+            viewerPreferences[body] = values.ToDictionary(pair => pair.Key, pair => JsonSerializer.SerializeToElement(pair.Value));
+            SaveGlobal();
         }
 
         public double AtlasPhotoContrast {
@@ -1173,7 +1188,7 @@ namespace Zakfo.Unphased.Features.settings {
                     sunColor, moonColor, horizonColor, deepSkyClearanceArcminutes, showStartupMessages,
                     atlasOverlayColor, atlasGridColor, atlasSurfaceColor, atlasMareColor, atlasColoursReadout,
                     atlasNightInvert, atlasNightLabels, atlasGrid, atlasLandings,
-                    atlasOverlayDetail, atlasShadowIntensity, atlasPhotoContrast,
+                    atlasOverlayDetail, atlasShadowIntensity, atlasPhotoContrast, viewerPreferences,
                     atlasColourPassthrough, atlasLuminosityPassthrough, atlasDetailPassthrough,
                     atlasLabelSize, atlasHighContrastLabels,
                     // Tells the next load that the saved stop is already counted across eight stops

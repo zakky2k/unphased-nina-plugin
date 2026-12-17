@@ -77,7 +77,7 @@ internal sealed class LunarViewerRenderer {
         LunarRasterDiagnostics.StandaloneReport = report;
         var viewer = new LunarViewerRenderer(cache);
         return (JsonSerializer.Serialize(new {
-            viewer.hasPhoto, viewer.hasElevation, viewer.hasRobbins, viewer.maxAtlasZoom, viewer.maxPhotoZoom,
+            viewer.hasPhoto, hasColour = LunarAtlasAssets.HasColourPhoto, viewer.hasElevation, viewer.hasRobbins, viewer.maxAtlasZoom, viewer.maxPhotoZoom,
             hasBlendSource = viewer.hasPolarPhoto || viewer.hasWacPhoto || viewer.regionalPhoto != null,
             hasKaguya = viewer.regionalPhoto?.IsKaguya == true, viewer.recipeLuminosity,
             gpuTerrainSupported = viewer.recipeBacked ? viewer.recipeElevation != null : LunarAtlasAssets.Selected(true)?.Tiled == true

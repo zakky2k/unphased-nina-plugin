@@ -14,7 +14,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private readonly record struct PrintRasters(BitmapSource Photo, BitmapSource Slopes, BitmapSource Shadows, bool VectorBase);
 
-        internal bool PrintIsPhoto => displayed is { Photo: true };
+        internal bool PrintIsPhoto => mercury || displayed is { Photo: true };
 
         // A photograph prints darker than a glowing screen, so a photo opens on +12 %. The flat Atlas is
         // already the tone it prints in, so it opens on 0 % and goes to paper exactly as drawn.
@@ -28,7 +28,7 @@ namespace Zakfo.Unphased.Features.atlas {
         /// the preview on an older crop instead of blanking the popup.
         /// </summary>
         internal AtlasPrintJob FitForPrint(AtlasPrintJob previous) {
-            if (projection is { IsGlobe: true }) return CapturePrintJob(fullDisk: true) ?? previous;
+            if (mercury || projection is { IsGlobe: true }) return CapturePrintJob(fullDisk: true) ?? previous;
             dock?.ResetZoomCommand.Execute(null);
             return CapturePrintJob() ?? previous;
         }
@@ -37,7 +37,40 @@ namespace Zakfo.Unphased.Features.atlas {
 
         internal ChartPrintPage CreatePrintPage(PrintOptions options) => CapturePrintJob()?.Page(options);
 
+        private AtlasPrintJob CaptureMercuryPrint(bool fullDisk) {
+            if (!mercurySettled || mercuryShown is not { } camera || mercuryCache == null ||
+                Detail.Source is not BitmapSource image || detailPlacement is not { } placement) return null;
+            var bounds = fullDisk ? new Rect(-1, -1, 2, 2) : placement.Item1;
+            var display = MercuryOptions();
+            var folder = MercuryFolder;
+            var id = mercuryCache.Id;
+            var details = new[] { MercuryCredit.Text, camera.Photo.HasValue ?
+                dock.AtlasInstant.ToUniversalTime().ToString("u") : "Globe" };
+            BitmapSource Picture(CancellationToken token) {
+                if (!fullDisk) return image;
+                using var cache = MercuryCache.Open(folder);
+                if (cache.Id != id) throw new InvalidOperationException("The selected Mercury map changed.");
+                return DrawMercury(cache, camera, 1200, 1200, bounds, display, token);
+            }
+            ChartPrintPage Page(PrintOptions options, BitmapSource source) =>
+                new("Mercury Atlas", details, [], (dc, box) => {
+                    double scale = Math.Min(box.Width / bounds.Width, box.Height / bounds.Height);
+                    double w = bounds.Width * scale, h = bounds.Height * scale;
+                    dc.DrawImage(PrintPicture.Lighten(source, options.Level),
+                        new Rect(box.X + (box.Width - w) / 2, box.Y + (box.Height - h) / 2, w, h));
+                });
+
+            async Task<BitmapSource> Preview(PrintOptions options, CancellationToken token) {
+                var source = fullDisk ? await Task.Run(() => Picture(token), token) : image;
+                token.ThrowIfCancellationRequested();
+                var visual = ChartPrint.DrawPage(Page(options, source), new Rect(options.Paper));
+                return LunarAtlasPrintSurface.Rasterize(visual, options.Paper, .625);
+            }
+            return new(bounds, options => Page(options, Picture(CancellationToken.None)), Preview);
+        }
+
         internal AtlasPrintJob CapturePrintJob(bool fullDisk = false) {
+            if (mercury) return CaptureMercuryPrint(fullDisk);
             if (changingCache || dock == null || displayed is not { } frame || projection is not { } view ||
                 VisibleRaster() is not { } visible) return null;
 

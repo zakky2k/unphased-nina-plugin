@@ -16,15 +16,17 @@ public partial class LunarAtlasView {
     internal void OpenBodyMenu(Button button) {
         if (changingCache) return;
         var menu = new ContextMenu();
-        foreach (var body in new[] {
-            (Title: "Lunar Atlas", Mars: false, Mercury: false, Folder: LunarAtlasAssets.FolderPath),
-            (Title: "Mars Atlas", Mars: true, Mercury: false, Folder: MarsFolder),
-            (Title: "Mercury Atlas", Mars: false, Mercury: true, Folder: MercuryFolder)
-        }) {
-            string label = AtlasCachePackage.CacheLabel(body.Folder, body.Mars, body.Mercury);
-            var row = MenuAction(body.Title, label, () => ShowBody(body.Mars, body.Mercury));
+        foreach (var body in Zakfo.Unphased.Core.AtlasBodies.All.Values) {
+            var (isMars, isMercury, folder) = body.Adapter switch {
+                "lunar" => (false, false, LunarAtlasAssets.FolderPath),
+                "martian" => (true, false, MarsFolder),
+                "mdis" => (false, true, MercuryFolder),
+                _ => throw new InvalidDataException($"Missing Atlas reader for {body.Id}")
+            };
+            string label = AtlasCachePackage.CacheLabel(folder, isMars, isMercury);
+            var row = MenuAction(body.Title, label, () => ShowBody(isMars, isMercury));
             row.IsCheckable = true;
-            row.IsChecked = mars == body.Mars && mercury == body.Mercury;
+            row.IsChecked = mars == isMars && mercury == isMercury;
             System.Windows.Automation.AutomationProperties.SetName(row, $"{body.Title}, {label}");
             var header = new StackPanel { MaxWidth = 300, Margin = new Thickness(0, 3, 0, 3) };
             header.Children.Add(new TextBlock { Text = body.Title, FontWeight = FontWeights.SemiBold });
@@ -224,6 +226,7 @@ public partial class LunarAtlasView {
             Map.SetShadowMask(null);
             ClearDetail();
             if (!mercury && !mars && IsPhoto && !LunarAtlasAssets.HasPhotoCache) SetDisplayMode(globe, photo: false);
+            UpdateSaturation();
             if (dock != null) UpdateZoomCap();
             RefreshCraterCatalog();
         }

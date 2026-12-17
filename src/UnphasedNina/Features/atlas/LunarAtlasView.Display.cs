@@ -33,12 +33,15 @@ public partial class LunarAtlasView {
             ["Grid"] = settings.AtlasGrid,
             ["Contrast"] = ImageContrast.Value,
             ["Brightness"] = ImageBrightness.Value,
-            ["Saturation"] = ImageSaturation.Value,
+            ["Saturation"] = ImageSaturation.IsEnabled ? ImageSaturation.Value : 1,
             ["ShadowIntensity"] = ShadowLevel.Value,
             ["ColorPassthrough"] = mars ? MarsColour.Value : settings.AtlasColourPassthrough
         };
         var assets = new Dictionary<string, bool> { ["photo"] = photoAvailable };
         if (mars) {
+            values["NightPassthrough"] = MarsNight.Value;
+            values["Relief"] = MarsRelief.IsChecked == true;
+            values["CastShadows"] = MarsCast.IsChecked == true;
             assets["elevation"] = marsRenderer?.Cache?.Layers.Values.Any(layer =>
                 (layer.Catalogue is "mars-mola" or "mars-hrsc-areoid") && !hiddenMars.Contains(layer.Catalogue)) == true;
         } else {
