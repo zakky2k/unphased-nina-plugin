@@ -66,8 +66,8 @@
                 <StackPanel>
                     <WrapPanel x:Name="MercuryTools" Visibility="Collapsed" TextElement.Foreground="{DynamicResource PrimaryBrush}">
                         <Button Content="Import…" Click="OnImportCache" Padding="6,2" Margin="0,0,10,0"/>
-                        <TextBlock x:Name="MercuryReliefLabel" Text="Relief unavailable" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                        <CheckBox x:Name="MercuryRelief" IsEnabled="False" VerticalAlignment="Center"
+                        <TextBlock x:Name="MercuryReliefLabel" Text="Terrain relief" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <CheckBox x:Name="MercuryRelief" IsChecked="True" Visibility="Collapsed" IsEnabled="False" VerticalAlignment="Center"
                                   AutomationProperties.Name="Mercury relief" ToolTip="Shade the map using Mercury elevation"
                                   Click="OnMercuryRelief" Margin="0,0,10,0"/>
                         <TextBlock x:Name="MercuryCredit" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="360"/>

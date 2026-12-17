@@ -58,7 +58,7 @@ public partial class LunarAtlasView {
         mercuryShown = null;
         MercuryCredit.Text = "";
         MercuryRelief.IsEnabled = false;
-        MercuryReliefLabel.Text = "Relief unavailable";
+        MercuryReliefLabel.Visibility = MercuryRelief.Visibility = Visibility.Collapsed;
         if (old != null) _ = renders.RunAsync(old.Dispose);
     }
 
@@ -86,8 +86,8 @@ public partial class LunarAtlasView {
                     mercuryCache = opened;
                     MercuryCredit.Text = $"{opened.Label} · {opened.Credits}";
                     MercuryRelief.IsEnabled = opened.HasTerrain;
-                    MercuryReliefLabel.Text = opened.HasTerrain ? "Relief" : "Relief unavailable";
-                    if (!opened.HasTerrain) MercuryRelief.IsChecked = false;
+                    MercuryReliefLabel.Visibility = MercuryRelief.Visibility =
+                        opened.HasTerrain ? Visibility.Visible : Visibility.Collapsed;
                     RequestMercury();
                 });
                 return;
