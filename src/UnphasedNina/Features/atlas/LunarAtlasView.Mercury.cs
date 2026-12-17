@@ -79,7 +79,13 @@ public partial class LunarAtlasView {
 
     private string SelectedBand => (OpalBand.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as string;
 
-    private static string BandTitle(string key) {
+    private string BandTitle(string key) {
+        if (mercuryCache?.Venus == true) {
+            if (key == "photo") return "Magellan · Synthetic colour";
+            var w = MercuryCache.Window(key);
+            var (lat,lon) = VenusGrid.Centre(w.X,w.Y,w.Width,w.Height);
+            return $"Left-look SAR · {lat:0.000}°, {lon:0.000}° E · {w.Width} × {w.Height}";
+        }
         bool methane = MercuryCache.Methane(key);
         string rotation = key is "photo" or "methaneA" ? "A" : "B";
         return $"{rotation} · {JupiterGrid.Interval(methane ? key : rotation)} · " +
@@ -87,9 +93,16 @@ public partial class LunarAtlasView {
     }
 
     private void OnOpalBand(object sender, System.Windows.Controls.SelectionChangedEventArgs e) {
-        if (mercuryCache?.Jupiter != true || SelectedBand == null || switchingBody) return;
+        if (mercuryCache == null || SelectedBand == null || switchingBody) return;
         UpdateSaturation();
         if (OpalBand.Visibility != Visibility.Visible) return;
+        if (mercuryCache.Venus && SelectedBand != "photo") {
+            var w = MercuryCache.Window(SelectedBand);
+            var (lat,lon) = VenusGrid.Centre(w.X,w.Y,w.Width,w.Height);
+            pan = default;
+            SetDisplayMode(new LunarGlobeView(lat,lon),false);
+            dock.SetAtlasZoom(Math.Clamp(105000d / Math.Max(w.Width*Math.Cos(lat*Math.PI/180),w.Height), 16, 512));
+        }
         SavePlanetDisplay();
         RequestMercury();
     }
@@ -116,7 +129,8 @@ public partial class LunarAtlasView {
     private MercuryDisplay MercuryOptions() {
         var settings = ViewerDisplaySettings.Resolve(RasterBody.DisplayProfile,
             globe.HasValue ? "globe" : "photo", new Dictionary<string, bool> {
-                ["elevation"] = mercuryCache?.HasTerrain == true
+                ["elevation"] = mercuryCache?.HasTerrain == true,
+                ["colour"] = ImageSaturation.IsEnabled
             }, new Dictionary<string, System.Text.Json.JsonElement> {
                 ["Saturation"] = System.Text.Json.JsonSerializer.SerializeToElement(ImageSaturation.Value),
                 ["Contrast"] = System.Text.Json.JsonSerializer.SerializeToElement(ImageContrast.Value),
@@ -173,14 +187,20 @@ public partial class LunarAtlasView {
                         return;
                     }
                     mercuryCache = opened;
-                    if (opened.Jupiter) {
+                    if (opened.Jupiter || opened.Venus) {
+                        OpalBand.ToolTip = opened.Venus
+                            ? "Select a 75 m left-look radar region to centre it. Grey radar replaces synthetic colour only where mapped. Photo uses radar, not visible clouds."
+                            : "Fixed Hubble observations. Viewer time changes geometry. Methane may show residual fringes.";
+                        System.Windows.Automation.AutomationProperties.SetName(OpalBand,
+                            opened.Venus ? "Magellan imagery" : "Jupiter rotation and filter");
                         var saved = dock.AtlasSettings.ViewerPreferences(body.Id);
-                        var last = saved.TryGetValue("OpalBand", out var value) &&
+                        var last = saved.TryGetValue(opened.Venus ? "RadarBand" : "OpalBand", out var value) &&
                             value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() : null;
                         foreach (var key in opened.Bands)
                             OpalBand.Items.Add(new System.Windows.Controls.ComboBoxItem { Tag = key, Content = BandTitle(key) });
                         OpalBand.SelectedIndex = Math.Max(0, Array.IndexOf(opened.Bands, last));
                         OpalBand.Visibility = Visibility.Visible;
+                        UpdateSaturation();
                     }
                     if (opened.Days.Any()) {
                         IoObservation.Items.Add("Io · historical mosaic");
@@ -220,7 +240,8 @@ public partial class LunarAtlasView {
                 MercuryView camera;
                 if (center is { } fixedView) camera = MercuryView.From(fixedView);
                 else {
-                    var geometry = cache.Jupiter ? LunarAtlasGeometry.CalculateJupiter(request.Instant, request.Site)
+                    var geometry = cache.Venus ? LunarAtlasGeometry.CalculateVenus(request.Instant,request.Site)
+                        : cache.Jupiter ? LunarAtlasGeometry.CalculateJupiter(request.Instant, request.Site)
                         : body.Id == "io" ? LunarAtlasGeometry.CalculateIo(request.Instant, request.Site)
                         : body.Adapter == "cassini"
                         ? LunarAtlasGeometry.CalculateEnceladus(request.Instant, request.Site)
@@ -244,8 +265,9 @@ public partial class LunarAtlasView {
                     projection = view.Photo;
                     if (projection is { } frame) {
                         var info = LunarAtlasScene.ConsoleReadouts(request.Instant, request.Site,
-                            frame.Geometry, body.Id is "io" or "jupiter" ? CosineKitty.Body.Jupiter : body.Adapter == "cassini" ? CosineKitty.Body.Saturn : CosineKitty.Body.Mercury, az => horizon?.GetAltitude(az) ?? 0);
+                            frame.Geometry, cache.Venus ? CosineKitty.Body.Venus : body.Id is "io" or "jupiter" ? CosineKitty.Body.Jupiter : body.Adapter == "cassini" ? CosineKitty.Body.Saturn : CosineKitty.Body.Mercury, az => horizon?.GetAltitude(az) ?? 0);
                         dock.SetAtlasConsole(info.Ra, info.Dec, info.Alt, info.Az,
+                            cache.Venus ? info.Phase + " · Radar surface, simulated lighting" :
                             cache.Jupiter ? info.Phase + $" · System III {JupiterGrid.West(LunarGlobeView.FromObserver(frame.Geometry.Observer).Longitude):0.00}° W" :
                             body.Id == "io" ? info.Phase + " · Approximate Jupiter sight line" :
                             body.Adapter == "cassini" ? info.Phase + " · Approximate Saturn sight line" : info.Phase);

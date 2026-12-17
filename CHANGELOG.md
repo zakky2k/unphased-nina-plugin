@@ -1,5 +1,15 @@
 # Changelog
 
+## N.I.N.A. 1.6.0.0 Beta and Atlas Server 1.9.0.0
+
+- Explore Venus in Globe and Photo using Magellan synthetic colour
+  and optional measured elevation. Photo simulates lighting on the
+  mapped surface beneath the clouds.
+- Select 75 m left-look radar regions in Local Archive and download
+  only the selected areas. Include up to 32 regions per cache.
+- Select a radar region to centre the globe in either host. Gaps in
+  the radar coverage retain the global synthetic colour map.
+
 ## N.I.N.A. 1.5.0.0 Beta and Atlas Server 1.8.0.0
 
 - Explore Jupiter in Globe and Photo using either Hubble OPAL rotation

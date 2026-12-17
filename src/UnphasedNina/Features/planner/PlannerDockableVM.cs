@@ -221,7 +221,7 @@ namespace Zakfo.Unphased.Features.planner {
         // The atlas raises this when a higher-resolution NASA map is selected, so deep
         // zoom is only offered where the installed imagery and elevation can back it up.
         internal void SetAtlasZoomCap(double cap, bool regionalPhoto = false) {
-            cap = Math.Clamp(cap, DefaultAtlasZoomCap, regionalPhoto ? 192 : 48);
+            cap = Math.Clamp(cap, DefaultAtlasZoomCap, regionalPhoto ? 512 : 48);
             if (maxAtlasZoom == cap) return;
             maxAtlasZoom = cap;
             if (atlasZoom > cap) SetAtlasZoom(cap);

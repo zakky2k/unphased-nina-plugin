@@ -171,14 +171,15 @@ public sealed class MercuryCacheTests {
 
     private string Package(bool terrain, string fault = null) => Package(root.FullName, terrain, fault);
 
-    internal static string OpalPackage(string folder, string fault = null) {
+    internal static string ObservationPackage(string folder, string fault = null, bool venus = false) {
+        const string radar = "sar258106_26470_8_4";
         string path = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".zip");
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         void Add(string name, byte[] bytes) {
-            using var output = archive.CreateEntry(MercuryCache.PrefixFor("jupiter") + name).Open();
+            using var output = archive.CreateEntry(MercuryCache.PrefixFor(venus ? "venus" : "jupiter") + name).Open();
             output.Write(bytes);
         }
-        var bands = new[] { "photo", "rgbB", "methaneA", "methaneB" };
+        var bands = venus ? new[] { "photo", radar } : new[] { "photo", "rgbB", "methaneA", "methaneB" };
         var files = new List<object>();
         foreach (var band in bands) {
             using var raster = new MemoryStream();
@@ -186,13 +187,13 @@ public sealed class MercuryCacheTests {
             using (var writer = new BinaryWriter(tiles.CreateEntry("0_0.bin").Open())) {
                 for (byte i = 0; i < 32; i++) {
                     writer.Write((byte)(i + Array.IndexOf(bands, band) * 32));
-                    if (!band.StartsWith("methane")) { writer.Write((byte)80); writer.Write((byte)120); }
+                    if (band != radar && !band.StartsWith("methane")) { writer.Write((byte)80); writer.Write((byte)120); }
                     writer.Write((byte)(fault == "mask" ? 7 : 255));
                 }
             }
             byte[] data = raster.ToArray();
             string sha256 = Convert.ToHexString(SHA256.HashData(data));
-            string name = band + "0.zip";
+            string name = band + (band == radar ? ".zip" : "0.zip");
             files.Add(new { path = name, bytes = data.Length, sha256 });
             if (fault == "digest") data[0] ^= 1;
             Add(name, data);
@@ -201,6 +202,19 @@ public sealed class MercuryCacheTests {
             .Select(id => new { id, rotation = fault == "rotation" ? "A" : id[..1].ToUpperInvariant(),
                 filter = fault == "filter" ? "F631N" : id[1..].ToUpperInvariant(), credits = "OPAL", sha256 = new string('a',64) });
         if (fault == "mixed") archive.CreateEntry("mars-atlas/" + MarsCache.ManifestName);
+        if (venus) {
+            Add(MercuryCache.ManifestFor("venus"), JsonSerializer.SerializeToUtf8Bytes(new {
+                body = fault == "body" ? "io" : "venus", channels = "RGBA", observations = new[] { radar },
+                codecs = bands.ToDictionary(key => key, key => "deflate"),
+                radarEdition = fault == "edition" ? "changed" : "f242b14ace35ace3f9c81422c9c1a2ee-6979",
+                radar = new[] { new { code = radar, look = fault == "look" ? "right" : "left", width = 8, height = 4 } },
+                format = "unphased-venus-cache-v2", id = Guid.NewGuid().ToString("N"),
+                label = "Magellan", credits = "Magellan", files,
+                sources = bands.Select(id => new { id, sha256 = new string('a',64), credits = "Magellan" }),
+                levels = new[] { new { width = 8, height = 4, photo = "photo0.zip" } }
+            }));
+            return path;
+        }
         Add(MercuryCache.ManifestFor("jupiter"), JsonSerializer.SerializeToUtf8Bytes(new {
             body = fault == "body" ? "io" : "jupiter", channels = "OPAL", bands,
             codecs = bands.ToDictionary(key => key, key => "deflate"),

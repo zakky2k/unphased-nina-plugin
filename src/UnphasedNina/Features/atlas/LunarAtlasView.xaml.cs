@@ -550,7 +550,7 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void UpdateSaturation() {
-            bool colour = mars || (mercury && RasterBody.DisplayProfile == "rasterColour" && !MercuryCache.Methane(SelectedBand)) || (!mercury && (!IsPhoto || LunarAtlasAssets.HasColourPhoto));
+            bool colour = mars || (mercury && RasterBody.DisplayProfile == "rasterColour" && !MercuryCache.Methane(SelectedBand) && SelectedBand?.StartsWith("sar") != true) || (!mercury && (!IsPhoto || LunarAtlasAssets.HasColourPhoto));
             ImageSaturation.IsEnabled = colour;
             PhotoSaturation.ToolTip = colour ? null : "This image is monochrome.";
             ImageSaturation.ToolTip = colour ? "Adjust colour strength. At 0% the image is grayscale." : "This image is monochrome.";
@@ -768,7 +768,7 @@ namespace Zakfo.Unphased.Features.atlas {
         // Deep zoom is only useful while a NASA map finer than the bundled ones is active.
         private void UpdateZoomCap() {
             if (dock == null) return;
-            if (mercury) { dock.SetAtlasZoomCap(64, regionalPhoto: true); return; }
+            if (mercury) { dock.SetAtlasZoomCap(rasterId == "venus" ? 512 : 64, regionalPhoto: true); return; }
             if (mars) { dock.SetAtlasZoomCap(192, true); return; }
             double limit = LunarAtlasScene.ZoomCap(globe.HasValue, IsPhoto);
             dock.SetAtlasZoomCap(limit, regionalPhoto: limit > 48);

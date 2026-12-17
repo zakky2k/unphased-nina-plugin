@@ -40,6 +40,7 @@ public partial class LunarAtlasView {
             ["Saturation"] = ImageSaturation.Value
         };
         if (mercury) {
+            if (rasterId == "venus" && SelectedBand != null) values["RadarBand"] = SelectedBand;
             if (rasterId == "jupiter" && SelectedBand != null) values["OpalBand"] = SelectedBand;
             values["Grid"] = MercuryGrid.IsChecked == true;
             values["Relief"] = MercuryRelief.IsChecked == true;
