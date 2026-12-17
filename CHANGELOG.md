@@ -1,5 +1,13 @@
 # Changelog
 
+## N.I.N.A. 1.9.0.0 Beta and Atlas Server 1.12.0.0
+
+- Explore Ganymede in Globe and Photo views. Switch between monochrome
+  and enhanced colour without moving the camera or changing the time.
+- Download the Voyager and Galileo mosaics in Atlas Server. Build the
+  monochrome map on its own or add colour where alignment is verified.
+  Other areas stay monochrome. Export the cache for offline use in N.I.N.A.
+
 ## N.I.N.A. 1.8.0.0 Beta and Atlas Server 1.11.0.0
 
 - Explore Europa in Globe and Photo with the Voyager and Galileo mosaic.

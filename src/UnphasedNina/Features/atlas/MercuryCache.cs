@@ -21,13 +21,13 @@ internal sealed class MercuryCache : IDisposable {
 
     private sealed record Member(string Path, long Bytes, string Sha256);
     private sealed record Level(int Width, int Height, string Photo, string Terrain,
-        string RgbB = null, string MethaneA = null, string MethaneB = null) {
+        string RgbB = null, string MethaneA = null, string MethaneB = null, string Colour = null) {
         internal string For(string key) => key switch {
-            "photo" => Photo, "rgbB" => RgbB, "methaneA" => MethaneA, "methaneB" => MethaneB,
+            "photo" => Photo, "colour" => Colour, "rgbB" => RgbB, "methaneA" => MethaneA, "methaneB" => MethaneB,
             _ => throw Invalid("OPAL band")
         };
     }
-    private sealed record Source(string Id, string Credits, string Sha256, string Rotation, string Filter, EuropaGrid Grid = null);
+    private sealed record Source(string Id, string Credits, string Sha256, string Rotation, string Filter, GalileoGrid Grid = null);
     private sealed record Codecs(string Photo, string Terrain, double? HeightStep,
         string Ssi5700, string Ssi5713, string Ssi9426, string RgbB, string MethaneA, string MethaneB) {
         [System.Text.Json.Serialization.JsonExtensionData]
@@ -41,28 +41,38 @@ internal sealed class MercuryCache : IDisposable {
     }
     private sealed record Manifest(string Format, string Body, string Id, string Label, string Credits,
         Source[] Sources, Level[] Levels, Member[] Files, Codecs Codecs, string Channels, string[] Observations, string[] Bands,
-        Footprint[] Radar, string RadarEdition);
+        Footprint[] Radar, string RadarEdition, string Registration);
     private sealed record Footprint(string Code, string Look, int Width, int Height);
+    internal bool Ganymede => manifest.Body == "ganymede";
     internal bool Europa => manifest.Body == "europa";
     internal bool Includes(string key) => manifest.Observations?.Contains(key) == true;
     internal bool ReliefAvailable(string band) => Europa ? Includes(band + "dem") : HasTerrain;
     private static Level EuropaLevel(string key) {
-        var g = EuropaGrid.Products[key];
+        var g = GalileoGrid.Europa[key];
         return key.EndsWith("dem", StringComparison.Ordinal)
             ? new(g.Width,g.Height,null,key+".zip") : new(g.Width,g.Height,key+".zip",null);
     }
 
-    private static void CheckEuropa(Manifest m) {
-        if (m.Channels != "LA" || m.Format != "unphased-europa-cache-v2" || m.Levels[0].Terrain != null ||
+    private static void CheckGalileo(Manifest m, bool ganymede) {
+        string body = ganymede ? "ganymede" : "europa";
+        var products = ganymede ? GalileoGrid.Ganymede : GalileoGrid.Europa;
+        if (m.Channels != "LA" || m.Format != $"unphased-{body}-cache-v2" || m.Levels[0].Terrain != null ||
             m.Observations is not { Length: <= 10 } || m.Codecs == null ||
             (m.Codecs.Extra?.Count ?? 0) != m.Observations.Length ||
             m.Codecs is not { Ssi5700: null, Ssi5713: null, Ssi9426: null, RgbB: null, MethaneA: null, MethaneB: null, HeightStep: null })
-            throw Invalid("Europa layers");
+            throw Invalid($"{body} layers");
+        if (ganymede) {
+            bool colour = m.Observations is ["colour"];
+            if (m.Levels[0].Width is not (16540 or 516) || m.Observations.Length != (colour ? 1 : 0) ||
+                m.Registration != (colour ? "usgs-ssi-v1" : null) ||
+                (colour ? m.Bands is not ["photo", "colour"] : m.Bands is not ["photo"]))
+                throw Invalid("Ganymede registration or bands");
+        }
         foreach (var source in m.Sources) {
-            if (source?.Id == null || !EuropaGrid.Products.TryGetValue(source.Id, out var product) ||
+            if (source?.Id == null || !products.TryGetValue(source.Id, out var product) ||
                 source.Sha256 != product.Sha256 || source.Grid == null ||
                 source.Grid with { Name = product.Name, Sha256 = product.Sha256 } != product)
-                throw Invalid("Europa source or registration");
+                throw Invalid($"{body} source or registration");
         }
     }
 
@@ -89,7 +99,7 @@ internal sealed class MercuryCache : IDisposable {
     internal SaturnMaterial Rings => rings ??= new SaturnMaterial();
     internal bool Jupiter => manifest.Body == "jupiter";
     internal string[] Bands => Europa
-        ? ["photo", ..EuropaGrid.Products.Keys.Where(k => k != "photo" && !k.EndsWith("dem", StringComparison.Ordinal)
+        ? ["photo", ..GalileoGrid.Europa.Keys.Where(k => k != "photo" && !k.EndsWith("dem", StringComparison.Ordinal)
             && (Includes(k) || Includes(k+"dem")))]
         : Venus ? ["photo", ..manifest.Observations] : manifest.Bands ?? [];
     internal static bool Methane(string key) => key is "methaneA" or "methaneB";
@@ -123,8 +133,8 @@ internal sealed class MercuryCache : IDisposable {
         "ssi9426" => new(807, 1808, key + ".zip", null),
         _ => throw Invalid("regional product")
     };
-    internal bool Colour => manifest.Body == "io";
-    internal IEnumerable<string> Days => !Colour ? [] : (manifest.Observations ?? []).Select(IoGrid.Day).Distinct();
+    internal bool Io => manifest.Body == "io";
+    internal IEnumerable<string> Days => !Io ? [] : (manifest.Observations ?? []).Select(IoGrid.Day).Distinct();
     internal readonly record struct Sample(byte Intensity, bool Valid, float Height, byte Green = 0, byte Blue = 0);
 
     private readonly Manifest manifest;
@@ -162,7 +172,9 @@ internal sealed class MercuryCache : IDisposable {
         bool terrain = m.Levels[0].Terrain != null, io = body == "io";
         bool opal = body is "jupiter" or "saturn", venus = body == "venus";
         bool europa = body == "europa";
-        if (europa) CheckEuropa(m);
+        bool ganymede = body == "ganymede";
+        if (europa || ganymede) CheckGalileo(m, ganymede);
+        if (!ganymede && m.Registration != null) throw Invalid("unexpected registration");
         if (!venus && ((!europa && (m.Files.Length > 12 || m.Sources.Length > 8)) || m.Radar != null || m.RadarEdition != null))
             throw Invalid("unexpected radar metadata");
         if (venus) {
@@ -177,9 +189,9 @@ internal sealed class MercuryCache : IDisposable {
                     region.Width != window.Width || region.Height != window.Height) throw Invalid("radar metadata");
             }
         }
-        if (!opal && m.Bands != null) throw Invalid("unexpected bands");
+        if (!opal && !ganymede && m.Bands != null) throw Invalid("unexpected bands");
         var sourceIds = opal ? CheckOpal(m) : new HashSet<string> { "photo" };
-        if (!opal && !venus && !europa && (io ? m.Channels != "RGBA" || m.Format != prefix + "2" || m.Observations is not { Length: <= 3 }
+        if (!opal && !venus && !europa && !ganymede && (io ? m.Channels != "RGBA" || m.Format != prefix + "2" || m.Observations is not { Length: <= 3 }
                : m.Channels != null || m.Observations != null)) throw Invalid("channels or observations");
         if (m.Format == "unphased-mercury-cache-v3") {
             if (!terrain || m.Codecs is not { Photo: "deflate" or "jpeg" or "png",
@@ -209,10 +221,14 @@ internal sealed class MercuryCache : IDisposable {
         for (int i = 0; i < m.Levels.Length; i++, width /= 2) {
             var level = m.Levels[i];
             if (level == null || width is < 2 or > 23040 || level.Width != width ||
-                level.Height != width / 2 || (!europa && width % 2 != 0) || !opal && level.Photo != $"photo{i}.zip" ||
+                level.Height != width / 2 || (!europa && !ganymede && width % 2 != 0) || !opal && level.Photo != $"photo{i}.zip" ||
                 level.Terrain != (terrain && (!io || i == 0) ? $"terrain{i}.zip" : null) ||
                 (width > 1024) != (i + 1 < m.Levels.Length)) throw Invalid("grid");
             long pixels = (long)width * level.Height;
+            if (level.Colour != (ganymede && m.Observations.Length == 1 ? $"colour{i}.zip" : null) ||
+                ganymede && (level.RgbB != null || level.MethaneA != null || level.MethaneB != null))
+                throw Invalid("colour grid");
+            if (level.Colour != null) expected.Add(level.Colour, pixels * 5 + ManifestLimit);
             if (opal) {
                 foreach (var band in OpalBands) {
                     var path = level.For(band);
@@ -225,6 +241,7 @@ internal sealed class MercuryCache : IDisposable {
             if (level.Terrain != null) expected.Add(level.Terrain, (io ? 286L * 641 : pixels) * 5 + ManifestLimit);
         }
         foreach (var key in m.Observations ?? []) {
+            if (ganymede) continue; // Colour already has a global level pyramid.
             var region = europa ? EuropaLevel(key) : venus ? RadarLevel(key) : RegionalLevel(key);
             expected.Add(region.Photo ?? region.Terrain, region.Width * region.Height * (region.Photo != null ? 3L : 5L) + ManifestLimit);
         }
@@ -282,10 +299,12 @@ internal sealed class MercuryCache : IDisposable {
                     continue;
                 }
                 Verify(staging, level, level.Photo, body is "io" or "venus" ? 4 : 2, m.Codecs?.Photo);
+                if (level.Colour != null) Verify(staging, level, level.Colour, 4, m.Codecs.For("colour"));
                 if (level.Terrain != null) Verify(staging, body == "io" ? RegionalLevel("terrain") : level,
                     level.Terrain, 4, m.Codecs?.Terrain);
             }
             foreach (var id in m.Observations ?? []) {
+                if (body == "ganymede") continue;
                 var region = body == "europa" ? EuropaLevel(id) : body == "venus" ? RadarLevel(id) : RegionalLevel(id);
                 Verify(staging, region, region.Photo ?? region.Terrain, region.Photo != null ? 2 : 4, m.Codecs.For(id));
             }
@@ -358,6 +377,7 @@ internal sealed class MercuryCache : IDisposable {
             archives.Add(file, archive = ZipFile.OpenRead(path));
         }
         tile = DecodeTile(archive, level, x, y, stride,
+            Ganymede && file == level.Colour ? manifest.Codecs.For("colour") :
             Opal ? manifest.Codecs.For(file == level.Photo ? "photo" : file == level.RgbB ? "rgbB" :
                 file == level.MethaneA ? "methaneA" : "methaneB") :
             Europa && !file.StartsWith("photo", StringComparison.Ordinal) ? manifest.Codecs.For(Path.GetFileNameWithoutExtension(file)) :
@@ -380,7 +400,7 @@ internal sealed class MercuryCache : IDisposable {
         private readonly Level level;
         private readonly bool terrain;
         private int lastCol = -1, lastRow = -1, stride;
-        private byte[] photo, heights;
+        private byte[] photo, heights, baseline;
 
         private readonly Region[] regions;
         private readonly string band;
@@ -391,9 +411,9 @@ internal sealed class MercuryCache : IDisposable {
             private int col = -1, row = -1;
             private byte[] tile;
             private readonly int west, north;
-            private readonly EuropaGrid europaGrid;
+            private readonly GalileoGrid europaGrid;
             internal Region(string id) {
-                if (EuropaGrid.Products.TryGetValue(id, out europaGrid)) {
+                if (GalileoGrid.Europa.TryGetValue(id, out europaGrid)) {
                     grid = EuropaLevel(id);
                     return;
                 }
@@ -431,8 +451,8 @@ internal sealed class MercuryCache : IDisposable {
 
         internal Sampler(MercuryCache owner, double pitch, bool includeTerrain, string day = null, string band = null) {
             this.owner = owner;
-            this.band = owner.Opal ? band ?? owner.Bands[0] : "photo";
-            if (owner.Opal && !owner.Bands.Contains(this.band)) throw Invalid("unavailable band");
+            this.band = owner.Opal || owner.Ganymede ? band ?? owner.Bands[0] : "photo";
+            if ((owner.Opal || owner.Ganymede) && !owner.Bands.Contains(this.band)) throw Invalid("unavailable band");
             if (owner.Venus && band != null && band != "photo") {
                 if (!owner.manifest.Observations.Contains(band)) throw Invalid("unavailable radar");
                 regions = [new Region(band)];
@@ -444,14 +464,14 @@ internal sealed class MercuryCache : IDisposable {
                 if (includeTerrain && owner.ReliefAvailable(band)) local.Add(new Region(band+"dem"));
                 regions = local.ToArray();
             }
-            Rgb = owner.Colour || owner.Venus || (owner.Opal && !Methane(this.band));
+            Rgb = this.band == "colour" || owner.Io || owner.Venus || (owner.Opal && !Methane(this.band));
             level = owner.manifest.Levels[0];
             foreach (var next in owner.manifest.Levels) {
                 if (360d / next.Width > pitch) break;
                 level = next;
             }
-            terrain = !owner.Colour && includeTerrain && level.Terrain != null;
-            if (owner.Colour) {
+            terrain = !owner.Io && includeTerrain && level.Terrain != null;
+            if (owner.Io) {
                 var local = new List<Region>();
                 if (includeTerrain && owner.HasTerrain) local.Add(new Region("terrain"));
                 foreach (var id in owner.manifest.Observations)
@@ -469,6 +489,7 @@ internal sealed class MercuryCache : IDisposable {
                 lock (owner.tiles) {
                     ObjectDisposedException.ThrowIf(owner.disposed, owner);
                     photo = owner.Tile(level, level.For(band), col, row, Rgb ? 4 : 2);
+                    if (owner.Ganymede && Rgb) baseline = owner.Tile(level, level.Photo, col, row, 2);
                     if (terrain) heights = owner.Tile(level, level.Terrain, col, row, 4);
                 }
                 lastCol = col;
@@ -478,11 +499,18 @@ internal sealed class MercuryCache : IDisposable {
             int offset = y % Side * stride + x % Side;
             if (Rgb) {
                 int i = offset*4;
+                if (baseline != null) {
+                    // Same exact mono mask and intensity at every zoom, including rejected tie cells.
+                    int gray = baseline[offset*2];
+                    bool valid = baseline[offset*2+1] != 0;
+                    byte Channel(int n) => (byte)(photo[i+3] == 0 ? gray : Math.Clamp(gray + photo[i+n] - 128, 0, 255));
+                    return new(Channel(0), valid, float.NaN, Channel(1), Channel(2));
+                }
                 var value = new Sample(photo[i], photo[i+3] != 0,
                     terrain ? BinaryPrimitives.ReadSingleLittleEndian(heights.AsSpan(offset * 4)) : float.NaN,
                     photo[i+1], photo[i+2]);
                 if (owner.Venus && regions != null) regions[0].Apply(owner,latitude,longitude,ref value);
-                if (owner.Colour && latitude > 55 && latitude < 74)
+                if (owner.Io && latitude > 55 && latitude < 74)
                     foreach (var region in regions) region.Apply(owner, latitude, longitude, ref value);
                 return value;
             }

@@ -554,7 +554,8 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private void UpdateSaturation() {
-            bool colour = mars || (mercury && RasterBody.DisplayProfile == "rasterColour" && !MercuryCache.Methane(SelectedBand) && SelectedBand?.StartsWith("sar") != true) || (!mercury && (!IsPhoto || LunarAtlasAssets.HasColourPhoto));
+            bool colour = mars || (mercury && RasterBody.DisplayProfile == "rasterColour" &&
+                (rasterId != "ganymede" || SelectedBand == "colour") && !MercuryCache.Methane(SelectedBand) && SelectedBand?.StartsWith("sar") != true) || (!mercury && (!IsPhoto || LunarAtlasAssets.HasColourPhoto));
             ImageSaturation.IsEnabled = colour;
             PhotoSaturation.ToolTip = colour ? null : "This image is monochrome.";
             ImageSaturation.ToolTip = colour ? "Adjust colour strength. At 0% the image is grayscale." : "This image is monochrome.";

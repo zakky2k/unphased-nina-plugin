@@ -40,6 +40,7 @@ public partial class LunarAtlasView {
             ["Saturation"] = ImageSaturation.Value
         };
         if (mercury) {
+            if (rasterId == "ganymede" && SelectedBand != null) values["GanymedeBand"] = SelectedBand;
             if (rasterId == "europa" && SelectedBand != null) values["EuropaSite"] = SelectedBand;
             if (rasterId == "venus" && SelectedBand != null) values["RadarBand"] = SelectedBand;
             if (rasterId == "saturn") {

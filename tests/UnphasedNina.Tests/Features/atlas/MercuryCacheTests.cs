@@ -172,27 +172,33 @@ public sealed class MercuryCacheTests {
 
     private string Package(bool terrain, string fault = null) => Package(root.FullName, terrain, fault);
 
-    internal static string EuropaPackage(string folder, string fault) {
+    internal static string GalileoPackage(string folder, string fault, bool ganymede) {
+        string body = ganymede ? "ganymede" : "europa";
+        var products = ganymede ? GalileoGrid.Ganymede : GalileoGrid.Europa;
+        int global = ganymede ? 516 : 8;
         string path = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".zip");
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         void Add(string name, byte[] bytes) {
-            using var output = archive.CreateEntry("europa-atlas/" + name).Open();
+            using var output = archive.CreateEntry(body + "-atlas/" + name).Open();
             output.Write(bytes);
         }
-        var layers = new[] { "photo", "pwyll", "pwylldem" };
+        var layers = ganymede ? new[] { "photo", "colour" } : new[] { "photo", "pwyll", "pwylldem" };
         var files = new List<object>();
         foreach (var key in layers) {
-            var g = EuropaGrid.Products[key];
-            int width = key == "photo" ? 8 : g.Width, height = key == "photo" ? 4 : g.Height;
+            var g = products[key];
+            int width = key == "photo" || ganymede ? global : g.Width, height = key == "photo" || ganymede ? global/2 : g.Height;
             using var raster = new MemoryStream();
             using (var tiles = new ZipArchive(raster, ZipArchiveMode.Create, true)) {
                 for (int y=0; y<height; y+=512)
                 for (int x=0; x<width; x+=512) {
                     using var writer = new BinaryWriter(tiles.CreateEntry($"{x/512}_{y/512}.bin").Open());
                     int count = Math.Min(512,width-x) * Math.Min(512,height-y);
-                    if (fault == "truncated" && key == "pwylldem") count--;
+                    if (fault == "truncated" && key == layers[^1]) count--;
                     if (key == "pwylldem") {
                         for (int i=0; i<count; i++) writer.Write(-217.5f);
+                    } else if (key == "colour") {
+                        byte[] sample = [140, 128, 116, x == 0 ? (byte)255 : (byte)0];
+                        for (int i=0; i<count; i++) writer.Write(sample);
                     } else {
                         var pixels = new byte[count*2];
                         for (int i=0; i<count; i++) {
@@ -205,20 +211,22 @@ public sealed class MercuryCacheTests {
             }
             byte[] data = raster.ToArray();
             string sha256 = Convert.ToHexString(SHA256.HashData(data));
-            string name = key == "photo" ? "photo0.zip" : key+".zip";
+            string name = key == "photo" || ganymede ? key+"0.zip" : key+".zip";
             files.Add(new { path = name, bytes = data.Length, sha256 });
             if (fault == "digest") data[0] ^= 1;
             Add(name, data);
         }
         if (fault == "mixed") archive.CreateEntry("mars-atlas/" + MarsCache.ManifestName);
-        Add(MercuryCache.ManifestFor("europa"), JsonSerializer.SerializeToUtf8Bytes(new {
-            body = fault == "body" ? "io" : "europa", channels = "LA", observations = layers.Skip(1),
+        Add(MercuryCache.ManifestFor(body), JsonSerializer.SerializeToUtf8Bytes(new {
+            body = fault == "body" ? "io" : body, channels = "LA", observations = layers.Skip(1),
             codecs = layers.ToDictionary(key => key, key => "deflate"),
-            format = "unphased-europa-cache-v2", id = Guid.NewGuid().ToString("N"),
+            registration = ganymede ? (fault == "edition" ? "wrong" : "usgs-ssi-v1") : null,
+            bands = ganymede ? layers : null,
+            format = $"unphased-{body}-cache-v2", id = Guid.NewGuid().ToString("N"),
             label = "Galileo SSI", credits = "Galileo SSI", files,
-            sources = layers.Select(id => new { id, sha256 = EuropaGrid.Products[id].Sha256, credits = "USGS",
-                grid = EuropaGrid.Products[fault == "grid" && id == "pwyll" ? "cilix" : id] }),
-            levels = new[] { new { width = 8, height = 4, photo = "photo0.zip" } }
+            sources = layers.Select(id => new { id, sha256 = products[id].Sha256, credits = "USGS",
+                grid = products[fault == "grid" && id == "photo" ? layers[1] : id] }),
+            levels = new[] { new { width = global, height = global/2, photo = "photo0.zip", colour = ganymede ? "colour0.zip" : null } }
         }, MarsCache.Json));
         return path;
     }
