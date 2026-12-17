@@ -1,5 +1,19 @@
 # Changelog
 
+## N.I.N.A. 1.2.2.0 Beta and Atlas Server 1.5.2.0
+
+- Rotate Mercury more smoothly or choose Photo to see it from your
+  observing site. Adjust brightness and contrast, toggle the grid and
+  terrain relief, zoom to 64× and print the view. Saturation stays visible
+  and disabled for monochrome imagery.
+- Mars now uses the same tone adjustments in both viewers. The plugin
+  adds separate Globe and Photo lighting settings and terrain controls.
+- Discover catalogues in Atlas Server and queue selected Mercury MDIS
+  charts. Cache Builder offers optional contrast matching and edge
+  blending for supported imagery on the Moon, Mars and Mercury.
+- Mercury now shares storage, retry, preview and build progress controls
+  with the other Atlas workspaces.
+
 ## N.I.N.A. 1.2.1.0 Beta and Atlas Server 1.5.1.0
 
 - Mercury now shares the other Atlas pages’ encoding and resource controls.
