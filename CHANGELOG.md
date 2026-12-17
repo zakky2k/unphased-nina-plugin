@@ -1,5 +1,14 @@
 # Changelog
 
+## N.I.N.A. 1.10.0.0 Beta and Atlas Server 1.13.0.0
+
+- Explore Callisto in Globe and Photo views with the Voyager and Galileo
+  monochrome mosaic. Detail varies across the map and gaps stay blank.
+- Download the mosaic in Atlas Server, preview the cache and export it
+  for offline use in N.I.N.A. Choose JPEG, PNG or Deflate.
+- Cache Builder samples more of the surface when estimating the size
+  of large monochrome maps for Europa, Ganymede and Callisto.
+
 ## N.I.N.A. 1.9.0.0 Beta and Atlas Server 1.12.0.0
 
 - Explore Ganymede in Globe and Photo views. Switch between monochrome

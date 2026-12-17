@@ -27,7 +27,7 @@ internal sealed class MercuryCache : IDisposable {
             _ => throw Invalid("OPAL band")
         };
     }
-    private sealed record Source(string Id, string Credits, string Sha256, string Rotation, string Filter, GalileoGrid Grid = null);
+    private sealed record Source(string Id, string Credits, string Sha256, string Rotation, string Filter, GalileoGrid Grid = null, long Bytes = 0);
     private sealed record Codecs(string Photo, string Terrain, double? HeightStep,
         string Ssi5700, string Ssi5713, string Ssi9426, string RgbB, string MethaneA, string MethaneB) {
         [System.Text.Json.Serialization.JsonExtensionData]
@@ -53,15 +53,18 @@ internal sealed class MercuryCache : IDisposable {
             ? new(g.Width,g.Height,null,key+".zip") : new(g.Width,g.Height,key+".zip",null);
     }
 
-    private static void CheckGalileo(Manifest m, bool ganymede) {
-        string body = ganymede ? "ganymede" : "europa";
-        var products = ganymede ? GalileoGrid.Ganymede : GalileoGrid.Europa;
+    private static void CheckGalileo(Manifest m, IReadOnlyDictionary<string, GalileoGrid> products) {
+        string body = m.Body;
         if (m.Channels != "LA" || m.Format != $"unphased-{body}-cache-v2" || m.Levels[0].Terrain != null ||
             m.Observations is not { Length: <= 10 } || m.Codecs == null ||
             (m.Codecs.Extra?.Count ?? 0) != m.Observations.Length ||
             m.Codecs is not { Ssi5700: null, Ssi5713: null, Ssi9426: null, RgbB: null, MethaneA: null, MethaneB: null, HeightStep: null })
             throw Invalid($"{body} layers");
-        if (ganymede) {
+        // Single-mosaic bodies have exactly one native grid and no optional layers.
+        if (products.Count == 1 && (m.Observations.Length != 0 || m.Levels[0].Width != products["photo"].Width ||
+            m.Sources is not [{ Id: "photo" }] || m.Sources[0].Bytes != products["photo"].Size))
+            throw Invalid($"{body} global mosaic");
+        if (body == "ganymede") {
             bool colour = m.Observations is ["colour"];
             if (m.Levels[0].Width is not (16540 or 516) || m.Observations.Length != (colour ? 1 : 0) ||
                 m.Registration != (colour ? "usgs-ssi-v1" : null) ||
@@ -71,7 +74,7 @@ internal sealed class MercuryCache : IDisposable {
         foreach (var source in m.Sources) {
             if (source?.Id == null || !products.TryGetValue(source.Id, out var product) ||
                 source.Sha256 != product.Sha256 || source.Grid == null ||
-                source.Grid with { Name = product.Name, Sha256 = product.Sha256 } != product)
+                source.Grid with { Name = product.Name, Sha256 = product.Sha256, Size = product.Size } != product)
                 throw Invalid($"{body} source or registration");
         }
     }
@@ -173,7 +176,8 @@ internal sealed class MercuryCache : IDisposable {
         bool opal = body is "jupiter" or "saturn", venus = body == "venus";
         bool europa = body == "europa";
         bool ganymede = body == "ganymede";
-        if (europa || ganymede) CheckGalileo(m, ganymede);
+        var grids = GalileoGrid.ForBody(body);
+        if (grids != null) CheckGalileo(m, grids);
         if (!ganymede && m.Registration != null) throw Invalid("unexpected registration");
         if (!venus && ((!europa && (m.Files.Length > 12 || m.Sources.Length > 8)) || m.Radar != null || m.RadarEdition != null))
             throw Invalid("unexpected radar metadata");
@@ -191,7 +195,7 @@ internal sealed class MercuryCache : IDisposable {
         }
         if (!opal && !ganymede && m.Bands != null) throw Invalid("unexpected bands");
         var sourceIds = opal ? CheckOpal(m) : new HashSet<string> { "photo" };
-        if (!opal && !venus && !europa && !ganymede && (io ? m.Channels != "RGBA" || m.Format != prefix + "2" || m.Observations is not { Length: <= 3 }
+        if (!opal && !venus && grids == null && (io ? m.Channels != "RGBA" || m.Format != prefix + "2" || m.Observations is not { Length: <= 3 }
                : m.Channels != null || m.Observations != null)) throw Invalid("channels or observations");
         if (m.Format == "unphased-mercury-cache-v3") {
             if (!terrain || m.Codecs is not { Photo: "deflate" or "jpeg" or "png",
@@ -221,12 +225,12 @@ internal sealed class MercuryCache : IDisposable {
         for (int i = 0; i < m.Levels.Length; i++, width /= 2) {
             var level = m.Levels[i];
             if (level == null || width is < 2 or > 23040 || level.Width != width ||
-                level.Height != width / 2 || (!europa && !ganymede && width % 2 != 0) || !opal && level.Photo != $"photo{i}.zip" ||
+                level.Height != width / 2 || (grids == null && width % 2 != 0) || !opal && level.Photo != $"photo{i}.zip" ||
                 level.Terrain != (terrain && (!io || i == 0) ? $"terrain{i}.zip" : null) ||
                 (width > 1024) != (i + 1 < m.Levels.Length)) throw Invalid("grid");
             long pixels = (long)width * level.Height;
             if (level.Colour != (ganymede && m.Observations.Length == 1 ? $"colour{i}.zip" : null) ||
-                ganymede && (level.RgbB != null || level.MethaneA != null || level.MethaneB != null))
+                grids != null && (level.RgbB != null || level.MethaneA != null || level.MethaneB != null))
                 throw Invalid("colour grid");
             if (level.Colour != null) expected.Add(level.Colour, pixels * 5 + ManifestLimit);
             if (opal) {

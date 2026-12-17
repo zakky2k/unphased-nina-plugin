@@ -256,6 +256,8 @@ public partial class LunarAtlasView {
                         IoObservation.Visibility = Visibility.Visible;
                     }
                     MercuryCredit.Text = $"{opened.Label} · {opened.Credits}";
+                    if (body.Id == "callisto")
+                        MercuryCredit.Text += " · Monochrome · 1 km grid with variable detail. Gaps remain blank. No verified elevation grid.";
                     if (opened.Ganymede)
                         MercuryCredit.Text += opened.Includes("colour")
                             ? " · Enhanced colour only in verified areas. Elsewhere monochrome. No elevation data."
@@ -293,6 +295,7 @@ public partial class LunarAtlasView {
                 else {
                     var geometry = cache.Venus ? LunarAtlasGeometry.CalculateVenus(request.Instant,request.Site)
                         : cache.Jupiter ? LunarAtlasGeometry.CalculateJupiter(request.Instant, request.Site)
+                        : body.Id == "callisto" ? LunarAtlasGeometry.CalculateCallisto(request.Instant, request.Site)
                         : cache.Ganymede ? LunarAtlasGeometry.CalculateGanymede(request.Instant, request.Site)
                         : cache.Europa ? LunarAtlasGeometry.CalculateEuropa(request.Instant, request.Site)
                         : body.Id == "io" ? LunarAtlasGeometry.CalculateIo(request.Instant, request.Site)
@@ -318,11 +321,11 @@ public partial class LunarAtlasView {
                     projection = view.Photo;
                     if (projection is { } frame) {
                         var info = LunarAtlasScene.ConsoleReadouts(request.Instant, request.Site,
-                            frame.Geometry, cache.Venus ? CosineKitty.Body.Venus : body.Id is "io" or "europa" or "ganymede" or "jupiter" ? CosineKitty.Body.Jupiter : cache.Saturn || body.Adapter == "cassini" ? CosineKitty.Body.Saturn : CosineKitty.Body.Mercury, az => horizon?.GetAltitude(az) ?? 0);
+                            frame.Geometry, cache.Venus ? CosineKitty.Body.Venus : body.Adapter == "galileo" || cache.Jupiter ? CosineKitty.Body.Jupiter : cache.Saturn || body.Adapter == "cassini" ? CosineKitty.Body.Saturn : CosineKitty.Body.Mercury, az => horizon?.GetAltitude(az) ?? 0);
                         dock.SetAtlasConsole(info.Ra, info.Dec, info.Alt, info.Az,
                             cache.Venus ? info.Phase + " · Radar surface, simulated lighting" :
                             cache.Opal ? info.Phase + $" · System III {JupiterGrid.West(LunarGlobeView.FromObserver(frame.Geometry.Observer).Longitude):0.00}° W" :
-                            body.Id is "io" or "europa" or "ganymede" ? info.Phase + " · Approximate Jupiter sight line" :
+                            body.Adapter == "galileo" ? info.Phase + " · Approximate Jupiter sight line" :
                             body.Adapter == "cassini" ? info.Phase + " · Approximate Saturn sight line" : info.Phase);
                     }
                     if (view.Saturn != null) SaturnInfo.Text = SaturnDescription(view.Saturn, display.Saturn);

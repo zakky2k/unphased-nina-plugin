@@ -172,6 +172,62 @@ public sealed class MercuryCacheTests {
 
     private string Package(bool terrain, string fault = null) => Package(root.FullName, terrain, fault);
 
+    // Keep the real odd pyramid dimensions. Repeated constant tiles make a small
+    // portable fixture without teaching the production reader a test-only grid.
+    private static readonly Lazy<byte[][]> CallistoTiles = new(() =>
+        new[] {15138, 7569, 3784, 1892, 946}.Select(w => CallistoLevel(w, null)).ToArray());
+
+    private static byte[] CallistoLevel(int width, string fault) {
+        using var buffer = new MemoryStream();
+        var tile = new byte[512 * 512 * 2];
+        for (int i = 0; i < tile.Length; i += 2) {
+            tile[i] = 62;
+            tile[i + 1] = 255;
+        }
+        if (fault == "mask") tile[1] = 7;
+        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, true)) {
+            for (int y = 0; y < width/2; y += 512)
+            for (int x = 0; x < width; x += 512) {
+                using var output = zip.CreateEntry($"{x/512}_{y/512}.bin", CompressionLevel.Fastest).Open();
+                int length = Math.Min(512,width-x) * Math.Min(512,width/2-y) * 2;
+                output.Write(tile, 0, fault == "truncated" ? length-1 : length);
+            }
+        }
+        return buffer.ToArray();
+    }
+
+    internal static string CallistoPackage(string folder, string fault) {
+        string path = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".zip");
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+        void Add(string name, byte[] bytes) {
+            using var output = archive.CreateEntry("callisto-atlas/" + name).Open();
+            output.Write(bytes);
+        }
+        var grid = GalileoGrid.Callisto["photo"];
+        var files = new List<object>();
+        var levels = new List<object>();
+        int width = 15138;
+        foreach (var original in CallistoTiles.Value) {
+            int i = levels.Count;
+            string photo = $"photo{i}.zip";
+            byte[] data = i == 4 && fault is "truncated" or "mask" ? CallistoLevel(width, fault) : original;
+            string sha256 = fault == "digest" ? new string('0',64) : Convert.ToHexString(SHA256.HashData(data));
+            files.Add(new {path = photo, bytes = data.Length, sha256});
+            levels.Add(new {width, height = width/2 + (fault == "odd" && i == 1 ? 1 : 0), photo});
+            Add(photo, data);
+            width /= 2;
+        }
+        if (fault == "mixed") archive.CreateEntry("mars-atlas/" + MarsCache.ManifestName);
+        Add(MercuryCache.ManifestFor("callisto"), JsonSerializer.SerializeToUtf8Bytes(new {
+            body = fault == "body" ? "europa" : "callisto", channels = "LA", observations = Array.Empty<string>(),
+            format = "unphased-callisto-cache-v2", id = Guid.NewGuid().ToString("N"), label = "Galileo SSI",
+            credits = "USGS Galileo SSI", files, levels, codecs = new {photo = "deflate"},
+            sources = new[] {new {id = "photo", sha256 = grid.Sha256, credits = "USGS",
+                bytes = grid.Size + (fault == "bytes" ? 1 : 0), grid = fault == "grid" ? GalileoGrid.Europa["photo"] : grid}}
+        }, MarsCache.Json));
+        return path;
+    }
+
     internal static string GalileoPackage(string folder, string fault, bool ganymede) {
         string body = ganymede ? "ganymede" : "europa";
         var products = ganymede ? GalileoGrid.Ganymede : GalileoGrid.Europa;
