@@ -82,6 +82,11 @@ public partial class LunarAtlasView {
     private string SelectedBand => (OpalBand.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag as string;
 
     private string BandTitle(string key) {
+        if (mercuryCache?.Europa == true) {
+            if (key == "photo") return "Global mosaic · 500 m grid";
+            var layers = mercuryCache.Includes(key) ? mercuryCache.ReliefAvailable(key) ? "SSI + relief" : "SSI" : "relief";
+            return $"{EuropaGrid.Products[key].Name} · {layers}";
+        }
         if (mercuryCache?.Venus == true) {
             if (key == "photo") return "Magellan · Synthetic colour";
             var w = MercuryCache.Window(key);
@@ -101,10 +106,29 @@ public partial class LunarAtlasView {
             (methane ? "Methane FQ889N" : "Colour");
     }
 
+    private void ShowRasterRelief(MercuryCache cache) {
+        MercuryRelief.IsEnabled = cache.ReliefAvailable(SelectedBand);
+        MercuryReliefLabel.Text = cache.Europa ? MercuryRelief.IsEnabled ? "Local stereo relief" : "No local relief" : "Terrain relief";
+        MercuryReliefLabel.Visibility = MercuryRelief.Visibility =
+            cache.HasTerrain || cache.Europa ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void OnOpalBand(object sender, System.Windows.Controls.SelectionChangedEventArgs e) {
         if (mercuryCache == null || SelectedBand == null || switchingBody) return;
         UpdateSaturation();
         if (OpalBand.Visibility != Visibility.Visible) return;
+        if (mercuryCache.Europa) {
+            ShowRasterRelief(mercuryCache);
+            pan = default;
+            if (SelectedBand == "photo") {
+                SetDisplayMode(new LunarGlobeView(0,0),false);
+                dock.SetAtlasZoom(1);
+            } else {
+                var (lon,lat) = EuropaGrid.Products[SelectedBand+"dem"].Centre();
+                SetDisplayMode(new LunarGlobeView(lat,lon),false);
+                dock.SetAtlasZoom(SelectedBand switch { "yelland" => 192, "cilix" => 64, _ => 24 });
+            }
+        }
         if (mercuryCache.Venus && SelectedBand != "photo") {
             var w = MercuryCache.Window(SelectedBand);
             var (lat,lon) = VenusGrid.Centre(w.X,w.Y,w.Width,w.Height);
@@ -138,7 +162,7 @@ public partial class LunarAtlasView {
     private MercuryDisplay MercuryOptions() {
         var settings = ViewerDisplaySettings.Resolve(RasterBody.DisplayProfile,
             globe.HasValue ? "globe" : "photo", new Dictionary<string, bool> {
-                ["elevation"] = mercuryCache?.HasTerrain == true,
+                ["elevation"] = mercuryCache?.ReliefAvailable(SelectedBand) == true,
                 ["colour"] = ImageSaturation.IsEnabled
             }, new Dictionary<string, System.Text.Json.JsonElement> {
                 ["Saturation"] = System.Text.Json.JsonSerializer.SerializeToElement(ImageSaturation.Value),
@@ -152,7 +176,7 @@ public partial class LunarAtlasView {
         var tone = new byte[256];
         for (int i = 0; i < tone.Length; i++)
             tone[i] = (byte)Math.Clamp(MathF.Round(grade.Apply(new Vector3(i)).X), 0, 255);
-        return new(tone, settings["Grid"].GetBoolean(), settings["Relief"].GetBoolean(),
+        return new(tone, settings["Grid"].GetBoolean(), MercuryRelief.IsEnabled && settings["Relief"].GetBoolean(),
             dock.AtlasSettings.Scheme == ChartScheme.Night, grade, SelectedIoDay(), SelectedBand,
             new SaturnOptions(0, MercuryCache.Methane(SelectedBand), SaturnFill.IsChecked == true,
                 SaturnRings.IsChecked == true, SaturnRingShadow.IsChecked == true, SaturnPlanetShadow.IsChecked == true,
@@ -203,14 +227,16 @@ public partial class LunarAtlasView {
                     }
                     mercuryCache = opened;
                     if (opened.Saturn) OpenSaturnControls();
-                    if (opened.Opal || opened.Venus) {
-                        OpalBand.ToolTip = opened.Venus
+                    if (opened.Opal || opened.Venus || opened.Europa) {
+                        OpalBand.ToolTip = opened.Europa
+                            ? "Select a site to centre it. Original SSI lighting, global fallback and relative stereo relief only within measured footprints."
+                            : opened.Venus
                             ? "Select a 75 m left-look radar region to centre it. Grey radar replaces synthetic colour only where mapped. Photo uses radar, not visible clouds."
                             : "Fixed Hubble observations. Viewer time changes geometry. Methane may show residual fringes.";
                         System.Windows.Automation.AutomationProperties.SetName(OpalBand,
-                            opened.Venus ? "Magellan imagery" : $"{body.Name} rotation and filter");
+                            opened.Europa ? "Europa coverage" : opened.Venus ? "Magellan imagery" : $"{body.Name} rotation and filter");
                         var saved = dock.AtlasSettings.ViewerPreferences(body.Id);
-                        var last = saved.TryGetValue(opened.Venus ? "RadarBand" : "OpalBand", out var value) &&
+                        var last = saved.TryGetValue(opened.Europa ? "EuropaSite" : opened.Venus ? "RadarBand" : "OpalBand", out var value) &&
                             value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() : null;
                         foreach (var key in opened.Bands)
                             OpalBand.Items.Add(new System.Windows.Controls.ComboBoxItem { Tag = key, Content = BandTitle(key) });
@@ -226,9 +252,9 @@ public partial class LunarAtlasView {
                         IoObservation.Visibility = Visibility.Visible;
                     }
                     MercuryCredit.Text = $"{opened.Label} · {opened.Credits}";
-                    MercuryRelief.IsEnabled = opened.HasTerrain;
-                    MercuryReliefLabel.Visibility = MercuryRelief.Visibility =
-                        opened.HasTerrain ? Visibility.Visible : Visibility.Collapsed;
+                    if (opened.Europa)
+                        MercuryCredit.Text += " · 500 m grid, variable detail (200 m to 20 km). Local heights are relative and uncertain.";
+                    ShowRasterRelief(opened);
                     RequestMercury();
                 });
                 return;
@@ -259,6 +285,7 @@ public partial class LunarAtlasView {
                 else {
                     var geometry = cache.Venus ? LunarAtlasGeometry.CalculateVenus(request.Instant,request.Site)
                         : cache.Jupiter ? LunarAtlasGeometry.CalculateJupiter(request.Instant, request.Site)
+                        : cache.Europa ? LunarAtlasGeometry.CalculateEuropa(request.Instant, request.Site)
                         : body.Id == "io" ? LunarAtlasGeometry.CalculateIo(request.Instant, request.Site)
                         : body.Adapter == "cassini"
                         ? LunarAtlasGeometry.CalculateEnceladus(request.Instant, request.Site)
@@ -282,11 +309,11 @@ public partial class LunarAtlasView {
                     projection = view.Photo;
                     if (projection is { } frame) {
                         var info = LunarAtlasScene.ConsoleReadouts(request.Instant, request.Site,
-                            frame.Geometry, cache.Venus ? CosineKitty.Body.Venus : body.Id is "io" or "jupiter" ? CosineKitty.Body.Jupiter : cache.Saturn || body.Adapter == "cassini" ? CosineKitty.Body.Saturn : CosineKitty.Body.Mercury, az => horizon?.GetAltitude(az) ?? 0);
+                            frame.Geometry, cache.Venus ? CosineKitty.Body.Venus : body.Id is "io" or "europa" or "jupiter" ? CosineKitty.Body.Jupiter : cache.Saturn || body.Adapter == "cassini" ? CosineKitty.Body.Saturn : CosineKitty.Body.Mercury, az => horizon?.GetAltitude(az) ?? 0);
                         dock.SetAtlasConsole(info.Ra, info.Dec, info.Alt, info.Az,
                             cache.Venus ? info.Phase + " · Radar surface, simulated lighting" :
                             cache.Opal ? info.Phase + $" · System III {JupiterGrid.West(LunarGlobeView.FromObserver(frame.Geometry.Observer).Longitude):0.00}° W" :
-                            body.Id == "io" ? info.Phase + " · Approximate Jupiter sight line" :
+                            body.Id is "io" or "europa" ? info.Phase + " · Approximate Jupiter sight line" :
                             body.Adapter == "cassini" ? info.Phase + " · Approximate Saturn sight line" : info.Phase);
                     }
                     if (view.Saturn != null) SaturnInfo.Text = SaturnDescription(view.Saturn, display.Saturn);

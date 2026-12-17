@@ -1,5 +1,15 @@
 # Changelog
 
+## N.I.N.A. 1.8.0.0 Beta and Atlas Server 1.11.0.0
+
+- Explore Europa in Globe and Photo with the Voyager and Galileo mosaic.
+  Choose close-ups of Cilix, Pwyll, Agenor, Rhadamanthys and Yelland.
+- Download each site's imagery and stereo relief independently. Build
+  and preview the cache in Atlas Server, then import the ZIP into N.I.N.A.
+  Heights are relative to each site.
+- Manage Catalogues now checks every page of the download queue before
+  allowing a catalogue to be removed.
+
 ## N.I.N.A. 1.7.0.0 Beta and Atlas Server 1.10.0.0
 
 - Explore Saturn with either Hubble OPAL rotation from 29 August 2025

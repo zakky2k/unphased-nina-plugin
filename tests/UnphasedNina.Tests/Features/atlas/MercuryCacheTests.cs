@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using NUnit.Framework;
 using Zakfo.Unphased.Features.atlas;
+using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Tests.Features.atlas;
 
@@ -170,6 +171,57 @@ public sealed class MercuryCacheTests {
     }
 
     private string Package(bool terrain, string fault = null) => Package(root.FullName, terrain, fault);
+
+    internal static string EuropaPackage(string folder, string fault) {
+        string path = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".zip");
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+        void Add(string name, byte[] bytes) {
+            using var output = archive.CreateEntry("europa-atlas/" + name).Open();
+            output.Write(bytes);
+        }
+        var layers = new[] { "photo", "pwyll", "pwylldem" };
+        var files = new List<object>();
+        foreach (var key in layers) {
+            var g = EuropaGrid.Products[key];
+            int width = key == "photo" ? 8 : g.Width, height = key == "photo" ? 4 : g.Height;
+            using var raster = new MemoryStream();
+            using (var tiles = new ZipArchive(raster, ZipArchiveMode.Create, true)) {
+                for (int y=0; y<height; y+=512)
+                for (int x=0; x<width; x+=512) {
+                    using var writer = new BinaryWriter(tiles.CreateEntry($"{x/512}_{y/512}.bin").Open());
+                    int count = Math.Min(512,width-x) * Math.Min(512,height-y);
+                    if (fault == "truncated" && key == "pwylldem") count--;
+                    if (key == "pwylldem") {
+                        for (int i=0; i<count; i++) writer.Write(-217.5f);
+                    } else {
+                        var pixels = new byte[count*2];
+                        for (int i=0; i<count; i++) {
+                            pixels[2*i] = key == "pwyll" ? (byte)123 : (byte)45;
+                            pixels[2*i+1] = fault == "mask" ? (byte)7 : (byte)255;
+                        }
+                        writer.Write(pixels);
+                    }
+                }
+            }
+            byte[] data = raster.ToArray();
+            string sha256 = Convert.ToHexString(SHA256.HashData(data));
+            string name = key == "photo" ? "photo0.zip" : key+".zip";
+            files.Add(new { path = name, bytes = data.Length, sha256 });
+            if (fault == "digest") data[0] ^= 1;
+            Add(name, data);
+        }
+        if (fault == "mixed") archive.CreateEntry("mars-atlas/" + MarsCache.ManifestName);
+        Add(MercuryCache.ManifestFor("europa"), JsonSerializer.SerializeToUtf8Bytes(new {
+            body = fault == "body" ? "io" : "europa", channels = "LA", observations = layers.Skip(1),
+            codecs = layers.ToDictionary(key => key, key => "deflate"),
+            format = "unphased-europa-cache-v2", id = Guid.NewGuid().ToString("N"),
+            label = "Galileo SSI", credits = "Galileo SSI", files,
+            sources = layers.Select(id => new { id, sha256 = EuropaGrid.Products[id].Sha256, credits = "USGS",
+                grid = EuropaGrid.Products[fault == "grid" && id == "pwyll" ? "cilix" : id] }),
+            levels = new[] { new { width = 8, height = 4, photo = "photo0.zip" } }
+        }, MarsCache.Json));
+        return path;
+    }
 
     internal static string ObservationPackage(string folder, string fault = null, bool venus = false, bool saturn = false) {
         string body = venus ? "venus" : saturn ? "saturn" : "jupiter";

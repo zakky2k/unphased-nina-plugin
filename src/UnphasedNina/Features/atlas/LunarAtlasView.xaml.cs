@@ -773,7 +773,7 @@ namespace Zakfo.Unphased.Features.atlas {
         // Deep zoom is only useful while a NASA map finer than the bundled ones is active.
         private void UpdateZoomCap() {
             if (dock == null) return;
-            if (mercury) { dock.SetAtlasZoomCap(rasterId is "venus" or "saturn" ? 512 : 64, regionalPhoto: true); return; }
+            if (mercury) { dock.SetAtlasZoomCap(rasterId is "venus" or "saturn" or "europa" ? 512 : 64, regionalPhoto: true); return; }
             if (mars) { dock.SetAtlasZoomCap(192, true); return; }
             double limit = LunarAtlasScene.ZoomCap(globe.HasValue, IsPhoto);
             dock.SetAtlasZoomCap(limit, regionalPhoto: limit > 48);

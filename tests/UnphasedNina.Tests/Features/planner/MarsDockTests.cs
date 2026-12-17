@@ -433,10 +433,13 @@ public partial class PlannerPanelWiringTests {
     [Test]
     public void SaturnDockRoundTrip() => ObservationDock(false, true);
 
-    private void ObservationDock(bool venus, bool saturn = false) {
-        string body = venus ? "venus" : saturn ? "saturn" : "jupiter";
-        string name = venus ? "Venus" : saturn ? "Saturn" : "Jupiter";
-        int mono = venus ? 1 : 2;
+    [Test]
+    public void EuropaDockRoundTrip() => ObservationDock(false, europa: true);
+
+    private void ObservationDock(bool venus, bool saturn = false, bool europa = false) {
+        string body = europa ? "europa" : venus ? "venus" : saturn ? "saturn" : "jupiter";
+        string name = europa ? "Europa" : venus ? "Venus" : saturn ? "Saturn" : "Jupiter";
+        int mono = venus || europa ? 1 : 2;
         var temp = Directory.CreateTempSubdirectory(body+"-dock-");
         try {
             PluginSettings.Shared?.Dispose();
@@ -457,7 +460,9 @@ public partial class PlannerPanelWiringTests {
             arrow.ContextMenu.IsOpen = false;
             host.UpdateLayout();
             WaitForAtlas(() => atlas.Status.Text.Contains("No "+name+" map"), atlas);
-            string Fixture(string fault = null) => Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.ObservationPackage(temp.FullName, fault, venus, saturn);
+            string Fixture(string fault = null) => europa
+                ? Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.EuropaPackage(temp.FullName, fault)
+                : Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.ObservationPackage(temp.FullName, fault, venus, saturn);
             var external = Environment.GetEnvironmentVariable($"UNPHASED_{body.ToUpperInvariant()}_ZIP");
             if (saturn) panel.AtlasInstant = new DateTimeOffset(2017, 6, 15, 0, 0, 0, TimeSpan.Zero);
             ViewerRenderOutcome last = default;
@@ -478,10 +483,17 @@ public partial class PlannerPanelWiringTests {
             if (external == null) File.Delete(zip);
             WaitForAtlas(() => atlas.Detail.Source != null && atlas.CapturePrintJob(true) != null, atlas);
             Assert.That(panel.AtlasTitle, Is.EqualTo(name+" Atlas"));
-            Assert.That(atlas.MercuryCredit.Text, Does.Contain(venus ? "Magellan" : "OPAL"));
+            if (europa) {
+                var state = new { selected = "Europa", focus = "Europa", zoom = new { value = 2 },
+                    layers = Array.Empty<string>(), overlays = Array.Empty<string>() };
+                panel.Orrery.Receive(System.Text.Json.JsonSerializer.SerializeToElement(new { revision = 0, state }));
+                Assert.That(panel.Orrery.HasAtlas, Is.True);
+                Assert.That(panel.Orrery.AtlasLabel, Does.Contain("Europa"));
+            }
+            Assert.That(atlas.MercuryCredit.Text, Does.Contain(europa ? "Galileo" : venus ? "Magellan" : "OPAL"));
             Assert.That(atlas.MercuryRelief.IsEnabled, Is.EqualTo(venus && external != null));
-            Assert.That(atlas.ImageSaturation.IsEnabled, Is.True);
-            Assert.That(atlas.OpalBand.Items.Count, Is.EqualTo(venus ? 2 : 4));
+            Assert.That(atlas.ImageSaturation.IsEnabled, Is.EqualTo(!europa));
+            Assert.That(atlas.OpalBand.Items.Count, Is.EqualTo(europa ? external == null ? 2 : 6 : venus ? 2 : 4));
             Assert.That(atlas.SaturnControls.Visibility == Visibility.Visible, Is.EqualTo(saturn));
             if (saturn) {
                 Assert.That(atlas.SaturnInfo.Text, Does.Contain("mutual shadows"));
@@ -516,14 +528,22 @@ public partial class PlannerPanelWiringTests {
                 Assert.That(atlas.SaturnInfo.Text, Does.Contain("masked equator"));
             }
             atlas.ImageBrightness.Value = .25;
-            atlas.ImageSaturation.Value = .4;
+            if (!europa) atlas.ImageSaturation.Value = .4;
             atlas.OpalBand.SelectedIndex = mono;
+            if (europa) {
+                Assert.That(atlas.MercuryRelief.IsEnabled, Is.True);
+                Assert.That(panel.AtlasZoom, Is.GreaterThan(10));
+            }
             if (venus) Assert.That(panel.AtlasZoom, Is.GreaterThan(64));
             Assert.That(atlas.ImageSaturation.IsEnabled, Is.False);
             panel.AtlasInstant = panel.AtlasInstant.AddDays(1);
             WaitForAtlas(() => atlas.CapturePrintJob(true) != null, atlas);
             Assert.That(atlas.OpalBand.SelectedIndex, Is.EqualTo(mono));
             panel.SetAtlasZoom(2);
+            if (europa) {
+                atlas.SwitchBody(false, true, "io");
+                atlas.SwitchBody(false, true, "venus");
+            }
             atlas.SwitchBody(false, true);
             WaitForAtlas(() => atlas.Status.Text.Contains("No Mercury map"), atlas);
             Assert.That(panel.AtlasTitle, Is.EqualTo("Mercury Atlas"));
@@ -532,14 +552,14 @@ public partial class PlannerPanelWiringTests {
             WaitForAtlas(() => atlas.Detail.Source != null, atlas);
             Assert.That(panel.AtlasZoom, Is.EqualTo(2));
             Assert.That(atlas.ImageBrightness.Value, Is.EqualTo(.25));
-            Assert.That(atlas.ImageSaturation.Value, Is.EqualTo(.4));
+            Assert.That(atlas.ImageSaturation.Value, Is.EqualTo(europa ? 1 : .4));
             Assert.That(atlas.OpalBand.SelectedIndex, Is.EqualTo(mono));
             if (saturn) {
                 Assert.That(atlas.SaturnRings.IsChecked, Is.False);
                 Assert.That(atlas.SaturnFill.IsChecked, Is.False);
             }
-            atlas.OpalBand.SelectedIndex = venus ? 0 : 1;
-            Assert.That(atlas.ImageSaturation.IsEnabled, Is.True);
+            if (!europa) atlas.OpalBand.SelectedIndex = venus ? 0 : 1;
+            Assert.That(atlas.ImageSaturation.IsEnabled, Is.EqualTo(!europa));
             atlas.RasterReset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.That(atlas.ImageSaturation.Value, Is.EqualTo(1));
             Assert.That(atlas.ImageBrightness.Value, Is.Zero);
@@ -555,7 +575,7 @@ public partial class PlannerPanelWiringTests {
             menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Photo"))
                 .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.IsOpen = false;
-            WaitForAtlas(() => panel.AtlasConsolePhase.Contains(venus ? "Radar surface" : "System III") && atlas.Detail.Source != null, atlas);
+            WaitForAtlas(() => panel.AtlasConsolePhase.Contains(europa ? "Jupiter sight line" : venus ? "Radar surface" : "System III") && atlas.Detail.Source != null, atlas);
             Assert.That(atlas.Orientation.IsEnabled, Is.True);
             if (saturn) {
                 atlas.OpalBand.SelectedIndex = 0;
@@ -565,11 +585,23 @@ public partial class PlannerPanelWiringTests {
             }
             var folder = atlas.RasterFolder(body);
             using var opened = MercuryCache.Open(folder, body);
-            foreach (var fault in new[] { "body", "mixed", "digest", "mask", venus ? "look" : "filter", venus ? "edition" : "rotation" })
+            foreach (var fault in new[] { "body", "mixed", "digest", "mask", europa ? "truncated" : venus ? "look" : "filter", europa ? "grid" : venus ? "edition" : "rotation" })
                 Assert.Throws<InvalidDataException>(() => AtlasCachePackage.Install(Fixture(fault),
                     temp.FullName, temp.FullName, rasterFolder: atlas.RasterFolder));
             var samples = opened.Bands.Select(b => new MercuryCache.Sampler(opened, .001, false, band: b)).ToArray();
-            if (venus) {
+            if (europa) {
+                var local = new MercuryCache.Sampler(opened,.001,true,band:"pwyll");
+                var point = local.Read(-25.2998171,88.9563985);
+                Assert.That(point.Valid, Is.True);
+                Assert.That(point.Height, Is.EqualTo(external == null ? -217.5f : -218f));
+                Assert.That(local.Read(0,0), Is.EqualTo(opened.Read(0,0)));
+                if (external != null) {
+                    Assert.That(opened.Read(-85,180).Valid, Is.False);
+                    var cilix = new MercuryCache.Sampler(opened,.001,true,band:"cilix").Read(2.4316527,178.2327258);
+                    Assert.That(cilix.Height, Is.EqualTo(1833.8734f).Within(.0001));
+                    Assert.That(cilix.Intensity, Is.EqualTo(57));
+                }
+            } else if (venus) {
                 var cell = new MercuryCache.Sampler(opened,.001,true,band:opened.Bands[1]).Read(65.2,3.3);
                 Assert.That(cell.Green, Is.EqualTo(cell.Intensity));
                 Assert.That(cell.Blue, Is.EqualTo(cell.Intensity));
