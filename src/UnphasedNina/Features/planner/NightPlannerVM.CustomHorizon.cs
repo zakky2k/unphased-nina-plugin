@@ -18,7 +18,7 @@ namespace Zakfo.Unphased.Features.planner {
         internal int? HorizonClearDarkMinutes { get; private set; }
         internal int? HorizonClearMoonlessMinutes { get; private set; }
 
-        private readonly OverlayChoice horizonMoon = new("Moon", 0, planet: NOVAS.Body.Moon);
+        private readonly OverlayChoice horizonMoon = new("Lunar", 0, planet: NOVAS.Body.Moon);
         private readonly OverlayChoice horizonSun = new("Sun", 0, planet: NOVAS.Body.Sun);
         private OverlayChoice horizonReference;
         private int horizonRevision;

@@ -294,7 +294,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     encoder.Save(output);
                 } finally { panel.AtlasSettings.ShowStartupMessages = intro; }
             }
-            var moon = Observe("Moon");
+            var moon = Observe("Lunar");
             Capture("wpf-horizon-moon");
             var m31 = Observe("M31");
             Assert.That(m31[2], Is.Not.EqualTo(moon[2]));

@@ -15,7 +15,7 @@ namespace Zakfo.Unphased.Tests.Features.atlas;
 
 [TestFixture]
 public sealed class LunarCacheImportTests {
-    [TestCase(6, 6, false, true, "moon")]
+    [TestCase(6, 6, false, true, "lunar")]
     [TestCase(6, 6, false, false, "mars")]
     [TestCase(6, 6, false, false, "bad-coordinate")]
     [TestCase(6, 6, false, false, "undeclared")]
@@ -59,7 +59,7 @@ public sealed class LunarCacheImportTests {
                         ["lroc-maria"] = [new[] { snapshot == "bad-coordinate" ? 91 : 1, 2, 3, 4, 5, 6 }]
                     };
                     byte[] data = JsonSerializer.SerializeToUtf8Bytes(new {
-                        version = 1, body = snapshot == "mars" ? "mars" : "moon",
+                        version = 1, body = snapshot == "mars" ? "mars" : "lunar",
                         coordinates = "latitude-eastLongitude-degrees", vectors,
                         layers = vectors.Keys.Select(id => new { id, featureCount = 1 })
                     });
@@ -88,6 +88,9 @@ public sealed class LunarCacheImportTests {
                     var data = LunarOverlaySnapshot.Read(installed);
                     Assert.That(data.Features[0].Name, Is.EqualTo("Test crater"));
                     Assert.That(data.Maria.Single().Length, Is.EqualTo(3));
+                    File.WriteAllText(Path.Combine(installed, LunarOverlaySnapshot.FileName), """{"body":"moon"}""");
+                    Assert.That(() => LunarOverlaySnapshot.Read(installed),
+                        Throws.TypeOf<InvalidDataException>().With.Message.Contains("Rebuild the Lunar cache"));
                 }
             } else {
                 Assert.That(() => LunarCacheImport.Install(zip, installed), Throws.TypeOf<InvalidDataException>());

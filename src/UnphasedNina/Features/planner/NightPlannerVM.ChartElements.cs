@@ -62,7 +62,7 @@ namespace Zakfo.Unphased.Features.planner {
 
         public IReadOnlyList<ChartElementGroup> Groups { get; } = new[] {
             Group("Sun", ChartElements.SunAltitude, ChartElements.SunGlyph, ChartElements.SunLabel),
-            Group("Moon", ChartElements.MoonAltitude, ChartElements.MoonGlyph, ChartElements.MoonLabel),
+            Group("Lunar", ChartElements.MoonAltitude, ChartElements.MoonGlyph, ChartElements.MoonLabel),
             Group("Planets", ChartElements.PlanetAltitude, ChartElements.PlanetGlyph, ChartElements.PlanetLabel),
             Group("Deep sky", ChartElements.TargetAltitude, ChartElements.TargetGlyph, ChartElements.TargetLabel)
         };

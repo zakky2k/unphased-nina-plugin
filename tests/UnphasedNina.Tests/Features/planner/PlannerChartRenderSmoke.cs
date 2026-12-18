@@ -196,7 +196,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                             Assert.That(labels, Does.Contain("12:00"), "The first tick is site-local noon.");
                             Assert.That(labels, Does.Contain("sun altitude").And.Contain("moon altitude"), "WPF plot legend");
                             if (width == 1200)
-                                foreach (var label in new[] { "sunrise", "sunset", "moonrise", "moonset", "Moon" })
+                                foreach (var label in new[] { "sunrise", "sunset", "moonrise", "moonset", "Lunar" })
                                     Assert.That(labels, Does.Contain(label));
 
                             string path = Path.Combine(directory, $"wpf-{count}n-{width}.png");
@@ -213,7 +213,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                         planner.ChartElementOptions.Single(option => option.Element == ChartElements.MoonAltitude).Enabled = false;
                         Assert.That(Labels(chart.Paint()), Does.Not.Contain("moon altitude"));
                         planner.ClearScrub();
-                        Assert.That(Labels(chart.Paint()), Does.Not.Contain("Moon").And.Not.Contain("Target 1"));
+                        Assert.That(Labels(chart.Paint()), Does.Not.Contain("Lunar").And.Not.Contain("Target 1"));
                     });
                 } finally {
                     pump.Invoke(() => settings.Dispose());

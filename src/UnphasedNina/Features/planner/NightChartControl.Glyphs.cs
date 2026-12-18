@@ -26,7 +26,7 @@ namespace Zakfo.Unphased.Features.planner {
                 double moonY = NightChartVM.YMoon(altitude) * sy;
                 if (InChart(moonY, height)) {
                     markers.Add(new ScrubMarker(NOVAS.Body.Moon, moonY, palette.MoonTrack(scheme),
-                        moonGlyph, moonLabel ? "Moon" : null, moonPhase, Altitude: altitude));
+                        moonGlyph, moonLabel ? "Lunar" : null, moonPhase, Altitude: altitude));
                 }
             }
             bool sunGlyph = Shows(ChartElements.SunGlyph), sunLabel = Shows(ChartElements.SunLabel);

@@ -1078,7 +1078,7 @@
                         </ItemsControl>
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                             <TextBlock Text="Shadow events" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="Moon" Content="Moon"/>
+                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="Lunar" Content="Lunar"/>
                             <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="Jupiter" Content="Jupiter"/>
                             <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="Saturn" Content="Saturn"/>
                         </StackPanel>

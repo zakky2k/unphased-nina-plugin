@@ -98,7 +98,7 @@ namespace Zakfo.Unphased.Features.atlas {
             float solar = solarRadius;
             bool fullShadows = display.FullShadows;
             string mode = view.IsGlobe ? "Globe" : frame.Photo ? "Photo" : "Atlas";
-            string orientation = frame.Horizon && !view.IsGlobe ? "Horizon up" : mars ? "Mars north up" : "Moon north up";
+            string orientation = frame.Horizon && !view.IsGlobe ? "Horizon up" : mars ? "Mars north up" : "Lunar north up";
             var details = new List<string> {
                 $"{dock.AtlasSettings.Display.Date(frame.Instant.UtcDateTime)} {dock.AtlasSettings.Display.Clock(frame.Instant, true, true)}  ·  " +
                     $"{mode}  ·  {orientation}  ·  {zoom:P0}",

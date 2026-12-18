@@ -10,7 +10,7 @@ namespace Zakfo.Unphased.Tests.Features.planner;
 
 [TestFixture]
 public class DockTraceTests {
-    private static readonly DockScene Moon = new("Moon", "photo", 640, 512, 3, false, false, 1, null);
+    private static readonly DockScene Moon = new("Lunar", "photo", 640, 512, 3, false, false, 1, null);
     private static readonly DockStages Stage = new(DockStage.Unknown, DockStage.NA, DockStage.Reuse);
 
     [TestCase(1000000)]
@@ -21,7 +21,7 @@ public class DockTraceTests {
         using var trace = new DockTrace(() => ms * (hz / 1000), hz, events.Add);
         var action = trace.Begin("first");
         action.Bind(Moon);
-        var job = action.Request("moon", true);
+        var job = action.Request("lunar", true);
         job.Mark("queued");
         job.Mark("worker-start");
         ms = 12;
@@ -53,7 +53,7 @@ public class DockTraceTests {
         var original = Moon with { Width = 974, Height = 906 };
         var reduced = original with { Height = 812 };
         action.Bind(original);
-        var disk = action.Request("moon", true);
+        var disk = action.Request("lunar", true);
         Assert.That(action.TryReflow(reduced));
         Assert.That(action.TryReflow(reduced with { Width = 960 }));
         Assert.That(action.TryReflow(reduced));
@@ -96,11 +96,11 @@ public class DockTraceTests {
         var action = trace.Begin("redraw");
         var unknown = Moon with { Mode = mode };
         action.Bind(unknown);
-        action.Request("moon", true);
+        action.Request("lunar", true);
         Assert.That(action.TryReflow(unknown with { Height = 412 }), Is.False);
         var camera = unknown with { CameraToken = 1 };
         action.Bind(camera);
-        var frame = action.Request("moon", true);
+        var frame = action.Request("lunar", true);
         Assert.That(action.TryReflow(camera with { Height = 412 }));
         var rotated = camera with { CameraToken = 2, Height = 412 };
         Assert.That(action.TryReflow(rotated), Is.False);
@@ -117,7 +117,7 @@ public class DockTraceTests {
         using var trace = new DockTrace(() => ++tick, 1000, events.Add);
         var old = trace.Begin("time");
         old.Bind(Moon);
-        var late = old.Request("moon", true);
+        var late = old.Request("lunar", true);
         var current = trace.Begin("body");
         current.Bind(Moon with { Body = "Mars" });
         late.Mark("renderer-complete");
@@ -158,7 +158,7 @@ public class DockTraceTests {
         var events = new List<DockEvent>();
         using var trace = new DockTrace(() => events.Count, 1000, events.Add);
         var action = trace.Begin("time");
-        var first = action.Request("moon", true);
+        var first = action.Request("lunar", true);
         var queued = action.Request("photo-detail");
         var running = gate.RunAsync(() => {
             entered.SetResult();
@@ -175,7 +175,7 @@ public class DockTraceTests {
         }
         queued.Discard(true);
         first.Discard(true);
-        var last = action.Request("moon", true);
+        var last = action.Request("lunar", true);
         await gate.RunAsync(() => 3, CancellationToken.None, last);
         last.Discard(true);
         action.Settle();

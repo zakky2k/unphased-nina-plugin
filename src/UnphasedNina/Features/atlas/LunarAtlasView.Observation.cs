@@ -113,7 +113,7 @@ public partial class LunarAtlasView {
             && utc.Date == new DateTime(2026, 1, 28) && utc.Hour == 8
             && (utc.Minute == 0 && utc.Second is 0 or 20 || utc.Minute == 2 && utc.Second == 0)
             && utc.Ticks % TimeSpan.TicksPerSecond == 0;
-        return new(mars ? "Mars" : "Moon", globe.HasValue ? IsPhoto ? "globe-photo" : "globe-map"
+        return new(mars ? "Mars" : "Lunar", globe.HasValue ? IsPhoto ? "globe-photo" : "globe-map"
             : mars || IsPhoto ? "photo" : "map", (int)Math.Round(Viewport.ActualWidth * dpi.DpiScaleX),
             (int)Math.Round(Viewport.ActualHeight * dpi.DpiScaleY), dock.AtlasZoom, settings.AtlasGpuPhoto,
             settings.AtlasGpuRelief, observer.Cache, reference ? utc : null, timeToken,

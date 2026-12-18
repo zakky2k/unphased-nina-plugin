@@ -88,7 +88,7 @@ public sealed class OrreryVM : BaseINPC {
         Guides = [Choice("asteroids", "Asteroid belt"), Choice("kuiper", "Kuiper belt"),
             Choice("grid", "Ecliptic grid"), Choice("shadows", "Cast shadows")];
         ActionCommand = new RelayCommand<string>(key => {
-            if (key is "Moon" or "Jupiter" or "Saturn") Send("shadow-example", key);
+            if (key is "Lunar" or "Jupiter" or "Saturn") Send("shadow-example", key);
             else Send(key);
         });
         GroupCommand = new RelayCommand<string>(key => {

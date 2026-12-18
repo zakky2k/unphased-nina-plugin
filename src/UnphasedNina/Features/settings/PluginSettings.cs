@@ -197,19 +197,23 @@ namespace Zakfo.Unphased.Features.settings {
                 sunColor = ReadHex(doc, "sunColor");
                 moonColor = ReadHex(doc, "moonColor");
                 horizonColor = ReadHex(doc, "horizonColor");
-                atlasOverlayColor = ReadHex(doc, "atlasOverlayColor");
-                atlasGridColor = ReadHex(doc, "atlasGridColor");
-                atlasSurfaceColor = ReadHex(doc, "atlasSurfaceColor");
-                atlasMareColor = ReadHex(doc, "atlasMareColor");
-                atlasColoursReadout = ReadHex(doc, "atlasColoursReadout");
-                if (root.TryGetProperty("atlasNightInvert", out var nightInvert))
-                    atlasNightInvert = nightInvert.ValueKind != JsonValueKind.False;
-                if (root.TryGetProperty("atlasNightLabels", out var nightLabels))
-                    atlasNightLabels = nightLabels.ValueKind == JsonValueKind.True;
-                if (root.TryGetProperty("atlasGrid", out var atlasGridToken))
-                    atlasGrid = atlasGridToken.ValueKind == JsonValueKind.True;
-                if (root.TryGetProperty("atlasLandings", out var atlasLandingsToken))
-                    atlasLandings = atlasLandingsToken.ValueKind == JsonValueKind.True;
+                bool currentAtlas = root.TryGetProperty("atlasSettingsVersion", out var version) &&
+                    version.ValueKind == JsonValueKind.Number && version.TryGetInt32(out int schema) && schema == 2;
+                if (currentAtlas) {
+                    atlasOverlayColor = ReadHex(doc, "atlasOverlayColor");
+                    atlasGridColor = ReadHex(doc, "atlasGridColor");
+                    atlasSurfaceColor = ReadHex(doc, "atlasSurfaceColor");
+                    atlasMareColor = ReadHex(doc, "atlasMareColor");
+                    atlasColoursReadout = ReadHex(doc, "atlasColoursReadout");
+                    if (root.TryGetProperty("atlasNightInvert", out var nightInvert))
+                        atlasNightInvert = nightInvert.ValueKind != JsonValueKind.False;
+                    if (root.TryGetProperty("atlasNightLabels", out var nightLabels))
+                        atlasNightLabels = nightLabels.ValueKind == JsonValueKind.True;
+                    if (root.TryGetProperty("atlasGrid", out var atlasGridToken))
+                        atlasGrid = atlasGridToken.ValueKind == JsonValueKind.True;
+                    if (root.TryGetProperty("atlasLandings", out var atlasLandingsToken))
+                        atlasLandings = atlasLandingsToken.ValueKind == JsonValueKind.True;
+                }
                 double Number(string key, double fallback, double low, double high) =>
                     root.TryGetProperty(key, out var token) && token.ValueKind == JsonValueKind.Number
                         ? Math.Clamp(token.GetDouble(), low, high) : fallback;
@@ -218,48 +222,50 @@ namespace Zakfo.Unphased.Features.settings {
                 if (root.TryGetProperty("showStartupMessages", out var startupMessages)
                     && startupMessages.ValueKind is JsonValueKind.True or JsonValueKind.False)
                     showStartupMessages = startupMessages.GetBoolean();
-                atlasOverlayDetail = Number("atlasOverlayDetail", atlasOverlayDetail, 0, 1);
-                atlasShadowIntensity = Number("atlasShadowIntensity", atlasShadowIntensity, 0, 1);
-                if (root.TryGetProperty("viewerPreferences", out var viewers) && viewers.ValueKind == JsonValueKind.Object)
-                    foreach (var body in viewers.EnumerateObject())
-                        if (body.Value.ValueKind == JsonValueKind.Object)
-                            viewerPreferences[body.Name] = body.Value.EnumerateObject()
-                                .ToDictionary(item => item.Name, item => item.Value.Clone());
-                atlasPhotoContrast = Number("atlasPhotoContrast", atlasPhotoContrast, MinPhotoContrast, MaxPhotoContrast);
-                atlasColourPassthrough = Number("atlasColourPassthrough", atlasColourPassthrough, 0, 1);
-                atlasLuminosityPassthrough = Number("atlasLuminosityPassthrough", atlasLuminosityPassthrough, 0, 1);
-                atlasDetailPassthrough = Number("atlasDetailPassthrough", atlasDetailPassthrough, 0, 1);
-                // Two smaller label stops were added below the ladder, so the six stops an existing
-                // profile chose move up two and draw the size they drew before. A profile that never
-                // chose a size keeps the new default, which is the smallest. The flag is written back
-                // so this happens once, not every time the app starts.
                 bool labelSizesShifted = false;
-                int savedLabelSize = (int)Number("atlasLabelSize", 0, 0, MaxAtlasLabelSize);
-                if (root.TryGetProperty("atlasLabelSize", out var savedLabelToken)
-                    && savedLabelToken.ValueKind == JsonValueKind.Number
-                    && !Flag("atlasLabelSizesShifted", false)) {
-                    savedLabelSize = Math.Clamp(savedLabelSize + 2, 0, MaxAtlasLabelSize);
-                    labelSizesShifted = true;
+                if (currentAtlas) {
+                    atlasOverlayDetail = Number("atlasOverlayDetail", atlasOverlayDetail, 0, 1);
+                    atlasShadowIntensity = Number("atlasShadowIntensity", atlasShadowIntensity, 0, 1);
+                    if (root.TryGetProperty("viewerPreferences", out var viewers) && viewers.ValueKind == JsonValueKind.Object)
+                        foreach (var body in viewers.EnumerateObject())
+                            if (body.Value.ValueKind == JsonValueKind.Object)
+                                viewerPreferences[body.Name] = body.Value.EnumerateObject()
+                                    .ToDictionary(item => item.Name, item => item.Value.Clone());
+                    atlasPhotoContrast = Number("atlasPhotoContrast", atlasPhotoContrast, MinPhotoContrast, MaxPhotoContrast);
+                    atlasColourPassthrough = Number("atlasColourPassthrough", atlasColourPassthrough, 0, 1);
+                    atlasLuminosityPassthrough = Number("atlasLuminosityPassthrough", atlasLuminosityPassthrough, 0, 1);
+                    atlasDetailPassthrough = Number("atlasDetailPassthrough", atlasDetailPassthrough, 0, 1);
+                    // Two smaller label stops were added below the ladder, so the six stops an existing
+                    // profile chose move up two and draw the size they drew before. A profile that never
+                    // chose a size keeps the new default, which is the smallest. The flag is written back
+                    // so this happens once, not every time the app starts.
+                    int savedLabelSize = (int)Number("atlasLabelSize", 0, 0, MaxAtlasLabelSize);
+                    if (root.TryGetProperty("atlasLabelSize", out var savedLabelToken)
+                        && savedLabelToken.ValueKind == JsonValueKind.Number
+                        && !Flag("atlasLabelSizesShifted", false)) {
+                        savedLabelSize = Math.Clamp(savedLabelSize + 2, 0, MaxAtlasLabelSize);
+                        labelSizesShifted = true;
+                    }
+                    atlasLabelSize = savedLabelSize;
+                    atlasHighContrastLabels = root.TryGetProperty("atlasHighContrastLabels", out var highContrast)
+                        && highContrast.ValueKind == JsonValueKind.True;
+                    atlasFullShadowResolution = Flag("atlasFullShadowResolution", atlasFullShadowResolution);
+                    // Earlier versions wrote false even when the user had never touched the options.
+                    if (Flag("atlasGpuAutomaticDefaults", false)) {
+                        atlasGpuRelief = Flag("atlasGpuRelief", atlasGpuRelief);
+                        atlasGpuPhoto = Flag("atlasGpuPhoto", atlasGpuPhoto);
+                    }
+                    atlasDefaultOverlayDetail = Number("atlasDefaultOverlayDetail", atlasDefaultOverlayDetail, 0, 1);
+                    atlasDefaultShadowIntensity = Number("atlasDefaultShadowIntensity", atlasDefaultShadowIntensity, 0, 1);
+                    atlasDefaultPhotoContrast = Number("atlasDefaultPhotoContrast", atlasDefaultPhotoContrast,
+                        MinPhotoContrast, MaxPhotoContrast);
+                    atlasDefaultFullShadowResolution = Flag("atlasDefaultFullShadowResolution",
+                        atlasDefaultFullShadowResolution);
+                    atlasDefaultNightInvert = Flag("atlasDefaultNightInvert", atlasDefaultNightInvert);
+                    atlasDefaultNightLabels = Flag("atlasDefaultNightLabels", atlasDefaultNightLabels);
+                    atlasDefaultGrid = Flag("atlasDefaultGrid", atlasDefaultGrid);
+                    atlasDefaultLandings = Flag("atlasDefaultLandings", atlasDefaultLandings);
                 }
-                atlasLabelSize = savedLabelSize;
-                atlasHighContrastLabels = root.TryGetProperty("atlasHighContrastLabels", out var highContrast)
-                    && highContrast.ValueKind == JsonValueKind.True;
-                atlasFullShadowResolution = Flag("atlasFullShadowResolution", atlasFullShadowResolution);
-                // Earlier versions wrote false even when the user had never touched the options.
-                if (Flag("atlasGpuAutomaticDefaults", false)) {
-                    atlasGpuRelief = Flag("atlasGpuRelief", atlasGpuRelief);
-                    atlasGpuPhoto = Flag("atlasGpuPhoto", atlasGpuPhoto);
-                }
-                atlasDefaultOverlayDetail = Number("atlasDefaultOverlayDetail", atlasDefaultOverlayDetail, 0, 1);
-                atlasDefaultShadowIntensity = Number("atlasDefaultShadowIntensity", atlasDefaultShadowIntensity, 0, 1);
-                atlasDefaultPhotoContrast = Number("atlasDefaultPhotoContrast", atlasDefaultPhotoContrast,
-                    MinPhotoContrast, MaxPhotoContrast);
-                atlasDefaultFullShadowResolution = Flag("atlasDefaultFullShadowResolution",
-                    atlasDefaultFullShadowResolution);
-                atlasDefaultNightInvert = Flag("atlasDefaultNightInvert", atlasDefaultNightInvert);
-                atlasDefaultNightLabels = Flag("atlasDefaultNightLabels", atlasDefaultNightLabels);
-                atlasDefaultGrid = Flag("atlasDefaultGrid", atlasDefaultGrid);
-                atlasDefaultLandings = Flag("atlasDefaultLandings", atlasDefaultLandings);
                 if (root.TryGetProperty("deepSkyClearanceArcminutes", out var clearance) && clearance.ValueKind == JsonValueKind.Number
                     && clearance.TryGetInt32(out int arcminutes))
                     deepSkyClearanceArcminutes = Math.Clamp(arcminutes, 1, LunarOccultationSearch.MaximumClearanceArcminutes);
@@ -1186,6 +1192,7 @@ namespace Zakfo.Unphased.Features.settings {
                 Directory.CreateDirectory(Path.GetDirectoryName(globalPath));
                 var payload = JsonSerializer.Serialize(new {
                     sunColor, moonColor, horizonColor, deepSkyClearanceArcminutes, showStartupMessages,
+                    atlasSettingsVersion = 2,
                     atlasOverlayColor, atlasGridColor, atlasSurfaceColor, atlasMareColor, atlasColoursReadout,
                     atlasNightInvert, atlasNightLabels, atlasGrid, atlasLandings,
                     atlasOverlayDetail, atlasShadowIntensity, atlasPhotoContrast, viewerPreferences,

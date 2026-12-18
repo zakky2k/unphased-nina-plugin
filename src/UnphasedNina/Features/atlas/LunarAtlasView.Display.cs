@@ -58,7 +58,7 @@ public partial class LunarAtlasView {
             values["Robbins"] = craterCatalog != null;
             assets["robbins"] = craterCatalog != null;
         }
-        var display = ViewerDisplaySettings.Resolve(mars ? "mars" : "moon", selection, assets,
+        var display = ViewerDisplaySettings.Resolve(mars ? "mars" : "lunar", selection, assets,
             values.ToDictionary(pair => pair.Key, pair => JsonSerializer.SerializeToElement(pair.Value)));
         return new(display, gpuPhoto && display.Settings["UseGpu"].GetBoolean(),
             gpuRelief && display.Settings["UseGpu"].GetBoolean());

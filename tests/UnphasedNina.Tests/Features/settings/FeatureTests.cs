@@ -523,10 +523,13 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             WithSettingsFile("""{"atlasOverlayColor":"#3A3621","atlasGridColor":"#30005C"}""", _ => {
                 using (var settings = new PluginSettings(profiles)) {
                     settings.Initialize();
+                    Assert.That(settings.AtlasOverlayColor, Is.Empty, "Ignore pre-reset Atlas preferences");
+                    Assert.That(settings.AtlasGridColor, Is.Empty);
                     Assert.That(settings.AtlasColoursReadout, Is.Empty);
                     Assert.That(settings.AtlasSurfaceColorBrush, Is.EqualTo(PlannerPalette.AtlasSurfaceDefault(false)));
                     settings.Scheme = ChartScheme.Night;
                     Assert.That(settings.AtlasMareColorBrush, Is.EqualTo(PlannerPalette.AtlasMareDefault(true)));
+                    settings.AtlasGridColor = "#345600";
                     settings.AtlasSurfaceColor = "#123456";
                     settings.AtlasMareColor = "#345678";
                     Assert.That(settings.AtlasColoursReadout, Is.EqualTo("#345678"));
@@ -538,7 +541,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 Assert.Multiple(() => {
                     Assert.That(reloaded.AtlasSurfaceColor, Is.EqualTo("#123456"));
                     Assert.That(reloaded.AtlasMareColor, Is.EqualTo("#345678"));
-                    Assert.That(reloaded.AtlasGridColor, Is.EqualTo("#30005C"));
+                    Assert.That(reloaded.AtlasGridColor, Is.EqualTo("#345600"));
                     Assert.That(reloaded.AtlasColoursReadout, Is.EqualTo("#3A3621"));
                 });
                 reloaded.AtlasGrid = true;

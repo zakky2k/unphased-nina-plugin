@@ -25,7 +25,9 @@ internal static partial class StandaloneNightPlanner {
     internal sealed record OrreryObservation(string Body, long Utc, double Latitude, double Longitude, double Elevation);
 
     internal static string ObserveOrrery(OrreryObservation input) {
-        if (!Enum.TryParse<Body>(input.Body, out var body) || body.ToString() != input.Body)
+        Body body;
+        if (input.Body == "Lunar") body = Body.Moon;
+        else if (!Enum.TryParse(input.Body, out body) || body == Body.Moon || body.ToString() != input.Body)
             throw new InvalidDataException("Unknown observer target.");
         var instant = DateTimeOffset.FromUnixTimeMilliseconds(input.Utc);
         var site = new Site(input.Latitude, input.Longitude, input.Elevation);
@@ -59,8 +61,10 @@ internal static partial class StandaloneNightPlanner {
         var points = request.Points.Select(point => (point[0], point[1])).ToArray();
         var start = chart.Interval.StartUtc;
         Func<double, (double, double)> track;
-        if (Enum.TryParse<Body>(request.Reference, out var body) && body.ToString() == request.Reference
-            && (body is Body.Sun or Body.Moon || Planets.Contains(body))) {
+        if (request.Reference == "Lunar") {
+            track = PlannerHorizon.ObserverTrack(site, start, Body.Moon);
+        } else if (Enum.TryParse<Body>(request.Reference, out var body) && body.ToString() == request.Reference
+            && (body == Body.Sun || Planets.Contains(body))) {
             track = PlannerHorizon.ObserverTrack(site, start, body);
         } else if (request.Reference?.StartsWith("target:", StringComparison.Ordinal) == true
             && int.TryParse(request.Reference.AsSpan("target:".Length), NumberStyles.None, CultureInfo.InvariantCulture, out int index)

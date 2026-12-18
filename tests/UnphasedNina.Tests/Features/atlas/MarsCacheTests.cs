@@ -74,7 +74,7 @@ public sealed class MarsCacheTests {
         var root = Directory.CreateTempSubdirectory("atlas-label-");
         try {
             foreach (bool mars in new[] { false, true }) {
-                string folder = root.CreateSubdirectory(mars ? "mars" : "moon").FullName;
+                string folder = root.CreateSubdirectory(mars ? "mars" : "lunar").FullName;
                 string file = Path.Combine(folder, mars ? MarsCache.ManifestName : LunarImageCache.SetManifestName);
                 Assert.That(AtlasCachePackage.CacheLabel(folder, mars), Is.EqualTo("No cache installed"));
                 File.WriteAllText(file, "{}");
@@ -269,7 +269,7 @@ public sealed class MarsCacheTests {
             [track] = new int[][] { [18, 75, problem == "overlay-coordinates" ? 91 : 19, 76] }
         };
         byte[] overlay = JsonSerializer.SerializeToUtf8Bytes(new {
-            version = 1, body = problem == "overlay-body" ? "moon" : "mars", coordinates = "latitude-eastLongitude-degrees",
+            version = 1, body = problem == "overlay-body" ? "lunar" : "mars", coordinates = "latitude-eastLongitude-degrees",
             layers = new[] { new { id = sites, featureCount = 1 }, new { id = track, featureCount = 1 } }, vectors
         });
         static object Member(string path, byte[] value, bool corrupt) =>
@@ -277,7 +277,7 @@ public sealed class MarsCacheTests {
         var files = new System.Collections.Generic.List<object> { Member(problem == "path" ? "../escape" : file, data, problem == "checksum") };
         if (problem != "missing-overlay") files.Add(Member(vectorsName, overlay, problem == "overlay-hash"));
         byte[] index = JsonSerializer.SerializeToUtf8Bytes(new {
-            format = "unphased-mars-cache-v1", body = problem == "body" ? "moon" : "mars", id = Guid.NewGuid().ToString("N"),
+            format = "unphased-mars-cache-v1", body = problem == "body" ? "lunar" : "mars", id = Guid.NewGuid().ToString("N"),
             label = "Test", files, overlays = new { }, draft = new { archivePhoto = new { start = 400, end = 900 } },
             layers = new[] { new { file, key, catalogue, kind, bounds, heightDatum, samples = new[] { 2, 1 } } }
         });

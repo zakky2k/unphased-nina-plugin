@@ -12,7 +12,7 @@ namespace Zakfo.Unphased.Features.atlas;
 
 public partial class LunarAtlasView {
     private bool changingCache;
-    private string ActiveBodyId => mercury ? rasterId : mars ? "mars" : "moon";
+    private string ActiveBodyId => mercury ? rasterId : mars ? "mars" : "lunar";
     private static string BodyName(string id) => Zakfo.Unphased.Core.AtlasBodies.All[id].Name;
 
     internal void OpenBodyMenu(Button button) {
@@ -110,7 +110,7 @@ public partial class LunarAtlasView {
         };
         var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         if (!string.IsNullOrEmpty(documents)) {
-            var exports = System.IO.Path.Combine(documents, "UnphasedAtlasCacheBuilder", "Exports");
+            var exports = System.IO.Path.Combine(documents, "UnphasedCacheBuilder", "Exports");
             if (System.IO.Directory.Exists(exports)) picker.InitialDirectory = exports;
         }
         var owner = Window.GetWindow(this);

@@ -98,7 +98,7 @@ internal sealed class LunarViewerRenderer {
         var viewport = new ViewerViewport(request.Width, request.Height, request.DisplayScale, request.Zoom,
             request.PanX, request.PanY, request.Latitude, request.Longitude,
             request.PrintCrop is { } area ? new ViewerCrop(area[0], area[1], area[2], area[3]) : null);
-        var contract = new ViewerRenderRequest(request.FrameId, "moon", request.CacheId ?? Path.GetFileName(cache),
+        var contract = new ViewerRenderRequest(request.FrameId, "lunar", request.CacheId ?? Path.GetFileName(cache),
             request.Instant?.ToUniversalTime() ?? DateTimeOffset.UtcNow,
             new Site(request.SiteLatitude, request.SiteLongitude, request.SiteElevation), request.Mode, viewport,
             request.HorizonUp, request.Preview, request.UseGpu, request.FullResolutionShadows);

@@ -140,7 +140,7 @@ internal sealed class DockEvidence {
             var state = initial == null ? "missing" : initial == final ? "stable" : "changed";
             if (state == "stable" && initial.CacheProvenance is { } proof && VerifyPayload(selection.Folder, initial))
                 initial = initial with { CacheProvenance = proof with { PayloadVerified = true } };
-            inventory.Add(new { generation = key.Generation, body = key.Mars ? "Mars" : "Moon",
+            inventory.Add(new { generation = key.Generation, body = key.Mars ? "Mars" : "Lunar",
                 initial, state });
         }
         var plugin = typeof(DockEvidence).Assembly;

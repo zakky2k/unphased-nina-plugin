@@ -67,7 +67,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(planner.GlyphStyle, Is.EqualTo(PlanetGlyphStyle.Detailed));
             Assert.That(Drawings(chart.Paint()), Is.EqualTo(defaults));
             planner.Planets[0].Enabled = false;
-            Assert.That(planner.ChartVisibility.Groups.Single(group => group.Name == "Moon").Curve.Enabled, Is.True);
+            Assert.That(planner.ChartVisibility.Groups.Single(group => group.Name == "Lunar").Curve.Enabled, Is.True);
             Assert.That(Drawings(chart.Paint()), Is.Not.EqualTo(defaults));
             planner.Planets[0].Enabled = true;
             Assert.That(Drawings(chart.Paint()), Is.EqualTo(defaults));

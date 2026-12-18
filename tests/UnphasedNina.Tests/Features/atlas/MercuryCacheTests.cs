@@ -20,7 +20,7 @@ public sealed class MercuryCacheTests {
     [SetUp]
     public void Prepare() {
         root = Directory.CreateTempSubdirectory("mercury-reader-");
-        foreach (string name in new[] { "moon", "mars" }) {
+        foreach (string name in new[] { "lunar", "mars" }) {
             Directory.CreateDirectory(PathFor(name));
             File.WriteAllText(Path.Combine(PathFor(name), "original"), name);
         }
@@ -29,13 +29,13 @@ public sealed class MercuryCacheTests {
     [TearDown]
     public void Cleanup() {
         try {
-            foreach (string name in new[] { "moon", "mars" })
+            foreach (string name in new[] { "lunar", "mars" })
                 Assert.That(File.ReadAllText(Path.Combine(PathFor(name), "original")), Is.EqualTo(name));
         } finally { root.Delete(true); }
     }
 
     private AtlasCachePackage.Result Install(string path) =>
-        AtlasCachePackage.Install(path, PathFor("moon"), PathFor("mars"), mercuryFolder: Target);
+        AtlasCachePackage.Install(path, PathFor("lunar"), PathFor("mars"), mercuryFolder: Target);
 
     [TestCase(true)]
     [TestCase(false)]
@@ -132,7 +132,7 @@ public sealed class MercuryCacheTests {
     [Test]
     public void CancelReplacement() {
         Install(Package(true));
-        var result = AtlasCachePackage.Install(Package(false), PathFor("moon"), PathFor("mars"), confirm: request => {
+        var result = AtlasCachePackage.Install(Package(false), PathFor("lunar"), PathFor("mars"), confirm: request => {
             Assert.That(request.Mercury, Is.True);
             Assert.That(request.PreviousLabel, Is.EqualTo("MDIS"));
             return AtlasCachePackage.ImportChoice.Cancel;
@@ -149,7 +149,7 @@ public sealed class MercuryCacheTests {
             var probeFolder = PathFor("probe");
             // The production dispatcher must reject an unregistered ID even with a familiar reader.
             Assert.Throws<InvalidDataException>(() =>
-                AtlasCachePackage.Install(path, PathFor("moon"), PathFor("mars"), mercuryFolder: Target));
+                AtlasCachePackage.Install(path, PathFor("lunar"), PathFor("mars"), mercuryFolder: Target));
             using var zip = ZipFile.OpenRead(path);
             MercuryCache.Install(zip, probeFolder, null, _ => true, "probe");
             using var probe = MercuryCache.Open(probeFolder, "probe");

@@ -53,7 +53,7 @@ public partial class PlannerPanelWiringTests {
             settings.AtlasGpuPhoto = true;
             settings.AtlasGpuRelief = false;
             dock.AtlasFullShadowResolution = true;
-            Settle("moon", "atlas");
+            Settle("lunar", "atlas");
             var vector = snapshots[accepted!.Value.Request.Id];
             Assert.Multiple(() => {
                 Assert.That(vector.Display.Flag("Grid"), Is.True);
@@ -70,13 +70,13 @@ public partial class PlannerPanelWiringTests {
                 SelectDisplayMode(atlas, "Photo");
                 atlas.ImageContrast.Value = 1.25;
                 atlas.ImageBrightness.Value = .25;
-                Settle("moon", "photo");
+                Settle("lunar", "photo");
                 var published = snapshots[accepted!.Value.Request.Id].Display;
                 Assert.That(accepted.Value.Request.CacheId, Is.EqualTo(Path.GetFileName(Path.TrimEndingDirectorySeparator(moon))));
                 Assert.That(published.Number("Contrast"), Is.EqualTo(1.25));
                 Assert.That(published.MoonGrade?.Exposure, Is.EqualTo(Math.Pow(2, .25)).Within(.0001));
                 SelectDisplayMode(atlas, "Globe photo");
-                Settle("moon", "globe");
+                Settle("lunar", "globe");
                 Assert.That(snapshots[accepted!.Value.Request.Id].Display.State.GlobePhoto, Is.True);
             }
             atlas.SwitchBody(true);
@@ -125,7 +125,7 @@ public partial class PlannerPanelWiringTests {
         var profiles = ProfilesWithNoSite();
         string path = Path.Combine(TestEnvironment.Root, "display-legacy.json");
         File.WriteAllText(path, """
-            {"atlasGrid":false,"atlasLabelSize":2,"atlasPhotoContrast":1.2,"atlasShadowIntensity":0.6,
+            {"atlasSettingsVersion":2,"atlasGrid":false,"atlasLabelSize":2,"atlasPhotoContrast":1.2,"atlasShadowIntensity":0.6,
              "atlasDefaultGrid":true,"atlasDefaultPhotoContrast":1.3,"atlasDefaultShadowIntensity":0.4,
              "atlasDefaultFullShadowResolution":true}
             """);

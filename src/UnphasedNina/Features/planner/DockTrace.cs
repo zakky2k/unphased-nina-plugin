@@ -107,10 +107,10 @@ internal sealed class DockAction(DockTrace owner, int id, string kind) {
     // A whole-disk Moon render has no viewport crop. Keep its input and request
     // identity while WPF lays out the new controls. Record the layout tick separately.
     internal bool TryReflow(DockScene scene) {
-        if (Done || First != 0 || scene is not { Body: "Moon", Width: > 0, Height: > 0 }
+        if (Done || First != 0 || scene is not { Body: "Lunar", Width: > 0, Height: > 0 }
             || !(scene.Mode is "photo" or "map" ||
                  (scene.Mode is "globe-photo" or "globe-map" && scene.CameraToken > 0))
-            || primaryRequest is not { Lane: "moon" } || !primaryRequest.Matches(scene)) return false;
+            || primaryRequest is not { Lane: "lunar" } || !primaryRequest.Matches(scene)) return false;
         Scene = scene;
         owner.Emit(this, "scene", reason: "viewport-reflow");
         return true;
@@ -171,7 +171,7 @@ internal sealed class DockRequest(DockTrace owner, DockAction action, int id, st
     internal int Parent { get; } = parent;
     internal long Input { get; } = action.LastInput;
     // The full lunar disk is independent of viewport size. Its initial request can precede WPF layout.
-    internal bool Matches(DockScene scene) => Scene == scene || (Lane == "moon" && Scene != null && scene != null
+    internal bool Matches(DockScene scene) => Scene == scene || (Lane == "lunar" && Scene != null && scene != null
         && Scene with { Width = scene.Width, Height = scene.Height } == scene);
     internal void Mark(string kind) => owner.Emit(Action, kind, this);
     internal void Discard(bool cancelled) => Mark(cancelled ? "cancelled" : "discarded");

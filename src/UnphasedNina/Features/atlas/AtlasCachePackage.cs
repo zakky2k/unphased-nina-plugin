@@ -10,11 +10,11 @@ namespace Zakfo.Unphased.Features.atlas;
 internal static class AtlasCachePackage {
     internal sealed record Result(string Label, string PreviousCache, bool Mars, string CleanupWarning = null, string RasterId = null) {
         internal bool Mercury => RasterId == "mercury";
-        internal string BodyId => RasterId ?? (Mars ? "mars" : "moon");
+        internal string BodyId => RasterId ?? (Mars ? "mars" : "lunar");
     }
     internal sealed record ImportRequest(bool Mars, string Label, string PreviousLabel, long? PreviousBytes, string RasterId = null) {
         internal bool Mercury => RasterId == "mercury";
-        internal string BodyId => RasterId ?? (Mars ? "mars" : "moon");
+        internal string BodyId => RasterId ?? (Mars ? "mars" : "lunar");
     }
     internal enum ImportChoice { Cancel, Replace, KeepBackup }
 

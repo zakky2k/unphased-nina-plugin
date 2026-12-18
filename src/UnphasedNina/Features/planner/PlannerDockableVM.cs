@@ -279,7 +279,7 @@ namespace Zakfo.Unphased.Features.planner {
             RaisePropertyChanged(nameof(AtlasTimeControls));
             RaisePropertyChanged(nameof(AtlasSkyControls));
         }
-        public string AtlasTitle => Zakfo.Unphased.Core.AtlasBodies.All[mercurySelected ? rasterId : marsSelected ? "mars" : "moon"].Title;
+        public string AtlasTitle => Zakfo.Unphased.Core.AtlasBodies.All[mercurySelected ? rasterId : marsSelected ? "mars" : "lunar"].Title;
         public string AtlasConsoleTitle => mercurySelected ? RasterName.ToUpperInvariant() + " CONSOLE" : marsSelected ? "MARS CONSOLE" : "LUNAR CONSOLE";
         internal void SelectAtlasBody(bool mars, bool mercury, string raster = "mercury") {
             rasterId = raster;
@@ -326,7 +326,7 @@ namespace Zakfo.Unphased.Features.planner {
         public IRelayCommand CopyAtlasConsoleCommand => copyAtlasConsole ??= new RelayCommand(() => {
             var text = !AtlasSkyControls ? $"{RasterName} · north up\nTarget  {atlasConsoleTarget}\nCursor  {atlasConsoleCursor}" : string.Join(Environment.NewLine,
                 $"{AtlasDateLabel} {AtlasTimeLabel}",
-                $"{(mercurySelected ? RasterName : marsSelected ? "Mars" : "Moon")}  RA {atlasConsoleRa}  Dec {atlasConsoleDec}  Alt {atlasConsoleAlt}  Az {atlasConsoleAz}",
+                $"{(mercurySelected ? RasterName : marsSelected ? "Mars" : "Lunar")}  RA {atlasConsoleRa}  Dec {atlasConsoleDec}  Alt {atlasConsoleAlt}  Az {atlasConsoleAz}",
                 $"Target  {atlasConsoleTarget}",
                 $"Phase  {atlasConsolePhase}",
                 $"Cursor  {atlasConsoleCursor}");

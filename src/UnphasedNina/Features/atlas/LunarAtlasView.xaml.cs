@@ -168,8 +168,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 FeatureDetail.Value = dock.AtlasSettings.AtlasOverlayDetail;
                 ShadowLevel.Value = dock.AtlasSettings.AtlasShadowIntensity;
                 ImageContrast.Value = dock.AtlasSettings.AtlasPhotoContrast;
-                var saved = dock.AtlasSettings.ViewerPreferences("moon");
-                ImageBrightness.Value = ViewerDisplaySettings.Resolve("moon", "photo",
+                var saved = dock.AtlasSettings.ViewerPreferences("lunar");
+                ImageBrightness.Value = ViewerDisplaySettings.Resolve("lunar", "photo",
                     new Dictionary<string, bool>(), saved).Settings["Brightness"].GetDouble();
             }
             UpdateOverlays();
@@ -376,10 +376,10 @@ namespace Zakfo.Unphased.Features.atlas {
             var settings = dock.AtlasSettings;
             using var job = new CancellationTokenSource();
             pending = job;
-            var observed = Observe("moon", true);
+            var observed = Observe("lunar", true);
             int size = request.Preview ? GlobePreviewSize
                 : request.Globe.HasValue ? GlobePhotoSize : LunarAtlasRenderer.FrameSize;
-            var contract = display.Apply(new ViewerRenderRequest(Guid.NewGuid().ToString("N"), "moon",
+            var contract = display.Apply(new ViewerRenderRequest(Guid.NewGuid().ToString("N"), "lunar",
                 Path.GetFileName(Path.TrimEndingDirectorySeparator(LunarAtlasAssets.FolderPath)),
                 request.Instant.ToUniversalTime(), request.Site,
                 request.Globe.HasValue ? "globe" : request.Photo ? "photo" : "atlas",
@@ -492,7 +492,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnOrientationMenu(object sender, RoutedEventArgs e) {
             var menu = new ContextMenu();
             menu.Items.Add(ModeOption("Horizon Up", "Aligns the view with the local sky at the selected site and time.", horizonUp, () => horizonUp = true));
-            menu.Items.Add(ModeOption(mercury ? "North Up" : mars ? "Mars North Up" : "Moon North Up", mercury ? "Keep celestial north at the top." : "Keep the north pole at the top for comparison with maps.", !horizonUp, () => horizonUp = false));
+            menu.Items.Add(ModeOption(mercury ? "North Up" : mars ? "Mars North Up" : "Lunar North Up", mercury ? "Keep celestial north at the top." : "Keep the north pole at the top for comparison with maps.", !horizonUp, () => horizonUp = false));
             OpenMenu(Orientation, menu);
         }
 
@@ -1107,13 +1107,13 @@ namespace Zakfo.Unphased.Features.atlas {
             }
             if (dock != null && sender == ImageContrast) dock.AtlasSettings.AtlasPhotoContrast = ImageContrast.Value;
             if (dock != null && sender == ImageBrightness) {
-                var saved = dock.AtlasSettings.ViewerPreferences("moon");
+                var saved = dock.AtlasSettings.ViewerPreferences("lunar");
                 if (!saved.TryGetValue("Brightness", out var current) || current.ValueKind != System.Text.Json.JsonValueKind.Number
                     || !current.TryGetDouble(out var value)
                     || value != ImageBrightness.Value) {
                     var updated = saved.ToDictionary(item => item.Key, item => (object)item.Value);
                     updated["Brightness"] = ImageBrightness.Value;
-                    dock.AtlasSettings.SaveViewerPreferences("moon", updated);
+                    dock.AtlasSettings.SaveViewerPreferences("lunar", updated);
                 }
             }
             if (dock == null || !IsPhoto || displayed is not { Photo: true } || projection == null) return;

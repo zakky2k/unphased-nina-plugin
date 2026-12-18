@@ -124,7 +124,7 @@ public partial class LunarAtlasView {
     internal void SwitchBody(bool next, bool nextMercury = false, string nextRaster = "mercury") {
         if (dock == null || switchingBody || changingCache) return;
         if (next == mars && nextMercury == mercury && (!mercury || nextRaster == rasterId)) return;
-        dock.Observation?.Begin("body", nextMercury ? AtlasBodies.All[nextRaster].Name : next ? "Mars" : "Moon");
+        dock.Observation?.Begin("body", nextMercury ? AtlasBodies.All[nextRaster].Name : next ? "Mars" : "Lunar");
         switchingBody = true;
         try {
             if (mercury) rasterCameras[rasterId] = CaptureCamera();

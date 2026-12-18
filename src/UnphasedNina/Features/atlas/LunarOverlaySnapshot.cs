@@ -13,7 +13,7 @@ internal static class LunarOverlaySnapshot {
     internal const string FileName = "atlas-overlays.json";
 
     internal static (LunarFeature[] Features, Vector3[][] Maria) Read(string folder) {
-        var layers = AtlasOverlaySnapshot.Read(folder, "moon");
+        var layers = AtlasOverlaySnapshot.Read(folder, "lunar");
         var features = layers.SelectMany(layer => layer.Features).Select(p =>
             new LunarFeature(p.Name, p.Kind, p.Latitude, p.Longitude, p.Diameter, p.Major)).ToArray();
         var maria = layers.SelectMany(layer => layer.Paths).Select(path =>
@@ -35,13 +35,15 @@ internal static class AtlasOverlaySnapshot {
         try {
             using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 12 });
             var data = document.RootElement;
+            if (data.GetProperty("body").GetString() == "moon")
+                throw new InvalidDataException("This overlay uses the retired 'moon' ID. Rebuild the Lunar cache from its original sources.");
             if (data.GetProperty("version").GetInt32() != LunarOverlaySnapshot.SupportedVersion ||
                 data.GetProperty("body").GetString() != body ||
                 data.GetProperty("coordinates").GetString() != "latitude-eastLongitude-degrees")
                 throw Invalid();
             var layers = data.GetProperty("layers");
             var vectors = data.GetProperty("vectors");
-            var allowed = body == "moon"
+            var allowed = body == "lunar"
                 ? new HashSet<string> { "iau-features", "landing-sites", "lroc-maria" }
                 : new HashSet<string> { "mars-landing-sites", "mars-iau-features", "mars-curiosity-track",
                     "mars-perseverance-track", "mars-opportunity-track", "mars-spirit-track" };
@@ -79,7 +81,7 @@ internal static class AtlasOverlaySnapshot {
                 }
                 result.Add(new(key, features.ToArray(), paths.ToArray()));
             }
-            if (body == "moon" ? allowed.Count != 0 : allowed.Contains("mars-landing-sites")) throw Invalid();
+            if (body == "lunar" ? allowed.Count != 0 : allowed.Contains("mars-landing-sites")) throw Invalid();
             return result.ToArray();
         } catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) {
             throw new InvalidDataException("Invalid cache map overlay data.", ex);

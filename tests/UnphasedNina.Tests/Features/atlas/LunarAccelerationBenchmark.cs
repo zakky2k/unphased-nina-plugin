@@ -469,7 +469,7 @@ public sealed class LunarAccelerationBenchmark : LunarBenchmarkFixture {
         string previous = LunarAtlasAssets.FolderPath;
         string folder = Path.Combine(Path.GetTempPath(), "lunar-wac-profile-" + Guid.NewGuid().ToString("N"));
         string source = Environment.GetEnvironmentVariable("UNPHASED_WAC_SOURCE_ARCHIVE") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "Lunar Atlas Source Archive", "LROC", "WAC_EMP");
+                "UnphasedArchive", "LunarSourceArchive", "LROC", "WAC_EMP");
         var product = LunarWacPhoto.Products.First(item => item.Code == "E300N3150" && item.Pitch == 304);
         LunarAtlasAssets.FolderPath = folder;
         try {

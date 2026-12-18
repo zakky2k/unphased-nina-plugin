@@ -112,7 +112,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 paths.Add(Render(panel, 900, "planner-custom-horizon", 850));
                 paths.Add(Render(panel, 620, "planner-custom-horizon", 1000));
 
-                planner.HorizonReference = planner.HorizonReferenceOptions.First(choice => choice.Name == "Moon");
+                planner.HorizonReference = planner.HorizonReferenceOptions.First(choice => choice.Name == "Lunar");
                 PumpUntil(() => planner.CustomHorizonSamples.Count > 0, "the Moon horizon arrived");
                 Assert.That(planner.CustomHorizonSamples, Is.Not.EqualTo(targetHorizon));
                 Assert.That(planner.CustomHorizonReadout(364.4), Does.StartWith("Moon · Az "));
