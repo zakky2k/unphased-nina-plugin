@@ -13,9 +13,10 @@ defines the triggers under `on` and the commands under `jobs`. Atlas parity comp
 packaged browser and desktop viewers. Test and package checks the Beta build,
 tests and suite registration. These checks do not publish a release.
 
-To check a ticket-only tip before a
-release, use **Actions → Windows checks → Run workflow**, select the branch
-and confirm the run used the intended commit. A manual run always runs in full.
+Windows checks run only on tag pushes and manual requests. Run relevant
+tests locally for ordinary branch pushes and pull requests. Before tagging, use **Actions → Windows checks → Run workflow**, select the
+candidate branch and verify the run used the intended commit. Both the
+manual candidate run and the subsequent tag run must pass before publication.
 
 ## Stage or deploy a local build
 
