@@ -66,13 +66,13 @@ public partial class PlannerPanelWiringTests {
         var initial = new TaskCompletionSource<ViewerRenderOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         var oldTime = new DateTimeOffset(2026, 12, 13, 6, 0, 0, TimeSpan.Zero);
         var newTime = oldTime.AddHours(1);
-        string oldBody = startMars ? "mars" : "moon";
-        string newBody = startMars ? "moon" : "mars";
+        string oldBody = startMars ? "mars" : "lunar";
+        string newBody = startMars ? "lunar" : "mars";
         atlas.BeforeFramePublication = outcome =>
             outcome.Request.Body == oldBody && outcome.Request.Instant == oldTime && held.TrySetResult(outcome)
                 ? released.Task : Task.CompletedTask;
         atlas.FramePublication = (outcome, accepted) => {
-            if (accepted && outcome.Request.Body == "moon")
+            if (accepted && outcome.Request.Body == "lunar")
                 initial.TrySetResult(outcome);
             if (held.Task.IsCompletedSuccessfully && outcome.Request.Id == held.Task.Result.Request.Id)
                 oldPublication.TrySetResult(accepted);

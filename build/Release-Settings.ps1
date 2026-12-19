@@ -35,7 +35,10 @@ function Get-ReleaseSettings {
 function Export-ReleaseSource([string]$Root, [string]$Commit, [string]$Prefix, [string]$OutputPath) {
     # Keep the source, dependencies, and build inputs needed for the plugin. The working
     # changelog, catalogue history, benchmarks, and the standalone viewer are separate.
-    $inputs = @('src', 'build', 'assets', 'global.json', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'docs/PLUGIN-VERIFICATION.md')
+    $inputs = @('src', 'build', 'assets', 'global.json', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'docs/PLUGIN-VERIFICATION.md',
+        'tools/orrery', 'tools/saturn-views.json', 'tools/saturn-profile-v1.bin', 'tools/saturn-opal-2025.bin',
+        'tools/callisto-products.json', 'tools/ganymede-products.json', 'tools/europa-products.json',
+        'tools/atlas-bodies.json', 'tools/planner-palettes.json', 'tools/viewer-display-settings.json')
     & git -C $Root archive --format=zip "--prefix=$Prefix/" "--output=$OutputPath" $Commit -- @inputs
     if ($LASTEXITCODE) { throw 'Could not archive the committed plugin source.' }
 }

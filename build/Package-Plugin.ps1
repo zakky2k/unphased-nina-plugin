@@ -12,6 +12,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . "$PSScriptRoot/Atlas-PackageCache.ps1"
+. "$PSScriptRoot/Orrery-Package.ps1"
 $Stage = (Resolve-Path -LiteralPath $Stage).Path
 if ($AtlasCacheSetPath) { $AtlasCacheSetPath = (Resolve-Path -LiteralPath $AtlasCacheSetPath).Path }
 if ($MarsCacheZipPath) { $MarsCacheZipPath = (Resolve-Path -LiteralPath $MarsCacheZipPath).Path }
@@ -41,9 +42,12 @@ try {
     $stream = [IO.File]::Create($zip)
     $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
     try {
+        $orreryBytes = 0L
         foreach ($file in $files) {
             $entry = [IO.Path]::GetRelativePath($Stage, $file.FullName).Replace('\', '/')
+            $start = $stream.Position
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $entry) | Out-Null
+            if ($entry -cin $OrreryPackageFiles) { $orreryBytes += $stream.Position - $start }
         }
         if ($SourceSnapshotUrl) {
             $notice = [IO.StreamWriter]::new($archive.CreateEntry('SOURCE.txt').Open())
@@ -53,8 +57,13 @@ try {
             } finally { $notice.Dispose() }
         }
         # Account for the prepared cache separately from the compressed plugin.
-        if ($stream.Position -gt (2112634 + 10500000)) {
-            throw 'The installer archive exceeds the Lunar Atlas package size budget.'
+        $baseBytes = $stream.Position - $orreryBytes
+        Write-Host "Compressed plugin $baseBytes bytes, Orrery and WebView2 $orreryBytes bytes."
+        if ($baseBytes -gt (2112634 + 10500000)) {
+            throw "Base plugin exceeds the Lunar Atlas package budget ($baseBytes > 12612634 bytes)."
+        }
+        if ($orreryBytes -gt 25MB) {
+            throw "Orrery and WebView2 exceed the 25 MiB package budget ($orreryBytes bytes)."
         }
         if ($AtlasCacheSetPath) { Add-AtlasPackageCache -Archive $archive -CacheSet $AtlasCacheSetPath }
         if ($MarsCacheZipPath) { Add-MarsPackageCache -Archive $archive -CacheZip $MarsCacheZipPath }

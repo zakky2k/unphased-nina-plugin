@@ -337,7 +337,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                         continue;
                     }
                     if (box.DataContext is ChartElementGroup row) {
-                        var body = row.Name switch { "Planets" => "planet", "Deep sky" => "target",
+                        var body = row.Name switch { "Lunar" => "moon", "Planets" => "planet", "Deep sky" => "target",
                             _ => row.Name.ToLowerInvariant() };
                         switch (binding) {
                             case "Curve.Enabled": switches.Add(body + "-curve", (box, row.Curve)); break;

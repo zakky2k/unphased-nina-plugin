@@ -374,7 +374,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             // strength: the percent, with Off at one end and Full at the other.
             Assert.That(Visual<Slider>(atlas.SliderBox).Select(s => s.Name),
                 Is.EqualTo(new[] {
-                    "FeatureDetail", "ShadowLevel", "ImageContrast", "ImageBrightness", "ImageSaturation",
+                    "FeatureDetail", "ShadowLevel", "MercurySolar", "ImageContrast", "ImageBrightness", "ImageSaturation",
                     "ColourPassthrough", "LuminosityPassthrough", "DetailPassthrough", "MarsColour", "AtlasLabelSize", "MarsSolScrub"
                 }), "every slider shares the box, with the Mars sol last");
             var framedControls = ((WrapPanel)atlas.SliderBox.Child).Children.Cast<UIElement>().ToArray();
@@ -1654,7 +1654,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
             atlas.Orientation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             orientation = atlas.Orientation.ContextMenu;
-            orientation.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Moon North Up"))
+            orientation.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Lunar North Up"))
                 .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             orientation.IsOpen = false;
             atlas.ShadowLevel.Value = .1;
@@ -1677,7 +1677,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             });
             atlas.Orientation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.That(atlas.Orientation.ContextMenu.Items.OfType<MenuItem>().Single(item => item.IsChecked).Header,
-                Is.EqualTo("Moon North Up"), "the orientation is how the view was left, not a default");
+                Is.EqualTo("Lunar North Up"), "the orientation is how the view was left, not a default");
             atlas.Orientation.ContextMenu.IsOpen = false;
         }
 
