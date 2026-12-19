@@ -6,6 +6,7 @@ using System.Numerics;
 using NUnit.Framework;
 using Zakfo.Unphased.Core;
 using Zakfo.Unphased.Features.atlas;
+using LunarPhotoLayer = Zakfo.Unphased.Features.atlas.LunarPhotoLayer;
 
 namespace UnphasedNina.Tests.Features.atlas;
 

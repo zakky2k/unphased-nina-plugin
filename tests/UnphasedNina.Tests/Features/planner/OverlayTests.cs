@@ -107,7 +107,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(list.IsExpanded, Is.False);
                 Assert.That(targets.IsExpanded, Is.False);
                 Assert.That(planner.Planets.Select(planet => planet.Name),
-                    Is.EqualTo(new[] { "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune" }));
+                    Is.EqualTo(new[] { "Lunar", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune" }));
                 Assert.That(planner.Planets.First().Enabled, Is.True);
                 Assert.That(planner.PlanetSelection, Is.EqualTo("1 selected"));
             });

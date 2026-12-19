@@ -926,7 +926,7 @@ public partial class PlannerPanelWiringTests {
         WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
         double moonStrength = atlas.ShadowLevel.Value;
         atlas.ImageBrightness.Value = .02;
-        Assert.That(settings.ViewerPreferences("moon")["Brightness"].GetDouble(), Is.EqualTo(.02));
+        Assert.That(settings.ViewerPreferences("lunar")["Brightness"].GetDouble(), Is.EqualTo(.02));
         Assert.That(panel.AtlasTitle, Is.EqualTo("Lunar Atlas"));
         panel.SetAtlasZoom(3);
         string moon = panel.AtlasConsoleRa;
