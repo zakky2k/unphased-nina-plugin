@@ -328,7 +328,7 @@ public partial class PlannerPanelWiringTests {
             Assert.That(atlas.ImageBrightness.Value, Is.EqualTo(.25));
             atlas.DisplayMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var menu = atlas.DisplayMode.ContextMenu;
-            menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Photo"))
+            menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "View from Earth"))
                 .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.IsOpen = false;
             WaitForAtlas(() => panel.AtlasConsolePhase.Contains("Saturn") && atlas.Detail.Source != null, atlas);
@@ -378,6 +378,13 @@ public partial class PlannerPanelWiringTests {
             WaitForAtlas(() => atlas.Detail.Source != null && atlas.CapturePrintJob(true) != null, atlas);
             Assert.That(panel.AtlasTitle, Is.EqualTo("Io Atlas"));
             Assert.That(atlas.MercuryCredit.Text, Does.Contain("Galileo"));
+            // Wrapped credits must not stretch the controls sharing their row.
+            foreach (var control in new Control[] { atlas.RasterImport, atlas.RasterReset, atlas.IoObservation }) {
+                if (control.Visibility != Visibility.Visible) continue;
+                Assert.That(control.ActualHeight, Is.Positive, control.Name);
+                Assert.That(control.ActualHeight, Is.LessThanOrEqualTo(control.DesiredSize.Height + 1), control.Name);
+            }
+            Assert.That(atlas.RasterImport.ActualHeight, Is.EqualTo(atlas.RasterReset.ActualHeight).Within(1));
             Assert.That(atlas.MercuryRelief.IsEnabled, Is.EqualTo(external != null));
             Assert.That(atlas.ImageSaturation.IsEnabled, Is.True);
             Assert.That(atlas.PhotoSaturation.Visibility, Is.EqualTo(Visibility.Visible));
@@ -412,7 +419,7 @@ public partial class PlannerPanelWiringTests {
             WaitForAtlas(() => atlas.Detail.Source != previous && atlas.CapturePrintJob() != null, atlas);
             atlas.DisplayMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var menu = atlas.DisplayMode.ContextMenu;
-            menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Photo"))
+            menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "View from Earth"))
                 .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.IsOpen = false;
             WaitForAtlas(() => panel.AtlasConsolePhase.Contains("Jupiter") && atlas.Detail.Source != null, atlas);
@@ -633,7 +640,7 @@ public partial class PlannerPanelWiringTests {
             WaitForAtlas(() => atlas.Detail.Source != previous && atlas.CapturePrintJob() != null, atlas);
             atlas.DisplayMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var menu = atlas.DisplayMode.ContextMenu;
-            menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Photo"))
+            menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "View from Earth"))
                 .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.IsOpen = false;
             WaitForAtlas(() => panel.AtlasConsolePhase.Contains(mosaic ? "Jupiter sight line" : venus ? "Radar surface" : "System III") && atlas.Detail.Source != null, atlas);
@@ -896,7 +903,7 @@ public partial class PlannerPanelWiringTests {
                 entry.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 popup.IsOpen = false;
             }
-            SelectOption(atlas.DisplayMode, "Photo");
+            SelectOption(atlas.DisplayMode, "View from Earth");
             WaitForAtlas(() => atlas.Status.Text.Contains("observing location"), atlas);
             settings.SiteLatOverride = "51.4773207";
             settings.SiteLonOverride = "0";
@@ -916,7 +923,7 @@ public partial class PlannerPanelWiringTests {
             WaitForAtlas(() => atlas.Detail.Source != prior, atlas);
             panel.AtlasInstant = new DateTimeOffset(2026, 11, 7, 12, 0, 0, TimeSpan.Zero);
             WaitForAtlas(() => panel.AtlasConsolePhase.Contains($"{3.4:0.0}"), atlas);
-            SelectOption(atlas.DisplayMode, "Globe");
+            SelectOption(atlas.DisplayMode, "Globe view");
             Assert.That(atlas.Orientation.IsEnabled, Is.False);
             Assert.That(atlas.MercurySolarPanel.Visibility, Is.EqualTo(Visibility.Visible));
             panel.ShowPlannerCommand.Execute(null);
@@ -964,7 +971,7 @@ public partial class PlannerPanelWiringTests {
         WaitForAtlas(() => atlas.Detail.Source != previous && atlas.CapturePrintJob() != null, atlas);
         atlas.DisplayMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var menu = atlas.DisplayMode.ContextMenu;
-        menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Photo")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "View from Earth")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         menu.IsOpen = false;
         Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(1), "Photo starts fully lit independently of Globe");
         atlas.ShadowLevel.Value = .65;
@@ -984,7 +991,7 @@ public partial class PlannerPanelWiringTests {
         Assert.That(atlas.Orientation.IsEnabled, Is.True);
         atlas.DisplayMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         menu = atlas.DisplayMode.ContextMenu;
-        menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Globe")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Globe view")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         menu.IsOpen = false;
         Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(.4).Within(.0001), "Globe lighting survived both switches");
     }

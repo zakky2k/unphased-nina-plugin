@@ -499,20 +499,20 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnDisplayMode(object sender, RoutedEventArgs e) {
             var menu = new ContextMenu();
             if (mars || mercury) {
-                menu.Items.Add(ModeOption("Photo", "View the planet from the selected observing site.", !globe.HasValue,
+                menu.Items.Add(ModeOption(DisplayModeLabel(false, true), "View the body from the selected observing site.", !globe.HasValue,
                     () => { pan = default; SetDisplayMode(null, true); UpdateViewport(); }));
-                menu.Items.Add(ModeOption("Globe", "Drag to rotate. Shift-drag to pan.", globe.HasValue, () => OpenGlobe(true)));
+                menu.Items.Add(ModeOption(DisplayModeLabel(true, true), "Drag to rotate. Shift-drag to pan.", globe.HasValue, () => OpenGlobe(true)));
                 OpenMenu(DisplayMode, menu);
                 return;
             }
             bool hasPhoto = LunarAtlasAssets.HasPhotoCache;
             const string installPhoto = "Deploy a cache with imagery from Atlas Cache Builder.";
-            menu.Items.Add(ModeOption("Atlas", "Draws Earth's view with surface and mare colours, feature outlines and labels.", !photoMode && !globe.HasValue, () => SetDisplayMode(null, photo: false)));
-            menu.Items.Add(ModeOption("Photo", hasPhoto ? "Shows Earth's view with cached imagery and lunar overlays." : installPhoto,
+            menu.Items.Add(ModeOption(DisplayModeLabel(false, false), "Draws Earth's view with surface and mare colours, feature outlines and labels.", !photoMode && !globe.HasValue, () => SetDisplayMode(null, photo: false)));
+            menu.Items.Add(ModeOption(DisplayModeLabel(false, true), hasPhoto ? "Shows Earth's view with cached imagery and lunar overlays." : installPhoto,
                 photoMode && !globe.HasValue, () => SetDisplayMode(null, photo: true), hasPhoto));
-            menu.Items.Add(ModeOption("Globe view", "Rotate the vector globe. Shift-drag to pan. Fit restores Earth's view.",
+            menu.Items.Add(ModeOption(DisplayModeLabel(true, false), "Rotate the vector globe. Shift-drag to pan. Fit restores Earth's view.",
                 globe.HasValue && !globePhoto, () => OpenGlobe(false)));
-            menu.Items.Add(ModeOption("Globe photo", hasPhoto ? "Rotate the globe with cached imagery." : installPhoto,
+            menu.Items.Add(ModeOption(DisplayModeLabel(true, true), hasPhoto ? "Rotate the globe with cached imagery." : installPhoto,
                 globe.HasValue && globePhoto, () => OpenGlobe(true), hasPhoto));
             OpenMenu(DisplayMode, menu);
         }
@@ -539,6 +539,11 @@ namespace Zakfo.Unphased.Features.atlas {
                 ? LunarGlobeView.FromObserver(frame.Geometry.Observer) : default(LunarGlobeView)), photo);
         }
 
+        private string DisplayModeLabel(bool freeGlobe, bool photo) {
+            string viewpoint = freeGlobe ? "Globe view" : "View from Earth";
+            return mars || mercury ? viewpoint : viewpoint + (photo ? " · Photo" : " · Atlas");
+        }
+
         private void SetDisplayMode(LunarGlobeView? view, bool photo) {
             clearGpuOnFrame |= IsPhoto != photo;
             if (view.HasValue) globePhoto = photo;
@@ -548,9 +553,8 @@ namespace Zakfo.Unphased.Features.atlas {
             }
             globe = view;
             if (mars && !switchingBody) SetMarsLight();
-            ((TextBlock)DisplayMode.Content).Text = view.HasValue ? (globePhoto ? "Globe photo ▾" : "Globe ▾") : "Display mode ▾";
+            ((TextBlock)DisplayMode.Content).Text = DisplayModeLabel(view.HasValue, photo) + " ▾";
             dock?.SetMercuryPhoto(mercury && !view.HasValue);
-            if (mars || mercury) ((TextBlock)DisplayMode.Content).Text = view.HasValue ? "Globe ▾" : "Photo ▾";
             Orientation.IsEnabled = !view.HasValue;
             PhotoPassthrough.Visibility = IsPhoto && !mars && !mercury ? Visibility.Visible : Visibility.Collapsed;
             UpdateSaturation();
@@ -654,7 +658,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     : "Installed cache set. Edit its layer recipe in Cache Builder."));
                 menu.Items.Add(new Separator());
             }
-            menu.Items.Add(ImageCacheCategory("base", "Base photo", "Global imagery for Photo mode.", layers, recipe));
+            menu.Items.Add(ImageCacheCategory("base", "Base photo", "Global imagery for photographic views.", layers, recipe));
             menu.Items.Add(ImageCacheCategory("detail", "Detail layer", "Regional imagery used at closer zoom.", layers, recipe));
             menu.Items.Add(ImageCacheCategory("elevation", "Elevation map", "Terrain used for lighting and shadows.", layers, recipe));
             menu.Items.Add(new Separator());

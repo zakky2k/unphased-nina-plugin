@@ -15,7 +15,7 @@ public partial class PlannerPanelWiringTests {
     private static void SelectMarsPhoto(LunarAtlasView atlas) {
         atlas.DisplayMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var menu = atlas.DisplayMode.ContextMenu;
-        menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Photo")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "View from Earth")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         menu.IsOpen = false;
     }
 

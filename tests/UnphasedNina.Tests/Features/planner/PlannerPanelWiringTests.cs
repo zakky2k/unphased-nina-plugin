@@ -379,7 +379,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 }), "every slider shares the box, with the Mars sol last");
             var framedControls = ((WrapPanel)atlas.SliderBox.Child).Children.Cast<UIElement>().ToArray();
             Assert.That(framedControls.Take(4).OfType<Border>().Select(frame => frame.Child),
-                Is.EqualTo(new[] { atlas.DisplayMode, atlas.OverlayOptions, atlas.ImageCache, atlas.Orientation }));
+                Is.EqualTo(new[] { atlas.DisplayMode, atlas.Orientation, atlas.ImageCache, atlas.OverlayOptions }));
             Assert.That(atlas.Toolbar.Children[atlas.Toolbar.Children.Count - 1], Is.SameAs(atlas.ResetAtlasOptions));
             Assert.That(Visual<CheckBox>(atlas.Toolbar), Does.Contain(atlas.HighContrastLabels));
             Assert.That(Visual<CheckBox>(atlas.Toolbar), Does.Contain(atlas.MarsBoundaries));
@@ -388,6 +388,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(atlas.ImageSaturation.Value, Is.EqualTo(1));
             Assert.That(atlas.SliderBox.BorderThickness, Is.EqualTo(new System.Windows.Thickness(2)),
                 "the box wears the same 2 DIP frame as the header control groups");
+            Assert.That(atlas.SliderBox.Padding, Is.EqualTo(new Thickness(4)));
+            Assert.That(atlas.SliderBox.Margin.Bottom, Is.EqualTo(4));
+            foreach (var row in new[] { atlas.Toolbar, atlas.MercuryTools })
+                Assert.That(row.Margin.Bottom + atlas.SliderBox.Margin.Top, Is.EqualTo(4), row.Name);
             Assert.That(atlas.ShadowLevelValue.Text, Is.EqualTo("70%"));
             Assert.That(atlas.SlopeSurface.Opacity, Is.EqualTo(.7));
             int strength60 = CompositeCenter();
@@ -1411,7 +1415,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             WaitForAtlas(() => atlas.CapturePrintJob() != null && atlas.Map.ShadowMask?.PixelWidth == LunarAtlasView.GlobeShadowSize, atlas);
             var litGlobe = atlas.Map.ShadowMask;
             Assert.Multiple(() => {
-                Assert.That(ContentOf(atlas.DisplayMode), Is.EqualTo("Globe ▾"));
+                Assert.That(ContentOf(atlas.DisplayMode), Is.EqualTo("Globe view · Atlas ▾"));
                 Assert.That(atlas.Orientation.IsEnabled, Is.False);
                 Assert.That(atlas.Surface.Source, Is.Null);
                 Assert.That(atlas.SlopeSurface.Source, Is.Null);
@@ -1422,7 +1426,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
             SelectDisplayMode(atlas, "Globe photo");
             WaitForAtlas(() => atlas.Surface.Source != null && atlas.CapturePrintJob() != null, atlas);
-            Assert.That(ContentOf(atlas.DisplayMode), Is.EqualTo("Globe photo ▾"));
+            Assert.That(ContentOf(atlas.DisplayMode), Is.EqualTo("Globe view · Photo ▾"));
             Assert.That(atlas.Map.ShadowMask, Is.SameAs(litGlobe));
 
             panel.AtlasInstant = instant.AddDays(14);
@@ -1437,7 +1441,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             WaitForAtlas(() => atlas.Surface.Source == null && atlas.CapturePrintJob() != null, atlas);
             Assert.Multiple(() => {
                 Assert.That(panel.AtlasZoom, Is.EqualTo(1));
-                Assert.That(ContentOf(atlas.DisplayMode), Is.EqualTo("Display mode ▾"));
+                Assert.That(ContentOf(atlas.DisplayMode), Is.EqualTo("View from Earth · Atlas ▾"));
                 Assert.That(atlas.Orientation.IsEnabled, Is.True);
                 Assert.That(atlas.ShadowLevel.IsEnabled, Is.True);
                 Assert.That(panel.AtlasConsolePhase, Is.EqualTo(phase));
@@ -1640,7 +1644,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(atlas.ImageContrast.IsVisible, Is.True);
             Assert.That(atlas.ImageCache.Visibility, Is.EqualTo(Visibility.Visible));
             Assert.That(ContentOf(atlas.ImageCache), Is.EqualTo("Image Cache ▾"));
-            Assert.That(new[] { atlas.DisplayMode, atlas.OverlayOptions, atlas.ImageCache, atlas.Orientation }
+            Assert.That(new[] { atlas.DisplayMode, atlas.Orientation, atlas.ImageCache, atlas.OverlayOptions }
                     .Select(button => ((TextBlock)button.Content).Margin),
                 Is.All.EqualTo(new Thickness(5, 0, 5, 0)));
             atlas.ImageCache.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -2574,7 +2578,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var menu = button.ContextMenu;
             AssertMenuTooltips(menu);
             var options = menu.Items.OfType<MenuItem>().ToList();
-            Assert.That(options.Select(item => item.Header), Is.EqualTo(new[] { "Atlas", "Photo", "Globe view", "Globe photo" }));
+            // Keep the benchmark mode identifiers independent of the visible menu labels.
+            string[] labels = { "View from Earth · Atlas", "View from Earth · Photo", "Globe view · Atlas", "Globe view · Photo" };
+            Assert.That(options.Select(item => item.Header), Is.EqualTo(labels));
+            mode = labels[Array.IndexOf(new[] { "Atlas", "Photo", "Globe view", "Globe photo" }, mode)];
             options.Single(item => Equals(item.Header, mode)).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.IsOpen = false;
 

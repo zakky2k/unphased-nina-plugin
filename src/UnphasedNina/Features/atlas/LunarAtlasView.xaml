@@ -64,19 +64,19 @@
                     </Style>
                 </ScrollViewer.Style>
                 <StackPanel>
-                    <WrapPanel x:Name="MercuryTools" Visibility="Collapsed" TextElement.Foreground="{DynamicResource PrimaryBrush}">
-                        <Button Content="Import…" Click="OnImportCache" Padding="6,2" Margin="0,0,10,0"/>
+                    <WrapPanel x:Name="MercuryTools" Margin="0,0,0,4" Visibility="Collapsed" TextElement.Foreground="{DynamicResource PrimaryBrush}">
+                        <Button x:Name="RasterImport" Content="Import…" Click="OnImportCache" VerticalAlignment="Center" Padding="6,2" Margin="0,0,10,0"/>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,4,0"/>
                             <CheckBox x:Name="MercuryGrid" AutomationProperties.Name="Grid" VerticalAlignment="Center"
                                   Click="OnMercuryRelief" Margin="0,0,10,0" ToolTip="Show latitude and longitude lines."/>
                         </StackPanel>
-                        <Button x:Name="RasterReset" Content="Reset options" Click="OnResetOptions" Padding="6,2" Margin="0,0,10,0"/>
+                        <Button x:Name="RasterReset" VerticalAlignment="Center" Content="Reset options" Click="OnResetOptions" Padding="6,2" Margin="0,0,10,0"/>
                         <TextBlock x:Name="MercuryReliefLabel" Text="Terrain relief" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,4,0"/>
                         <CheckBox x:Name="MercuryRelief" IsChecked="True" Visibility="Collapsed" IsEnabled="False" VerticalAlignment="Center"
                                   AutomationProperties.Name="Terrain relief" ToolTip="Shade the map using the installed elevation layer"
                                   Click="OnMercuryRelief" Margin="0,0,10,0"/>
-                        <ComboBox x:Name="OpalBand" AutomationProperties.Name="Jupiter rotation and filter" Visibility="Collapsed"
+                        <ComboBox x:Name="OpalBand" VerticalAlignment="Center" AutomationProperties.Name="Jupiter rotation and filter" Visibility="Collapsed"
                                   Margin="0,0,8,0" SelectionChanged="OnOpalBand"
                                   ToolTip="Fixed Hubble observations. Viewer time changes the viewing geometry. No terrain or polar coverage. Methane may show residual fringes."/>
                         <WrapPanel x:Name="SaturnControls" Visibility="Collapsed" VerticalAlignment="Center">
@@ -111,7 +111,7 @@
                             <Button x:Name="SaturnEncke" Content="Encke gap" Click="OnSaturnRegion" Margin="0,0,10,0" Padding="6,2"/>
                             <TextBlock x:Name="SaturnInfo" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
                         </WrapPanel>
-                        <ComboBox x:Name="IoObservation" AutomationProperties.Name="Tvashtar observation (UTC)" Visibility="Collapsed" Margin="0,0,8,0"
+                        <ComboBox x:Name="IoObservation" VerticalAlignment="Center" AutomationProperties.Name="Tvashtar observation (UTC)" Visibility="Collapsed" Margin="0,0,8,0"
                                   ToolTip="Centre on Tvashtar and set the UTC date. Only mapped pixels on that date replace the historical mosaic."
                                   SelectionChanged="OnIoObservation"/>
                         <TextBlock x:Name="MercuryCredit" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="360"/>
@@ -184,25 +184,26 @@
                             <CheckBox x:Name="MarsBoundaries" AutomationProperties.Name="Tile boundaries" VerticalAlignment="Center" Margin="0,0,10,0"
                                       ToolTip="Outline regional layers from the installed Mars cache." Click="OnMarsBoundaries"/>
                         </StackPanel>
-                        <ComboBox x:Name="MarsTiles" MinWidth="140" Visibility="Collapsed" MaxDropDownHeight="300" Margin="0,0,8,0" SelectionChanged="OnMarsTile"
+                        <ComboBox x:Name="MarsTiles" VerticalAlignment="Center" MinWidth="140" Visibility="Collapsed" MaxDropDownHeight="300" Margin="0,0,8,0" SelectionChanged="OnMarsTile"
                                   ToolTip="Centre the globe on a prepared regional tile." AutomationProperties.Name="Go to Mars tile"/>
-                        <Button x:Name="ResetAtlasOptions" Click="OnResetOptions" Padding="0,2"
+                        <Button x:Name="ResetAtlasOptions" VerticalAlignment="Center" Click="OnResetOptions" Padding="0,2"
                                 ToolTip="Reset the display controls for this view.">
                             <TextBlock Text="Reset All" Margin="5,0"/>
                         </Button>
                     </WrapPanel>
                     <Border x:Name="SliderBox" BorderThickness="2" BorderBrush="{DynamicResource ButtonBackgroundBrush}"
-                            Background="Transparent" CornerRadius="3" Padding="4,2" Margin="0,0,0,4">
+                            Background="Transparent" CornerRadius="3" Padding="4" Margin="0,0,0,4">
                         <WrapPanel>
                             <Border Style="{StaticResource AtlasSelectorFrame}">
                                 <Button x:Name="DisplayMode" Height="24" Padding="0"
                                         Click="OnDisplayMode" AutomationProperties.Name="Display mode"
-                                        ToolTip="Choose Atlas, Photo or Globe view."><TextBlock Text="Display mode ▾" Margin="5,0"/></Button>
+                                        ToolTip="Choose View from Earth or Globe view."><TextBlock Text="Display mode ▾" Margin="5,0"/></Button>
                             </Border>
                             <Border Style="{StaticResource AtlasSelectorFrame}">
-                                <Button x:Name="OverlayOptions" Height="24" Padding="0"
-                                        Click="OnOverlayOptions" AutomationProperties.Name="Overlays"
-                                        ToolTip="Show available, installed and active lunar overlays."><TextBlock Text="Overlays ▾" Margin="5,0"/></Button>
+                                <Button x:Name="Orientation" Height="24" Padding="0" Click="OnOrientationMenu"
+                                        AutomationProperties.Name="Orientation" ToolTip="Choose Horizon Up or North Up.">
+                                    <TextBlock Text="Orientation ▾" Margin="5,0"/>
+                                </Button>
                             </Border>
                             <Border Style="{StaticResource AtlasSelectorFrame}">
                                 <Button x:Name="ImageCache" Height="24" Padding="0"
@@ -210,10 +211,9 @@
                                         ToolTip="View the base photo, detail layers and elevation maps available offline."><TextBlock Text="Image Cache ▾" Margin="5,0"/></Button>
                             </Border>
                             <Border Style="{StaticResource AtlasSelectorFrame}">
-                                <Button x:Name="Orientation" Height="24" Padding="0" Click="OnOrientationMenu"
-                                        AutomationProperties.Name="Orientation" ToolTip="Choose Horizon Up or North Up.">
-                                    <TextBlock Text="Orientation ▾" Margin="5,0"/>
-                                </Button>
+                                <Button x:Name="OverlayOptions" Height="24" Padding="0"
+                                        Click="OnOverlayOptions" AutomationProperties.Name="Overlays"
+                                        ToolTip="Show available, installed and active lunar overlays."><TextBlock Text="Overlays ▾" Margin="5,0"/></Button>
                             </Border>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="Overlay Details" VerticalAlignment="Center" Margin="0,0,4,0"
