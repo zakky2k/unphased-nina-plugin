@@ -23,6 +23,21 @@ using Zakfo.Unphased.Features.settings;
 namespace Zakfo.Unphased.Tests.Features.planner;
 
 public partial class PlannerPanelWiringTests {
+    private static void DeleteDockFixture(DirectoryInfo folder) {
+        // The last cancelled raster read can briefly hold a ZIP after switching back to Planner.
+        var timer = Stopwatch.StartNew();
+        while (true) {
+            try {
+                folder.Delete(true);
+                return;
+            } catch (IOException error) when ((error.HResult & 0xffff) is 32 or 33
+                    && timer.Elapsed < TimeSpan.FromSeconds(3)) {
+                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Thread.Sleep(25);
+            }
+        }
+    }
+
     [Test, Explicit("Supply local Inventory roots and an empty scratch output folder")]
     public void RenderMoonAndMarsInventory() {
         string mars = Environment.GetEnvironmentVariable("UNPHASED_MARS_ROOT");
@@ -161,7 +176,7 @@ public partial class PlannerPanelWiringTests {
             Assert.That(atlas.CreatePrintPage().Title, Is.EqualTo("Lunar Atlas"));
         } finally {
             host.Content = null;
-            root.Delete(true);
+            DeleteDockFixture(root);
         }
     }
 
@@ -222,7 +237,7 @@ public partial class PlannerPanelWiringTests {
             Assert.That(AtlasCachePackage.CacheLabel(atlas.MarsFolder, true), Is.EqualTo(result.Label));
             panel.ShowPlannerCommand.Execute(null);
             host.UpdateLayout();
-        } finally { temp.Delete(true); }
+        } finally { DeleteDockFixture(temp); }
     }
 
     [TestCase(480)]
@@ -327,7 +342,7 @@ public partial class PlannerPanelWiringTests {
             Assert.That(Directory.Exists(atlas.MercuryFolder), Is.False);
             panel.ShowPlannerCommand.Execute(null);
             host.UpdateLayout();
-        } finally { temp.Delete(true); }
+        } finally { DeleteDockFixture(temp); }
     }
 
     [Test]
@@ -421,7 +436,7 @@ public partial class PlannerPanelWiringTests {
             Assert.That(Directory.Exists(atlas.MercuryFolder), Is.False);
             panel.ShowPlannerCommand.Execute(null);
             host.UpdateLayout();
-        } finally { temp.Delete(true); }
+        } finally { DeleteDockFixture(temp); }
     }
 
     [Test]
@@ -722,7 +737,7 @@ public partial class PlannerPanelWiringTests {
             WaitForAtlas(() => atlas.Status.Text.Contains("No Mercury map"), atlas);
             panel.ShowPlannerCommand.Execute(null);
             host.UpdateLayout();
-        } finally { temp.Delete(true); }
+        } finally { DeleteDockFixture(temp); }
     }
 
     [TestCase(true)]
@@ -906,7 +921,7 @@ public partial class PlannerPanelWiringTests {
             Assert.That(atlas.MercurySolarPanel.Visibility, Is.EqualTo(Visibility.Visible));
             panel.ShowPlannerCommand.Execute(null);
             host.UpdateLayout();
-        } finally { temp.Delete(true); }
+        } finally { DeleteDockFixture(temp); }
     }
 
     [Test]
