@@ -1468,8 +1468,18 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var atlas = Only<LunarAtlasView>(root);
             panel.ShowAtlasCommand.Execute(null);
             OpenGroups(root, "DATE", "ZOOM", "TIME SCRUB", "DISPLAY PALETTE", "ATLAS COLOURS", "LUNAR CONSOLE", "OPTIONS");
-            panel.AtlasInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
-            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
+            // The opening frame can already have populated RA. Only a full frame updates the console.
+            var scrubInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
+            DateTimeOffset? consoleInstant = null;
+            atlas.FramePublication = (outcome, accepted) => {
+                if (accepted && !outcome.Request.Preview) consoleInstant = outcome.Request.Instant;
+            };
+            try {
+                panel.AtlasInstant = scrubInstant;
+                WaitForAtlas(() => consoleInstant == scrubInstant, atlas);
+            } finally {
+                atlas.FramePublication = null;
+            }
             Assert.That(atlas.Surface.Source, Is.Null);
             Assert.Multiple(() => {
                 Assert.That(panel.AtlasConsoleRa, Does.Contain("h"), "right ascension as its own cell");
