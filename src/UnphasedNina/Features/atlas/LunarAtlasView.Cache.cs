@@ -15,34 +15,6 @@ public partial class LunarAtlasView {
     private string ActiveBodyId => mercury ? rasterId : mars ? "mars" : "lunar";
     private static string BodyName(string id) => Zakfo.Unphased.Core.AtlasBodies.All[id].Name;
 
-    internal void OpenBodyMenu(Button button) {
-        if (changingCache) return;
-        var menu = new ContextMenu();
-        foreach (var body in Zakfo.Unphased.Core.AtlasBodies.All.Values) {
-            var (isMars, isRaster, folder) = body.Adapter switch {
-                "lunar" => (false, false, LunarAtlasAssets.FolderPath),
-                "martian" => (true, false, MarsFolder),
-                _ when body.UsesRasterWorkspace() => (false, true, RasterFolder(body.Id)),
-                _ => throw new InvalidDataException($"Missing Atlas reader for {body.Id}")
-            };
-            string label = AtlasCachePackage.CacheLabel(folder, isMars, isRaster, body.Id);
-            var row = MenuAction(body.Title, label, () => ShowBody(isMars, isRaster, body.Id));
-            row.IsCheckable = true;
-            row.IsChecked = mars == isMars && mercury == isRaster && (!isRaster || rasterId == body.Id);
-            System.Windows.Automation.AutomationProperties.SetName(row, $"{body.Title}, {label}");
-            var header = new StackPanel { MaxWidth = 300, Margin = new Thickness(0, 3, 0, 3) };
-            header.Children.Add(new TextBlock { Text = body.Title, FontWeight = FontWeights.SemiBold });
-            header.Children.Add(new TextBlock { Text = label, FontSize = 11, Opacity = .8,
-                TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 18 });
-            row.Header = header;
-            menu.Items.Add(row);
-        }
-        menu.Items.Add(new Separator());
-        AddImport(menu);
-        menu.Closed += (_, _) => button.ContextMenu = null;
-        OpenMenu(button, menu);
-    }
-
     private void ShowBody(bool next, bool nextRaster, string id) {
         if (changingCache || DataContext is not PlannerDockableVM panel) return;
         panel.ShowAtlasCommand.Execute(null);

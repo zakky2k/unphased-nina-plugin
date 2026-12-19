@@ -9,6 +9,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Diagnostics;
 using System.Windows.Threading;
@@ -240,6 +241,31 @@ public partial class PlannerPanelWiringTests {
         } finally { DeleteDockFixture(temp); }
     }
 
+    private void SelectAtlasBody(Button arrow, string id) {
+        var menu = arrow.ContextMenu;
+        menu.UpdateLayout();
+        var choices = menu.Items.OfType<MenuItem>().Where(item => item.IsCheckable).ToArray();
+        var target = choices.Single(item => Equals(item.Tag, id));
+        if (!target.IsVisible) {
+            var parent = id is "enceladus" or "titan" ? "saturn" : "jupiter";
+            var disclosure = Only<Button>(choices.Single(item => Equals(item.Tag, parent)));
+            disclosure.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            menu.UpdateLayout();
+        }
+        Assert.That(target.IsVisible, Is.True, id);
+        Assert.That(target.InputGestureText, Is.Not.Empty);
+        target.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.IsOpen = false;
+        host.UpdateLayout();
+        arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        menu = arrow.ContextMenu;
+        menu.UpdateLayout();
+        var active = menu.Items.OfType<MenuItem>().Single(item => item.IsChecked);
+        Assert.That(active.Tag, Is.EqualTo(id));
+        Assert.That(active.IsVisible, Is.True, "Active moon must remain visible");
+        menu.IsOpen = false;
+    }
+
     [TestCase(480)]
     [TestCase(1100)]
     public void AtlasHeaderMenuOpensFromPlannerAndAtlas(int width) {
@@ -258,15 +284,65 @@ public partial class PlannerPanelWiringTests {
             arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var menu = arrow.ContextMenu;
             Assert.That(menu.IsOpen, Is.True);
-            var entries = menu.Items.OfType<MenuItem>().ToArray();
-            Assert.That(entries.Length, Is.EqualTo(AtlasBodies.All.Count + 1));
-            Assert.That(entries[toMars ? 0 : 1].IsChecked, Is.True);
-            Assert.That(((TextBlock)((StackPanel)entries[1].Header).Children[1]).Text, Is.EqualTo("No cache installed"));
-            var titles = entries.Where(item => item.IsCheckable)
-                .Select(item => ((TextBlock)((StackPanel)item.Header).Children[0]).Text);
-            Assert.That(titles, Is.EqualTo(AtlasBodies.All.Values.Select(body => body.Title)));
-            Assert.That(entries[^1].Header, Is.EqualTo("Import…"));
-            entries[toMars ? 1 : 0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.UpdateLayout();
+            var entries = menu.Items.OfType<MenuItem>().Where(item => item.IsCheckable).ToArray();
+            Assert.That(entries.Select(item => item.Tag), Is.EquivalentTo(AtlasBodies.All.Keys));
+            Assert.That(entries.Single(item => item.IsChecked).Tag, Is.EqualTo(toMars ? "lunar" : "mars"));
+            MenuItem Body(string id) => entries.Single(item => Equals(item.Tag, id));
+            Assert.That(Body("mars").InputGestureText, Is.EqualTo("No cache installed"));
+            Assert.That(menu.Items[^1], Is.TypeOf<MenuItem>());
+            Assert.That(((MenuItem)menu.Items[^1]).Header, Is.EqualTo("Import…"));
+            Assert.That(Body("io").Visibility, Is.EqualTo(width < 640 ? Visibility.Visible : Visibility.Collapsed));
+            if (toMars) {
+                var jupiter = Body("jupiter");
+                root.Width = 639;
+                host.UpdateLayout();
+                menu.UpdateLayout();
+                Assert.That(entries.All(item => item.IsVisible), Is.True);
+                root.Width = 640;
+                host.UpdateLayout();
+                menu.UpdateLayout();
+                Assert.That(Body("io").Visibility, Is.EqualTo(Visibility.Collapsed));
+                void Press(Key key) {
+                    var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(menu), 0, key) {
+                        RoutedEvent = Keyboard.PreviewKeyDownEvent
+                    };
+                    jupiter.RaiseEvent(args);
+                    Assert.That(args.Handled, Is.True);
+                }
+                Press(Key.Right);
+                Assert.That(Body("io").Visibility, Is.EqualTo(Visibility.Visible));
+                Press(Key.Left);
+                Assert.That(Body("io").Visibility, Is.EqualTo(Visibility.Collapsed));
+                foreach (var id in new[] { "jupiter", "saturn" }) {
+                    var selector = Only<Button>(Body(id));
+                    Assert.That(Visual<TextBlock>(selector).Any(text => text.Text == "Moons"), Is.True);
+                    Assert.That(selector.Content, Is.EqualTo(id == "jupiter" ? "4 ▸" : AtlasBodies.All.ContainsKey("titan") ? "2 ▸" : "1 ▸"));
+                }
+                var toggle = Only<Button>(jupiter);
+                toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.That(menu.IsOpen && Body("callisto").Visibility == Visibility.Visible, Is.True);
+                Assert.That(Body("enceladus").Visibility, Is.EqualTo(Visibility.Collapsed));
+                if (Environment.GetEnvironmentVariable("UNPHASED_MENU_EVIDENCE") is { Length: > 0 } path) {
+                    root.Width = width;
+                    host.UpdateLayout();
+                    menu.UpdateLayout();
+                    var capture = new RenderTargetBitmap((int)Math.Ceiling(menu.ActualWidth),
+                        (int)Math.Ceiling(menu.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                    capture.Render(menu);
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(capture));
+                    using var stream = File.Create(Path.Combine(path, $"atlas-menu-{width}.png"));
+                    encoder.Save(stream);
+                    root.Width = 640;
+                    host.UpdateLayout();
+                }
+                toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                root.Width = width;
+                host.UpdateLayout();
+                menu.UpdateLayout();
+            }
+            Body(toMars ? "mars" : "lunar").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.IsOpen = false;
             host.UpdateLayout();
             Assert.That(panel.IsAtlasActive, Is.True);
@@ -296,11 +372,7 @@ public partial class PlannerPanelWiringTests {
             atlas.MercuryFolder = Path.Combine(temp.FullName, "mercury-atlas");
             var arrow = (Button)root.FindName("AtlasBodyMenu");
             arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            var choices = arrow.ContextMenu.Items.OfType<MenuItem>().Where(item => item.IsCheckable);
-            choices.Single(item => ((TextBlock)((StackPanel)item.Header).Children[0]).Text == "Enceladus Atlas")
-                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            arrow.ContextMenu.IsOpen = false;
-            host.UpdateLayout();
+            SelectAtlasBody(arrow, "enceladus");
             WaitForAtlas(() => atlas.Status.Text.Contains("No Enceladus map"), atlas);
             string Fixture(string fault = null) => Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.Package(
                 temp.FullName, true, fault, "enceladus");
@@ -361,11 +433,7 @@ public partial class PlannerPanelWiringTests {
             atlas.MercuryFolder = Path.Combine(temp.FullName, "mercury-atlas");
             var arrow = (Button)root.FindName("AtlasBodyMenu");
             arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            var choices = arrow.ContextMenu.Items.OfType<MenuItem>().Where(item => item.IsCheckable);
-            choices.Single(item => ((TextBlock)((StackPanel)item.Header).Children[0]).Text == "Io Atlas")
-                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            arrow.ContextMenu.IsOpen = false;
-            host.UpdateLayout();
+            SelectAtlasBody(arrow, "io");
             WaitForAtlas(() => atlas.Status.Text.Contains("No Io map"), atlas);
             string Fixture(string fault = null) => Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.Package(
                 temp.FullName, false, fault, "io");
@@ -484,11 +552,7 @@ public partial class PlannerPanelWiringTests {
             atlas.MercuryFolder = Path.Combine(temp.FullName, "mercury-atlas");
             var arrow = (Button)root.FindName("AtlasBodyMenu");
             arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            var choices = arrow.ContextMenu.Items.OfType<MenuItem>().Where(item => item.IsCheckable);
-            choices.Single(item => ((TextBlock)((StackPanel)item.Header).Children[0]).Text == name+" Atlas")
-                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            arrow.ContextMenu.IsOpen = false;
-            host.UpdateLayout();
+            SelectAtlasBody(arrow, body);
             WaitForAtlas(() => atlas.Status.Text.Contains("No "+name+" map"), atlas);
             string Fixture(string fault = null) => callisto
                 ? Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.CallistoPackage(temp.FullName, fault)
@@ -764,10 +828,10 @@ public partial class PlannerPanelWiringTests {
             var arrow = (Button)root.FindName("AtlasBodyMenu");
             arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var menu = arrow.ContextMenu;
-            var choices = menu.Items.OfType<MenuItem>().TakeWhile(item => item.IsCheckable).ToArray();
-            Assert.That(choices.Select(item => ((TextBlock)((StackPanel)item.Header).Children[0]).Text),
-                Is.EqualTo(AtlasBodies.All.Values.Select(body => body.Title)), "WPF Atlas body registration");
-            choices.Single(item => ((TextBlock)((StackPanel)item.Header).Children[0]).Text == "Mercury Atlas")
+            var choices = menu.Items.OfType<MenuItem>().Where(item => item.IsCheckable).ToArray();
+            Assert.That(choices.Select(item => item.Tag),
+                Is.EquivalentTo(AtlasBodies.All.Keys), "WPF Atlas body registration");
+            choices.Single(item => Equals(item.Tag, "mercury"))
                 .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.IsOpen = false;
             host.UpdateLayout();

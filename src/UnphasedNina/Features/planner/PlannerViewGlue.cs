@@ -42,11 +42,12 @@ namespace Zakfo.Unphased.Features.planner {
         private static void OnDockSizeChanged(object sender, SizeChangedEventArgs e) =>
             UpdateCompactDock((FrameworkElement)sender);
 
+        internal const double CompactDockWidth = 640;
+
         private static void UpdateCompactDock(FrameworkElement dock) {
             if (dock.ActualWidth <= 0 || dock.ActualHeight <= 0) return;
-            const double minimumDockWidth = 640;
             const double minimumDockHeight = 400;
-            bool compact = dock.ActualWidth < minimumDockWidth || dock.ActualHeight < minimumDockHeight;
+            bool compact = dock.ActualWidth < CompactDockWidth || dock.ActualHeight < minimumDockHeight;
             if (GetIsCompactDock(dock) != compact) dock.SetValue(IsCompactDockPropertyKey, compact);
         }
 

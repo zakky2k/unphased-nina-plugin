@@ -11,6 +11,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/UnphasedNina;component/Features/planner/ControlGroupStyles.xaml" />
+                <ResourceDictionary Source="/UnphasedNina;component/Features/atlas/AtlasBodyMenu.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <planner:IsBelowWidthConverter x:Key="IsBelowWidth"/>
             <Style x:Key="AtlasSelectorFrame" TargetType="Border">

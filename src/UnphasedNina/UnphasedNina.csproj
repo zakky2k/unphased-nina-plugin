@@ -14,6 +14,7 @@
     <Content Include="$(NuGetPackageRoot)microsoft.windows.sdk.net.ref/10.0.17763.57/lib/net8.0/*.dll"
              Exclude="$(NuGetPackageRoot)microsoft.windows.sdk.net.ref/10.0.17763.57/lib/net8.0/Microsoft.Windows.UI.Xaml.dll"
              Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../../assets/atlas-menu/*.jpg" LogicalName="AtlasMenu.%(Filename)%(Extension)" />
     <Content Include="../../tools/orrery/*;Features/planner/orrery/viewport.html" Exclude="../../tools/orrery/index.html" Link="orrery/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="CosineKitty.AstronomyEngine" Version="2.1.19" />
     <PackageReference Include="NINA.Plugin" Version="$(NinaPackageVersion)" Condition="'$(NinaValidationDirectory)' == ''" />
