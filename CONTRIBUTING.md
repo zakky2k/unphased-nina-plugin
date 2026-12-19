@@ -5,6 +5,18 @@ and the standard test commands. Run the commands below from the repository root.
 See the [repository tools guide](tools/README.md) for the archive viewer, data
 preparation scripts, benchmarks, and diagnostics.
 
+## Read a GitHub Actions run
+
+Open **Actions → Windows checks**, select the run for your commit and click a
+job to see its steps and logs. The [workflow](.github/workflows/windows.yml)
+defines the triggers under `on` and the commands under `jobs`. Atlas parity compares the
+packaged browser and desktop viewers. Test and package checks the Beta build,
+tests and suite registration. These checks do not publish a release.
+
+To check a ticket-only tip before a
+release, use **Actions → Windows checks → Run workflow**, select the branch
+and confirm the run used the intended commit. A manual run always runs in full.
+
 ## Stage or deploy a local build
 
 PowerShell 7 is required for staging and deployment. Copy
