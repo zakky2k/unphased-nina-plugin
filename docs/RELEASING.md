@@ -36,6 +36,12 @@ fresh export of the commit used for the installer. The installer includes
 includes the plugin source, build inputs and applicable licence notices. Build it on Windows
 with `dotnet build src/UnphasedNina/UnphasedNina.csproj -c Release`.
 
+Before publishing, complete the [Actions review](ATLAS-RELEASING.md#github-actions-review).
+The compressed base plugin retains its 12,612,634 byte limit. The embedded
+Orrery and WebView2 have a separate 25 MiB allowance. Review their exact file
+list in `build/Orrery-Package.ps1` when updating assets or dependencies.
+Prepared caches remain separate from both limits.
+
 ## Benchmark each major release
 
 Run the [major-release Atlas benchmark](LUNAR-RENDER-BENCHMARK.md#major-release-baseline)

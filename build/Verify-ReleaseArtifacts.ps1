@@ -11,6 +11,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/Release-Settings.ps1"
 . "$PSScriptRoot/Atlas-PackageCache.ps1"
+. "$PSScriptRoot/Orrery-Package.ps1"
 $settings = Get-ReleaseSettings -Tag $Tag -Repository $Repository -Channel $Channel -DownloadBase $DownloadBase
 $archiveName = "$AssemblyName.$($settings.Version).zip"
 $archivePath = Join-Path $Directory $archiveName
@@ -36,7 +37,7 @@ if ((Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash -ne $manifes
 $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $archivePath).Path)
 try {
     $expectedFiles = @("$AssemblyName.dll", "$AssemblyName.pdb", 'UnphasedCore.dll', 'astronomy.dll', 'LICENSE.txt',
-        'THIRD-PARTY-NOTICES.txt', 'SOURCE.txt')
+        'THIRD-PARTY-NOTICES.txt', 'SOURCE.txt') + $OrreryPackageFiles
     $pluginFiles = @($archive.Entries.FullName | Where-Object { !$_.StartsWith($AtlasPackagePrefix, [StringComparison]::Ordinal) -and
         !$_.StartsWith($MarsPackagePrefix, [StringComparison]::Ordinal) })
     if ($pluginFiles.Count -ne $expectedFiles.Count -or
