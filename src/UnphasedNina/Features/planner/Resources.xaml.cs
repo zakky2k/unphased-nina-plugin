@@ -24,9 +24,28 @@ namespace Zakfo.Unphased.Features.planner {
 
         private void OnPlannerMenu(object sender, RoutedEventArgs e) {
             if (sender is not Button { DataContext: PlannerDockableVM panel } button) return;
-            var menu = new ContextMenu();
-            menu.Items.Add(new MenuItem { Header = "Night Planner", Command = panel.ShowPlannerCommand });
-            menu.Items.Add(new MenuItem { Header = "Orrery", Command = panel.ShowOrreryCommand });
+            var menu = new ContextMenu {
+                Template = (ControlTemplate)this["AtlasBodyPopup"], FontSize = 13, MinWidth = 188
+            };
+            // Use the host palette when the dock has no contrast overrides.
+            void UseBrush(string key, string fallback) {
+                if (button.TryFindResource(key) == null && button.TryFindResource(fallback) is System.Windows.Media.Brush brush)
+                    menu.Resources[key] = brush;
+            }
+            UseBrush("PluginText", "PrimaryBrush");
+            UseBrush("PluginAccent", "SecondaryBrush");
+            UseBrush("PluginSelection", "SecondaryBackgroundBrush");
+            var row = (ControlTemplate)this["PlannerViewRow"];
+            menu.Items.Add(new MenuItem {
+                Template = row, Header = "Night Planner", Icon = panel.ImageGeometry,
+                IsChecked = panel.IsPlannerActive, Command = panel.ShowPlannerCommand
+            });
+            menu.Items.Add(new MenuItem {
+                Template = row, Header = "Orrery",
+                IsChecked = panel.IsOrreryActive, Command = panel.ShowOrreryCommand
+            });
+            button.ContextMenu = menu;
+            menu.Closed += (_, _) => button.ContextMenu = null;
             OpenMenu(button, menu);
         }
 

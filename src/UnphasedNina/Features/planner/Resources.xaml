@@ -13,9 +13,53 @@
         <ResourceDictionary Source="/UnphasedNina;component/Features/ChartElementControls.xaml" />
         <ResourceDictionary Source="/UnphasedNina;component/Features/planner/ControlGroupStyles.xaml" />
         <ResourceDictionary Source="/UnphasedNina;component/Features/atlas/AtlasColourPicker.xaml" />
+        <ResourceDictionary Source="/UnphasedNina;component/Features/atlas/AtlasBodyMenu.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
     <BooleanToVisibilityConverter x:Key="CurveSwatchVisibility"/>
+    <ControlTemplate x:Key="PlannerViewRow" TargetType="MenuItem">
+        <Border x:Name="Frame" MinHeight="31" CornerRadius="3" Padding="6,3"
+                Background="Transparent" BorderBrush="Transparent" BorderThickness="2,0,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="28"/>
+                    <ColumnDefinition/>
+                    <ColumnDefinition Width="20"/>
+                </Grid.ColumnDefinitions>
+                <Path x:Name="PlannerMark" Width="22" Height="22" Stretch="Uniform"
+                      Data="{TemplateBinding Icon}" Fill="{DynamicResource PluginAccent}"/>
+                <Canvas x:Name="Orbits" Width="22" Height="22" Visibility="Collapsed"
+                        RenderTransformOrigin=".5,.5">
+                    <Canvas.RenderTransform><RotateTransform Angle="-30"/></Canvas.RenderTransform>
+                    <Ellipse Width="21" Height="15" Canvas.Left=".5" Canvas.Top="3.5" Stroke="{DynamicResource PluginText}"/>
+                    <Ellipse Width="13" Height="9" Canvas.Left="4.5" Canvas.Top="6.5" Stroke="{DynamicResource PluginAccent}"/>
+                    <Ellipse Width="5" Height="5" Canvas.Left="8.5" Canvas.Top="8.5" Fill="{DynamicResource PluginAccent}"/>
+                    <Ellipse Width="4" Height="4" Canvas.Left="16" Canvas.Top="4" Fill="{DynamicResource PluginText}"/>
+                    <Ellipse Width="3.5" Height="3.5" Canvas.Left="4" Canvas.Top="11.25" Fill="{DynamicResource PluginText}"/>
+                </Canvas>
+                <TextBlock x:Name="Name" Grid.Column="1" Text="{TemplateBinding Header}" FontWeight="SemiBold"
+                           Margin="6,0,10,0" VerticalAlignment="Center" Foreground="{DynamicResource PluginText}"/>
+                <TextBlock x:Name="Tick" Grid.Column="2" Text="✓" FontWeight="Bold" Margin="6,0,0,0"
+                           Visibility="Collapsed" Foreground="{DynamicResource PluginText}" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+        <ControlTemplate.Triggers>
+            <Trigger Property="Icon" Value="{x:Null}">
+                <Setter TargetName="PlannerMark" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="Orbits" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource PluginSelection}"/>
+                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource ButtonBackgroundBrush}"/>
+                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="Name" Property="FontWeight" Value="Bold"/>
+            </Trigger>
+            <Trigger Property="IsHighlighted" Value="True">
+                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource PluginSelection}"/>
+                <Setter TargetName="Name" Property="TextDecorations" Value="Underline"/>
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
     <planner:IsBelowWidthConverter x:Key="IsBelowWidth"/>
     <!-- Keep the underlying UTC editor numeric. Switching formats never commits a draft. -->
     <Style x:Key="NumericUtcEditor" TargetType="StackPanel">
