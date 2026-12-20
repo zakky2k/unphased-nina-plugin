@@ -76,7 +76,7 @@ public partial class LunarAtlasView {
     private async void OnImportCache(object sender, RoutedEventArgs args) {
         if (changingCache) return;
         var picker = new Microsoft.Win32.OpenFileDialog {
-            Title = "Import an image cache or Golden Samples collection",
+            Title = "Import an image cache or Image Cache bundle",
             Filter = "Unphased cache ZIP (*.zip)|*.zip",
             CheckFileExists = true
         };

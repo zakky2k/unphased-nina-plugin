@@ -2,6 +2,8 @@
 
 ## N.I.N.A. 1.10.0.0 Beta and Atlas Server 1.13.0.0
 
+Requires N.I.N.A. 3.2.0.9001 or later. Tested successfully on stable 3.2.0.9001, HF1 RC2 (3.2.1.3002-rc) and nightly 3.3.0.1074.
+
 - Explore Callisto in Globe and Photo views with the Voyager and Galileo
   monochrome mosaic. Detail varies across the map and gaps stay blank.
 - Download the mosaic in Atlas Server, preview the cache and export it

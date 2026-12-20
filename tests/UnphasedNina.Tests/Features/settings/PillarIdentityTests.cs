@@ -84,7 +84,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             // worth setting up for, so it leads. Round 13 put it first and renamed two of the three.
             (
                 "Lunar and planetary phases",
-                "Explore the dynamic phases of the Moon, Mercury and Venus alongside their altitude curves. Identify periods when the Moon is below the horizon, assess potential moonlight interference and discover moon-free imaging opportunities. Choose View from Earth to see the tilt of the illuminated disc or crescent relative to your horizon. Import optional image packs for more detail.",
+                "Explore the dynamic phases of the Moon, Mercury and Venus alongside their altitude curves. Check when the Moon, planets and deep-sky targets clear your horizon and find moonless imaging windows. In the Orrery, follow the moons of Jupiter and Saturn as their shadows cross each planet. Choose View from Earth to zoom in and see how a disc or crescent tilts relative to your horizon. Import optional image packs for more surface detail from space agency maps.",
                 "Understand the Moon and inner planets.",
                 "lunar-phases.svg"),
             (
@@ -121,8 +121,8 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             // DEFAULTS and LUNAR ATLAS DEFAULTS, and the two names appear inside the pillar copy.
             // Keep the development and data credits visible in About.
             "Development status",
-            "Lunar Atlas data sources",
-            "Lunar Atlas benchmark",
+            "Lunar Atlas / Body Viewer data sources",
+            "Benchmark",
         };
 
         /// <summary>The words this page used before the identity pass. They are not wrong, but two
@@ -334,8 +334,9 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             var descriptions = new Plugin().Descriptions;
 
             Assert.Multiple(() => {
-                const string tagline = "Plan your night and preview the Moon, planets and their moons from your observing site.";
-                Assert.That(descriptions.ShortDescription, Is.EqualTo($"{tagline} {Lede}"));
+                const string tagline = "Plan your night and preview the Moon and planets from your observing site.";
+                const string orrery = "In the Orrery, zoom from the Solar System to individual planets and moons.";
+                Assert.That(descriptions.ShortDescription, Is.EqualTo($"{tagline} {Lede} {orrery}"));
                 Assert.That(descriptions.ShortDescription.Length, Is.LessThanOrEqualTo(256));
 
                 // The long description is the write-up, in markdown: N.I.N.A. renders it with the markdown
@@ -360,19 +361,26 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                     "and no character in it relies on the encoding being guessed correctly");
 
                 // Headings rather than bold lines, because this is markdown: they are what makes the same
-                // text readable as six sections on the store page and on the tab.
+                // text readable as distinct sections on the store page and on the tab.
                 foreach (var heading in new[] {
-                    "## Night Planner", "## View from Earth", "## Display and customisation",
+                    "## Night Planner", "## Orrery", "## Planetary Viewer", "### Lunar Atlas",
+                    "## Display and customisation", "## Image credits",
                     "## Observatory location", "## Astronomical calculations", "## Dock size",
                 }) {
                     Assert.That(listing, Does.Contain(heading), $"the write-up has the section '{heading}'");
                 }
-                // The bullets are counted rather than quoted one by one: Plugin.props is where they are
-                // written, and this is the guard that none were dropped on their way out of the page's old
-                // DESCRIPTION group - three under the title, ten for Night Planner, four for Lunar Atlas, five
-                // for display and customisation, and two each for location and calculations.
-                Assert.That(Regex.Matches(listing, "(?m)^- ").Count, Is.EqualTo(26),
-                    "every feature bullet survived the move");
+                // Check the reviewed sections individually so a lost entry cannot be hidden by another list.
+                foreach (var (section, count) in new[] {
+                    ("# Unphased Nights", 3), ("## Night Planner", 3), ("## Orrery", 4),
+                    ("## Planetary Viewer", 4), ("### Lunar Atlas", 4), ("## Display and customisation", 5),
+                    ("## Observatory location", 2), ("## Astronomical calculations", 2)
+                }) {
+                    var bullets = listing.Split('\n').SkipWhile(l => l.TrimEnd() != section)
+                        .Skip(1).TakeWhile(l => !l.StartsWith("#")).Count(l => l.StartsWith("- "));
+                    Assert.That(bullets, Is.EqualTo(count), section);
+                }
+                Assert.That(listing, Does.Contain("Solar System Scope").And.Contain("CC BY 4.0")
+                    .And.Contain("SOURCES.md").And.Not.Contain("NOTE:"));
                 // The write-up has to name the plugin the way its own header does: N.I.N.A. draws the
                 // assembly title above its Options caption and as the store page title, so the text below
                 // it calling the plugin by its retired name is the drift this catches.
@@ -392,6 +400,38 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 Assert.That(words, Does.Not.Contain(WhatItPutsInOneChart), "nor the one-chart paragraph");
                 Assert.That(words, Has.None.StartsWith("- "), "the page keeps no feature list of its own");
             });
+        }
+
+        [Test]
+        public void IndividualPacksAndBundleOpenTheirRespectiveReleases() {
+            const string releases = "https://github.com/zakky2k/unphased-plugin-caches/releases/tag/";
+            var links = Flatten(OptionsPage()).OfType<TextBlock>()
+                .SelectMany(block => block.Inlines.OfType<System.Windows.Documents.Hyperlink>())
+                .ToArray();
+            string Target(string caption) => links.Single(link =>
+                new System.Windows.Documents.TextRange(link.ContentStart, link.ContentEnd).Text == caption).NavigateUri.AbsoluteUri;
+            Assert.That(Target("download individual image packs"), Is.EqualTo(releases + "golden-samples-v1.0.0.0"));
+            Assert.That(Target("download the Image Cache bundle"), Is.EqualTo(releases + "golden-samples-bundle-v1.0.0.0"));
+        }
+
+        [Test]
+        public void AboutKeepsPlanetaryAndLunarCreditsTogetherBehindOneDisclosure() {
+            var page = OptionsPage();
+            var compatibility = Texts(Flatten(page)).Single(text => text.StartsWith("Requires N.I.N.A."));
+            Assert.That(new Plugin().Descriptions.LongDescription, Does.Contain(compatibility));
+            var credits = (Expander)page.FindName("SourceCredits");
+            Assert.That(credits.IsExpanded, Is.False);
+            credits.IsExpanded = true;
+            page.UpdateLayout();
+            var blocks = ((StackPanel)credits.Content).Children.OfType<TextBlock>().ToArray();
+            Assert.That(blocks.Select(block => block.Text), Does.Contain("Planetary maps and Orrery").And.Contain("Lunar maps and features"));
+            var links = blocks.SelectMany(block => block.Inlines.OfType<System.Windows.Documents.Hyperlink>())
+                .Select(link => link.NavigateUri).ToArray();
+            Assert.That(links.All(uri => uri.IsAbsoluteUri && uri.Scheme == "https"), Is.True);
+            foreach (var source in new[] { "solarsystemscope.com", "creativecommons.org", "maps.jpl.nasa.gov",
+                "astrogeology.usgs.gov", "planetarynames.wr.usgs.gov", "svs.gsfc.nasa.gov", "darts.isas.jaxa.jp" })
+                Assert.That(links.Any(uri => uri.Host == source || uri.Host == "www." + source), Is.True, source);
+            Assert.That(links.Any(uri => uri.AbsolutePath.EndsWith("/SOURCES.md")), Is.True);
         }
 
         [Test]

@@ -47,7 +47,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             worker.Start();
             worker.Join();
 
-            Assert.That(paths, Has.Count.EqualTo(5));
+            Assert.That(paths, Has.Count.EqualTo(6));
             foreach (var path in paths) Assert.That(new FileInfo(path).Length, Is.GreaterThan(2000), path);
             TestContext.Progress.WriteLine(string.Join(Environment.NewLine, paths));
         }
@@ -182,6 +182,17 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 TestContext.Progress.WriteLine(
                     $"options page laid out at {width} x {open} DIP with About open; about section from y={aboutTop} for {aboutBand} DIP");
                 yield return SaveBand(host, width, open, aboutTop, aboutBand, "options-page-about-at-860");
+
+                var sources = (Expander)page.FindName("SourceCredits");
+                Assert.That(sources.IsExpanded, Is.False);
+                sources.IsExpanded = true;
+                host.UpdateLayout();
+                int expanded = (int)Math.Ceiling(host.ActualHeight);
+                Assert.That(expanded, Is.GreaterThan(open));
+                yield return SaveBand(host, width, expanded, aboutTop, expanded - aboutTop, "options-page-credits-at-860");
+                sources.IsExpanded = false;
+                host.UpdateLayout();
+                Assert.That((int)Math.Ceiling(host.ActualHeight), Is.EqualTo(open));
             }
 
             // The drawings at the specification's large size, 64 DIP, taken from the markup itself
@@ -204,7 +215,8 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             Assert.That(blocks, Has.Count.EqualTo(3), "one drawing per pillar, in the order the page shows them");
 
             var host = new Canvas { Width = 260, Height = 96, Background = navy };
-            host.Resources["PrimaryBrush"] = ink;
+            // Isolated Viewboxes have no PluginContrast ancestor to provide this brush.
+            host.Resources["PluginText"] = ink;
 
             int x = 14;
             foreach (var block in blocks) {

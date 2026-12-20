@@ -16,7 +16,7 @@ public partial class LunarAtlasView {
 
     internal Window CreateCollectionDialog(Window owner, string zipPath) {
         var dialog = new Window {
-            Owner = owner, Title = "Import Golden Samples", ShowInTaskbar = false,
+            Owner = owner, Title = "Import Image Cache bundle", ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Width = Math.Min(610, SystemParameters.WorkArea.Width), SizeToContent = SizeToContent.Height,
             MaxHeight = SystemParameters.WorkArea.Height * .9,
@@ -99,13 +99,13 @@ public partial class LunarAtlasView {
                 if (running == source && !source.IsCancellationRequested) status.Text = message;
             });
             List<GoldenSampleCollection.Receipt> receipts = null;
-            BeginCacheChange("Verifying Golden Samples…");
+            BeginCacheChange("Verifying Image Cache bundle…");
             try {
                 receipts = await ChangeCache(() => GoldenSampleCollection.Install(zipPath, selection, progress, source.Token));
             } catch (OperationCanceledException) when (source.IsCancellationRequested) {
                 status.Text = "Cancelled. No installed cache was changed.";
             } catch (Exception error) when (IsCacheError(error)) {
-                ReportCacheError(dialog, "Golden Samples import failed", error);
+                ReportCacheError(dialog, "Image Cache bundle import failed", error);
                 status.Text = "Could not import the collection. Check the reported error before retrying.";
             } finally {
                 running = null;
@@ -117,7 +117,7 @@ public partial class LunarAtlasView {
             var backups = receipts.Where(r => r.Backup != null).Select(r => r.Backup).ToArray();
             string message = "Imported " + string.Join(", ", receipts.Select(r => BodyName(r.Body))) + ".";
             if (backups.Length > 0) message += "\n\nPrevious caches saved at:\n" + string.Join("\n", backups);
-            ShowCacheMessage(owner, message, "Golden Samples", MessageBoxImage.Information);
+            ShowCacheMessage(owner, message, "Image Cache bundle", MessageBoxImage.Information);
         };
         return dialog;
     }

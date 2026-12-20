@@ -59,7 +59,7 @@ internal static class GoldenSampleCollection {
     }
 
     private static Dictionary<string, ZipArchiveEntry> CheckLayout(ZipArchive archive) {
-        const string message = "Expected the eleven original Golden Samples ZIPs including High Detail Moon, and optionally README.txt.";
+        const string message = "The Image Cache bundle must contain the 11 original ZIP files, including the High Detail lunar map. README.txt is optional.";
         var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var e in archive.Entries) {
             // No archive paths are ever used to construct a destination.

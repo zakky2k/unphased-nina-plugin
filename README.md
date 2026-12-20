@@ -8,6 +8,8 @@
 
 Requires N.I.N.A. **3.2.0.9001 or newer**. This beta is available as a manual install.
 
+**1.10.0.0 Beta compatibility**  Tested successfully on stable 3.2.0.9001, HF1 RC2 (3.2.1.3002-rc) and nightly 3.3.0.1074. See the [Beta notes](docs/release-notes/v1.10.0.0.md) for the build under review.
+
 1. Close N.I.N.A. and extract the ZIP directly into
    `%LOCALAPPDATA%\NINA\Plugins\3.0.0\Unphased Nights\`.
 2. Check that `UnphasedNina.dll` sits directly inside that folder, then reopen N.I.N.A.
@@ -22,10 +24,7 @@ Requires N.I.N.A. **3.2.0.9001 or newer**. This beta is available as a manual in
 
 <img src="assets/pillars/lunar-phases.svg" width="64" height="64" alt="A crescent Moon with its trajectory across the horizon">
 
-Explore the altitude curves and phases of the Moon, Mercury and Venus on the selected night.
-Identify dark imaging windows when the Moon is below the horizon.
-Use Lunar Atlas to examine the visible lunar surface at its calculated phase, with photorealistic
-surface detail and high-definition dynamic terrain shadows.
+Explore the dynamic phases of the Moon, Mercury and Venus alongside their altitude curves. Check when the Moon, planets and deep-sky targets clear your horizon and find moonless imaging windows. In the Orrery, follow the moons of Jupiter and Saturn as their shadows cross each planet. Choose View from Earth to zoom in and see how a disc or crescent tilts relative to your horizon. Import optional image packs for more surface detail from space agency maps.
 
 *Understand the Moon and inner planets.*
 
