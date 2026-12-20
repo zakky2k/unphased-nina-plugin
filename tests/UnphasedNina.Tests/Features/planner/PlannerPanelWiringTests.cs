@@ -54,6 +54,25 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 var intro = (Border)root.FindName("StartupIntro");
                 var close = (Button)root.FindName("DismissStartupIntro");
                 Assert.That(intro.IsVisible, Is.True);
+                var body = Only<ScrollViewer>(intro);
+                var reminder = ((StackPanel)body.Content).Children.OfType<TextBlock>().Last();
+                foreach (var width in new[] { 490, 640, 970, 2000 }) {
+                    host.Width = width;
+                    host.Height = 400;
+                    host.UpdateLayout();
+                    Assert.That(body.ComputedVerticalScrollBarVisibility, Is.EqualTo(Visibility.Collapsed), $"Width {width}");
+                    Assert.That(body.ScrollableHeight, Is.Zero, $"Width {width}");
+                    Assert.That(reminder.ActualHeight, Is.Positive);
+                    Assert.That(reminder.TranslatePoint(new Point(0, reminder.ActualHeight), body).Y,
+                        Is.LessThanOrEqualTo(body.ActualHeight + 1), $"Final line at width {width}");
+                    Assert.That(intro.ActualWidth, Is.LessThanOrEqualTo(root.ActualWidth));
+                }
+                // If the dock itself is shorter than the message, keep the text and Close reachable.
+                host.Width = 490;
+                host.Height = 160;
+                host.UpdateLayout();
+                Assert.That(body.ScrollableHeight, Is.Positive);
+                Assert.That(close.IsVisible, Is.True);
                 close.Command.Execute(null);
                 Assert.That(intro.Visibility, Is.EqualTo(Visibility.Collapsed));
                 settings.ShowStartupMessages = true;

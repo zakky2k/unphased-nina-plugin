@@ -1244,7 +1244,7 @@
                 <planner:OrreryView x:Name="Orrery" Atlas="{Binding ElementName=AtlasView}"/>
             </DockPanel>
          </planner:ControlGroupDock>
-        <Border x:Name="StartupIntro" Panel.ZIndex="1" Margin="10" Padding="12" MaxWidth="490"
+        <Border x:Name="StartupIntro" Panel.ZIndex="1" Margin="10" Padding="12" MaxWidth="600"
                 VerticalAlignment="Center" CornerRadius="4" BorderThickness="1"
                 planner:PlannerViewGlue.NightPalette="{Binding Planner.Scheme}"
                 Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource SecondaryBrush}"
@@ -1262,12 +1262,12 @@
                     <TextBlock VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"
                                Foreground="{DynamicResource PluginText}" Text="Getting started with Unphased Nights"/>
                 </DockPanel>
-                <ScrollViewer Grid.Row="1" MaxHeight="144" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel TextElement.Foreground="{DynamicResource PluginText}">
                         <TextBlock Margin="0,0,0,8" TextWrapping="Wrap" FontStyle="Italic"
                                    Text="Find the right time for your target, even when your target is the Moon."/>
                         <TextBlock TextWrapping="Wrap">
-                            <Run FontWeight="SemiBold" Text="Choose a view. "/><Run Text="Use Night Planner to plan an observing session or Atlas to explore the available planetary maps."/>
+                            <Run FontWeight="SemiBold" Text="Choose a view. "/><Run Text="Use the Night Planner dropdown to switch between planning an observing session and exploring the Solar System in the Orrery. Open the Atlas dropdown to choose a planet or moon."/>
                         </TextBlock>
                         <TextBlock Margin="0,5,0,0" TextWrapping="Wrap">
                             <Run FontWeight="SemiBold" Text="Open the tools. "/><Run Text="Click the arrow beside a group title to show or hide its options."/>
