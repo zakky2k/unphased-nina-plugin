@@ -13,6 +13,7 @@ sealed partial class Gpu : IDisposable {
     [DllImport(Lib)] static extern nint openD2(int backend, int lowPower, string globe, string ship, StringBuilder name);
     [DllImport(Lib)] static extern void closeD2(nint ctx);
     [DllImport(Lib)] static extern nint uploadD2(nint ctx, int w, int h, byte[] rgba);
+    [DllImport(Lib, EntryPoint="uploadD2")] static extern nint UploadView(nint ctx, int w, int h, nint rgba);
     [DllImport(Lib)] static extern void releaseD2(nint view);
     [DllImport(Lib)] static extern nint meshD2(nint ctx, int kind, nint tex, nint normal, int count, float[]? data);
     [DllImport(Lib)] static extern void freeD2(nint mesh);
@@ -20,6 +21,9 @@ sealed partial class Gpu : IDisposable {
     [DllImport(Lib)] static extern void drawD2(nint ctx, nint mesh, float[] parameters);
     [DllImport(Lib)] static extern int readD2(nint ctx, int size, [Out] byte[] pixels);
 
+    readonly bool directUpload = Environment.GetEnvironmentVariable("ORRERY_DIRECT_UPLOAD") == "1";
+    readonly bool reuse = Environment.GetEnvironmentVariable("ORRERY_REUSE_PIXELS") == "1";
+    byte[] readPixels = [], averaged = [];
     readonly nint ctx;
     readonly Drawing draw;
     readonly byte[] assets;
@@ -50,9 +54,13 @@ sealed partial class Gpu : IDisposable {
     public void Register(V8ScriptEngine js) {
         js.Script.sphere = new Action<int,int,int,string>(Sphere);
         js.Script.texture = new Action<int,int,int,IArrayBufferView>((key,w,h,buf) => {
-            var tex = Upload(w,h,buf.GetBytes());
-            globes.Add(key,Mesh(0,tex,0,3,null));
-            releaseD2(tex);
+            if(w<=0 || h<=0 || buf.Size!=checked((ulong)w*(ulong)h*4)) throw new InvalidDataException();
+            // The queue copies the source during WriteTexture. Never retain a pointer into V8.
+            var tex = directUpload
+                ? buf.InvokeWithDirectAccess(ptr => UploadView(ctx,w,h,ptr))
+                : Upload(w,h,buf.GetBytes());
+            try { globes.Add(key,Mesh(0,tex,0,3,null)); }
+            finally { releaseD2(tex); }
         });
         js.Script.forget = new Action<int>(key => { if (globes.Remove(key,out var m)) freeD2(m); });
         js.Script.ship = new Action<int,string,int,string>(Ship);
@@ -106,14 +114,19 @@ sealed partial class Gpu : IDisposable {
         }
         Read(tile,size,factor);
     }
+    byte[] Scratch(ref byte[] cached,int length) {
+        if(!reuse) return new byte[length];
+        if(cached.Length!=length) cached=new byte[length];
+        return cached;
+    }
     void Read(int tile,int size,int factor) {
         int width=size*factor;
-        var pixels=new byte[width*width*4];
+        var pixels=Scratch(ref readPixels,width*width*4);
         var start=Stopwatch.GetTimestamp();
         if(readD2(ctx,width,pixels)==0) throw new InvalidOperationException("D2 readback failed");
         Timings.Read(start);
         if(factor==1) { draw.Put(tile,size,size,pixels); return; }
-        var small=new byte[size*size*4];
+        var small=Scratch(ref averaged,size*size*4);
         for(int y=0;y<size;y++)
             for(int x=0;x<size;x++)
                 for(int c=0;c<4;c++) {
