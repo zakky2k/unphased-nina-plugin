@@ -1,5 +1,17 @@
 # Unphased Nights verification
 
+## 1.10.0.0 Beta host checks
+
+Requires N.I.N.A. 3.2.0.9001 or later. Tested successfully on stable 3.2.0.9001, HF1 RC2 (3.2.1.3002-rc) and nightly 3.3.0.1074.
+
+| Host | Development build checks |
+| --- | --- |
+| Stable 3.2.0.9001 | Planner and Lunar Atlas loaded. In Windows Sandbox on the stable build, the Orrery appeared after resizing the N.I.N.A. window. |
+| HF1 RC2 (3.2.1.3002-rc) | Orrery rendered on first open, after returning from Atlas and after resizing. |
+| Nightly 3.3.0.1074 | Orrery opened on two Windows hosts without Hocus Focus after the assembly resolution fix. |
+
+These observations apply to development builds. Repeat the checks with the packaged release candidate.
+
 Unphased Nights provides its own dock in N.I.N.A.'s Imaging tab. Night Planner can compare observing windows and multiple altitude curves, including a target selected in the Framing Assistant. Lunar Atlas draws a time-dependent, observer-specific Moon globe from local data. The plugin reads the active profile and framing target. Equipment and sequence operations remain with N.I.N.A.
 
 ## Atlas header and cache import

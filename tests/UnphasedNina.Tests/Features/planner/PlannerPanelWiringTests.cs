@@ -311,7 +311,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             timeInput.GetBindingExpression(TextBox.TextProperty).UpdateSource();
             Assert.That(panel.AtlasInstant, Is.EqualTo(new DateTimeOffset(2026, 1, 26, 6, 0, 0, TimeSpan.Zero)));
             panel.ScrubForwardCommand.Execute(null);
-            Assert.That(Group(root, "TIME SCRUB").Status, Is.EqualTo("UTC: 07:00"));
+            Assert.That(Group(root, "Time / Scrub").Status, Is.EqualTo("UTC: 07:00"));
             var beforeNow = DateTimeOffset.UtcNow;
             now.Command.Execute(null);
             Assert.That(panel.AtlasInstant, Is.InRange(beforeNow, DateTimeOffset.UtcNow));
@@ -489,7 +489,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Visual<CheckBox>(atlas.OptionsGroup)
                 .Single(toggle => AutomationProperties.GetName(toggle) == "Full-resolution shadows").IsChecked = false;
             Assert.That(panel.AtlasFullShadowResolution, Is.False);
-            var zoom = Group(root, "ZOOM");
+            var zoom = Group(root, "Zoom");
             Assert.That(zoom.Status, Is.EqualTo(panel.AtlasZoomLabel));
             Visual<Button>(zoom).Single(b => ContentOf(b) == "Fit").Command.Execute(null);
             Assert.That(atlas.DiskScale.ScaleX, Is.EqualTo(1));
@@ -564,7 +564,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             SavePage(screen, "planner-screen.png");
 
             panel.ShowAtlasCommand.Execute(null);
-            OpenGroups(root, "LUNAR CONSOLE");
+            OpenGroups(root, "Lunar Console");
             var consoleActions = (StackPanel)atlasPrint.Parent;
             Assert.That(AutomationProperties.GetName((Button)consoleActions.Children[1]), Is.EqualTo("Copy console text"));
             var instant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
@@ -708,8 +708,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var chart = Only<NightChartControl>(root);
             var atlas = Only<LunarAtlasView>(root);
             panel.ShowAtlasCommand.Execute(null);
+            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
+            SelectDisplayMode(atlas, "Atlas");
             panel.AtlasInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
-            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0 && atlas.Map.ShadowMask != null, atlas);
+            WaitForAtlas(() => atlas.Surface.Source == null && atlas.CapturePrintJob() != null &&
+                panel.AtlasConsoleRa.Length > 0 && atlas.Map.ShadowMask != null, atlas);
             // Zoomed in, the printed crop is the whole viewport, which is the case where labels that are
             // fine on screen come out too small on paper.
             panel.SetAtlasZoom(3);
@@ -1079,9 +1082,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var root = Panel(panel);
             var atlas = Only<LunarAtlasView>(root);
             panel.ShowAtlasCommand.Execute(null);
-            OpenGroups(root, "ZOOM");
+            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
+            SelectDisplayMode(atlas, "Atlas");
+            OpenGroups(root, "Zoom");
             panel.AtlasInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
-            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0 && atlas.Map.Targets.Count(mark => !mark.Label.IsEmpty) > 20, atlas);
+            WaitForAtlas(() => atlas.Surface.Source == null && atlas.CapturePrintJob() != null &&
+                panel.AtlasConsoleRa.Length > 0 && atlas.Map.Targets.Count(mark => !mark.Label.IsEmpty) > 20, atlas);
 
             // The state that prompted the button: deep in, printing a patch smaller than the disc. That
             // patch is measured in the map's own units, where the disc runs from -1 to 1, so whether the
@@ -1283,13 +1289,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             });
         }
 
-        private static void WaitForAtlas(Func<bool> condition, LunarAtlasView atlas) {
+        private static void WaitForAtlas(Func<bool> condition, LunarAtlasView atlas, int timeoutSeconds = 8,
+            [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(condition))] string expected = null) {
             var timer = Stopwatch.StartNew();
-            while (!condition() && timer.Elapsed < TimeSpan.FromSeconds(8)) {
+            while (!condition() && timer.Elapsed < TimeSpan.FromSeconds(timeoutSeconds)) {
                 atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                 Thread.Sleep(10);
             }
-            Assert.That(condition(), Is.True, atlas.Status.Text);
+            Assert.That(condition(), Is.True, $"Waited {timer.Elapsed.TotalSeconds:F1}s for {expected}. Status: {atlas.Status.Text}");
         }
 
         [TestCase(false, Explicit = true)]
@@ -1415,6 +1422,21 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
+        public void MoonWithoutImageryStartsInEarthFacingAtlas() {
+            LunarAtlasAssets.FolderPath = Path.Combine(TestEnvironment.Root, "no-moon-" + Guid.NewGuid().ToString("N"));
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            settings.SiteLatOverride = "50.0755";
+            settings.SiteLonOverride = "14.4378";
+            var atlas = Only<LunarAtlasView>(Panel(panel));
+            panel.ShowAtlasCommand.Execute(null);
+            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
+            Assert.That(((TextBlock)atlas.DisplayMode.Content).Text, Is.EqualTo("View from Earth · Atlas ▾"));
+            Assert.That(atlas.Surface.Source, Is.Null);
+        }
+
+        [Test]
         public void GlobeViewIsOptInAndFitRestoresTheEarthFacingView() {
             PluginSettings.Shared?.Dispose();
             var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
@@ -1427,6 +1449,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             panel.AtlasInstant = instant;
             atlas.ShadowLevel.Value = .7;
             WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
+            Assert.That(((TextBlock)atlas.DisplayMode.Content).Text, Is.EqualTo("View from Earth · Photo ▾"));
+            WaitForAtlas(() => atlas.Surface.Source != null, atlas);
+            SelectDisplayMode(atlas, "Atlas");
+            WaitForAtlas(() => atlas.Surface.Source == null && atlas.CapturePrintJob() != null, atlas);
             Assert.That(atlas.Surface.Source, Is.Null);
             string phase = panel.AtlasConsolePhase;
 
@@ -1490,7 +1516,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var root = Panel(panel);
             var atlas = Only<LunarAtlasView>(root);
             panel.ShowAtlasCommand.Execute(null);
-            OpenGroups(root, "DATE", "ZOOM", "TIME SCRUB", "DISPLAY PALETTE", "ATLAS COLOURS", "LUNAR CONSOLE", "OPTIONS");
+            WaitForAtlas(() => panel.AtlasConsoleRa.Length > 0, atlas);
+            SelectDisplayMode(atlas, "Atlas");
+            OpenGroups(root, "Date", "Zoom", "Time / Scrub", "Display Palette", "ATLAS COLOURS", "Lunar Console", "Display Options");
             // The opening frame can already have populated RA. Only a full frame updates the console.
             var scrubInstant = new DateTimeOffset(2026, 1, 31, 18, 0, 0, TimeSpan.Zero);
             DateTimeOffset? consoleInstant = null;
@@ -1514,7 +1542,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 "the scrub instant sits inside the full-moon name bin, the day before the fixtures' full moon");
             Assert.That(panel.AtlasConsoleTarget, Is.EqualTo("Click atlas to select"),
                 "the console prompts before the disc is clicked instead of sitting empty");
-            var console = Group(root, "LUNAR CONSOLE");
+            var console = Group(root, "Lunar Console");
             Assert.That(console.IsVisible, Is.True, "the console opens with the atlas tab");
             // Every console string is a read-only text box so it can be selected and copied,
             // including the captions and the four RA/Dec/Alt/Az labels.
@@ -1586,7 +1614,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                     Is.GreaterThan(phaseBox.TranslatePoint(new Point(phaseBox.ActualWidth, 0), root).X),
                     "and it is parked right after the PHASE box, not down by the toggles");
                 Assert.That(Visual<TextBox>(consoleStatus).Single().Foreground,
-                    Is.EqualTo(Visual<TextBox>(StatusBox(Group(root, "DATE"))).Single().Foreground),
+                    Is.EqualTo(Visual<TextBox>(StatusBox(Group(root, "Date"))).Single().Foreground),
                     "and the cursor text wears the same status red as every other group");
                 Assert.That(Visual<TextBox>(consoleStatus).Single().Focusable, Is.True,
                     "the cursor readout can be clicked into and copied like the console figures");
@@ -2360,7 +2388,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             ChooseViewMode(root, "Lunar Atlas");
             var paletteBinding = BindingOperations.GetBinding(palette, ControlGroup.IsExpandedProperty);
             var seatBinding = BindingOperations.GetBinding(seat, ControlGroup.IsExpandedProperty);
-            OpenGroups(root, "DISPLAY PALETTE", "ATLAS COLOURS");
+            OpenGroups(root, "Display Palette", "ATLAS COLOURS");
             var reset = (Button)seat.StatusAction;
             var pickers = Visual<Button>(seat).Where(button => button != reset).ToList();
             Assert.Multiple(() => {
@@ -2487,9 +2515,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             panel.ShowAtlasCommand.Execute(null);
             host.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
             var groups = new[] {
-                ("DATE", "DATE"), ("ZOOM", "ZOOM"), ("TIME SCRUB", "TIME"),
-                ("DISPLAY PALETTE", "PALETTE"), ("ATLAS COLOURS", "COLOURS"), ("LUNAR CONSOLE", "CONSOLE"),
-                ("OPTIONS", "ATLAS_OPTIONS"),
+                ("Date", "DATE"), ("Zoom", "ZOOM"), ("Time / Scrub", "TIME"),
+                ("Display Palette", "PALETTE"), ("ATLAS COLOURS", "COLOURS"), ("Lunar Console", "CONSOLE"),
+                ("Display Options", "ATLAS_OPTIONS"),
             }.Select(pair => (Cluster: Group(root, pair.Item1), Key: pair.Item2)).ToList();
 
             foreach (var (cluster, key) in groups) {
@@ -2525,7 +2553,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             foreach (var (_, key) in groups.Where(group => group.Key != "ZOOM"))
                 settings.Groups[key] = false;
             host.UpdateLayout();
-            var zoomButtons = Visual<Button>(Group(root, "ZOOM")).ToList();
+            var zoomButtons = Visual<Button>(Group(root, "Zoom")).ToList();
             Assert.That(zoomButtons, Has.Count.EqualTo(3));
             foreach (var button in zoomButtons) {
                 var label = (TextBlock)button.Content;
@@ -2536,19 +2564,23 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             host.UpdateLayout();
             var strip = (WrapPanel)root.FindName("HeaderGroups");
             double firstRowWidth = strip.Children.OfType<FrameworkElement>().Where(child => child.IsVisible)
-                .Take(5).Sum(child => child.DesiredSize.Width);
+                .Take(4).Sum(child => child.DesiredSize.Width);
             host.Width = host.ActualWidth - strip.ActualWidth + firstRowWidth + 4;
             host.UpdateLayout();
-            var console = Group(root, "LUNAR CONSOLE");
-            var options = Group(root, "OPTIONS");
+            var console = Group(root, "Lunar Console");
+            var options = Group(root, "Display Options");
             var consolePosition = console.TranslatePoint(new Point(), strip);
             var optionsPosition = options.TranslatePoint(new Point(), strip);
             Assert.That(optionsPosition.Y, Is.EqualTo(consolePosition.Y).Within(0.5),
                 "collapsed Options joins the Console on the same row at a compact dock width");
             Assert.That(optionsPosition.X, Is.GreaterThan(consolePosition.X));
 
+            // Exercise the compact scroll limit independently of translated caption widths.
+            host.Width = 480;
+            host.UpdateLayout();
             Chevron(options).IsChecked = true;
             host.UpdateLayout();
+            Assert.That(PlannerViewGlue.GetIsCompactDock(options), Is.True);
             Assert.That(settings.Groups.ATLAS_OPTIONS, Is.True, "an explicit expansion works in the compact dock");
             var compactAtlas = Only<LunarAtlasView>(root);
             Assert.That(compactAtlas.SliderBox.Visibility, Is.EqualTo(Visibility.Collapsed));

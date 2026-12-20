@@ -337,7 +337,7 @@ public partial class LunarAtlasView {
                 menu.Items.Add(entry);
             }
         } else {
-            menu.Items.Add(CacheMapRow(cache?.Label ?? "Mars · shaded sphere", "Import a Mars ZIP to change the offline cache."));
+            menu.Items.Add(CacheMapRow(marsRenderer?.MapLabel ?? "Mars · loading…", "Import a Mars ZIP to change the offline cache."));
             foreach (var group in (cache?.Layers.Values ?? []).GroupBy(l => l.Catalogue)) {
                 string name = group.Key switch {
                     "mars-viking" => "Viking colour", "mars-mola" => "MOLA elevation", "mars-ctx-jezero" => "CTX detail",

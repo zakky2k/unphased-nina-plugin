@@ -271,7 +271,7 @@
                 </StackPanel>
                 <!-- Each group's expansion rides on the persisted per-group state; a group nobody
                      has toggled yet opens expanded on a >=1080 display and collapsed below it. -->
-                <planner:ControlGroup Header="DATE" planner:ControlGroupDock.GroupKey="DATE" Margin="0,0,12,6" ToolTip="{Binding Planner.SiteDetails}"
+                <planner:ControlGroup Header="{Binding DateGroupTitle}" planner:ControlGroupDock.GroupKey="DATE" Margin="0,0,12,6" ToolTip="{Binding Planner.SiteDetails}"
                                       IsExpanded="{Binding AtlasSettings.Groups.DATE, Mode=TwoWay}">
                     <planner:ControlGroup.Style>
                         <Style TargetType="planner:ControlGroup" BasedOn="{StaticResource HeaderControlGroupStyle}">
@@ -333,7 +333,7 @@
                     </Grid>
                 </planner:ControlGroup>
 
-                <planner:ControlGroup Header="ZOOM" planner:ControlGroupDock.GroupKey="ZOOM" Margin="0,0,12,6"
+                <planner:ControlGroup Header="{Binding ZoomGroupTitle}" planner:ControlGroupDock.GroupKey="ZOOM" Margin="0,0,12,6"
                                       ToolTip="Change the number of nights shown in Planner or the magnification in Atlas."
                                       IsExpanded="{Binding AtlasSettings.Groups.ZOOM, Mode=TwoWay}">
                     <planner:ControlGroup.Style>
@@ -386,7 +386,7 @@
                     </StackPanel>
                 </planner:ControlGroup>
 
-                <planner:ControlGroup Header="TIME SCRUB" planner:ControlGroupDock.GroupKey="TIME" Margin="0,0,12,6"
+                <planner:ControlGroup Header="{Binding TimeGroupTitle}" planner:ControlGroupDock.GroupKey="TIME" Margin="0,0,12,6"
                                       ToolTip="Step time or enter a UTC time in the active view."
                                       IsExpanded="{Binding AtlasSettings.Groups.TIME, Mode=TwoWay}">
                     <planner:ControlGroup.Style>
@@ -549,7 +549,7 @@
                      UniformGrid makes the other two match. The outline Border pads nothing and
                      owns 1 DIP, so the content row is 34 DIP - the reference band every other
                      cluster's buttons and status box are level with. -->
-                <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="DISPLAY PALETTE" Margin="0,0,12,6"
+                <planner:ControlGroup Style="{StaticResource HeaderControlGroupStyle}" Header="{Binding PaletteGroupTitle}" Margin="0,0,12,6"
                                       planner:ControlGroupDock.GroupKey="PALETTE"
                                       ToolTip="Choose how the chart is coloured. Atlas also has separate map colour controls here."
                                       IsExpanded="{Binding AtlasSettings.Groups.PALETTE, Mode=TwoWay}"

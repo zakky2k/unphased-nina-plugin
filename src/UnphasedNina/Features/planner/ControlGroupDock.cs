@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -80,6 +81,8 @@ namespace Zakfo.Unphased.Features.planner {
             }
             LimitDockSizes();
             if (DataContext is not PlannerDockableVM model) return;
+            PropertyChangedEventManager.AddHandler(model, OnViewChanged, nameof(PlannerDockableVM.IsAtlasActive));
+            ApplyDefaultOrder(model);
             var placed = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (side, dock) in docks) {
                 if (!model.AtlasSettings.GroupDocks.TryGetValue(side.ToString(), out var order)) continue;
@@ -99,6 +102,20 @@ namespace Zakfo.Unphased.Features.planner {
                     }
                 }
             }
+        }
+
+        private void OnViewChanged(object sender, PropertyChangedEventArgs args) =>
+            ApplyDefaultOrder((PlannerDockableVM)sender);
+
+        private void ApplyDefaultOrder(PlannerDockableVM model) {
+            // Moving a title saves the whole layout. Never reorder user placements.
+            if (model.AtlasSettings.GroupDocks.Count != 0 || !docks.TryGetValue(DockPosition.Top, out var dock)) return;
+            var panel = dock.Groups;
+            string[] order = model.IsAtlasActive
+                ? ["DATE", "TIME", "ZOOM", "CONSOLE", "ATLAS_OPTIONS", "PALETTE"]
+                : ["DATE", "ZOOM", "TIME", "PALETTE", "CONSOLE", "ATLAS_OPTIONS"];
+            int index = panel.Children.IndexOf(groups["DATE"]);
+            foreach (var key in order) Place(groups[key], panel, index++);
         }
 
         private void Register(FrameworkElement element) {

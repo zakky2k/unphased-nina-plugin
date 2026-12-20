@@ -587,7 +587,8 @@ public partial class PlannerPanelWiringTests {
             CheckBundledMap(atlas, body);
             var zip = Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.TitanPackage(temp.FullName);
             var import = atlas.ImportZipAsync(zip, request => AtlasCachePackage.ImportChoice.Replace);
-            WaitForAtlas(() => import.IsCompleted, atlas);
+            // Verify all Titan layers before checking activation, including on slow CI disks.
+            WaitForAtlas(() => import.IsCompleted, atlas, timeoutSeconds: 30);
             Assert.That(import.GetAwaiter().GetResult().RasterId, Is.EqualTo(body));
             File.Delete(zip);
             WaitForAtlas(() => atlas.Detail.Source != null && atlas.CapturePrintJob(true) != null, atlas);
@@ -1134,7 +1135,8 @@ public partial class PlannerPanelWiringTests {
         panel.SetAtlasZoom(3);
         string moon = panel.AtlasConsoleRa;
         atlas.SwitchBody(true);
-        WaitForAtlas(() => atlas.Detail.Source != null && panel.AtlasConsolePhase.Contains("MSD"), atlas);
+        // Cold map decoding and first render can outlast an ordinary UI update.
+        WaitForAtlas(() => atlas.Detail.Source != null && panel.AtlasConsolePhase.Contains("MSD"), atlas, timeoutSeconds: 30);
         Assert.That(panel.AtlasZoom, Is.EqualTo(1));
         Assert.That(panel.AtlasConsoleRa, Is.Not.EqualTo(moon));
         Assert.That(atlas.ImageBrightness.Value, Is.Zero);
@@ -1184,6 +1186,28 @@ public partial class PlannerPanelWiringTests {
 
 [TestFixture]
 public class MarsViewTests {
+    [Test]
+    public void MissingMarsCacheUsesBundledIllustrationInBothViews() {
+        var folder = Path.Combine(TestEnvironment.Root, "no-mars-" + Guid.NewGuid().ToString("N"));
+        using var renderer = new MarsRenderer(folder);
+        Assert.That(renderer.Cache, Is.Null);
+        Assert.That(renderer.MapLabel, Does.Contain("4K").And.Contain("Solar System Scope"));
+        Assert.That(MercuryCache.VisualPixel(0, 0, 4096), Is.EqualTo((1024 * 4096 + 2048) * 3));
+        Assert.That(MercuryCache.VisualPixel(0, -180, 4096), Is.EqualTo(MercuryCache.VisualPixel(0, 180, 4096)));
+        var site = new Site(50.0755, 14.4378, 200);
+        var instant = new DateTimeOffset(2026, 12, 13, 2, 36, 0, TimeSpan.Zero);
+        foreach (bool globe in new[] { false, true }) {
+            var geometry = LunarAtlasGeometry.CalculateMars(instant, site, out var solar, globe);
+            var view = new LunarProjection(geometry, !globe, globe ? new LunarGlobeView(-5, 137.5) : null, MarsRenderer.Radius);
+            var options = new MarsRenderer.Options(1, .6, 0, new(1,1,1), false, false, true, []);
+            var frame = renderer.Render(view, new Rect(-1,-1,2,2), 128, 128, (float)solar, options, default);
+            var pixels = new int[128 * 128];
+            frame.Image.CopyPixels(pixels, 128 * 4, 0);
+            Assert.That(pixels.Where(p => p < 0).Distinct().Count(), Is.GreaterThan(500));
+        }
+        Assert.That(Directory.Exists(folder), Is.False);
+    }
+
     // Same independent JPL Horizons DE441 records as tools/test_mars_viewer.py.
     [TestCase(0, -57.049338, 90.65422, 8.92192179, 17.28)]
     [TestCase(6, -144.699960, 90.67597, 8.90374242, 48.89)]

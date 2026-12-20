@@ -279,8 +279,13 @@ namespace Zakfo.Unphased.Features.planner {
             RaisePropertyChanged(nameof(AtlasTimeControls));
             RaisePropertyChanged(nameof(AtlasSkyControls));
         }
-        public string AtlasTitle => Zakfo.Unphased.Core.AtlasBodies.All[mercurySelected ? rasterId : marsSelected ? "mars" : "lunar"].Title;
-        public string AtlasConsoleTitle => mercurySelected ? RasterName.ToUpperInvariant() + " CONSOLE" : marsSelected ? "MARS CONSOLE" : "LUNAR CONSOLE";
+        private Zakfo.Unphased.Core.AtlasBody SelectedBody => Zakfo.Unphased.Core.AtlasBodies.All[mercurySelected ? rasterId : marsSelected ? "mars" : "lunar"];
+        public string AtlasTitle => SelectedBody.Title;
+        public string DateGroupTitle => IsAtlasActive ? "Date" : "DATE";
+        public string TimeGroupTitle => IsAtlasActive ? "Time / Scrub" : "TIME SCRUB";
+        public string ZoomGroupTitle => IsAtlasActive ? "Zoom" : "ZOOM";
+        public string PaletteGroupTitle => IsAtlasActive ? "Display Palette" : "DISPLAY PALETTE";
+        public string AtlasConsoleTitle => SelectedBody.Name + " Console";
         internal void SelectAtlasBody(bool mars, bool mercury, string raster = "mercury") {
             rasterId = raster;
             mercurySelected = mercury;
@@ -349,6 +354,10 @@ namespace Zakfo.Unphased.Features.planner {
             }
             isAtlasActive = active;
             RaisePropertyChanged(nameof(IsAtlasActive));
+            RaisePropertyChanged(nameof(DateGroupTitle));
+            RaisePropertyChanged(nameof(TimeGroupTitle));
+            RaisePropertyChanged(nameof(ZoomGroupTitle));
+            RaisePropertyChanged(nameof(PaletteGroupTitle));
             RaisePropertyChanged(nameof(IsPlannerActive));
             RaisePropertyChanged(nameof(IsPlannerMode));
             RaisePropertyChanged(nameof(UsesUtc));

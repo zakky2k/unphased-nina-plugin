@@ -146,13 +146,13 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             planner.ShowWindow(Enumerable.Range(0, 7).Select(day =>
                 calculator.Compute(NightFrame.NoonForMorning(morning.AddDays(day), zone))).ToArray());
             CaptureMidnight(panel, root, zone, calculator, trace);
-            OpenGroups(root, "DISPLAY PALETTE");
+            OpenGroups(root, "Display Palette");
             Settle();
-            Assert.That(panel.AtlasConsoleTitle, Is.EqualTo("LUNAR CONSOLE"));
+            Assert.That(panel.AtlasConsoleTitle, Is.EqualTo("Lunar Console"));
             groups["moon"] = ObserveToolGroups();
             atlas.SwitchBody(true);
             Settle();
-            Assert.That(panel.AtlasConsoleTitle, Is.EqualTo("MARS CONSOLE"));
+            Assert.That(panel.AtlasConsoleTitle, Is.EqualTo("Mars Console"));
             groups["mars"] = ObserveToolGroups();
             if (Environment.GetEnvironmentVariable("UNPHASED_PLANNER_CONTROLS_OUTPUT") is { Length: > 0 } path) {
                 Assert.That(Path.IsPathFullyQualified(path), Is.True, "Planner controls output requires an absolute path.");
@@ -522,6 +522,36 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             trace["viewerAfterApply"] = Utc(panel.AtlasInstant);
         }
 
+        [Test]
+        public void AtlasHeaderFollowsTargetAndRestoresPlannerOrder() {
+            var model = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = model.AtlasSettings;
+            var root = Panel(model);
+            var strip = (Panel)root.FindName("HeaderGroups");
+            string[] Order() => strip.Children.OfType<FrameworkElement>()
+                .Select(ControlGroupDock.GetGroupKey).Where(k => k != null).Take(6).ToArray();
+            var planner = Order();
+            model.ShowAtlasCommand.Execute(null);
+            foreach (var width in new[] { 640, 970, 2000 }) {
+                host.Width = width;
+                host.UpdateLayout();
+                Assert.That(Order(), Is.EqualTo(new[] { "DATE", "TIME", "ZOOM", "CONSOLE", "ATLAS_OPTIONS", "PALETTE" }));
+                foreach (var title in new[] { "Date", "Time / Scrub", "Zoom", "Lunar Console", "Display Options", "Display Palette" })
+                    Assert.That(Group(root, title), Is.Not.Null);
+            }
+            var console = Group(root, "Lunar Console");
+            foreach (var id in AtlasBodies.All.Keys) {
+                model.SelectAtlasBody(id == "mars", id != "lunar" && id != "mars", id);
+                string body = id == "lunar" ? "Lunar" : AtlasBodies.All[id].Name;
+                host.UpdateLayout();
+                Assert.That(console.Header, Is.EqualTo(body + " Console"));
+            }
+            model.ShowPlannerCommand.Execute(null);
+            host.UpdateLayout();
+            Assert.That(Order(), Is.EqualTo(planner));
+            Assert.That(Group(root, "TIME SCRUB"), Is.Not.Null);
+        }
+
         [TestCase("DATE", false)]
         [TestCase("OPTIONS", false)]
         [TestCase("DATE", true)]
@@ -540,7 +570,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             host.UpdateLayout();
             host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             var dock = Only<ControlGroupDock>(presenter);
-            var group = Group(dock, name);
+            var group = Group(dock, name == "DATE" ? "Date" : "Display Options");
             var title = (FrameworkElement)group.Template.FindName("PART_DockTitle", group);
             var hit = (UIElement)dock.InputHitTest(title.TranslatePoint(new Point(title.ActualWidth / 2, title.ActualHeight / 2), dock));
             Assert.That(hit == title || title.IsAncestorOf(hit), Is.True, "the visible title is the mouse target");
@@ -590,12 +620,12 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 var dock = (ControlGroupDock)root.FindName("PlannerView");
                 var mode = (FrameworkElement)root.FindName("ViewMode");
                 var atlas = Only<LunarAtlasView>(root);
-                var date = Group(root, "DATE");
-                var time = Group(root, "TIME SCRUB");
-                var zoom = Group(root, "ZOOM");
-                var palette = Group(root, "DISPLAY PALETTE");
-                var console = Group(root, "LUNAR CONSOLE");
-                OpenGroups(root, "DISPLAY PALETTE");
+                var date = Group(root, "Date");
+                var time = Group(root, "Time / Scrub");
+                var zoom = Group(root, "Zoom");
+                var palette = Group(root, "Display Palette");
+                var console = Group(root, "Lunar Console");
+                OpenGroups(root, "Display Palette");
                 var colours = Group(root, "ATLAS COLOURS");
                 foreach (var group in new[] { date, time, zoom, colours, console, atlas.Options }) group.IsExpanded = false;
                 host.UpdateLayout();
@@ -635,8 +665,8 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 var restored = Panel(reopened);
                 host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                 Assert.That(((Panel)restored.FindName("TopRightGroups")).Children[0], Is.SameAs(restored.FindName("AtlasOptionsSlot")));
-                Assert.That(((Panel)restored.FindName("LeftCenterGroups")).Children[0], Is.SameAs(Group(restored, "TIME SCRUB")));
-                Assert.That(((Panel)restored.FindName("RightBottomGroups")).Children[0], Is.SameAs(Group(restored, "LUNAR CONSOLE")));
+                Assert.That(((Panel)restored.FindName("LeftCenterGroups")).Children[0], Is.SameAs(Group(restored, "Time / Scrub")));
+                Assert.That(((Panel)restored.FindName("RightBottomGroups")).Children[0], Is.SameAs(Group(restored, "Lunar Console")));
 
                 Point Side(bool rightSide, double fraction) => new(rightSide ? dock.ActualWidth - 5 : 5, dock.ActualHeight * fraction);
                 void Move(ControlGroup group, string destination, Point cursor) {
@@ -810,7 +840,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(top.Children[0], Is.SameAs(root.FindName("ViewMode")));
 
             panel.ShowAtlasCommand.Execute(null);
-            OpenGroups(root, "DISPLAY PALETTE", "ATLAS COLOURS", "OPTIONS");
+            OpenGroups(root, "Display Palette", "ATLAS COLOURS", "Display Options");
             var colours = Group(root, "ATLAS COLOURS");
             Begin(colours);
             Preview(Right());
@@ -836,7 +866,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             Assert.That(((Panel)restored.FindName("LeftGroups")).Children[0], Is.SameAs(restored.FindName("AtlasOptionsSlot")));
             Assert.That(((Panel)restored.FindName("RightGroups")).Children[0], Is.SameAs(Group(restored, "ATLAS COLOURS")));
-            Assert.That(((Panel)restored.FindName("HeaderGroups")).Children[1], Is.SameAs(Group(restored, "ZOOM")));
+            Assert.That(((Panel)restored.FindName("HeaderGroups")).Children[1], Is.SameAs(Group(restored, "Zoom")));
         }
     }
 }

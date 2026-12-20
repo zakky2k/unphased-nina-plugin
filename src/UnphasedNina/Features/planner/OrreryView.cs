@@ -1,7 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 using System.IO;
-using System.Runtime.Loader;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -16,6 +15,7 @@ public sealed class OrreryView : ContentControl {
     private const string Page = "https://orrery.unphased.invalid/viewport.html";
     private readonly DispatcherTimer siteTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private WebView2CompositionControl browser;
+    private OrreryProjections projections;
     private string previousSite;
     private PlannerDockableVM owner;
     private void PaletteChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e) {
@@ -47,8 +47,14 @@ public sealed class OrreryView : ContentControl {
         previousSite = null;
         var old = browser;
         browser = null;
-        Content = null;
-        old?.Dispose();
+        var bindings = projections;
+        projections = null;
+        try {
+            Content = null;
+            old?.Dispose();
+        } finally {
+            bindings?.Dispose();
+        }
     }
 
     private void UpdateView() {
@@ -65,14 +71,8 @@ public sealed class OrreryView : ContentControl {
         if (!IsLoaded || !IsVisible || browser != null) return;
         WebView2CompositionControl current = null;
         try {
-            var assembly = typeof(OrreryView).Assembly;
-            var folder = Path.GetDirectoryName(assembly.Location);
-            // Load projections only on demand, in the plugin's own load context.
-            var context = AssemblyLoadContext.GetLoadContext(assembly);
-            foreach (var name in new[] { "WinRT.Runtime", "Microsoft.Windows.SDK.NET" }) {
-                if (!context.Assemblies.Any(item => item.GetName().Name == name))
-                    context.LoadFromAssemblyPath(Path.Combine(folder, name + ".dll"));
-            }
+            var folder = Path.GetDirectoryName(typeof(OrreryView).Assembly.Location);
+            projections = OrreryProjections.Connect(typeof(WebView2CompositionControl).Assembly, typeof(OrreryView).Assembly);
             current = new WebView2CompositionControl();
             browser = current;
             Content = current;

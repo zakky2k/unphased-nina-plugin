@@ -78,7 +78,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <UserControl.Tag>
-        <planner:ControlGroup x:Name="OptionsGroup" Header="OPTIONS" Status="{x:Null}"
+        <planner:ControlGroup x:Name="OptionsGroup" Header="Display Options" Status="{x:Null}"
                               ToolTip="Adjust the Atlas display, map sources, overlays, orientation, and lighting."
                               Style="{StaticResource ControlGroupStyle}" HorizontalAlignment="Left" Margin="0,0,0,6"
                               IsExpanded="{Binding AtlasSettings.Groups.ATLAS_OPTIONS, Mode=TwoWay}">

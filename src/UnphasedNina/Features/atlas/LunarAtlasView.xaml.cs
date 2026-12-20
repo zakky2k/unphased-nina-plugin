@@ -82,6 +82,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private const long MiB = 1L << 20;
 
         private bool photoMode;
+        private bool initialMoonModeSet;
         private bool clearGpuOnFrame;
         private bool IsPhoto => globe.HasValue ? globePhoto : photoMode;
         private bool GlobePreview => rotateDrag && movedDuringDrag && globe.HasValue;
@@ -166,6 +167,10 @@ namespace Zakfo.Unphased.Features.atlas {
             dock.AtlasSettings.PropertyChanged += OnSiteChanged;
             // The panel opens with the settings the observer last used.
             if (!mars && !mercury) {
+                if (!initialMoonModeSet) {
+                    initialMoonModeSet = true;
+                    SetDisplayMode(null, LunarAtlasAssets.HasPhotoCache);
+                }
                 FeatureDetail.Value = dock.AtlasSettings.AtlasOverlayDetail;
                 ShadowLevel.Value = dock.AtlasSettings.AtlasShadowIntensity;
                 ImageContrast.Value = dock.AtlasSettings.AtlasPhotoContrast;

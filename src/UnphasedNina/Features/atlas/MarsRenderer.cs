@@ -21,6 +21,10 @@ internal sealed class MarsRenderer : IDisposable {
     private const float Degrees = 180 / MathF.PI;
     private const float Grazing = .035f;
     internal MarsCache Cache { get; }
+    private const int VisualWidth = 4096;
+    private byte[] visual;
+    internal string MapLabel => Cache?.Label ?? (visual == null ? "Mars · shaded sphere" :
+        "Mars · 4K illustration · © Solar System Scope · solarsystemscope.com/textures · CC BY 4.0");
     private readonly Dictionary<string, Terrain> grids = new();
     private (string Adapter, Action<int, float[], int, int> Upload, Func<TerrainShadowRequest, uint[]> Render, IDisposable Device) gpu;
     private string gpuFailure;
@@ -28,7 +32,17 @@ internal sealed class MarsRenderer : IDisposable {
     private readonly Terrain[] uploads = new Terrain[2];
 
     internal MarsRenderer(string folder) {
-        if (File.Exists(Path.Combine(folder, MarsCache.ManifestName))) Cache = MarsCache.Open(folder);
+        if (File.Exists(Path.Combine(folder, MarsCache.ManifestName))) {
+            Cache = MarsCache.Open(folder);
+            return;
+        }
+        // Keep real caches and their layer switches authoritative. The bundled
+        // sampler reads immutable RGB pixels from the same JPEG as the Orrery.
+        try {
+            visual = MercuryCache.DecodeVisualMap("mars", VisualWidth);
+        } catch (Exception ex) when (MercuryCache.IsCacheError(ex) || ex is NotSupportedException or FormatException) {
+            NINA.Core.Utility.Logger.Error("Could not read the bundled Mars illustration.", ex);
+        }
     }
 
     private sealed class Terrain {
@@ -216,7 +230,11 @@ internal sealed class MarsRenderer : IDisposable {
                             (float)(crop.Y + (y + .5) * crop.Height / h), out var n, out _)) continue;
                     float lat = MathF.Asin(Math.Clamp(n.Z, -1, 1)) * Degrees, lon = MathF.Atan2(n.Y, n.X) * Degrees;
                     var basis = At(viking, lat, lon);
-                    Vector3 colour = basis.Alpha == 0 ? new(174, 98, 68) : new(basis.Red, basis.Green, basis.Blue);
+                    Vector3 colour;
+                    if (visual != null) {
+                        int pixel = MercuryCache.VisualPixel(lat, lon, VisualWidth);
+                        colour = new(visual[pixel], visual[pixel + 1], visual[pixel + 2]);
+                    } else colour = basis.Alpha == 0 ? new(174, 98, 68) : new(basis.Red, basis.Green, basis.Blue);
                     if (detailWeight > 0) {
                         var regional = At(hrsc, lat, lon);
                         if (regional.Alpha > 0) colour = Vector3.Lerp(colour, new(regional.Red, regional.Green, regional.Blue),
@@ -269,5 +287,6 @@ internal sealed class MarsRenderer : IDisposable {
     public void Dispose() {
         gpu.Device?.Dispose();
         Cache?.Dispose();
+        visual = null;
     }
 }

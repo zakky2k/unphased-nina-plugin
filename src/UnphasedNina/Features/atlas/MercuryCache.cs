@@ -203,16 +203,26 @@ internal sealed class MercuryCache : IDisposable {
             ObjectDisposedException.ThrowIf(disposed, this);
             if (visualMap != null) return visualMap;
             int width = Bundled ? manifest.Levels[0].Width : 2048;
-            using var stream = OpenVisualMap(manifest.Body, width);
-            var decoder = new System.Windows.Media.Imaging.JpegBitmapDecoder(stream,
-                System.Windows.Media.Imaging.BitmapCreateOptions.IgnoreColorProfile, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
-            var frame = decoder.Frames[0];
-            if (frame.PixelWidth != width || frame.PixelHeight != width / 2) throw Invalid("visual map grid");
-            var rgb = new System.Windows.Media.Imaging.FormatConvertedBitmap(frame, System.Windows.Media.PixelFormats.Rgb24, null, 0);
-            var pixels = new byte[width * frame.PixelHeight * 3];
-            rgb.CopyPixels(pixels, width * 3, 0);
-            return visualMap = pixels;
+            return visualMap = DecodeVisualMap(manifest.Body, width);
         }
+    }
+
+    internal static byte[] DecodeVisualMap(string body, int width) {
+        using var stream = OpenVisualMap(body, width);
+        var decoder = new System.Windows.Media.Imaging.JpegBitmapDecoder(stream,
+            System.Windows.Media.Imaging.BitmapCreateOptions.IgnoreColorProfile, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+        var frame = decoder.Frames[0];
+        if (frame.PixelWidth != width || frame.PixelHeight != width / 2) throw Invalid("visual map grid");
+        var rgb = new System.Windows.Media.Imaging.FormatConvertedBitmap(frame, System.Windows.Media.PixelFormats.Rgb24, null, 0);
+        var pixels = new byte[width * frame.PixelHeight * 3];
+        rgb.CopyPixels(pixels, width * 3, 0);
+        return pixels;
+    }
+
+    internal static int VisualPixel(double latitude, double longitude, int width) {
+        // Orrery globe.js places the prime meridian at horizontal centre.
+        var (u, v) = MercuryGrid.Cell(longitude + 180, latitude, width, width / 2);
+        return (v * width + u) * 3;
     }
 
     internal bool IceGiant => manifest.Body is "uranus" or "neptune";
@@ -637,10 +647,7 @@ internal sealed class MercuryCache : IDisposable {
 
         internal Sample Read(double latitude, double longitude) {
             if (owner.Bundled || band == "visual") {
-                // Orrery globe.js places the prime meridian at horizontal centre.
-                int width = owner.Bundled ? level.Width : 2048;
-                var (u, v) = MercuryGrid.Cell(longitude + 180, latitude, width, width / 2);
-                int pixel = (v * width + u) * 3;
+                int pixel = VisualPixel(latitude, longitude, owner.Bundled ? level.Width : 2048);
                 return new(photo[pixel], true, float.NaN, photo[pixel+1], photo[pixel+2]);
             }
             if (owner.Jupiter && !JupiterGrid.Covered(latitude)) return default;

@@ -48,6 +48,8 @@ public partial class PlannerPanelWiringTests {
             }
 
             dock.ShowAtlasCommand.Execute(null);
+            WaitForAtlas(() => dock.AtlasConsoleRa.Length > 0, atlas);
+            SelectDisplayMode(atlas, "Atlas");
             settings.AtlasGrid = true;
             settings.AtlasLabelSize = 4;
             settings.AtlasGpuPhoto = true;
