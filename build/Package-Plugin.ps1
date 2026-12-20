@@ -62,8 +62,8 @@ try {
         if ($baseBytes -gt (2112634 + 10500000)) {
             throw "Base plugin exceeds the Lunar Atlas package budget ($baseBytes > 12612634 bytes)."
         }
-        if ($orreryBytes -gt 25MB) {
-            throw "Orrery and WebView2 exceed the 25 MiB package budget ($orreryBytes bytes)."
+        if ($orreryBytes -gt 28MB) {
+            throw "Orrery and WebView2 exceed the 28 MiB package budget ($orreryBytes bytes)."
         }
         if ($AtlasCacheSetPath) { Add-AtlasPackageCache -Archive $archive -CacheSet $AtlasCacheSetPath }
         if ($MarsCacheZipPath) { Add-MarsPackageCache -Archive $archive -CacheZip $MarsCacheZipPath }

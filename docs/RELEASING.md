@@ -38,7 +38,7 @@ with `dotnet build src/UnphasedNina/UnphasedNina.csproj -c Release`.
 
 Before publishing, complete the [Actions review](ATLAS-RELEASING.md#github-actions-review).
 The compressed base plugin retains its 12,612,634 byte limit. The embedded
-Orrery and WebView2 have a separate 25 MiB allowance. Review their exact file
+Orrery and WebView2 have a separate 28 MiB allowance. Review their exact file
 list in `build/Orrery-Package.ps1` when updating assets or dependencies.
 Prepared caches remain separate from both limits.
 

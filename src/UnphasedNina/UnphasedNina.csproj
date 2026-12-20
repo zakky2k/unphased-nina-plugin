@@ -15,7 +15,11 @@
              Exclude="$(NuGetPackageRoot)microsoft.windows.sdk.net.ref/10.0.17763.57/lib/net8.0/Microsoft.Windows.UI.Xaml.dll"
              Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="../../assets/atlas-menu/*.jpg" LogicalName="AtlasMenu.%(Filename)%(Extension)" />
-    <Content Include="../../tools/orrery/*;Features/planner/orrery/viewport.html" Exclude="../../tools/orrery/index.html" Link="orrery/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <MapInput Include="../../tools/orrery/models.bin;../../tools/orrery/catalogue.json;../../assets/atlas/*.jpg;../../assets/plugin-orrery/*.jpg;../../assets/plugin-orrery/*.glb;../../tools/2k_*.jpg;../../build/Build-SharedMaps.ps1" />
+    <OrreryFile Include="../../tools/orrery/*;Features/planner/orrery/viewport.html"
+                Exclude="../../tools/orrery/index.html;../../tools/orrery/models.bin;../../tools/orrery/catalogue.json" />
+    <OrreryFile Include="$(IntermediateOutputPath)shared-maps/models.bin;$(IntermediateOutputPath)shared-maps/catalogue.json" />
+    <Content Include="@(OrreryFile)" Link="orrery/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="CosineKitty.AstronomyEngine" Version="2.1.19" />
     <PackageReference Include="NINA.Plugin" Version="$(NinaPackageVersion)" Condition="'$(NinaValidationDirectory)' == ''" />
   </ItemGroup>
@@ -34,6 +38,10 @@
     <EmbeddedResource Include="Features/atlas/LunarGpuShadow.hlsl" LogicalName="LunarAtlas.GpuShadow.hlsl" />
     <EmbeddedResource Include="Features/atlas/LunarGpuPhoto.hlsl" LogicalName="LunarAtlas.GpuPhoto.hlsl" />
   </ItemGroup>
+  <Target Name="BuildSharedMaps" BeforeTargets="PrepareForBuild" Inputs="@(MapInput)"
+          Outputs="$(IntermediateOutputPath)shared-maps/models.bin;$(IntermediateOutputPath)shared-maps/catalogue.json">
+    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildProjectDirectory)/../../build/Build-SharedMaps.ps1&quot; -OutputDirectory &quot;$(IntermediateOutputPath)shared-maps&quot;" />
+  </Target>
   <Import Project="../../build/Nina.targets" />
   <Import Project="../../build/Plugin.targets" />
 </Project>

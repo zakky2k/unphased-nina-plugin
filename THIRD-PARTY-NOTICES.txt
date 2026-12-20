@@ -217,3 +217,22 @@ https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232
 
 Overlay data sources are listed in the cache's atlas-overlays.json, including NASA
 GISS Mars24, the IAU/USGS Gazetteer, and the published mission rover location maps.
+
+Solar System Scope - Uranus and Neptune visual basemaps
+Copyright Solar System Scope. Licensed under Creative Commons Attribution 4.0
+https://creativecommons.org/licenses/by/4.0/
+Unmodified JPEG textures from https://www.solarsystemscope.com/textures/
+https://www.solarsystemscope.com/textures/download/2k_uranus.jpg
+https://www.solarsystemscope.com/textures/download/2k_neptune.jpg
+The viewers project and shade these illustrations at runtime.
+
+Bundled Atlas maps derived from the Orrery
+Mercury, Venus clouds, Jupiter and Saturn © Solar System Scope, CC BY 4.0
+https://www.solarsystemscope.com/textures/
+https://creativecommons.org/licenses/by/4.0/
+Io, Europa, Ganymede and Callisto mosaics from NASA/JPL/USGS
+https://maps.jpl.nasa.gov/tmaps/jupiter.html
+https://maps.jpl.nasa.gov/tmaps/saturn.html
+Enceladus, Cassini ISS February 2010 global mosaic, NASA/JPL/Space Science Institute and USGS
+https://astrogeology.usgs.gov/search/map/enceladus_cassini_global_mosaic_110m
+These maps were resized and re-encoded as JPEG for shared use by the plugin Orrery and native Atlas.
