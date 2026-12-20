@@ -45,6 +45,24 @@ NINA.Plugin and the other N.I.N.A. assemblies are referenced, never redistribute
 in the plugin folder, the release archive, or the plugin's dependency list. N.I.N.A. itself is
 MPL-2.0.
 
+Atlas body menu thumbnails
+--------------------------
+The plugin embeds 96 × 48 JPEG thumbnails cropped and resized for navigation.
+
+The Moon, Mars, Mercury, Venus, Jupiter, Saturn, Uranus and Neptune thumbnails
+use textures by Solar System Scope under Creative Commons Attribution 4.0.
+https://www.solarsystemscope.com/textures/
+https://creativecommons.org/licenses/by/4.0/
+
+Io, Europa, Ganymede and Callisto use NASA/JPL and USGS imagery.
+https://maps.jpl.nasa.gov/tmaps/jupiter.html
+
+Enceladus uses the Cassini ISS global mosaic credited to NASA/JPL,
+the Space Science Institute and USGS.
+https://astrogeology.usgs.gov/search/map/enceladus_cassini_global_mosaic_110m
+
+The Atlas defaults tool generated the illustrative haze for Titan.
+
 Lunar Atlas imagery and test fixtures
 ------------------------------------------------
 Credit: NASA's Scientific Visualization Studio, CGI Moon Kit (Ernie Wright and Noah Petro).
