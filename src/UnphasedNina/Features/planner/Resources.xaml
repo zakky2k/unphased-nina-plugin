@@ -73,7 +73,7 @@
     <Style x:Key="FormattedUtc" TargetType="TextBlock">
         <Setter Property="HorizontalAlignment" Value="Center"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
-        <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource PluginText}"/>
         <Setter Property="IsHitTestVisible" Value="False"/>
         <Style.Triggers>
             <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True">
@@ -93,7 +93,7 @@
         <Setter Property="Padding" Value="6,2"/>
         <Setter Property="Margin" Value="0,0,6,3"/>
         <Setter Property="CornerRadius" Value="3"/>
-        <Setter Property="Background" Value="{DynamicResource SecondaryBackgroundBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource PluginSelection}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
     </Style>
@@ -125,15 +125,15 @@
         <Setter Property="Padding" Value="0"/>
         <Setter Property="IsTabStop" Value="False"/>
         <Setter Property="AcceptsReturn" Value="True"/>
-        <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource PluginText}"/>
     </Style>
     <Style x:Key="ConsoleLabel" TargetType="{x:Type TextBox}" BasedOn="{StaticResource ConsoleValue}">
-        <Setter Property="Foreground" Value="{DynamicResource SecondaryBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource PluginAccent}"/>
         <Setter Property="Margin" Value="0,0,6,0"/>
     </Style>
     <Style x:Key="ConsoleCaption" TargetType="{x:Type TextBox}" BasedOn="{StaticResource ConsoleValue}">
         <Setter Property="FontSize" Value="9"/>
-        <Setter Property="Foreground" Value="{DynamicResource SecondaryBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource PluginAccent}"/>
     </Style>
 
     <Style x:Key="HeaderControlGroupStyle" TargetType="planner:ControlGroup" BasedOn="{StaticResource ControlGroupStyle}">
@@ -187,7 +187,7 @@
         <Setter Property="Height" Value="26"/>
         <Setter Property="FontSize" Value="11"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Foreground" Value="{DynamicResource SecondaryBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource PluginAccent}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -228,7 +228,7 @@
 
     <DataTemplate x:Key="PlannerDockableTemplate">
         <Grid Background="{DynamicResource BackgroundBrush}"
-              planner:PlannerViewGlue.TrackDockSize="True">
+              planner:PlannerViewGlue.TrackDockSize="True" planner:PluginContrast.Enabled="True" TextElement.Foreground="{DynamicResource PluginText}">
         <planner:ControlGroupDock x:Name="PlannerView" Margin="4" planner:PlannerViewGlue.NightPalette="{Binding Planner.Scheme}"
             planner:PlannerViewGlue.KeyboardScope="{Binding IsPlannerActive, FallbackValue=True}"
             Background="{DynamicResource BackgroundBrush}">
@@ -306,7 +306,7 @@
                         <Button Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
-                            Foreground="{DynamicResource ButtonForegroundBrush}"
+                            Foreground="{DynamicResource PluginCaption}"
                             Command="{Binding PrevNightCommand}"
                             ToolTip="One day earlier"><TextBlock Text="− day" Margin="5,0"/></Button>
                         <DatePicker GotKeyboardFocus="PauseOrreryForEdit" Grid.Column="2" Height="32" MinWidth="88" VerticalAlignment="Center"
@@ -316,7 +316,7 @@
                         <Button Grid.Column="4" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
-                            Foreground="{DynamicResource ButtonForegroundBrush}"
+                            Foreground="{DynamicResource PluginCaption}"
                             Command="{Binding NextNightCommand}"
                             ToolTip="One day later"><TextBlock Text="+ day" Margin="5,0"/></Button>
                         <!-- The 5 DIP a side sits on the label TextBlock as a margin, not on the
@@ -327,7 +327,7 @@
                         <Button Grid.Column="6" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
-                            Foreground="{DynamicResource ButtonForegroundBrush}"
+                            Foreground="{DynamicResource PluginCaption}"
                             Command="{Binding TonightCommand}"
                             ToolTip="Return to the current date"><TextBlock Text="{Binding DateResetLabel}" Margin="5,0"/></Button>
                     </Grid>
@@ -361,21 +361,21 @@
                         <Button Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
-                            Foreground="{DynamicResource ButtonForegroundBrush}"
+                            Foreground="{DynamicResource PluginCaption}"
                             IsEnabled="{Binding CanZoomLess}"
                             Command="{Binding ZoomInCommand}"
                             ToolTip="Decrease the zoom setting"><TextBlock Text="−" Margin="5,0"/></Button>
                         <Button Grid.Column="2" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
-                            Foreground="{DynamicResource ButtonForegroundBrush}"
+                            Foreground="{DynamicResource PluginCaption}"
                             IsEnabled="{Binding CanResetZoom}"
                             Command="{Binding ResetZoomCommand}"
                             ToolTip="Show one night in Planner. In Atlas, fit the disc. In Orrery, fit the whole system."><TextBlock Text="{Binding ZoomResetLabel}" Margin="5,0"/></Button>
                         <Button Grid.Column="4" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
-                            Foreground="{DynamicResource ButtonForegroundBrush}"
+                            Foreground="{DynamicResource PluginCaption}"
                             IsEnabled="{Binding CanZoomMore}"
                             Command="{Binding ZoomOutCommand}"
                             ToolTip="Increase the zoom setting"><TextBlock Text="+" Margin="5,0"/></Button>
@@ -433,7 +433,7 @@
                         <Button Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
-                            Foreground="{DynamicResource ButtonForegroundBrush}"
+                            Foreground="{DynamicResource PluginCaption}"
                             Command="{Binding ScrubBackCommand}"
                             ToolTip="Step backward"><TextBlock Text="{Binding BackLabel}" Margin="5,0"/></Button>
                         <Grid Grid.Column="2" Height="32" MinWidth="56">
@@ -445,20 +445,20 @@
                             <Button Grid.Column="1" Height="32" Padding="0,4"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 FontSize="13" FontWeight="SemiBold"
-                                Foreground="{DynamicResource ButtonForegroundBrush}"
+                                Foreground="{DynamicResource PluginCaption}"
                                 Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}"
                                 Command="{Binding ScrubClearCommand}"
                                 ToolTip="Remove the scrub marker (also: Escape over the chart)"><TextBlock Text="off" Margin="5,0"/></Button>
                             <Border Grid.ColumnSpan="3" Height="30" Padding="5,0" CornerRadius="2" BorderThickness="1"
-                                Background="{DynamicResource SecondaryBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                Background="{DynamicResource PluginSelection}" BorderBrush="{DynamicResource BorderBrush}"
                                 Visibility="{Binding UsesUtc, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}">
                                 <Grid>
                                     <StackPanel Style="{StaticResource NumericUtcEditor}" HorizontalAlignment="Center" Orientation="Horizontal">
                                         <TextBlock Text="UTC:" VerticalAlignment="Center" Margin="0,0,3,0"
-                                            Foreground="{DynamicResource PrimaryBrush}"/>
+                                            Foreground="{DynamicResource PluginText}"/>
                                         <atlas:AtlasTimeBox x:Name="AtlasUtcTimeInput" GotKeyboardFocus="PauseOrreryForEdit" Width="56" Padding="0" BorderThickness="0"
                                             TextAlignment="Center" VerticalContentAlignment="Center"
-                                            Foreground="{DynamicResource PrimaryBrush}" Background="Transparent"
+                                            Foreground="{DynamicResource PluginText}" Background="Transparent"
                                             CaretBrush="{DynamicResource PrimaryBrush}"
                                             Style="{DynamicResource {x:Type TextBox}}"
                                             AutomationProperties.Name="Time in UTC"
@@ -472,12 +472,12 @@
                         <Button Grid.Column="4" Height="32" Padding="0,4"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FontSize="13" FontWeight="SemiBold"
-                            Foreground="{DynamicResource ButtonForegroundBrush}"
+                            Foreground="{DynamicResource PluginCaption}"
                             Command="{Binding ScrubForwardCommand}"
                             ToolTip="Step forward"><TextBlock Text="{Binding ForwardLabel}" Margin="5,0"/></Button>
                         <StackPanel Grid.Row="1" Grid.ColumnSpan="5" Margin="0,3,0,0" Visibility="{Binding IsOrreryActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <Button x:Name="OrreryPlay" Width="58" Height="32" FontSize="13" FontWeight="SemiBold" ToolTip="Play or pause the orbits" Content="{Binding Orrery.PlayLabel}" Command="{Binding Orrery.ActionCommand}" CommandParameter="play"/>
+                                <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="OrreryPlay" Width="58" Height="32" FontSize="13" FontWeight="SemiBold" ToolTip="Play or pause the orbits" Content="{Binding Orrery.PlayLabel}" Command="{Binding Orrery.ActionCommand}" CommandParameter="play"/>
                                 <ComboBox Margin="4,0" SelectedValuePath="Tag" SelectedValue="{Binding Orrery.Rate}" AutomationProperties.Name="Playback speed">
                                     <ComboBoxItem Tag="1">1 day/sec</ComboBoxItem>
                                     <ComboBoxItem Tag="10">10 days/sec</ComboBoxItem>
@@ -493,7 +493,7 @@
                                 </ComboBox>
                             </StackPanel>
                             <Slider IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" Maximum="{Binding Orrery.State.Ticks, FallbackValue=60}" Value="{Binding Orrery.Tick, Mode=TwoWay}" AutomationProperties.Name="Scrub time"/>
-                            <Grid TextElement.FontSize="12" TextElement.Foreground="{DynamicResource SecondaryBrush}">
+                            <Grid TextElement.FontSize="12" TextElement.Foreground="{DynamicResource PluginAccent}">
                                 <TextBlock Text="{Binding OrreryRangeStart}" HorizontalAlignment="Left" AutomationProperties.Name="Slider start UTC"/>
                                 <TextBlock Text="{Binding OrreryRangeEnd}" HorizontalAlignment="Right" AutomationProperties.Name="Slider end UTC"/>
                             </Grid>
@@ -501,12 +501,12 @@
                         <TextBlock x:Name="PlannerLocalClock" Grid.Row="1" Grid.ColumnSpan="5"
                                    Text="{Binding Planner.ScrubLocalClock}"
                                    Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}}"
-                                   FontSize="12" Foreground="{DynamicResource SecondaryBrush}"
+                                   FontSize="12" Foreground="{DynamicResource PluginAccent}"
                                    HorizontalAlignment="Center" Margin="0,4"/>
                         <Button Grid.Row="2" Height="32" FontSize="13" FontWeight="SemiBold"
                             Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}}"
                             IsEnabled="{Binding Planner.CanEditScrubTime}"
-                            Foreground="{DynamicResource ButtonForegroundBrush}"
+                            Foreground="{DynamicResource PluginCaption}"
                             Command="{Binding PreviousMinuteCommand}" ToolTip="One minute earlier">
                             <TextBlock Text="− min" Margin="5,0"/>
                         </Button>
@@ -515,14 +515,14 @@
                                 Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}}"
                                 IsEnabled="{Binding Planner.CanEditScrubTime}"
                                 BorderThickness="1" CornerRadius="2" BorderBrush="{DynamicResource BorderBrush}"
-                                Background="{DynamicResource SecondaryBackgroundBrush}">
+                                Background="{DynamicResource PluginSelection}">
                             <Grid>
                                 <StackPanel Style="{StaticResource NumericUtcEditor}" HorizontalAlignment="Center" Orientation="Horizontal">
                                     <TextBlock Text="UTC:" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0"
-                                               Foreground="{DynamicResource PrimaryBrush}"/>
+                                               Foreground="{DynamicResource PluginText}"/>
                                     <atlas:AtlasTimeBox Width="35" FontSize="12" Padding="0" BorderThickness="0"
                                         TextAlignment="Center" VerticalContentAlignment="Center"
-                                        Foreground="{DynamicResource PrimaryBrush}"
+                                        Foreground="{DynamicResource PluginText}"
                                         Background="Transparent"
                                         CaretBrush="{DynamicResource PrimaryBrush}"
                                         AutomationProperties.Name="Planner time in UTC"
@@ -536,7 +536,7 @@
                         <Button Grid.Row="2" Grid.Column="4" Height="32" FontSize="13" FontWeight="SemiBold"
                             Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}}"
                             IsEnabled="{Binding Planner.CanEditScrubTime}"
-                            Foreground="{DynamicResource ButtonForegroundBrush}"
+                            Foreground="{DynamicResource PluginCaption}"
                             Command="{Binding NextMinuteCommand}" ToolTip="One minute later">
                             <TextBlock Text="+ min" Margin="5,0"/>
                         </Button>
@@ -564,7 +564,7 @@
                                               Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"
                                               Status="{Binding AtlasSettings.AtlasColoursReadout}">
                             <planner:ControlGroup.StatusAction>
-                                <Button Padding="0,2" Command="{Binding AtlasSettings.ResetAtlasColoursCommand}"
+                                <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Padding="0,2" Command="{Binding AtlasSettings.ResetAtlasColoursCommand}"
                                         ToolTip="Restore the four Atlas colours to their defaults.">
                                     <TextBlock Text="Reset" Margin="5,0"/>
                                 </Button>
@@ -596,7 +596,7 @@
                             <Button Height="32" Padding="0,4"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 FontSize="13" FontWeight="SemiBold"
-                                Foreground="{DynamicResource ButtonForegroundBrush}"
+                                Foreground="{DynamicResource PluginCaption}"
                                 Command="{Binding DefaultSchemeCommand}"
                                 ToolTip="Use the N.I.N.A. chart background with warm off-white chart labels and warm Sun and Moon traces."><TextBlock Text="Default" Margin="5,0"/></Button>
                         </Border>
@@ -615,7 +615,7 @@
                             <Button Height="32" Padding="0,4"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 FontSize="13" FontWeight="SemiBold"
-                                Foreground="{DynamicResource ButtonForegroundBrush}"
+                                Foreground="{DynamicResource PluginCaption}"
                                 Command="{Binding NightSchemeCommand}"
                                 ToolTip="Use red night-vision colours in the Unphased panel. N.I.N.A.’s title-bar eye controls app-wide night vision."><TextBlock Text="Night" Margin="5,0"/></Button>
                         </Border>
@@ -634,7 +634,7 @@
                             <Button Height="32" Padding="0,4"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 FontSize="13" FontWeight="SemiBold"
-                                Foreground="{DynamicResource ButtonForegroundBrush}"
+                                Foreground="{DynamicResource PluginCaption}"
                                 Command="{Binding EnhancedSchemeCommand}"
                                 ToolTip="Use a high-contrast navy chart with an amber Sun, pale blue Moon, and teal horizon. The surrounding panel follows the N.I.N.A. theme."><TextBlock Text="Enhanced" Margin="5,0"/></Button>
                         </Border>
@@ -709,12 +709,12 @@
                             </StackPanel>
                         </Border>
                         <StackPanel Margin="6,0,0,0" VerticalAlignment="Bottom">
-                            <Button x:Name="PrintAtlas" Click="OnPrintAtlas" CommandParameter="{Binding ElementName=AtlasView}"
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="PrintAtlas" Click="OnPrintAtlas" CommandParameter="{Binding ElementName=AtlasView}"
                                     Padding="0,2" Margin="0,0,0,3" AutomationProperties.Name="Print lunar atlas"
                                     ToolTip="Print the displayed Atlas view">
                                 <TextBlock Text="Print" Margin="5,0"/>
                             </Button>
-                            <Button Command="{Binding CopyAtlasConsoleCommand}" Padding="0,2"
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Command="{Binding CopyAtlasConsoleCommand}" Padding="0,2"
                                     AutomationProperties.Name="Copy console text"
                                     ToolTip="Copy the whole console - centre coordinates, target, phase and cursor position - as one block of text">
                                 <TextBlock Text="Copy" Margin="5,0"/>
@@ -734,7 +734,7 @@
                     <planner:ControlGroup.HeaderAccessory>
                         <StackPanel Orientation="Horizontal" Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}">
                             <TextBlock Text="Glyph style" VerticalAlignment="Center" Margin="0,0,6,0"
-                                       Foreground="{DynamicResource SecondaryBrush}"/>
+                                       Foreground="{DynamicResource PluginAccent}"/>
                             <ComboBox x:Name="GlyphStylePicker" MinWidth="82"
                                       AutomationProperties.Name="Glyph style"
                                       ToolTip="Choose a glyph style. Photorealistic deep-sky glyphs are representative of each object type."
@@ -747,7 +747,7 @@
                                     -->
                                     <DataTemplate>
                                         <TextBlock Text="{Binding}" Background="Transparent"
-                                                   Foreground="{DynamicResource PrimaryBrush}">
+                                                   Foreground="{DynamicResource PluginText}">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Style.Triggers>
@@ -774,16 +774,16 @@
                     </planner:ControlGroup.HeaderAccessory>
                     <Grid>
                     <StackPanel Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}">
-                    <Expander x:Name="PlanetOverlays" Foreground="{DynamicResource PrimaryBrush}">
+                    <Expander x:Name="PlanetOverlays" Foreground="{DynamicResource PluginText}">
                         <Expander.Header>
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="Planets" VerticalAlignment="Center" ToolTip="Choose individual planets and the Moon for the chart."/>
                                 <TextBlock Margin="7,0,0,0" Text="{Binding Planner.PlanetSelection}"
-                                           Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center"/>
-                                <Button x:Name="ResetPlanets" Margin="8,0,0,0" Padding="0,1"
+                                           Foreground="{DynamicResource PluginAccent}" VerticalAlignment="Center"/>
+                                <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="ResetPlanets" Margin="8,0,0,0" Padding="0,1"
                                         AutomationProperties.Name="Reset planet selection" ToolTip="Disable all selected planets"
                                         Command="{Binding Planner.ResetPlanetsCommand}"><TextBlock Text="Reset" Margin="5,0"/></Button>
-                                <Button x:Name="SelectAllPlanets" Margin="4,0,0,0" Padding="0,1"
+                                <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="SelectAllPlanets" Margin="4,0,0,0" Padding="0,1"
                                         AutomationProperties.Name="Select the Moon and all planets"
                                         Command="{Binding Planner.SelectAllPlanetsCommand}"><TextBlock Text="All" Margin="5,0"/></Button>
                             </StackPanel>
@@ -806,26 +806,26 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </Expander>
-                    <Expander x:Name="TargetOverlays" Foreground="{DynamicResource PrimaryBrush}">
+                    <Expander x:Name="TargetOverlays" Foreground="{DynamicResource PluginText}">
                         <Expander.Header>
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="Targets" VerticalAlignment="Center" ToolTip="Choose up to ten saved deep-sky targets to display at once."/>
                                 <TextBlock Margin="7,0,0,0" Text="{Binding Planner.TargetSelection}"
-                                           Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center"/>
-                                <Button x:Name="ResetTargets" Margin="8,0,0,0" Padding="0,1"
+                                           Foreground="{DynamicResource PluginAccent}" VerticalAlignment="Center"/>
+                                <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="ResetTargets" Margin="8,0,0,0" Padding="0,1"
                                         AutomationProperties.Name="Reset target selection" ToolTip="Turn off the displayed target overlays and keep the targets in the saved list."
                                         Command="{Binding Planner.ResetTargetsCommand}"><TextBlock Text="Reset" Margin="5,0"/></Button>
-                                <Button x:Name="SelectAllTargets" Margin="4,0,0,0" Padding="0,1"
+                                <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="SelectAllTargets" Margin="4,0,0,0" Padding="0,1"
                                         AutomationProperties.Name="Fill available target slots" ToolTip="Enable up to 10 saved targets, keeping your current selection"
                                         Command="{Binding Planner.SelectAllTargetsCommand}"><TextBlock Text="All" Margin="5,0"/></Button>
                             </StackPanel>
                         </Expander.Header>
                         <StackPanel>
-                            <Button HorizontalAlignment="Left" Margin="4,2" Padding="0"
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" HorizontalAlignment="Left" Margin="4,2" Padding="0"
                                     ToolTip="Save the object currently loaded in N.I.N.A.’s Framing Assistant to the Planner target list."
                                     Command="{Binding AddFramingTargetCommand}"><TextBlock Text="Add from Framing Assistant" Margin="5,0"/></Button>
                             <TextBlock Text="{Binding Planner.TargetLimitNotice}" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource SecondaryBrush}">
+                                       Foreground="{DynamicResource PluginAccent}">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Style.Triggers>
@@ -862,7 +862,7 @@
                                                     <planner:OverlayGlyphPreview x:Name="TargetPreview" Style="{StaticResource OverlayGlyphPreviewStyle}"/>
                                                 </StackPanel>
                                             </CheckBox>
-                                            <Button Padding="0,2" CommandParameter="{Binding}"
+                                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Padding="0,2" CommandParameter="{Binding}"
                                                     ToolTip="{Binding Name, Converter={StaticResource FormatToolTip}, ConverterParameter='Remove {0} from the Planner’s saved target list.'}"
                                                     AutomationProperties.Name="{Binding Name, StringFormat=Remove {0}}"
                                                     Command="{Binding DataContext.Planner.RemoveTargetCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"><TextBlock Text="Remove" Margin="5,0"/></Button>
@@ -872,7 +872,7 @@
                             </ItemsControl>
                         </StackPanel>
                     </Expander>
-                    <TextBlock Text="{Binding Planner.OverlayNotice}" TextWrapping="Wrap" Foreground="{DynamicResource PrimaryBrush}">
+                    <TextBlock Text="{Binding Planner.OverlayNotice}" TextWrapping="Wrap" Foreground="{DynamicResource PluginText}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Style.Triggers>
@@ -894,9 +894,9 @@
                                           Visibility="{Binding ShowCurve, Converter={StaticResource CurveSwatchVisibility}}"
                                           StrokeDashArray="{Binding Dashes}" VerticalAlignment="Center"/>
                                     <TextBlock Margin="4,0,0,0" Text="{Binding Name}" ToolTip="{Binding Name}" MaxWidth="145"
-                                               TextTrimming="CharacterEllipsis" Foreground="{DynamicResource PrimaryBrush}"/>
+                                               TextTrimming="CharacterEllipsis" Foreground="{DynamicResource PluginText}"/>
                                     <planner:OverlayAltitudeReadout Margin="4,0,0,0">
-                                        <TextBlock Text="{Binding Altitude}" Foreground="{DynamicResource SecondaryBrush}"/>
+                                        <TextBlock Text="{Binding Altitude}" Foreground="{DynamicResource PluginAccent}"/>
                                     </planner:OverlayAltitudeReadout>
                                 </StackPanel>
                             </DataTemplate>
@@ -905,8 +905,8 @@
                     </StackPanel>
                     <StackPanel Visibility="{Binding IsOrreryActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}" IsEnabled="{Binding Orrery.Ready}">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="LayersAll" Content="All"/>
-                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="LayersNone" Content="None"/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="LayersAll" Content="All"/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="LayersNone" Content="None"/>
                             <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding Orrery.Style}" AutomationProperties.Name="Glyph style">
                                 <ComboBoxItem Tag="sphere">Shaded 3D spheres</ComboBoxItem>
                                 <ComboBoxItem Tag="glyph">2D Planner glyphs</ComboBoxItem>
@@ -934,17 +934,17 @@
                     <planner:ControlGroup.HeaderAccessory>
                         <WrapPanel Visibility="{Binding IsPlannerActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Visible}">
                             <Button Padding="0,2" Margin="0,0,4,0" Command="{Binding Planner.ShowAllChartElementsCommand}"
-                                    Foreground="{DynamicResource ButtonForegroundBrush}"
+                                    Foreground="{DynamicResource PluginCaption}"
                                     ToolTip="Turn on all chart elements. Experimental lunar occultations keep their current setting."><TextBlock Text="All" Margin="5,0"/></Button>
                             <Button Padding="0,2" Margin="0,0,4,0" Command="{Binding Planner.HideAllChartElementsCommand}"
-                                    Foreground="{DynamicResource ButtonForegroundBrush}"
+                                    Foreground="{DynamicResource PluginCaption}"
                                     ToolTip="Hide all optional chart elements"><TextBlock Text="None" Margin="5,0"/></Button>
                             <Button Padding="0,2" Command="{Binding Planner.ShowDefaultChartElementsCommand}"
-                                    Foreground="{DynamicResource ButtonForegroundBrush}"
+                                    Foreground="{DynamicResource PluginCaption}"
                                     ToolTip="Apply the saved chart defaults from the plugin’s Options page"><TextBlock Text="Default" Margin="5,0"/></Button>
                             <Button x:Name="PrintPlanner" Padding="0,2" Margin="4,0,0,0" Click="OnPrintPlanner"
                                     CommandParameter="{Binding ElementName=NightChart}"
-                                    Foreground="{DynamicResource ButtonForegroundBrush}"
+                                    Foreground="{DynamicResource PluginCaption}"
                                     AutomationProperties.Name="Print night planner"
                                     ToolTip="Print the displayed chart on a white background or in screen colors">
                                 <TextBlock Text="Print" Margin="5,0"/>
@@ -988,11 +988,11 @@
                                 </ComboBox>
                             </Border>
                             <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" MaxWidth="180" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource SecondaryBrush}"
+                                       Foreground="{DynamicResource PluginAccent}"
                                        Text="One object at a time. See Options." />
                         </WrapPanel>
                         <TextBlock Text="{Binding Planner.HorizonStatus}" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource PrimaryBrush}">
+                                   Foreground="{DynamicResource PluginText}">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Style.Triggers>
@@ -1008,7 +1008,7 @@
                                       IsChecked="{Binding Planner.ChartVisibility.LunarOccultations.Enabled, Mode=TwoWay}"
                                       ToolTip="Show predicted lunar occultations for displayed planets and stars. Select a chart marker or press Enter on the chart for details." />
                             <TextBlock Margin="6,0,0,0" VerticalAlignment="Center"
-                                       Foreground="{DynamicResource SecondaryBrush}" Text="Experimental" />
+                                       Foreground="{DynamicResource PluginAccent}" Text="Experimental" />
                             <CheckBox Style="{StaticResource OverlaySwitchStyle}" Content="Deep-sky proximity" Margin="8,0,0,0"
                                       IsChecked="{Binding Planner.ChartVisibility.DeepSkyProximity.Enabled, Mode=TwoWay}"
                                       ToolTip="Flag close Moon passes for displayed targets with a catalogue size. Set the edge clearance in Options." />
@@ -1023,13 +1023,13 @@
                                         </Style.Triggers>
                                     </Style>
                                 </Border.Style>
-                                <Button x:Name="FindOccultation"
+                                <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="FindOccultation"
                                         Command="{Binding Planner.FindOccultationCommand}" Padding="0,1"
                                         ToolTip="{Binding Planner.OccultationSearchToolTip}"><TextBlock Text="{Binding Planner.OccultationSearchButton}" Margin="5,0"/></Button>
                             </Border>
                         </WrapPanel>
                         <TextBlock Text="{Binding Planner.OccultationSearchNotice}" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource SecondaryBrush}">
+                                   Foreground="{DynamicResource PluginAccent}">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Style.Triggers>
@@ -1048,7 +1048,7 @@
                                   ToolTip="Measure chart drawing during the next mouse drag"/>
                         <TextBox Text="{Binding Planner.ScrubMetrics, Mode=OneWay}" TextWrapping="Wrap" Margin="0,2,0,0"
                                  IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0"
-                                 AutomationProperties.Name="Mouse scrub metrics" Foreground="{DynamicResource PrimaryBrush}">
+                                 AutomationProperties.Name="Mouse scrub metrics" Foreground="{DynamicResource PluginText}">
                             <TextBox.Style>
                                 <Style TargetType="TextBox">
                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -1063,9 +1063,9 @@
                     </StackPanel>
                     <StackPanel Visibility="{Binding IsOrreryActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}" IsEnabled="{Binding Orrery.Ready}">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="ElementsAll" Content="All"/>
-                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="ElementsNone" Content="None"/>
-                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="ElementsDefault" Content="Default"/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="ElementsAll" Content="All"/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="ElementsNone" Content="None"/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="ElementsDefault" Content="Default"/>
                         </StackPanel>
                         <ItemsControl ItemsSource="{Binding Orrery.Elements}">
                             <ItemsControl.ItemsPanel>
@@ -1091,16 +1091,16 @@
                         IsExpanded="{Binding AtlasSettings.Groups.ORRERY_CAMERA, Mode=TwoWay}" IsEnabled="{Binding Orrery.Ready}">
                     <StackPanel>
                         <WrapPanel>
-                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="whole" Content="Whole system"/>
-                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="inner" Content="Inner planets"/>
-                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="earth-view" Content="{Binding Orrery.EarthLabel}"/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="whole" Content="Whole system"/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="inner" Content="Inner planets"/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="earth-view" Content="{Binding Orrery.EarthLabel}"/>
                         </WrapPanel>
                         <DockPanel Margin="0,4,4,0">
                             <TextBlock Text="Focus" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <ComboBox x:Name="OrreryFocus" IsEditable="True" IsTextSearchEnabled="True" AutomationProperties.Name="Focus on a body"
                                       ItemsSource="{Binding Orrery.Bodies}" SelectedItem="{Binding Orrery.Focus, Mode=TwoWay}"/>
                         </DockPanel>
-                        <Button Margin="0,4,4,0" Command="{Binding Orrery.ActionCommand}" CommandParameter="atlas-handoff"
+                        <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="0,4,4,0" Command="{Binding Orrery.ActionCommand}" CommandParameter="atlas-handoff"
                                 Visibility="{Binding Orrery.HasAtlas, Converter={StaticResource CurveSwatchVisibility}}" Content="{Binding Orrery.AtlasLabel}"/>
                     </StackPanel>
                 </planner:ControlGroup>
@@ -1112,8 +1112,8 @@
                         IsExpanded="{Binding AtlasSettings.Groups.ORRERY_GUIDES, Mode=TwoWay}" IsEnabled="{Binding Orrery.Ready}">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="GuidesAll" Content="All"/>
-                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="GuidesNone" Content="None"/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="GuidesAll" Content="All"/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.GroupCommand}" CommandParameter="GuidesNone" Content="None"/>
                         </StackPanel>
                         <ItemsControl ItemsSource="{Binding Orrery.Guides}">
                             <ItemsControl.ItemsPanel>
@@ -1127,9 +1127,9 @@
                         </ItemsControl>
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                             <TextBlock Text="Shadow events" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="Lunar" Content="Lunar"/>
-                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="Jupiter" Content="Jupiter"/>
-                            <Button Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="Saturn" Content="Saturn"/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="Lunar" Content="Lunar"/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="Jupiter" Content="Jupiter"/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="0,0,4,0" Height="32" FontSize="13" FontWeight="SemiBold" Padding="6,3" Command="{Binding Orrery.ActionCommand}" CommandParameter="Saturn" Content="Saturn"/>
                         </StackPanel>
                     </StackPanel>
                 </planner:ControlGroup>
@@ -1167,7 +1167,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <WrapPanel TextElement.FontSize="13" TextElement.Foreground="{DynamicResource PrimaryBrush}">
+                <WrapPanel TextElement.FontSize="13" TextElement.Foreground="{DynamicResource PluginText}">
                     <Border Style="{StaticResource NightSummaryChipStyle}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding Planner.SelectedNight.SunsetChip}" ToolTip="Sunset"
@@ -1200,7 +1200,7 @@
                         </StackPanel>
                     </Border>
                     <TextBlock FontSize="11" Text="computing..." VerticalAlignment="Center" Margin="4,0,0,3"
-                               Foreground="{DynamicResource SecondaryBrush}">
+                               Foreground="{DynamicResource PluginAccent}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -1214,7 +1214,7 @@
                     </TextBlock>
                 </WrapPanel>
                 <TextBlock Grid.Row="1" Margin="2,0,0,3" FontSize="11" TextWrapping="Wrap"
-                           Text="{Binding Planner.StatusText}" Foreground="{DynamicResource SecondaryBrush}">
+                           Text="{Binding Planner.StatusText}" Foreground="{DynamicResource PluginAccent}">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Style.Triggers>
@@ -1237,7 +1237,7 @@
             <DockPanel Grid.Row="2" Grid.Column="1" Visibility="{Binding IsOrreryActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}">
                 <DockPanel DockPanel.Dock="Bottom" Margin="4">
                     <TextBlock DockPanel.Dock="Left" Text="{Binding OrreryStamp}" VerticalAlignment="Center"/>
-                    <Button DockPanel.Dock="Right" Content="{Binding Orrery.AtlasLabel}" Command="{Binding Orrery.ActionCommand}" CommandParameter="atlas-handoff"
+                    <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" DockPanel.Dock="Right" Content="{Binding Orrery.AtlasLabel}" Command="{Binding Orrery.ActionCommand}" CommandParameter="atlas-handoff"
                             Visibility="{Binding Orrery.State.Zoom.Offer, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"/>
                     <TextBlock Text="{Binding Orrery.Readout}" Margin="12,0,0,0" TextWrapping="Wrap" VerticalAlignment="Center"/>
                 </DockPanel>
@@ -1256,14 +1256,14 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <DockPanel Margin="0,0,0,8">
-                    <Button x:Name="DismissStartupIntro" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="5,2"
+                    <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="DismissStartupIntro" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="5,2"
                             Content="Close" ToolTip="Dismiss the startup introduction"
                             Command="{Binding AtlasSettings.DismissStartupMessageCommand}"/>
                     <TextBlock VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"
-                               Foreground="{DynamicResource PrimaryBrush}" Text="Getting started with Unphased Nights"/>
+                               Foreground="{DynamicResource PluginText}" Text="Getting started with Unphased Nights"/>
                 </DockPanel>
                 <ScrollViewer Grid.Row="1" MaxHeight="144" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel TextElement.Foreground="{DynamicResource PrimaryBrush}">
+                    <StackPanel TextElement.Foreground="{DynamicResource PluginText}">
                         <TextBlock Margin="0,0,0,8" TextWrapping="Wrap" FontStyle="Italic"
                                    Text="Find the right time for your target, even when your target is the Moon."/>
                         <TextBlock TextWrapping="Wrap">
@@ -1275,7 +1275,7 @@
                         <TextBlock Margin="0,5,0,0" TextWrapping="Wrap">
                             <Run FontWeight="SemiBold" Text="Arrange the tools. "/><Run Text="Drag a group by its title to reorder it or drop it in a highlighted docking area."/>
                         </TextBlock>
-                        <TextBlock Margin="0,8,0,0" Foreground="{DynamicResource SecondaryBrush}" TextWrapping="Wrap"
+                        <TextBlock Margin="0,8,0,0" Foreground="{DynamicResource PluginAccent}" TextWrapping="Wrap"
                                    Text="To see this again, enable Show startup messages in Unphased Nights → About."/>
                     </StackPanel>
                 </ScrollViewer>

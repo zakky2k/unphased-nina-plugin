@@ -14,6 +14,8 @@
     <Content Include="$(NuGetPackageRoot)microsoft.windows.sdk.net.ref/10.0.17763.57/lib/net8.0/*.dll"
              Exclude="$(NuGetPackageRoot)microsoft.windows.sdk.net.ref/10.0.17763.57/lib/net8.0/Microsoft.Windows.UI.Xaml.dll"
              Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Titan is procedural in the Orrery. Other native maps share its indexed pack. -->
+    <EmbeddedResource Include="../../assets/atlas/titan.jpg" LogicalName="Atlas.titan.jpg" />
     <EmbeddedResource Include="../../assets/atlas-menu/*.jpg" LogicalName="AtlasMenu.%(Filename)%(Extension)" />
     <MapInput Include="../../tools/orrery/models.bin;../../tools/orrery/catalogue.json;../../assets/atlas/*.jpg;../../assets/plugin-orrery/*.jpg;../../assets/plugin-orrery/*.glb;../../tools/2k_*.jpg;../../build/Build-SharedMaps.ps1" />
     <OrreryFile Include="../../tools/orrery/*;Features/planner/orrery/viewport.html"

@@ -38,6 +38,7 @@ function Export-ReleaseSource([string]$Root, [string]$Commit, [string]$Prefix, [
     $inputs = @('src', 'build', 'assets', 'global.json', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'docs/PLUGIN-VERIFICATION.md',
         'tools/orrery', 'tools/saturn-views.json', 'tools/saturn-profile-v1.bin', 'tools/saturn-opal-2025.bin',
         'tools/callisto-products.json', 'tools/ganymede-products.json', 'tools/europa-products.json',
+        'tools/titan-products.json', 'tools/2k_uranus.jpg', 'tools/2k_neptune.jpg',
         'tools/atlas-bodies.json', 'tools/planner-palettes.json', 'tools/viewer-display-settings.json')
     & git -C $Root archive --format=zip "--prefix=$Prefix/" "--output=$OutputPath" $Commit -- @inputs
     if ($LASTEXITCODE) { throw 'Could not archive the committed plugin source.' }

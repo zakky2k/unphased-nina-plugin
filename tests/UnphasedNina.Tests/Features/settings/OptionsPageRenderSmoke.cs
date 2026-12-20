@@ -47,7 +47,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             worker.Start();
             worker.Join();
 
-            Assert.That(paths, Has.Count.EqualTo(4));
+            Assert.That(paths, Has.Count.EqualTo(5));
             foreach (var path in paths) Assert.That(new FileInfo(path).Length, Is.GreaterThan(2000), path);
             TestContext.Progress.WriteLine(string.Join(Environment.NewLine, paths));
         }
@@ -165,6 +165,10 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 int band = Math.Min((int)height - top, 520);
                 TestContext.Progress.WriteLine($"pillar band from y={top} for {band} DIP");
                 yield return SaveBand(host, width, (int)height, top, band, "options-page-pillars-at-860");
+                var maps = (StackPanel)page.FindName("PreparedAtlasMaps");
+                int mapsTop = (int)Math.Floor(maps.TransformToVisual(host).Transform(new Point()).Y);
+                yield return SaveBand(host, width, (int)height, mapsTop, (int)Math.Ceiling(maps.ActualHeight),
+                    "options-page-atlas-caches");
 
                 // The page's last section, opened. About is a group like the ones above it now, so its
                 // credits, its measurements and the comparison header nested inside it only appear once

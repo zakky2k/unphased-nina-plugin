@@ -76,6 +76,8 @@ internal static class AtlasCachePackage {
     }
 
     internal static string CacheLabel(string folder, bool mars, bool mercury = false, string raster = "mercury") {
+        if (mercury && !File.Exists(Path.Combine(folder, MercuryCache.ManifestFor(raster))))
+            return MercuryCache.BundledLabel(raster);
         if (!Directory.Exists(folder)) return "No cache installed";
         try {
             LunarCacheStorage.RejectLink(folder);

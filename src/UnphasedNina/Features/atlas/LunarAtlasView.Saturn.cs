@@ -17,6 +17,7 @@ public partial class LunarAtlasView {
 
     private void OpenSaturnControls() {
         SaturnControls.Visibility = Visibility.Visible;
+        SaturnGap.Visibility = mercuryCache.Bundled ? Visibility.Collapsed : Visibility.Visible;
         if (SaturnViews.Items.Count > 0) return;
         using var stream = typeof(SaturnGrid).Assembly.GetManifestResourceStream("SaturnViews.json");
         var views = System.Text.Json.JsonSerializer.Deserialize<SaturnPreset[]>(stream);
@@ -78,14 +79,15 @@ public partial class LunarAtlasView {
         UpdateViewport();
     }
 
-    private static string SaturnDescription(SaturnCamera camera, SaturnOptions options) {
-        if (options.Source) return "Source map · original gaps and shadows";
+    private string SaturnDescription(SaturnCamera camera, SaturnOptions options) {
+        if (options.Source) return mercuryCache.Bundled ? "Bundled source map" : "Source map · original gaps and shadows";
         string view = options.Rings ? "Simulated rings" : "Rings hidden";
         string shade = (options.RingShadow, options.Rings && options.PlanetShadow) switch {
             (true,true) => "mutual shadows", (true,false) => "ring shadow",
             (false,true) => "planet shadow", _ => "no shadows"
         };
-        return $"{view} · {shade} · {(options.Fill ? "estimated equator" : "masked equator")}" +
+        string gap = mercuryCache.Bundled ? "" : options.Fill ? " · estimated equator" : " · masked equator";
+        return $"{view} · {shade}{gap}" +
             $" · View {SaturnGrid.Opening(camera.View):+0.00;-0.00;0}° · Sun {SaturnGrid.Opening(camera.Geometry.Sun):+0.00;-0.00;0}°";
     }
 
@@ -123,7 +125,7 @@ public partial class LunarAtlasView {
         var sampler = new MercuryCache.Sampler(cache, 0, false, null, display.Band);
         Vector4 Read(int x, int y) {
             var s = sampler.Read(90 - (y + .5)/5, (x + .5)/5);
-            return new(s.Intensity, s.Green, s.Blue, !s.Valid ? 0 : SaturnMaterial.Suspect(display.Band, x, y) ? 2 : 255);
+            return new(s.Intensity, s.Green, s.Blue, !s.Valid ? 0 : !cache.Bundled && SaturnMaterial.Suspect(display.Band, x, y) ? 2 : 255);
         }
         var (visible, solar) = cache.Rings.Profiles(camera);
         float fit = display.Saturn.Source ? 1 : SaturnFit;

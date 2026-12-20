@@ -45,13 +45,15 @@ namespace Zakfo.Unphased.Features.atlas {
             var body = RasterBody;
             var folder = RasterFolder(body.Id);
             var id = mercuryCache.Id;
+            bool bundled = mercuryCache.Bundled;
             var details = new[] { display.Band == null ? MercuryCredit.Text : BandTitle(display.Band) + " · " + MercuryCredit.Text,
                 camera.Saturn != null ? $"{dock.AtlasInstant:u} · {SaturnDescription(camera.Saturn, display.Saturn)}" :
                 camera.Photo.HasValue ?
                 dock.AtlasInstant.ToUniversalTime().ToString("u") : display.Day ?? "Globe" };
             BitmapSource Picture(CancellationToken token) {
                 if (!fullDisk) return image;
-                using var cache = MercuryCache.Open(folder, body.Id);
+                // A failed tile can leave a valid-looking index. Print the visible fallback.
+                using var cache = bundled ? MercuryCache.OpenBundled(body.Id) : MercuryCache.OpenViewer(folder, body.Id);
                 if (cache.Id != id) throw new InvalidOperationException("The selected map changed.");
                 return DrawMercury(cache, camera, 1200, 1200, bounds, display with { Saturn = display.Saturn with { Draft = false } }, token);
             }

@@ -10,7 +10,7 @@
         </Border>
     </ControlTemplate>
     <ControlTemplate x:Key="AtlasBodyHeading" TargetType="MenuItem">
-        <TextBlock Text="{TemplateBinding Header}" Foreground="{DynamicResource SecondaryBrush}"
+        <TextBlock Text="{TemplateBinding Header}" Foreground="{DynamicResource PluginAccent}"
                    FontSize="11" FontWeight="SemiBold" Margin="9,9,6,4"/>
     </ControlTemplate>
     <ControlTemplate x:Key="AtlasMenuImport" TargetType="MenuItem">
@@ -18,29 +18,29 @@
             <StackPanel Orientation="Horizontal">
                 <Path Data="M 7,0 L 7,10 M 3,6 L 7,10 11,6 M 0,10 L 0,14 14,14 14,10"
                       Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.4" Margin="0,0,9,0" VerticalAlignment="Center"/>
-                <TextBlock x:Name="Name" Text="Import cache…" Foreground="{DynamicResource PrimaryBrush}"/>
+                <TextBlock x:Name="Name" Text="Import cache…" Foreground="{DynamicResource PluginText}"/>
             </StackPanel>
         </Border>
         <ControlTemplate.Triggers>
             <Trigger Property="IsHighlighted" Value="True">
-                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource SecondaryBackgroundBrush}"/>
+                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource PluginSelection}"/>
                 <Setter TargetName="Name" Property="TextDecorations" Value="Underline"/>
             </Trigger>
         </ControlTemplate.Triggers>
     </ControlTemplate>
     <ControlTemplate x:Key="AtlasFamilyButton" TargetType="Button">
         <StackPanel Background="Transparent">
-            <TextBlock Text="Moons" FontSize="11" Foreground="{DynamicResource SecondaryBrush}"
+            <TextBlock Text="Moons" FontSize="11" Foreground="{DynamicResource PluginAccent}"
                        HorizontalAlignment="Center" Margin="0,0,0,2"/>
             <Border x:Name="Frame" BorderThickness="1" BorderBrush="{DynamicResource ButtonBackgroundBrush}"
                     CornerRadius="4" Background="Transparent" Padding="6,1">
-                <TextBlock Text="{TemplateBinding Content}" Foreground="{DynamicResource PrimaryBrush}"
+                <TextBlock Text="{TemplateBinding Content}" Foreground="{DynamicResource PluginText}"
                            VerticalAlignment="Center" HorizontalAlignment="Center"/>
             </Border>
         </StackPanel>
         <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource SecondaryBackgroundBrush}"/>
+                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource PluginSelection}"/>
             </Trigger>
         </ControlTemplate.Triggers>
     </ControlTemplate>
@@ -85,12 +85,12 @@
                         </Path>
                     </Grid>
                     <TextBlock x:Name="Name" Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" Margin="6,0,10,0"
-                               VerticalAlignment="Center" Foreground="{DynamicResource PrimaryBrush}"/>
+                               VerticalAlignment="Center" Foreground="{DynamicResource PluginText}"/>
                     <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" FontSize="11"
-                               Foreground="{DynamicResource SecondaryBrush}" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource PluginAccent}" TextTrimming="CharacterEllipsis"
                                TextAlignment="Right" VerticalAlignment="Center"/>
                     <TextBlock x:Name="Tick" Grid.Column="3" Text="✓" FontWeight="Bold" Margin="6,0,0,0"
-                               Visibility="Collapsed" Foreground="{DynamicResource PrimaryBrush}" VerticalAlignment="Center"/>
+                               Visibility="Collapsed" Foreground="{DynamicResource PluginText}" VerticalAlignment="Center"/>
                     <ContentPresenter Grid.Column="4" Content="{Binding Disclosure}" VerticalAlignment="Center"/>
                 </Grid>
             </Border>
@@ -110,13 +110,13 @@
                 <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
             </DataTrigger>
             <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource SecondaryBackgroundBrush}"/>
+                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource PluginSelection}"/>
                 <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource ButtonBackgroundBrush}"/>
                 <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
                 <Setter TargetName="Name" Property="FontWeight" Value="Bold"/>
             </Trigger>
             <Trigger Property="IsHighlighted" Value="True">
-                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource SecondaryBackgroundBrush}"/>
+                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource PluginSelection}"/>
                 <Setter TargetName="Name" Property="TextDecorations" Value="Underline"/>
             </Trigger>
         </ControlTemplate.Triggers>

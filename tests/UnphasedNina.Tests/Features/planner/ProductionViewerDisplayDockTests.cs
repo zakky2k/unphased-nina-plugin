@@ -80,6 +80,7 @@ public partial class PlannerPanelWiringTests {
                 Assert.That(snapshots[accepted!.Value.Request.Id].Display.State.GlobePhoto, Is.True);
             }
             atlas.SwitchBody(true);
+            SelectOption(atlas.DisplayMode, "Globe view");
             Settle("mars", "globe");
             var globe = snapshots[accepted!.Value.Request.Id];
             Assert.That(accepted.Value.Request.CacheId,

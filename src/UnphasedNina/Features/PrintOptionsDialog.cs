@@ -55,7 +55,7 @@ namespace Zakfo.Unphased.Features {
             };
             var background = (owner?.TryFindResource("BackgroundBrush") ?? Application.Current?.TryFindResource("BackgroundBrush"))
                 as Brush ?? SystemColors.WindowBrush;
-            var foreground = (owner?.TryFindResource("PrimaryBrush") ?? Application.Current?.TryFindResource("PrimaryBrush"))
+            var foreground = (owner?.TryFindResource("PluginText") ?? owner?.TryFindResource("PrimaryBrush") ?? Application.Current?.TryFindResource("PrimaryBrush"))
                 as Brush ?? SystemColors.WindowTextBrush;
             window.Background = background;
             window.Foreground = foreground;

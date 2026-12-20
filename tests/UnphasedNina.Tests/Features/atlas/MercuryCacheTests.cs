@@ -46,7 +46,8 @@ public sealed class MercuryCacheTests {
         Assert.That(AtlasCachePackage.CacheLabel(Target, false, true), Is.EqualTo("MDIS"));
         File.Delete(path);
         for (int pass = 0; pass < 2; pass++) {
-            using var cache = MercuryCache.Open(Target);
+            using var cache = MercuryCache.OpenViewer(Target, "mercury");
+            Assert.That(cache.Bundled, Is.False);
             Assert.That(cache.HasTerrain, Is.EqualTo(terrain));
             Assert.That(cache.Credits, Is.EqualTo("MESSENGER"));
             var black = cache.Read(67.5, 22.5);
@@ -59,6 +60,19 @@ public sealed class MercuryCacheTests {
             Assert.That(cache.Read(-67.5, -22.5).Intensity, Is.EqualTo(31));
             Assert.That(cache.Read(90, 0), Is.EqualTo(cache.Read(90, 360)));
         }
+        var index = Path.Combine(Target, MercuryCache.ManifestName);
+        File.WriteAllText(index, "{");
+        using (var fallback = MercuryCache.OpenViewer(Target, "mercury")) {
+            Assert.That(fallback.Bundled && fallback.CacheUnavailable, Is.True);
+            Assert.That(fallback.Read(0, 0).Valid, Is.True);
+            Assert.That(File.ReadAllText(index), Is.EqualTo("{"));
+        }
+        Directory.Move(Target, PathFor("removed"));
+        using var bundled = MercuryCache.OpenViewer(Target, "mercury");
+        Assert.That(bundled.Bundled && !bundled.CacheUnavailable, Is.True);
+        Assert.That(Directory.Exists(Target), Is.False);
+        foreach (var excluded in new[] { "lunar", "mars", "earth" })
+            Assert.Throws<ArgumentOutOfRangeException>(() => MercuryCache.OpenBundled(excluded));
     }
 
     [TestCase("digest")]
@@ -177,7 +191,8 @@ public sealed class MercuryCacheTests {
     private static readonly Lazy<byte[][]> CallistoTiles = new(() =>
         new[] {15138, 7569, 3784, 1892, 946}.Select(w => CallistoLevel(w, null)).ToArray());
 
-    private static byte[] CallistoLevel(int width, string fault) {
+    private static byte[] CallistoLevel(int width, string fault, int? rows = null) {
+        int height = rows ?? width/2;
         using var buffer = new MemoryStream();
         var tile = new byte[512 * 512 * 2];
         for (int i = 0; i < tile.Length; i += 2) {
@@ -186,14 +201,48 @@ public sealed class MercuryCacheTests {
         }
         if (fault == "mask") tile[1] = 7;
         using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, true)) {
-            for (int y = 0; y < width/2; y += 512)
+            for (int y = 0; y < height; y += 512)
             for (int x = 0; x < width; x += 512) {
                 using var output = zip.CreateEntry($"{x/512}_{y/512}.bin", CompressionLevel.Fastest).Open();
-                int length = Math.Min(512,width-x) * Math.Min(512,width/2-y) * 2;
+                int length = Math.Min(512,width-x) * Math.Min(512,height-y) * 2;
                 output.Write(tile, 0, fault == "truncated" ? length-1 : length);
             }
         }
         return buffer.ToArray();
+    }
+
+    internal static string TitanPackage(string folder, bool damaged = false) {
+        string path = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".zip");
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+        var files = new List<object>();
+        var levels = new List<object>();
+        void Add(string name, byte[] bytes) {
+            using var output = archive.CreateEntry("titan-atlas/" + name).Open();
+            output.Write(bytes);
+            files.Add(new {path = name, bytes = bytes.Length, sha256 = Convert.ToHexString(SHA256.HashData(bytes))});
+        }
+        for (int w = 23048; ; w /= 2) {
+            string photo = $"photo{levels.Count}.zip";
+            levels.Add(new {width = w, height = w/2, photo});
+            Add(photo, CallistoLevel(w,null));
+            if (w <= 1024) break;
+        }
+        var ids = damaged ? new[] { "photo", "radar00n036" } : TitanGrid.All.Keys.ToArray();
+        foreach (var id in ids.Skip(1)) {
+            var region = TitanGrid.All[id];
+            Add(id+".zip", CallistoLevel(region.Width,null,region.Height));
+        }
+        Add(MercuryCache.ManifestFor("titan"), JsonSerializer.SerializeToUtf8Bytes(new {
+            body="titan", channels="LA", observations=ids.Skip(1),
+            format="unphased-titan-cache-v2", id=Guid.NewGuid().ToString("N"), label="Cassini ISS",
+            credits="USGS ISS 938 nm", files, levels, codecs=ids.ToDictionary(id=>id,_=>"deflate"),
+            sources=ids.Select(id => {
+                var grid=TitanGrid.All[id];
+                return new {id,sha256=grid.Sha256,credits="USGS",bytes=grid.Size,
+                    grid = new {grid.Width, grid.Height, grid.Doi, grid.Limits, Label = damaged ? null : grid.Label}};
+            })
+        },MarsCache.Json));
+        return path;
     }
 
     internal static string CallistoPackage(string folder, string fault) {
@@ -287,8 +336,8 @@ public sealed class MercuryCacheTests {
         return path;
     }
 
-    internal static string ObservationPackage(string folder, string fault = null, bool venus = false, bool saturn = false) {
-        string body = venus ? "venus" : saturn ? "saturn" : "jupiter";
+    internal static string ObservationPackage(string folder, string fault = null, bool venus = false, bool saturn = false, string ice = null) {
+        string body = venus ? "venus" : saturn ? "saturn" : ice ?? "jupiter";
         const string radar = "sar258106_26470_8_4";
         string path = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".zip");
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
@@ -296,7 +345,8 @@ public sealed class MercuryCacheTests {
             using var output = archive.CreateEntry(MercuryCache.PrefixFor(body) + name).Open();
             output.Write(bytes);
         }
-        var bands = venus ? new[] { "photo", radar } : new[] { "photo", "rgbB", "methaneA", "methaneB" };
+        var bands = venus ? new[] { "photo", radar } : body == "neptune"
+            ? new[] { "photo", "rgbB", "rgbC", "methaneA", "methaneB", "methaneC" } : new[] { "photo", "rgbB", "methaneA", "methaneB" };
         var files = new List<object>();
         foreach (var band in bands) {
             using var raster = new MemoryStream();
@@ -315,7 +365,10 @@ public sealed class MercuryCacheTests {
             if (fault == "digest") data[0] ^= 1;
             Add(name, data);
         }
-        var sources = new[] { "af631n", "af502n", "af395n", "bf631n", "bf502n", "bf395n", saturn ? "afq727n" : "afq889n", saturn ? "bfq727n" : "bfq889n" }
+        var sources = (ice != null ? bands.SelectMany(band => {
+            var r = band == "photo" ? "a" : band[^1..].ToLowerInvariant();
+            return band.StartsWith("methane") ? new[] { r+"fq727n" } : new[] { r+"f657n", r+"f547m", r+"f467m" };
+        }) : new[] { "af631n", "af502n", "af395n", "bf631n", "bf502n", "bf395n", saturn ? "afq727n" : "afq889n", saturn ? "bfq727n" : "bfq889n" })
             .Select(id => new { id, rotation = fault == "rotation" ? "A" : id[..1].ToUpperInvariant(),
                 filter = fault == "filter" ? "F631N" : id[1..].ToUpperInvariant(), credits = "OPAL", sha256 = new string('a',64) });
         if (fault == "mixed") archive.CreateEntry("mars-atlas/" + MarsCache.ManifestName);
@@ -338,6 +391,7 @@ public sealed class MercuryCacheTests {
             format = $"unphased-{body}-cache-v2", id = Guid.NewGuid().ToString("N"),
             label = "OPAL", credits = "OPAL", sources, files,
             levels = new[] { new { width = 8, height = 4, photo = "photo0.zip", rgbB = "rgbB0.zip",
+                rgbC = body == "neptune" ? "rgbC0.zip" : null, methaneC = body == "neptune" ? "methaneC0.zip" : null,
                 methaneA = "methaneA0.zip", methaneB = "methaneB0.zip" } }
         }));
         return path;

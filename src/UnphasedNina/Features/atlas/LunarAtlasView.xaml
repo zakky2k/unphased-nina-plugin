@@ -14,6 +14,37 @@
                 <ResourceDictionary Source="/UnphasedNina;component/Features/atlas/AtlasBodyMenu.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <planner:IsBelowWidthConverter x:Key="IsBelowWidth"/>
+            <Style x:Key="OptionsSection" TargetType="ToggleButton">
+                <Setter Property="Margin" Value="0,0,6,0"/>
+                <Setter Property="Foreground" Value="{DynamicResource PluginText}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="Frame" CornerRadius="3" Padding="8,5" Background="Transparent"
+                                    BorderThickness="1" BorderBrush="Transparent">
+                                <DockPanel>
+                                    <Path x:Name="Chevron" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center"
+                                          Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5" Data="M0,0 L4,4 8,0"/>
+                                    <ContentPresenter VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Frame" Property="Background" Value="{DynamicResource PluginSelection}"/>
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Frame" Property="Background" Value="{DynamicResource PluginSelection}"/>
+                                    <Setter TargetName="Chevron" Property="Data" Value="M0,4 L4,0 8,4"/>
+                                    <Setter TargetName="Chevron" Property="Stroke" Value="{DynamicResource PluginAccent}"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource PluginText}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <Style x:Key="AtlasSelectorFrame" TargetType="Border">
                 <Setter Property="BorderThickness" Value="2"/>
                 <Setter Property="BorderBrush" Value="{DynamicResource ButtonBackgroundBrush}"/>
@@ -22,7 +53,7 @@
                 <Setter Property="Margin" Value="0,0,6,4"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
                 <Style.Triggers>
-                    <DataTrigger Binding="{Binding ActualWidth, ElementName=Toolbar, Converter={StaticResource IsBelowWidth}, ConverterParameter=420}" Value="True">
+                    <DataTrigger Binding="{Binding ActualWidth, ElementName=OptionRows, Converter={StaticResource IsBelowWidth}, ConverterParameter=420}" Value="True">
                         <Setter Property="Padding" Value="1,0"/>
                         <Setter Property="Margin" Value="0,0,2,2"/>
                         <Setter Property="BorderThickness" Value="1"/>
@@ -64,297 +95,379 @@
                         </Style.Triggers>
                     </Style>
                 </ScrollViewer.Style>
-                <StackPanel>
-                    <WrapPanel x:Name="MercuryTools" Margin="0,0,0,4" Visibility="Collapsed" TextElement.Foreground="{DynamicResource PrimaryBrush}">
-                        <Button x:Name="RasterImport" Content="Import…" Click="OnImportCache" VerticalAlignment="Center" Padding="6,2" Margin="0,0,10,0"/>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <CheckBox x:Name="MercuryGrid" AutomationProperties.Name="Grid" VerticalAlignment="Center"
-                                  Click="OnMercuryRelief" Margin="0,0,10,0" ToolTip="Show latitude and longitude lines."/>
+                <StackPanel x:Name="OptionRows" TextElement.Foreground="{DynamicResource PluginText}" KeyDown="OnOptionKey">
+                    <WrapPanel x:Name="ViewTools">
+                        <Border Style="{StaticResource AtlasSelectorFrame}">
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="DisplayMode" Height="24" Padding="0"
+                                    Click="OnDisplayMode" AutomationProperties.Name="Display mode"
+                                    ToolTip="Choose View from Earth or Globe view."><TextBlock Text="Display mode ▾" Margin="5,0"/></Button>
+                        </Border>
+                        <Border Style="{StaticResource AtlasSelectorFrame}">
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="Orientation" Height="24" Padding="0" Click="OnOrientationMenu"
+                                    AutomationProperties.Name="Orientation" ToolTip="Choose Horizon Up or North Up.">
+                                <TextBlock Text="Orientation ▾" Margin="5,0"/>
+                            </Button>
+                        </Border>
+                        <Border Style="{StaticResource AtlasSelectorFrame}">
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="ImageCache" Height="24" Padding="0"
+                                    Click="OnImageCache" AutomationProperties.Name="Image Cache"
+                                    ToolTip="View the base photo, detail layers and elevation maps available offline."><TextBlock Text="Image Cache ▾" Margin="5,0"/></Button>
+                        </Border>
+                        <Border Style="{StaticResource AtlasSelectorFrame}">
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="OverlayOptions" Height="24" Padding="0"
+                                    Click="OnOverlayOptions" AutomationProperties.Name="Overlays"
+                                    ToolTip="Show available, installed and active lunar overlays."><TextBlock Text="Overlays ▾" Margin="5,0"/></Button>
+                        </Border>
+                        <StackPanel x:Name="MarsTools" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,10,4" Visibility="Collapsed">
+                            <TextBlock Text="Mars time" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Click="OnMarsSol" Tag="-1" ToolTip="Step back one Martian day (24 h 39 min 35 s)." Margin="0,0,4,0" Padding="6,2">− sol</Button>
+                            <Slider x:Name="MarsSolScrub" Minimum="0" Maximum="1439" Width="104" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    ValueChanged="OnMarsScrub" VerticalAlignment="Center" Margin="4,0,4,0" ToolTip="Scrub a Mars sol in mean solar minutes at the prime meridian."
+                                    AutomationProperties.Name="Mars sol"/>
+                            <TextBlock x:Name="MarsTime" VerticalAlignment="Center" Margin="4,0,8,0" ToolTip="Mean solar time at the Mars prime meridian."/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Click="OnMarsSol" Tag="1" ToolTip="Step forward one Martian day." Margin="0,0,10,0" Padding="6,2">+ sol</Button>
                         </StackPanel>
-                        <Button x:Name="RasterReset" VerticalAlignment="Center" Content="Reset options" Click="OnResetOptions" Padding="6,2" Margin="0,0,10,0"/>
-                        <TextBlock x:Name="MercuryReliefLabel" Text="Terrain relief" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                        <CheckBox x:Name="MercuryRelief" IsChecked="True" Visibility="Collapsed" IsEnabled="False" VerticalAlignment="Center"
-                                  AutomationProperties.Name="Terrain relief" ToolTip="Shade the map using the installed elevation layer"
-                                  Click="OnMercuryRelief" Margin="0,0,10,0"/>
-                        <ComboBox x:Name="OpalBand" VerticalAlignment="Center" AutomationProperties.Name="Jupiter rotation and filter" Visibility="Collapsed"
-                                  Margin="0,0,8,0" SelectionChanged="OnOpalBand"
-                                  ToolTip="Fixed Hubble observations. Viewer time changes the viewing geometry. No terrain or polar coverage. Methane may show residual fringes."/>
-                        <WrapPanel x:Name="SaturnControls" Visibility="Collapsed" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Show rings" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <CheckBox x:Name="SaturnRings" AutomationProperties.Name="Show rings" Margin="0,3,10,3" Click="OnSaturnOption" ToolTip="Simulated light and opacity from a radial ring profile."/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Ring shadow on Saturn" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <CheckBox x:Name="SaturnRingShadow" AutomationProperties.Name="Ring shadow on Saturn" Margin="0,3,10,3" Click="OnSaturnOption"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Saturn’s shadow on rings" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <CheckBox x:Name="SaturnPlanetShadow" AutomationProperties.Name="Saturn’s shadow on rings" Margin="0,3,10,3" Click="OnSaturnOption"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Estimate equatorial gap" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <CheckBox x:Name="SaturnFill" AutomationProperties.Name="Estimate equatorial gap" Margin="0,3,10,3" Click="OnSaturnOption"
-                                      ToolTip="Interpolate the narrow masked strip from the same observation. Missing poles stay grey."/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Source map" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <CheckBox x:Name="SaturnSource" AutomationProperties.Name="Source map" Margin="0,3,10,3" Click="OnSaturnOption"
-                                      ToolTip="Show the unprojected observation with original gaps and shadows. No simulation."/>
-                            </StackPanel>
-                            <ComboBox x:Name="SaturnViews" AutomationProperties.Name="Saturn viewing presets"
-                                      ToolTip="Set the viewing time and camera. Keep the selected cloud observation."
-                                      Margin="0,0,8,0" SelectionChanged="OnSaturnPreset"/>
-                            <Button Content="Fit rings" Click="OnFitRings" Margin="0,0,6,0" Padding="6,2"/>
-                            <Button x:Name="SaturnDisc" Content="Fit disc" Click="OnFitDisc" Margin="0,0,10,0" Padding="6,2"/>
-                            <Button x:Name="SaturnCassini" Content="Cassini Division" Click="OnSaturnRegion" Margin="0,0,6,0" Padding="6,2"/>
-                            <Button x:Name="SaturnEncke" Content="Encke gap" Click="OnSaturnRegion" Margin="0,0,10,0" Padding="6,2"/>
-                            <TextBlock x:Name="SaturnInfo" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
-                        </WrapPanel>
-                        <ComboBox x:Name="IoObservation" VerticalAlignment="Center" AutomationProperties.Name="Tvashtar observation (UTC)" Visibility="Collapsed" Margin="0,0,8,0"
-                                  ToolTip="Centre on Tvashtar and set the UTC date. Only mapped pixels on that date replace the historical mosaic."
-                                  SelectionChanged="OnIoObservation"/>
-                        <TextBlock x:Name="MercuryCredit" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="360"/>
-                    </WrapPanel>
-                    <WrapPanel x:Name="MarsLighting" Visibility="Collapsed" Margin="0,0,0,4"
-                               TextElement.Foreground="{DynamicResource PrimaryBrush}">
-                        <TextBlock VerticalAlignment="Center" Text="Night-side passthrough" Margin="0,0,4,0"/>
-                        <Slider x:Name="MarsNight" Minimum="0" Maximum="1" Value="0.2" Width="76"
-                                AutomationProperties.Name="Night-side passthrough" TickFrequency="0.05"
-                                IsSnapToTickEnabled="True" SmallChange="0.05" ValueChanged="OnMarsLighting"/>
-                        <TextBlock Text="{Binding Value, ElementName=MarsNight, StringFormat={}{0:P0}}" Width="42" VerticalAlignment="Center"/>
-                        <CheckBox x:Name="MarsRelief" IsChecked="True" Content="Terrain relief"
-                                  VerticalAlignment="Center" Click="OnMarsLighting" Margin="0,0,10,0"/>
-                        <CheckBox x:Name="MarsCast" IsChecked="True" Content="Terrain shadows"
-                                  VerticalAlignment="Center" Click="OnMarsLighting"/>
-                    </WrapPanel>
-                    <WrapPanel x:Name="Toolbar" Margin="0,0,0,4" TextElement.Foreground="{DynamicResource PrimaryBrush}">
-                        <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
-                            <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <CheckBox IsChecked="{Binding AtlasSettings.AtlasGrid, Mode=TwoWay}"
-                                      AutomationProperties.Name="Lunar grid"
-                                      ToolTip="Show the lunar latitude and longitude grid"/>
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
-                            <TextBlock Text="Night labels" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <CheckBox IsChecked="{Binding AtlasSettings.AtlasNightLabels, Mode=TwoWay}"
-                                      AutomationProperties.Name="Names and outlines on the shaded side"
-                                      ToolTip="Keep showing names and outlines past the terminator; off hides them on the night side"/>
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
-                            <TextBlock Text="Invert night" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <CheckBox IsChecked="{Binding AtlasSettings.AtlasNightInvert, Mode=TwoWay}"
-                                      AutomationProperties.Name="Invert colour on the night side"
-                                      ToolTip="Draw overlays and grid in the opposite colour past the terminator: black names stay readable on the shaded half as white. Label backings always oppose the text."/>
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
-                            <TextBlock Text="Landings" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <CheckBox IsChecked="{Binding AtlasSettings.AtlasLandings, Mode=TwoWay}"
-                                      AutomationProperties.Name="Landing and impact sites"
-                                      ToolTip="Show every crewed and robotic landing site plus recorded crash and impact points, named, in the overlay colour. Click one to put it in TARGET."/>
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
-                            <TextBlock Text="Full-resolution shadows" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <CheckBox x:Name="FullShadowControl" IsChecked="{Binding AtlasFullShadowResolution, Mode=TwoWay}"
-                                      AutomationProperties.Name="Full-resolution shadows"
-                                      ToolTip="Refine the shadow mask at viewport resolution instead of a smaller budget stretched across the view. Sunlit rims just past the terminator are always drawn. This can take several seconds and increase CPU and memory use."/>
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,10,0" VerticalAlignment="Center">
-                            <TextBlock Text="High contrast labels" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <CheckBox x:Name="HighContrastLabels"
-                                      IsChecked="{Binding AtlasSettings.AtlasHighContrastLabels, Mode=TwoWay}"
-                                      VerticalAlignment="Center" AutomationProperties.Name="High-contrast Atlas labels"
-                                      ToolTip="Use black text on solid white labels at any size."/>
-                        </StackPanel>
-                        <!--
-                            The "Smooth shadow relief" experiment reduced high-frequency variation in the
-                            mask but pushed a deep-zoom redraw close to a minute without a comparable visible
-                            improvement. See the commented ShadowRelief selector in LunarAtlasView.
-                        -->
-                        <!--
-                            A "Shadow smoothing" picker sat here, averaging the finished shadow mask
-                            across the fine parallel streaks inside long cast shadows. It measured
-                            cheap, under ten milliseconds on a 1400 pixel mask, and it moved the
-                            texture figure by half or more. It did not remove the ribbing when
-                            looked at, at any radius up to four, so it is not offered. The pass is
-                            still in LunarShadowRelief with the measurement beside it.
-                        -->
-                        <StackPanel x:Name="MarsBoundaryOptions" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
-                            <TextBlock Text="Tile boundaries" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <CheckBox x:Name="MarsBoundaries" AutomationProperties.Name="Tile boundaries" VerticalAlignment="Center" Margin="0,0,10,0"
-                                      ToolTip="Outline regional layers from the installed Mars cache." Click="OnMarsBoundaries"/>
-                        </StackPanel>
-                        <ComboBox x:Name="MarsTiles" VerticalAlignment="Center" MinWidth="140" Visibility="Collapsed" MaxDropDownHeight="300" Margin="0,0,8,0" SelectionChanged="OnMarsTile"
-                                  ToolTip="Centre the globe on a prepared regional tile." AutomationProperties.Name="Go to Mars tile"/>
-                        <Button x:Name="ResetAtlasOptions" VerticalAlignment="Center" Click="OnResetOptions" Padding="0,2"
+                        <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="ResetAtlasOptions" VerticalAlignment="Center" Click="OnResetOptions" Padding="6,2" Margin="0,0,0,4"
                                 ToolTip="Reset the display controls for this view.">
                             <TextBlock Text="Reset All" Margin="5,0"/>
                         </Button>
+                        <WrapPanel x:Name="MercuryTools" Margin="0,0,0,4" VerticalAlignment="Center" Visibility="Collapsed" TextElement.Foreground="{DynamicResource PluginText}">
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="RasterImport" Content="Import…" Click="OnImportCache" VerticalAlignment="Center" Padding="6,2" Margin="0,0,10,0"/>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <CheckBox x:Name="MercuryGrid" AutomationProperties.Name="Grid" VerticalAlignment="Center"
+                                      Click="OnMercuryRelief" Margin="0,0,10,0" ToolTip="Show latitude and longitude lines."/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="MercuryReliefLabel" Text="Terrain relief" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <CheckBox x:Name="MercuryRelief" IsChecked="True" Visibility="Collapsed" IsEnabled="False" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Terrain relief" ToolTip="Shade the map using the installed elevation layer"
+                                          Click="OnMercuryRelief" Margin="0,0,10,0"/>
+                            </StackPanel>
+                            <ComboBox x:Name="OpalBand" MaxWidth="300" VerticalAlignment="Center" AutomationProperties.Name="Jupiter rotation and filter" Visibility="Collapsed"
+                                      Margin="0,0,8,0" SelectionChanged="OnOpalBand"
+                                      ToolTip="Fixed Hubble observations. Viewer time changes the viewing geometry. No terrain or polar coverage. Methane may show residual fringes."/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="TitanFocus" VerticalAlignment="Center" Visibility="Collapsed" Content="Focus map" Margin="0,0,8,0"
+                                    ToolTip="Centre the selected Titan map in Globe view" Click="OnTitanFocus"/>
+                            <ComboBox x:Name="IoObservation" MaxWidth="300" VerticalAlignment="Center" AutomationProperties.Name="Tvashtar observation (UTC)" Visibility="Collapsed" Margin="0,0,8,0"
+                                      ToolTip="Centre on Tvashtar and set the UTC date. Only mapped pixels on that date replace the historical mosaic."
+                                      SelectionChanged="OnIoObservation"/>
+                            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="RasterReset" VerticalAlignment="Center" Content="Reset options" Click="OnResetOptions" Padding="6,2" Margin="0,0,10,0"/>
+                        </WrapPanel>
+                    </WrapPanel>
+                    <WrapPanel x:Name="SectionButtons" Margin="0,2,0,0">
+                        <ToggleButton x:Name="ImageSection" Style="{StaticResource OptionsSection}" Click="OnSectionClick"
+                                      AutomationProperties.Name="Image" ToolTip="Show or hide image">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="M1,1 H17 V15 H1 Z M1,13 L6,7 10,11 13,8 17,12 M13,5 A1.5,1.5 0 1 1 10,5 A1.5,1.5 0 1 1 13,5" Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.4"
+                                      Stroke="{DynamicResource PluginText}" StrokeLineJoin="Round" Margin="0,0,7,0"/>
+                                <TextBlock Text="Image" VerticalAlignment="Center" Foreground="{DynamicResource PluginText}"/>
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton x:Name="LightingSection" Style="{StaticResource OptionsSection}" Click="OnSectionClick"
+                                      AutomationProperties.Name="Lighting" ToolTip="Show or hide lighting">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="M13,9 A4,4 0 1 1 5,9 A4,4 0 1 1 13,9 M9,0 V3 M9,15 V18 M0,9 H3 M15,9 H18 M3,3 L5,5 M13,13 L15,15 M3,15 L5,13 M13,5 L15,3" Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.4"
+                                      Stroke="{DynamicResource PluginText}" StrokeLineJoin="Round" Margin="0,0,7,0"/>
+                                <TextBlock Text="Lighting" VerticalAlignment="Center" Foreground="{DynamicResource PluginText}"/>
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton x:Name="LabelsSection" Style="{StaticResource OptionsSection}" Click="OnSectionClick"
+                                      AutomationProperties.Name="Labels &amp; overlays" ToolTip="Show or hide labels &amp; overlays">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="M1,1 H9 L17,9 9,17 1,9 Z M7,5 A1,1 0 1 1 5,5 A1,1 0 1 1 7,5" Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.4"
+                                      Stroke="{DynamicResource PluginText}" StrokeLineJoin="Round" Margin="0,0,7,0"/>
+                                <TextBlock Text="Labels &amp; overlays" VerticalAlignment="Center" Foreground="{DynamicResource PluginText}"/>
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton x:Name="TerrainSection" Style="{StaticResource OptionsSection}" Click="OnSectionClick"
+                                      AutomationProperties.Name="Terrain &amp; tiles" ToolTip="Show or hide terrain &amp; tiles">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="M1,15 L8,3 12,10 15,6 20,15 Z M5,9 L8,11 10,7" Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.4"
+                                      Stroke="{DynamicResource PluginText}" StrokeLineJoin="Round" Margin="0,0,7,0"/>
+                                <TextBlock Text="Terrain &amp; tiles" VerticalAlignment="Center" Foreground="{DynamicResource PluginText}"/>
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton x:Name="RingsSection" Style="{StaticResource OptionsSection}" Click="OnSectionClick"
+                                      AutomationProperties.Name="Rings" ToolTip="Show or hide rings">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="M16,9 A7,7 0 1 1 2,9 A7,7 0 1 1 16,9 M2,8 Q-6,18 13,10 Q24,3 15,4" Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.4"
+                                      Stroke="{DynamicResource PluginText}" StrokeLineJoin="Round" Margin="0,0,7,0"/>
+                                <TextBlock Text="Rings" VerticalAlignment="Center" Foreground="{DynamicResource PluginText}"/>
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton x:Name="SourcesSection" Style="{StaticResource OptionsSection}" Click="OnSectionClick"
+                                      AutomationProperties.Name="Map credits" ToolTip="Show or hide map credits">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="M17,9 A8,8 0 1 1 1,9 A8,8 0 1 1 17,9 M9,7 V14 M9,4 V5" Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.4"
+                                      Stroke="{DynamicResource PluginText}" StrokeLineJoin="Round" Margin="0,0,7,0"/>
+                                <TextBlock Text="Map credits" VerticalAlignment="Center" Foreground="{DynamicResource PluginText}"/>
+                            </StackPanel>
+                        </ToggleButton>
                     </WrapPanel>
                     <Border x:Name="SliderBox" BorderThickness="2" BorderBrush="{DynamicResource ButtonBackgroundBrush}"
-                            Background="Transparent" CornerRadius="3" Padding="4" Margin="0,0,0,4">
-                        <WrapPanel>
-                            <Border Style="{StaticResource AtlasSelectorFrame}">
-                                <Button x:Name="DisplayMode" Height="24" Padding="0"
-                                        Click="OnDisplayMode" AutomationProperties.Name="Display mode"
-                                        ToolTip="Choose View from Earth or Globe view."><TextBlock Text="Display mode ▾" Margin="5,0"/></Button>
-                            </Border>
-                            <Border Style="{StaticResource AtlasSelectorFrame}">
-                                <Button x:Name="Orientation" Height="24" Padding="0" Click="OnOrientationMenu"
-                                        AutomationProperties.Name="Orientation" ToolTip="Choose Horizon Up or North Up.">
-                                    <TextBlock Text="Orientation ▾" Margin="5,0"/>
-                                </Button>
-                            </Border>
-                            <Border Style="{StaticResource AtlasSelectorFrame}">
-                                <Button x:Name="ImageCache" Height="24" Padding="0"
-                                        Click="OnImageCache" AutomationProperties.Name="Image Cache"
-                                        ToolTip="View the base photo, detail layers and elevation maps available offline."><TextBlock Text="Image Cache ▾" Margin="5,0"/></Button>
-                            </Border>
-                            <Border Style="{StaticResource AtlasSelectorFrame}">
-                                <Button x:Name="OverlayOptions" Height="24" Padding="0"
-                                        Click="OnOverlayOptions" AutomationProperties.Name="Overlays"
-                                        ToolTip="Show available, installed and active lunar overlays."><TextBlock Text="Overlays ▾" Margin="5,0"/></Button>
-                            </Border>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="Overlay Details" VerticalAlignment="Center" Margin="0,0,4,0"
-                                           Foreground="{DynamicResource PrimaryBrush}"/>
-                                <Slider x:Name="FeatureDetail" Width="76" Minimum="0" Maximum="1" Value="{x:Static atlas:LunarAtlasView.DefaultOverlayDetail}" Margin="0,0,4,0"
-                                        VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.1"
-                                        SmallChange="0.1" LargeChange="0.1" ValueChanged="OnDetailLevelChanged"
-                                        AutomationProperties.Name="Overlay Details"
-                                        ToolTip="Off hides named features and landing and impact sites. Higher levels show smaller features."/>
-                                <TextBlock x:Name="OverlayDetailValue" VerticalAlignment="Center" Width="30" Margin="0,0,8,0"
-                                           Foreground="{DynamicResource PrimaryBrush}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Text" Value="{Binding Value, ElementName=FeatureDetail, StringFormat={}{0:0%}}"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Value, ElementName=FeatureDetail}" Value="0">
-                                                    <Setter Property="Text" Value="Off"/>
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Value, ElementName=FeatureDetail}" Value="1">
-                                                    <Setter Property="Text" Value="All"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                            Background="Transparent" CornerRadius="3" Padding="4" Margin="0,4,0,4" Visibility="Collapsed">
+                        <StackPanel>
+                            <atlas:ImageAdjustmentPanel x:Name="ImageDrawer" Visibility="Collapsed">
+                                <StackPanel x:Name="PhotoContrast" VerticalAlignment="Center" Visibility="Collapsed"
+                                            Margin="6,3">
+                                    <Slider x:Name="ImageContrast" Minimum="0.5" Maximum="1.5" Value="{x:Static atlas:LunarAtlasView.DefaultPhotoContrast}" Margin="4,0"
+                                            IsSnapToTickEnabled="True" TickFrequency="0.01" SmallChange="0.01" LargeChange="0.05"
+                                            ValueChanged="OnContrastChanged" AutomationProperties.Name="Contrast"
+                                            ToolTip="Stretch tones around mid-grey. Neutral at 100%."/>
+                                </StackPanel>
+                                <StackPanel x:Name="PhotoBrightness" VerticalAlignment="Center" Visibility="Collapsed"
+                                            Margin="6,3">
+                                    <Slider x:Name="ImageBrightness" Minimum="-1" Maximum="1" Value="0" Margin="4,0"
+                                            IsSnapToTickEnabled="True" TickFrequency="0.01" SmallChange="0.01" LargeChange="0.05"
+                                            ValueChanged="OnContrastChanged" AutomationProperties.Name="Brightness"
+                                            ToolTip="Brighten or darken the displayed photo. Neutral at 0%."/>
+                                </StackPanel>
+                                <StackPanel x:Name="PhotoSaturation" Visibility="Collapsed" VerticalAlignment="Center" Margin="10,3">
+                                    <DockPanel MinHeight="24">
+                                        <TextBlock DockPanel.Dock="Right" TextAlignment="Right" VerticalAlignment="Center" Width="34" Foreground="{DynamicResource PluginText}"
+                                                   Text="{Binding Value, ElementName=ImageSaturation, StringFormat={}{0:P0}}"/>
+                                        <TextBlock Text="Saturation" VerticalAlignment="Center" Margin="0,0,4,0"
+                                                   Foreground="{DynamicResource PluginText}"/>
+                                    </DockPanel>
+                                    <Slider ToolTipService.ShowOnDisabled="True" x:Name="ImageSaturation" Minimum="0" Maximum="2" Value="1" Margin="0,0,4,0"
+                                            VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.05"
+                                            SmallChange="0.05" LargeChange="0.1" ValueChanged="OnContrastChanged"
+                                            AutomationProperties.Name="Photo saturation"
+                                            ToolTip="Adjust the displayed photo’s colour strength. At 0% the photo is grayscale."/>
+                                </StackPanel>
+                                <StackPanel x:Name="ShadowAdjustment" VerticalAlignment="Center" Margin="10,3">
+                                    <DockPanel MinHeight="24">
+                                        <TextBlock x:Name="ShadowLevelValue" DockPanel.Dock="Right" TextAlignment="Right" VerticalAlignment="Center" Width="30" Margin="0,0,4,0"
+                                                   Foreground="{DynamicResource PluginText}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="{Binding Value, ElementName=ShadowLevel, StringFormat={}{0:0%}}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Value, ElementName=ShadowLevel}" Value="0">
+                                                            <Setter Property="Text" Value="Off"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Value, ElementName=ShadowLevel}" Value="1">
+                                                            <Setter Property="Text" Value="Full"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock x:Name="LightingLabel" Text="Shadow intensity" VerticalAlignment="Center" Margin="0,0,4,0"
+                                                   Foreground="{DynamicResource PluginText}"/>
+                                    </DockPanel>
+                                    <Slider x:Name="ShadowLevel" Minimum="0" Maximum="1" Value="{x:Static atlas:LunarAtlasView.DefaultShadowIntensity}" Margin="0,0,4,0"
+                                            VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.1"
+                                            SmallChange="0.1" LargeChange="0.1" ValueChanged="OnShadowStrengthChanged"
+                                            AutomationProperties.Name="Shadow intensity"
+                                            ToolTip="How dark the shading is, in 10% steps: far left (Off) shows the whole disc evenly lit with no phase or terrain shading, far right (Full) is full darkness. One model covers the Sun-angle phase shading and the ray-marched cast shadows from the NASA elevation map, applied identically in Photo and Atlas views."/>
+                                </StackPanel>
+                                <StackPanel x:Name="MercurySolarPanel" VerticalAlignment="Center" Visibility="Collapsed"
+                                            Margin="6,3">
+                                    <Slider x:Name="MercurySolar" Minimum="0" Maximum="1" Value="0.7" Margin="4,0"
+                                            IsSnapToTickEnabled="True" TickFrequency="0.01" SmallChange="0.01" LargeChange="0.05"
+                                            ValueChanged="OnContrastChanged" AutomationProperties.Name="Solar lighting"
+                                            ToolTip="Simulate sunlight at the selected time. Set to 0% for the original mosaic lighting."/>
+                                </StackPanel>
+                            </atlas:ImageAdjustmentPanel>
+                            <StackPanel x:Name="LightingDrawer" Visibility="Collapsed">
+                                <WrapPanel>
+                                    <WrapPanel x:Name="MarsLighting" Visibility="Collapsed" Margin="0,0,0,4"
+                                               TextElement.Foreground="{DynamicResource PluginText}">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+                                            <TextBlock VerticalAlignment="Center" Text="Night-side passthrough" Margin="0,0,4,0"/>
+                                            <Slider x:Name="MarsNight" Minimum="0" Maximum="1" Value="0.2" Width="76"
+                                                    AutomationProperties.Name="Night-side passthrough" TickFrequency="0.05"
+                                                    IsSnapToTickEnabled="True" SmallChange="0.05" ValueChanged="OnMarsLighting"/>
+                                            <TextBlock Text="{Binding Value, ElementName=MarsNight, StringFormat={}{0:P0}}" Width="42" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </WrapPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                                        <TextBlock Text="Invert night" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <CheckBox IsChecked="{Binding AtlasSettings.AtlasNightInvert, Mode=TwoWay}"
+                                                  AutomationProperties.Name="Invert colour on the night side"
+                                                  ToolTip="Draw overlays and grid in the opposite colour past the terminator: black names stay readable on the shaded half as white. Label backings always oppose the text."/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                                        <TextBlock Text="Full-resolution shadows" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <CheckBox x:Name="FullShadowControl" IsChecked="{Binding AtlasFullShadowResolution, Mode=TwoWay}"
+                                                  AutomationProperties.Name="Full-resolution shadows"
+                                                  ToolTip="Refine the shadow mask at viewport resolution instead of a smaller budget stretched across the view. Sunlit rims just past the terminator are always drawn. This can take several seconds and increase CPU and memory use."/>
+                                    </StackPanel>
+                                    <!--
+                                        The "Smooth shadow relief" experiment reduced high-frequency variation in the
+                                        mask but pushed a deep-zoom redraw close to a minute without a comparable visible
+                                        improvement. See the commented ShadowRelief selector in LunarAtlasView.
+                                    -->
+                                    <!--
+                                        A "Shadow smoothing" picker sat here, averaging the finished shadow mask
+                                        across the fine parallel streaks inside long cast shadows. It measured
+                                        cheap, under ten milliseconds on a 1400 pixel mask, and it moved the
+                                        texture figure by half or more. It did not remove the ribbing when
+                                        looked at, at any radius up to four, so it is not offered. The pass is
+                                        still in LunarShadowRelief with the measurement beside it.
+                                    -->
+                                </WrapPanel>
+                                <WrapPanel x:Name="PhotoPassthrough" Margin="0"
+                                           TextElement.Foreground="{DynamicResource PluginText}" Visibility="Collapsed">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                                        <TextBlock Text="Colour passthrough" VerticalAlignment="Center"/>
+                                        <Slider x:Name="ColourPassthrough" Style="{StaticResource PhotoPassthroughSlider}"
+                                                Value="{Binding AtlasSettings.AtlasColourPassthrough, Mode=TwoWay}"
+                                                ValueChanged="OnPhotoPassthroughChanged" AutomationProperties.Name="Colour passthrough"
+                                                ToolTip="Carry NASA colour through WAC and retain broad NASA colour over Kaguya at deep zoom."/>
+                                        <TextBlock Style="{StaticResource PhotoPassthroughReadout}"
+                                                   Text="{Binding AtlasSettings.AtlasColourPassthrough, StringFormat={}{0:P0}}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                                        <TextBlock Text="Luminosity passthrough" VerticalAlignment="Center"/>
+                                        <Slider x:Name="LuminosityPassthrough" Style="{StaticResource PhotoPassthroughSlider}"
+                                                Value="{Binding AtlasSettings.AtlasLuminosityPassthrough, Mode=TwoWay}"
+                                                ValueChanged="OnPhotoPassthroughChanged" AutomationProperties.Name="Luminosity passthrough"
+                                                ToolTipService.ShowOnDisabled="True"
+                                                ToolTip="Trim WAC brightness toward the base photo after calibration. Kaguya keeps its own calibrated brightness and texture."/>
+                                        <TextBlock x:Name="LiveLuminosityReadout" Style="{StaticResource PhotoPassthroughReadout}"
+                                                   Text="{Binding AtlasSettings.AtlasLuminosityPassthrough, StringFormat={}{0:P0}}"/>
+                                        <TextBlock x:Name="RecipeLuminosityReadout" Style="{StaticResource PhotoPassthroughReadout}"
+                                                   Visibility="Collapsed"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                                        <TextBlock Text="Detail passthrough" VerticalAlignment="Center"/>
+                                        <Slider x:Name="DetailPassthrough" Style="{StaticResource PhotoPassthroughSlider}"
+                                                Value="{Binding AtlasSettings.AtlasDetailPassthrough, Mode=TwoWay}"
+                                                ValueChanged="OnPhotoPassthroughChanged" AutomationProperties.Name="Detail passthrough"
+                                                ToolTip="Blend fine Kaguya texture into the wider layers from 550%. At 3000%, Kaguya supplies all photo detail where covered."/>
+                                        <TextBlock Style="{StaticResource PhotoPassthroughReadout}"
+                                                   Text="{Binding AtlasSettings.AtlasDetailPassthrough, StringFormat={}{0:P0}}"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <StackPanel x:Name="MarsColourRow" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,10,0">
+                                    <TextBlock Text="Viking colour" VerticalAlignment="Center"/>
+                                    <Slider x:Name="MarsColour" Style="{StaticResource PhotoPassthroughSlider}" ValueChanged="OnPhotoPassthroughChanged"
+                                            AutomationProperties.Name="Viking colour" ToolTip="Retain Viking colour over monochrome CTX detail."/>
+                                    <TextBlock x:Name="MarsColourLabel" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock x:Name="LightingLabel" Text="Shadow intensity" VerticalAlignment="Center" Margin="0,0,4,0"
-                                           Foreground="{DynamicResource PrimaryBrush}"/>
-                                <Slider x:Name="ShadowLevel" Width="76" Minimum="0" Maximum="1" Value="{x:Static atlas:LunarAtlasView.DefaultShadowIntensity}" Margin="0,0,4,0"
-                                        VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.1"
-                                        SmallChange="0.1" LargeChange="0.1" ValueChanged="OnShadowStrengthChanged"
-                                        AutomationProperties.Name="Shadow intensity"
-                                        ToolTip="How dark the shading is, in 10% steps: far left (Off) shows the whole disc evenly lit with no phase or terrain shading, far right (Full) is full darkness. One model covers the Sun-angle phase shading and the ray-marched cast shadows from the NASA elevation map, applied identically in Photo and Atlas views."/>
-                                <TextBlock x:Name="ShadowLevelValue" VerticalAlignment="Center" Width="30" Margin="0,0,4,0"
-                                           Foreground="{DynamicResource PrimaryBrush}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Text" Value="{Binding Value, ElementName=ShadowLevel, StringFormat={}{0:0%}}"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Value, ElementName=ShadowLevel}" Value="0">
-                                                    <Setter Property="Text" Value="Off"/>
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Value, ElementName=ShadowLevel}" Value="1">
-                                                    <Setter Property="Text" Value="Full"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </StackPanel>
-                            <StackPanel x:Name="MercurySolarPanel" VerticalAlignment="Center" Visibility="Collapsed"
-                                        Width="204" MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}" Margin="0,2">
-                                <Slider x:Name="MercurySolar" Minimum="0" Maximum="1" Value="0.7" Margin="4,0"
-                                        IsSnapToTickEnabled="True" TickFrequency="0.01" SmallChange="0.01" LargeChange="0.05"
-                                        ValueChanged="OnContrastChanged" AutomationProperties.Name="Solar lighting"
-                                        ToolTip="Simulate sunlight at the selected time. Set to 0% for the original mosaic lighting."/>
-                            </StackPanel>
-                            <StackPanel x:Name="PhotoContrast" VerticalAlignment="Center" Visibility="Collapsed"
-                                        Width="204" MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}" Margin="0,2">
-                                <Slider x:Name="ImageContrast" Minimum="0.5" Maximum="1.5" Value="{x:Static atlas:LunarAtlasView.DefaultPhotoContrast}" Margin="4,0"
-                                        IsSnapToTickEnabled="True" TickFrequency="0.01" SmallChange="0.01" LargeChange="0.05"
-                                        ValueChanged="OnContrastChanged" AutomationProperties.Name="Contrast"
-                                        ToolTip="Stretch tones around mid-grey. Neutral at 100%."/>
-                            </StackPanel>
-                            <StackPanel x:Name="PhotoBrightness" VerticalAlignment="Center" Visibility="Collapsed"
-                                        Width="204" MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}" Margin="0,2">
-                                <Slider x:Name="ImageBrightness" Minimum="-1" Maximum="1" Value="0" Margin="4,0"
-                                        IsSnapToTickEnabled="True" TickFrequency="0.01" SmallChange="0.01" LargeChange="0.05"
-                                        ValueChanged="OnContrastChanged" AutomationProperties.Name="Brightness"
-                                        ToolTip="Brighten or darken the displayed photo. Neutral at 0%."/>
-                            </StackPanel>
-                            <StackPanel x:Name="PhotoSaturation" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
-                                <TextBlock Text="Saturation" VerticalAlignment="Center" Margin="0,0,4,0"
-                                           Foreground="{DynamicResource PrimaryBrush}"/>
-                                <Slider ToolTipService.ShowOnDisabled="True" x:Name="ImageSaturation" Width="76" Minimum="0" Maximum="2" Value="1" Margin="0,0,4,0"
-                                        VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.05"
-                                        SmallChange="0.05" LargeChange="0.1" ValueChanged="OnContrastChanged"
-                                        AutomationProperties.Name="Photo saturation"
-                                        ToolTip="Adjust the displayed photo’s colour strength. At 0% the photo is grayscale."/>
-                                <TextBlock VerticalAlignment="Center" Width="34" Foreground="{DynamicResource PrimaryBrush}"
-                                           Text="{Binding Value, ElementName=ImageSaturation, StringFormat={}{0:P0}}"/>
-                            </StackPanel>
-                            <WrapPanel x:Name="PhotoPassthrough" Margin="0" MaxWidth="{Binding ActualWidth, ElementName=Toolbar}"
-                                       TextElement.Foreground="{DynamicResource PrimaryBrush}" Visibility="Collapsed">
-                                <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
-                                    <TextBlock Text="Colour passthrough" VerticalAlignment="Center"/>
-                                    <Slider x:Name="ColourPassthrough" Style="{StaticResource PhotoPassthroughSlider}"
-                                            Value="{Binding AtlasSettings.AtlasColourPassthrough, Mode=TwoWay}"
-                                            ValueChanged="OnPhotoPassthroughChanged" AutomationProperties.Name="Colour passthrough"
-                                            ToolTip="Carry NASA colour through WAC and retain broad NASA colour over Kaguya at deep zoom."/>
-                                    <TextBlock Style="{StaticResource PhotoPassthroughReadout}"
-                                               Text="{Binding AtlasSettings.AtlasColourPassthrough, StringFormat={}{0:P0}}"/>
+                            <WrapPanel x:Name="LabelsDrawer" Visibility="Collapsed">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Overlay Details" VerticalAlignment="Center" Margin="0,0,4,0"
+                                               Foreground="{DynamicResource PluginText}"/>
+                                    <Slider x:Name="FeatureDetail" Width="76" Minimum="0" Maximum="1" Value="{x:Static atlas:LunarAtlasView.DefaultOverlayDetail}" Margin="0,0,4,0"
+                                            VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="0.1"
+                                            SmallChange="0.1" LargeChange="0.1" ValueChanged="OnDetailLevelChanged"
+                                            AutomationProperties.Name="Overlay Details"
+                                            ToolTip="Off hides named features and landing and impact sites. Higher levels show smaller features."/>
+                                    <TextBlock x:Name="OverlayDetailValue" VerticalAlignment="Center" Width="30" Margin="0,0,8,0"
+                                               Foreground="{DynamicResource PluginText}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="{Binding Value, ElementName=FeatureDetail, StringFormat={}{0:0%}}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Value, ElementName=FeatureDetail}" Value="0">
+                                                        <Setter Property="Text" Value="Off"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Value, ElementName=FeatureDetail}" Value="1">
+                                                        <Setter Property="Text" Value="All"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,10,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Label size" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                    <Slider x:Name="AtlasLabelSize" Width="90" Minimum="0" Maximum="7"
+                                            Value="{Binding AtlasSettings.AtlasLabelSize, Mode=TwoWay}"
+                                            VerticalAlignment="Center" TickFrequency="1" IsSnapToTickEnabled="True"
+                                            SmallChange="1" LargeChange="1" AutomationProperties.Name="Atlas label size"
+                                            ToolTip="Eight sizes, smallest at the left. The first two are small names, which suit a crowded deep-zoom view. From the third, each step increases the text by 10%; the third is what the map used before the two small sizes were added."/>
+                                    <TextBlock Text="{Binding AtlasSettings.AtlasLabelSize}" VerticalAlignment="Center"
+                                               Width="18" Margin="5,0,0,0"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
-                                    <TextBlock Text="Luminosity passthrough" VerticalAlignment="Center"/>
-                                    <Slider x:Name="LuminosityPassthrough" Style="{StaticResource PhotoPassthroughSlider}"
-                                            Value="{Binding AtlasSettings.AtlasLuminosityPassthrough, Mode=TwoWay}"
-                                            ValueChanged="OnPhotoPassthroughChanged" AutomationProperties.Name="Luminosity passthrough"
-                                            ToolTipService.ShowOnDisabled="True"
-                                            ToolTip="Trim WAC brightness toward the base photo after calibration. Kaguya keeps its own calibrated brightness and texture."/>
-                                    <TextBlock x:Name="LiveLuminosityReadout" Style="{StaticResource PhotoPassthroughReadout}"
-                                               Text="{Binding AtlasSettings.AtlasLuminosityPassthrough, StringFormat={}{0:P0}}"/>
-                                    <TextBlock x:Name="RecipeLuminosityReadout" Style="{StaticResource PhotoPassthroughReadout}"
-                                               Visibility="Collapsed"/>
+                                    <TextBlock Text="Landings" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <CheckBox IsChecked="{Binding AtlasSettings.AtlasLandings, Mode=TwoWay}"
+                                              AutomationProperties.Name="Landing and impact sites"
+                                              ToolTip="Show every crewed and robotic landing site plus recorded crash and impact points, named, in the overlay colour. Click one to put it in TARGET."/>
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
-                                    <TextBlock Text="Detail passthrough" VerticalAlignment="Center"/>
-                                    <Slider x:Name="DetailPassthrough" Style="{StaticResource PhotoPassthroughSlider}"
-                                            Value="{Binding AtlasSettings.AtlasDetailPassthrough, Mode=TwoWay}"
-                                            ValueChanged="OnPhotoPassthroughChanged" AutomationProperties.Name="Detail passthrough"
-                                            ToolTip="Blend fine Kaguya texture into the wider layers from 550%. At 3000%, Kaguya supplies all photo detail where covered."/>
-                                    <TextBlock Style="{StaticResource PhotoPassthroughReadout}"
-                                               Text="{Binding AtlasSettings.AtlasDetailPassthrough, StringFormat={}{0:P0}}"/>
-                                </StackPanel>
+                                <WrapPanel x:Name="Toolbar" Margin="0,0,0,4" TextElement.Foreground="{DynamicResource PluginText}">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                                        <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <CheckBox IsChecked="{Binding AtlasSettings.AtlasGrid, Mode=TwoWay}"
+                                                  AutomationProperties.Name="Lunar grid"
+                                                  ToolTip="Show the lunar latitude and longitude grid"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                                        <TextBlock Text="Night labels" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <CheckBox IsChecked="{Binding AtlasSettings.AtlasNightLabels, Mode=TwoWay}"
+                                                  AutomationProperties.Name="Names and outlines on the shaded side"
+                                                  ToolTip="Keep showing names and outlines past the terminator; off hides them on the night side"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,10,0" VerticalAlignment="Center">
+                                        <TextBlock Text="High contrast labels" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <CheckBox x:Name="HighContrastLabels"
+                                                  IsChecked="{Binding AtlasSettings.AtlasHighContrastLabels, Mode=TwoWay}"
+                                                  VerticalAlignment="Center" AutomationProperties.Name="High-contrast Atlas labels"
+                                                  ToolTip="Use black text on solid white labels at any size."/>
+                                    </StackPanel>
+                                </WrapPanel>
                             </WrapPanel>
-                            <StackPanel x:Name="MarsColourRow" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,10,0">
-                                <TextBlock Text="Viking colour" VerticalAlignment="Center"/>
-                                <Slider x:Name="MarsColour" Style="{StaticResource PhotoPassthroughSlider}" ValueChanged="OnPhotoPassthroughChanged"
-                                        AutomationProperties.Name="Viking colour" ToolTip="Retain Viking colour over monochrome CTX detail."/>
-                                <TextBlock x:Name="MarsColourLabel" VerticalAlignment="Center"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,10,0" VerticalAlignment="Center">
-                                <TextBlock Text="Label size" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                                <Slider x:Name="AtlasLabelSize" Width="90" Minimum="0" Maximum="7"
-                                        Value="{Binding AtlasSettings.AtlasLabelSize, Mode=TwoWay}"
-                                        VerticalAlignment="Center" TickFrequency="1" IsSnapToTickEnabled="True"
-                                        SmallChange="1" LargeChange="1" AutomationProperties.Name="Atlas label size"
-                                        ToolTip="Eight sizes, smallest at the left. The first two are small names, which suit a crowded deep-zoom view. From the third, each step increases the text by 10%; the third is what the map used before the two small sizes were added."/>
-                                <TextBlock Text="{Binding AtlasSettings.AtlasLabelSize}" VerticalAlignment="Center"
-                                           Width="18" Margin="5,0,0,0"/>
-                            </StackPanel>
-                            <StackPanel x:Name="MarsTools" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
-                                <Button Click="OnMarsSol" Tag="-1" ToolTip="Step back one Martian day (24 h 39 min 35 s)." Margin="0,0,4,0" Padding="6,2">− sol</Button>
-                                <Slider x:Name="MarsSolScrub" Minimum="0" Maximum="1439" Width="140" TickFrequency="1" IsSnapToTickEnabled="True"
-                                        ValueChanged="OnMarsScrub" VerticalAlignment="Center" Margin="4,0,4,0" ToolTip="Scrub a Mars sol in mean solar minutes at the prime meridian."
-                                        AutomationProperties.Name="Mars sol"/>
-                                <Button Click="OnMarsSol" Tag="1" ToolTip="Step forward one Martian day." Margin="0,0,10,0" Padding="6,2">+ sol</Button>
-                            </StackPanel>
-                        </WrapPanel>
+                            <WrapPanel x:Name="TerrainDrawer" Visibility="Collapsed">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                    <TextBlock Text="Terrain relief" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                    <CheckBox x:Name="MarsRelief" IsChecked="True" AutomationProperties.Name="Terrain relief"
+                                              VerticalAlignment="Center" Click="OnMarsLighting" Margin="0,0,10,0"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                    <TextBlock Text="Terrain shadows" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                    <CheckBox x:Name="MarsCast" IsChecked="True" AutomationProperties.Name="Terrain shadows"
+                                              VerticalAlignment="Center" Click="OnMarsLighting"/>
+                                </StackPanel>
+                                <StackPanel x:Name="MarsBoundaryOptions" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
+                                    <TextBlock Text="Tile boundaries" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <CheckBox x:Name="MarsBoundaries" AutomationProperties.Name="Tile boundaries" VerticalAlignment="Center" Margin="0,0,10,0"
+                                              ToolTip="Outline regional layers from the installed Mars cache." Click="OnMarsBoundaries"/>
+                                </StackPanel>
+                                <ComboBox x:Name="MarsTiles" VerticalAlignment="Center" MinWidth="140" Visibility="Collapsed" MaxDropDownHeight="300" Margin="0,0,8,0" SelectionChanged="OnMarsTile"
+                                          ToolTip="Centre the globe on a prepared regional tile." AutomationProperties.Name="Go to Mars tile"/>
+                            </WrapPanel>
+                            <Grid x:Name="RingsDrawer" Visibility="Collapsed">
+                                <WrapPanel x:Name="SaturnControls" Visibility="Collapsed" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Show rings" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <CheckBox x:Name="SaturnRings" AutomationProperties.Name="Show rings" Margin="0,3,10,3" Click="OnSaturnOption" ToolTip="Simulated light and opacity from a radial ring profile."/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Ring shadow on Saturn" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <CheckBox x:Name="SaturnRingShadow" AutomationProperties.Name="Ring shadow on Saturn" Margin="0,3,10,3" Click="OnSaturnOption"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Saturn’s shadow on rings" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <CheckBox x:Name="SaturnPlanetShadow" AutomationProperties.Name="Saturn’s shadow on rings" Margin="0,3,10,3" Click="OnSaturnOption"/>
+                                    </StackPanel>
+                                    <StackPanel x:Name="SaturnGap" Orientation="Horizontal">
+                                        <TextBlock Text="Estimate equatorial gap" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <CheckBox x:Name="SaturnFill" AutomationProperties.Name="Estimate equatorial gap" Margin="0,3,10,3" Click="OnSaturnOption"
+                                              ToolTip="Interpolate the narrow masked strip from the same observation. Missing poles stay grey."/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Source map" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <CheckBox x:Name="SaturnSource" AutomationProperties.Name="Source map" Margin="0,3,10,3" Click="OnSaturnOption"
+                                              ToolTip="Show the unprojected map without simulated lighting or rings."/>
+                                    </StackPanel>
+                                    <ComboBox x:Name="SaturnViews" AutomationProperties.Name="Saturn viewing presets"
+                                              ToolTip="Set the viewing time and camera. Keep the selected map."
+                                              Margin="0,0,8,0" SelectionChanged="OnSaturnPreset"/>
+                                    <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Content="Fit rings" Click="OnFitRings" Margin="0,0,6,0" Padding="6,2"/>
+                                    <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="SaturnDisc" Content="Fit disc" Click="OnFitDisc" Margin="0,0,10,0" Padding="6,2"/>
+                                    <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="SaturnCassini" Content="Cassini Division" Click="OnSaturnRegion" Margin="0,0,6,0" Padding="6,2"/>
+                                    <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="SaturnEncke" Content="Encke gap" Click="OnSaturnRegion" Margin="0,0,10,0" Padding="6,2"/>
+                                    <TextBlock x:Name="SaturnInfo" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                                </WrapPanel>
+                            </Grid>
+                            <TextBlock x:Name="MercuryCredit" VerticalAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed" Margin="4"/>
+                        </StackPanel>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
@@ -390,7 +503,7 @@
             </Grid>
             <TextBlock x:Name="Status" HorizontalAlignment="Center" VerticalAlignment="Center"
                        Margin="12" TextAlignment="Center" TextWrapping="Wrap"
-                       Foreground="{DynamicResource PrimaryBrush}" IsHitTestVisible="False"/>
+                       Foreground="{DynamicResource PluginText}" IsHitTestVisible="False"/>
         </Grid>
         <!-- The readouts that used to sit here moved to the LUNAR CONSOLE group in the
              shared header, so the disc keeps the whole bottom edge. -->

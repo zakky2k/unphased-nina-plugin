@@ -40,8 +40,15 @@ public partial class LunarAtlasView {
             ["Saturation"] = ImageSaturation.Value
         };
         if (mercury) {
+            // Saving brightness on a default map must preserve the imported layer for later use.
+            if (SelectedBand == null) {
+                foreach (var (key, value) in dock.AtlasSettings.ViewerPreferences(rasterId))
+                    if (key is "GanymedeBand" or "TitanMap" or "EuropaSite" or "RadarBand" or "OpalBand")
+                        values[key] = value;
+            }
             if (rasterId == "mercury") values["SolarLighting"] = MercurySolar.Value;
             if (rasterId == "ganymede" && SelectedBand != null) values["GanymedeBand"] = SelectedBand;
+            if (rasterId == "titan" && SelectedBand != null) values["TitanMap"] = SelectedBand;
             if (rasterId == "europa" && SelectedBand != null) values["EuropaSite"] = SelectedBand;
             if (rasterId == "venus" && SelectedBand != null) values["RadarBand"] = SelectedBand;
             if (rasterId == "saturn") {
@@ -51,7 +58,7 @@ public partial class LunarAtlasView {
                 values["Fill"] = SaturnFill.IsChecked == true;
                 values["SourceMap"] = SaturnSource.IsChecked == true;
             }
-            if (rasterId is "jupiter" or "saturn" && SelectedBand != null) values["OpalBand"] = SelectedBand;
+            if (rasterId is "jupiter" or "saturn" or "uranus" or "neptune" && SelectedBand != null) values["OpalBand"] = SelectedBand;
             values["Grid"] = MercuryGrid.IsChecked == true;
             values["Relief"] = MercuryRelief.IsChecked == true;
         } else {
@@ -172,9 +179,11 @@ public partial class LunarAtlasView {
                 mars ? Visibility.Visible : Visibility.Collapsed;
             if (!mars) MarsColourRow.Visibility = Visibility.Collapsed;
             var saved = mercury ? rasterCameras.GetValueOrDefault(rasterId) : mars ? marsCamera : moonCamera;
-            saved ??= new(new LunarGlobeView(mercury && rasterId == "saturn" ? 18 : 0, 0), !mercury, true, default, 0, 1, 1, 0, 1, .8, FeatureDetail.Value);
+            // A fresh body follows the observing site and time. Returning to a body restores its own camera.
+            saved ??= new(null, true, true, default, 0, 1, 1, 0, 1, .8, FeatureDetail.Value);
             horizonUp = saved.Horizon;
             SetDisplayMode(saved.Globe, saved.Photo);
+            UpdateSections();
             dock.SetAtlasZoom(saved.Zoom);
             pan = saved.Pan;
             panFitDiameter = saved.PanFitDiameter;
@@ -286,7 +295,11 @@ public partial class LunarAtlasView {
     private void SyncSol() {
         double date = LunarAtlasScene.MarsDay(new CosineKitty.AstroTime(dock.AtlasInstant.UtcDateTime));
         syncingMars = true;
-        try { MarsSolScrub.Value = Math.Floor((date - Math.Floor(date)) * 1440); }
+        try {
+            int minutes = (int)Math.Floor((date - Math.Floor(date)) * 1440);
+            MarsSolScrub.Value = minutes;
+            MarsTime.Text = $"{minutes / 60:00}:{minutes % 60:00}";
+        }
         finally { syncingMars = false; }
     }
 
@@ -376,7 +389,7 @@ public partial class LunarAtlasView {
                 projection = null;
                 Map.SetFrame(null, false, false);
                 dock.SetAtlasConsole("", "", "", "", "");
-                Status.Text = "Set an observing location in N.I.N.A. for the Earth-facing view.";
+                Status.Text = "Set an observing location in N.I.N.A. for View from Earth, or choose Globe view to explore without a site.";
                 return;
             }
             var renderer = marsRenderer;

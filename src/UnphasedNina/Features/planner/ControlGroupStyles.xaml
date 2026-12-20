@@ -20,7 +20,7 @@
                     <Border Background="Transparent">
                         <TextBlock x:Name="glyph" Text="&#9662;" FontSize="{TemplateBinding FontSize}" FontWeight="SemiBold"
                             HorizontalAlignment="Center" VerticalAlignment="Center"
-                            RenderTransformOrigin="0.5,0.5" Foreground="{DynamicResource SecondaryBrush}"/>
+                            RenderTransformOrigin="0.5,0.5" Foreground="{DynamicResource PluginAccent}"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="False">
@@ -31,7 +31,7 @@
                             </Setter>
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="glyph" Property="Foreground" Value="{DynamicResource PrimaryBrush}"/>
+                            <Setter TargetName="glyph" Property="Foreground" Value="{DynamicResource PluginText}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -67,7 +67,7 @@
                                 <Border x:Name="PART_DockTitle" Background="Transparent" MinHeight="20"
                                         Padding="0,0,3,0" Cursor="SizeAll" ToolTip="Drag to move this group">
                                     <TextBlock Text="{TemplateBinding Header}" FontSize="11" FontWeight="SemiBold"
-                                        VerticalAlignment="Center" Foreground="{DynamicResource SecondaryBrush}"
+                                        VerticalAlignment="Center" Foreground="{DynamicResource PluginAccent}"
                                         TextTrimming="CharacterEllipsis"/>
                                 </Border>
                                 <ToggleButton x:Name="PART_Collapse" Grid.Column="1" Style="{StaticResource CollapseChevronStyle}"
@@ -96,7 +96,7 @@
                                     IsTabStop="{TemplateBinding StatusSelectable}"
                                     Focusable="{TemplateBinding StatusSelectable}"
                                     VerticalAlignment="Center"
-                                    Foreground="{DynamicResource SecondaryBrush}"/>
+                                    Foreground="{DynamicResource PluginAccent}"/>
                             </Border>
                         </DockPanel>
                         <ContentPresenter x:Name="Footer" Grid.Row="3" Content="{TemplateBinding FooterContent}"/>

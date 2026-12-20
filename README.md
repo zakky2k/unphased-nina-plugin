@@ -82,6 +82,18 @@ to restore the starting layout. The chevron opens or closes the group.
 - **Lunar occultations** is experimental and starts off each session. Enable it to mark predicted events for displayed planets and single stars. **Deep-sky proximity** estimates close passes for displayed targets with a catalogue size. **Find next** searches enabled alerts up to 90 days ahead and jumps to the event. Hover over a marker for timing details.
 - **Print** offers the chart on a white background or in the colours you see on screen. Either page carries the chart window, the site, sunset and sunrise, darkness and moonless figures, the Moon's illumination at midnight, the time marker when one is set, and a legend below the chart. A **label override** in the print options draws the chart lettering slightly larger for paper.
 
+## Prebuilt Atlas image caches
+
+Open the Atlas body menu to explore the bundled maps offline. The Moon uses the Medium map
+and Mars uses Viking imagery. Other bodies open with an Orrery illustration or mosaic.
+Venus shows clouds and Titan shows simulated haze.
+
+For more detail or extra layers, open **Higher-resolution Prebuilt Atlas Image Caches** in
+the plugin options. Choose a compatible ZIP, then select **Import…** in the Atlas body menu
+and open the ZIP directly. Atlas uses the installed imagery on subsequent visits.
+If you remove a cache for a body other than the Moon or Mars, reopen that body to return
+to its bundled map.
+
 ## Lunar Atlas
 
 Choose **Lunar Atlas** in the view selector in the Unphased dock. The view opens at the

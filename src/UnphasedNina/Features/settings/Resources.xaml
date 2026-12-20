@@ -15,7 +15,7 @@
     </ResourceDictionary.MergedDictionaries>
 
     <DataTemplate x:Key="OptionsTemplate">
-        <StackPanel Margin="10" MaxWidth="860" HorizontalAlignment="Left">
+        <StackPanel Margin="10" MaxWidth="860" planner:PluginContrast.Enabled="True" TextElement.Foreground="{DynamicResource PluginText}" HorizontalAlignment="Left">
 
             <!-- The site. The boxes edit a draft: nothing is stored until Apply, so a
                  half-typed pair can no longer sit in the settings while the chart quietly
@@ -25,7 +25,7 @@
                  template sizes itself to its content, so the width is set here - otherwise
                  the pair stretches across the whole settings tab. -->
             <TextBox Style="{StaticResource SelectableTextStyle}" Text="Observatory location" FontWeight="Bold" FontSize="15" />
-            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,0"
+            <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"
                 Text="Use your active N.I.N.A. profile or specify an alternative observing location. Coordinates are decimal degrees." />
             <Grid Margin="0,8,0,0" HorizontalAlignment="Left">
                 <Grid.ColumnDefinitions>
@@ -36,23 +36,23 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBox Style="{StaticResource SelectableTextStyle}" Text="Latitude" VerticalAlignment="Center" />
-                <ninactrl:UnitTextBox Grid.Column="1" Margin="8,0,0,0" Width="90" MaxLength="9" Unit="°"
+                <ninactrl:UnitTextBox Foreground="{DynamicResource PluginText}" Grid.Column="1" Margin="8,0,0,0" Width="90" MaxLength="9" Unit="°"
                     VerticalAlignment="Center" ToolTip="Latitude, -90 to 90"
                     Text="{Binding Settings.SiteLatDraft, UpdateSourceTrigger=LostFocus}" />
                 <TextBox Style="{StaticResource SelectableTextStyle}" Grid.Column="3" Text="Longitude" VerticalAlignment="Center" />
-                <ninactrl:UnitTextBox Grid.Column="4" Margin="8,0,0,0" Width="90" MaxLength="9" Unit="°"
+                <ninactrl:UnitTextBox Foreground="{DynamicResource PluginText}" Grid.Column="4" Margin="8,0,0,0" Width="90" MaxLength="9" Unit="°"
                     VerticalAlignment="Center" ToolTip="Longitude, -180 to 180"
                     Text="{Binding Settings.SiteLonDraft, UpdateSourceTrigger=LostFocus}" />
             </Grid>
             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                <Button Padding="0,2"
+                <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Padding="0,2"
                     ToolTip="Store these two coordinates as this profile's pinned planner location"
                     Command="{Binding Settings.ApplySiteCommand}"><TextBlock Text="Apply location" Margin="5,0"/></Button>
-                <Button Margin="8,0,0,0" Padding="0,2"
+                <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="8,0,0,0" Padding="0,2"
                     ToolTip="Put the profile's astrometry coordinates in the boxes and stop pinning a location"
                     Command="{Binding Settings.ResetSiteCommand}"><TextBlock Text="Use N.I.N.A. profile location" Margin="5,0"/></Button>
             </StackPanel>
-            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,6,0,0" TextWrapping="Wrap" Opacity="0.8"
+            <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,6,0,0" TextWrapping="Wrap"
                 Text="{Binding Settings.SiteReadout, Mode=OneWay}" />
             <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,2,0,0" TextWrapping="Wrap" FontStyle="Italic"
                 Text="{Binding Settings.SiteNotice, Mode=OneWay}" />
@@ -71,8 +71,8 @@
                             colour with it: the ink is set here as well or the entries go black on navy.
                         -->
                         <DataTemplate>
-                            <TextBlock Text="{Binding Value}" Background="Transparent"
-                                       Foreground="{DynamicResource PrimaryBrush}">
+                            <TextBlock Text="{Binding Value}" Background="{DynamicResource BackgroundBrush}"
+                                       Foreground="{DynamicResource PluginText}">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="ToolTip" Value="{Binding Key, Converter={StaticResource FormatToolTip}, ConverterParameter='Use the Windows time-zone rules for {0}, including daylight-saving changes where applicable.'}"/>
@@ -107,7 +107,7 @@
                         </StackPanel>
                     </WrapPanel>
                     <TextBlock Text="{Binding Settings.DisplayPreview}" Margin="0,8" TextWrapping="Wrap"/>
-                    <Button Content="Restore defaults" HorizontalAlignment="Left" Command="{Binding Settings.ResetDisplayCommand}"/>
+                    <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Content="Restore defaults" HorizontalAlignment="Left" Command="{Binding Settings.ResetDisplayCommand}"/>
                 </StackPanel>
             </planner:ControlGroup>
 
@@ -127,16 +127,16 @@
                          the panel abbreviates them to fit 86 DIP and points here in its tooltip. -->
                     <TextBox Style="{StaticResource SelectableTextStyle}" Text="Display palette" FontWeight="Bold" FontSize="15" Margin="0,16,0,0" />
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <Button Padding="0,2"
+                        <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Padding="0,2"
                         ToolTip="Use the N.I.N.A. chart background with warm off-white labels and warm Sun and Moon traces."
                             Command="{Binding Settings.DefaultSchemeCommand}"><TextBlock Text="N.I.N.A. theme" Margin="5,0"/></Button>
-                        <Button Margin="8,0,0,0" Padding="0,2"
+                        <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="8,0,0,0" Padding="0,2"
                             ToolTip="A red-toned display designed for use at the telescope - the panel follows it too. N.I.N.A.'s own eye button in the title bar is the app-wide version."
                             Command="{Binding Settings.NightSchemeCommand}"><TextBlock Text="Night vision" Margin="5,0"/></Button>
-                        <Button Margin="8,0,0,0" Padding="0,2"
+                        <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="8,0,0,0" Padding="0,2"
                             ToolTip="Enhanced distinction between chart elements: navy chart, sun amber, moon pale blue, horizon teal, so the three curves stay apart by colour and not only by brightness. Chart only - the panel keeps your N.I.N.A. colours."
                             Command="{Binding Settings.EnhancedSchemeCommand}"><TextBlock Text="High contrast" Margin="5,0"/></Button>
-                        <TextBox Style="{StaticResource SelectableTextStyle}" Margin="8,0,0,0" VerticalAlignment="Center" Opacity="0.8"
+                        <TextBox Style="{StaticResource SelectableTextStyle}" Margin="8,0,0,0" VerticalAlignment="Center"
                             Text="{Binding Settings.SchemeName, Mode=OneWay, StringFormat=palette in effect: {0}}" />
                     </StackPanel>
 
@@ -146,7 +146,7 @@
                          tooltip. Hex stays settable through the settings object for anyone editing
                          the file by hand. -->
                     <TextBox Style="{StaticResource SelectableTextStyle}" Text="Custom chart colours" FontWeight="Bold" FontSize="15" Margin="0,16,0,0" />
-                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,0"
+                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"
                         Text="Each swatch shows what the chart paints right now. Click one to change it; the chart then follows your colour instead of the palette." />
                     <Grid Margin="0,8,0,0" HorizontalAlignment="Left">
                         <Grid.ColumnDefinitions>
@@ -162,7 +162,7 @@
                         </Grid.RowDefinitions>
 
                         <TextBox Style="{StaticResource SelectableTextStyle}" Text="Solar altitude" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Margin="8,0,0,0" Padding="4,3"
+                        <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Grid.Column="1" Margin="8,0,0,0" Padding="4,3"
                             ToolTip="{Binding Settings.SunColorNote}"
                             Command="{Binding Settings.PickSunColorCommand}">
                             <Border Width="44" Height="12" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
@@ -170,7 +170,7 @@
                         </Button>
 
                         <TextBox Style="{StaticResource SelectableTextStyle}" Grid.Row="2" Text="Lunar altitude" VerticalAlignment="Center" />
-                        <Button Grid.Row="2" Grid.Column="1" Margin="8,0,0,0" Padding="4,3"
+                        <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Grid.Row="2" Grid.Column="1" Margin="8,0,0,0" Padding="4,3"
                             ToolTip="{Binding Settings.MoonColorNote}"
                             Command="{Binding Settings.PickMoonColorCommand}">
                             <Border Width="44" Height="12" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
@@ -178,21 +178,21 @@
                         </Button>
 
                         <TextBox Style="{StaticResource SelectableTextStyle}" Grid.Row="4" Text="Horizon" VerticalAlignment="Center" />
-                        <Button Grid.Row="4" Grid.Column="1" Margin="8,0,0,0" Padding="4,3"
+                        <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Grid.Row="4" Grid.Column="1" Margin="8,0,0,0" Padding="4,3"
                             ToolTip="{Binding Settings.HorizonColorNote}"
                             Command="{Binding Settings.PickHorizonColorCommand}">
                             <Border Width="44" Height="12" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
                                 Background="{Binding Settings.HorizonColorBrush}" />
                         </Button>
                     </Grid>
-                    <Button Margin="0,8,0,0" Padding="0,2" HorizontalAlignment="Left"
+                    <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Margin="0,8,0,0" Padding="0,2" HorizontalAlignment="Left"
                         ToolTip="Restore the Sun, Moon, and horizon colours for the current Planner palette"
                         Command="{Binding Settings.ResetColorsCommand}"><TextBlock Text="Restore default colours" Margin="5,0"/></Button>
 
                     <TextBox Style="{StaticResource SelectableTextStyle}" Text="Default chart elements" FontWeight="Bold" FontSize="15" Margin="0,16,0,0"
-                               Foreground="{DynamicResource PrimaryBrush}" />
+                               Foreground="{DynamicResource PluginText}" />
                     <TextBox Style="{StaticResource SelectableTextStyle}" Text="These choices are saved automatically. The planner uses them on startup and when you click Default."
-                               TextWrapping="Wrap" Foreground="{DynamicResource SecondaryBrush}" Margin="0,4,0,0" />
+                               TextWrapping="Wrap" Foreground="{DynamicResource PluginAccent}" Margin="0,4,0,0" />
                     <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"
                              Text="Display up to 10 deep-sky targets at once. You can add and save more targets. Disable a displayed target to open a slot for another." />
                     <ContentControl Content="{Binding Settings.ChartDefaults}" ContentTemplate="{StaticResource ChartElementPresetTemplate}" />
@@ -227,12 +227,17 @@
                                   ToolTip="Choose the Atlas colours and the values that Reset All restores."
                                   HorizontalAlignment="Left" MaxWidth="840" Style="{StaticResource ControlGroupStyle}">
                 <StackPanel>
+                    <TextBox Style="{StaticResource SelectableTextStyle}" Text="View from Earth" FontWeight="Bold" />
+                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,4,0,6"
+                             Text="Each body opens with Horizon Up. Your site and the selected time determine the orientation and phase of the disc or crescent. Colour maps are illustrative. Download and import optional image packs for more detail, or choose Globe view to rotate freely." />
+                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"
+                             Text="Orrery textures adapted from © Solar System Scope (solarsystemscope.com/textures), CC BY 4.0 (creativecommons.org/licenses/by/4.0/). Moon mosaics include NASA/JPL/USGS and Cassini ISS (NASA/JPL/Space Science Institute). Full credits in orrery/ASSETS.md." />
                     <TextBox Style="{StaticResource SelectableTextStyle}" Text="Atlas colours" FontWeight="Bold" />
                     <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="0,4,0,6"
                              Text="The vector Atlas uses lighter highlands and darker maria. These swatches also appear in Lunar Atlas → Display Palette → Atlas Colours." />
                     <ContentControl x:Name="AtlasDefaultsColours" Content="{Binding Settings}" ContentTemplate="{StaticResource AtlasColourPickerTemplate}"
                                     HorizontalAlignment="Left" />
-                    <Button Command="{Binding Settings.ResetAtlasColoursCommand}" Padding="0,2" Margin="0,6,0,0"
+                    <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Command="{Binding Settings.ResetAtlasColoursCommand}" Padding="0,2" Margin="0,6,0,0"
                             ToolTip="Restore the default surface, mare, overlay, and grid colours."
                             HorizontalAlignment="Left"><TextBlock Text="Reset Atlas colours" Margin="5,0"/></Button>
                     <TextBox Style="{StaticResource SelectableTextStyle}" Text="What Reset All restores" FontWeight="Bold" FontSize="15" Margin="0,16,0,0" />
@@ -312,7 +317,7 @@
                  the README, and PillarIdentityTests fails if the two drift apart, or if the wording
                  drifts away from the store listing and the README it is meant to match. -->
             <TextBox Style="{StaticResource SelectableTextStyle}" FontSize="19" FontWeight="Bold"
-                Foreground="{DynamicResource PrimaryBrush}"
+                Foreground="{DynamicResource PluginText}"
                 Text="Three perspectives. One view of the night." />
 
             <Grid Margin="0,10,0,0">
@@ -333,27 +338,27 @@
                      travels, and the horizon it rises and sets against. -->
                 <Viewbox Grid.Row="0" Width="48" Height="48" VerticalAlignment="Top">
                     <Canvas Width="64" Height="64">
-                        <Path Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="2"
+                        <Path Stroke="{DynamicResource PluginText}" StrokeThickness="2"
                             StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                             Data="M8 48 H56" />
-                        <Path Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="2"
+                        <Path Stroke="{DynamicResource PluginText}" StrokeThickness="2"
                             StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                             Data="M26 13 A11 11 0 1 0 26 35 A8.5 8.5 0 1 1 26 13 Z" />
-                        <Path Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="2"
+                        <Path Stroke="{DynamicResource PluginText}" StrokeThickness="2"
                             StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                             Data="M44 12 V20 M40 16 H48" />
-                        <Path Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="2"
+                        <Path Stroke="{DynamicResource PluginText}" StrokeThickness="2"
                             StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                             StrokeDashArray="2 4"
                             Data="M8 42 C22 34 42 34 56 42" />
                     </Canvas>
                 </Viewbox>
                 <StackPanel Grid.Row="0" Grid.Column="1" Margin="14,0,0,0">
-                    <TextBox Style="{StaticResource SelectableTextStyle}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource PrimaryBrush}"
+                    <TextBox Style="{StaticResource SelectableTextStyle}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource PluginText}"
                         Text="Lunar and planetary phases" />
-                    <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,3,0,0" TextWrapping="Wrap" Opacity="0.85"
-                        Text="Explore the dynamic phases of the Moon, Mercury and Venus alongside their altitude curves. Identify periods when the Moon is below the horizon, assess potential moonlight interference and discover moon-free imaging opportunities. Use Lunar Atlas to examine the visible lunar surface at its calculated phase, with photorealistic surface detail and high-definition dynamic terrain shadows." />
-                    <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,4,0,0" FontStyle="Italic" Foreground="{DynamicResource SecondaryBrush}"
+                    <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,3,0,0" TextWrapping="Wrap"
+                        Text="Explore the dynamic phases of the Moon, Mercury and Venus alongside their altitude curves. Identify periods when the Moon is below the horizon, assess potential moonlight interference and discover moon-free imaging opportunities. Choose View from Earth to see the tilt of the illuminated disc or crescent relative to your horizon. Import optional image packs for more detail." />
+                    <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,4,0,0" FontStyle="Italic" Foreground="{DynamicResource PluginAccent}"
                         Text="Understand the Moon and inner planets." />
                 </StackPanel>
 
@@ -361,26 +366,26 @@
                      drop into darkness below the horizon. -->
                 <Viewbox Grid.Row="2" Width="48" Height="48" VerticalAlignment="Top">
                     <Canvas Width="64" Height="64">
-                        <Path Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="2"
+                        <Path Stroke="{DynamicResource PluginText}" StrokeThickness="2"
                             StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                             Data="M8 44 H56 M22 44 A10 10 0 0 1 42 44" />
-                        <Path Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="2"
+                        <Path Stroke="{DynamicResource PluginText}" StrokeThickness="2"
                             StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                             Data="M32 31 V27 M22.8 34.8 L20 32 M41.2 34.8 L44 32" />
-                        <Path Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="2"
+                        <Path Stroke="{DynamicResource PluginText}" StrokeThickness="2"
                             StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                             Data="M12 50 H26 M38 50 H52 M16 56 H24 M40 56 H48" />
-                        <Path Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="2"
+                        <Path Stroke="{DynamicResource PluginText}" StrokeThickness="2"
                             StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                             Data="M32 45 V58 M27 53 L32 58 L37 53" />
                     </Canvas>
                 </Viewbox>
                 <StackPanel Grid.Row="2" Grid.Column="1" Margin="14,0,0,0">
-                    <TextBox Style="{StaticResource SelectableTextStyle}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource PrimaryBrush}"
+                    <TextBox Style="{StaticResource SelectableTextStyle}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource PluginText}"
                         Text="Astronomical darkness" />
-                    <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,3,0,0" TextWrapping="Wrap" Opacity="0.85"
+                    <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,3,0,0" TextWrapping="Wrap"
                         Text="Visualise the transition from daylight through civil, nautical and astronomical twilight into astronomical darkness. Easily identify when darkness begins, when it ends and how much dark imaging time is available throughout each night." />
-                    <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,4,0,0" FontStyle="Italic" Foreground="{DynamicResource SecondaryBrush}"
+                    <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,4,0,0" FontStyle="Italic" Foreground="{DynamicResource PluginAccent}"
                         Text="Understand the darkness." />
                 </StackPanel>
 
@@ -388,28 +393,50 @@
                      this plugin compares from night to night is the shape of the sky, not a date. -->
                 <Viewbox Grid.Row="4" Width="48" Height="48" VerticalAlignment="Top">
                     <Canvas Width="64" Height="64">
-                        <Path Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="2"
+                        <Path Stroke="{DynamicResource PluginText}" StrokeThickness="2"
                             StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                             Data="M14 16 H50 A2 2 0 0 1 52 18 V50 A2 2 0 0 1 50 52 H14 A2 2 0 0 1 12 50 V18 A2 2 0 0 1 14 16 Z" />
-                        <Path Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="2"
+                        <Path Stroke="{DynamicResource PluginText}" StrokeThickness="2"
                             StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                             Data="M20 11 V18 M44 11 V18 M12 24 H52" />
-                        <Path Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="2"
+                        <Path Stroke="{DynamicResource PluginText}" StrokeThickness="2"
                             StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                             Data="M16 46 Q20 31 24 46 M28 46 Q32 29 36 46 M40 46 Q44 31 48 46" />
                     </Canvas>
                 </Viewbox>
                 <StackPanel Grid.Row="4" Grid.Column="1" Margin="14,0,0,0">
-                    <TextBox Style="{StaticResource SelectableTextStyle}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource PrimaryBrush}"
+                    <TextBox Style="{StaticResource SelectableTextStyle}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource PluginText}"
                         Text="Multi-night visualisation" />
-                    <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,3,0,0" TextWrapping="Wrap" Opacity="0.85"
+                    <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,3,0,0" TextWrapping="Wrap"
                         Text="Look beyond tonight and explore how astronomical darkness and the Moon evolve across consecutive nights. Compare upcoming nights and identify favourable windows for future astrophotography sessions." />
-                    <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,4,0,0" FontStyle="Italic" Foreground="{DynamicResource SecondaryBrush}"
+                    <TextBox Style="{StaticResource SelectableTextStyle}" Margin="0,4,0,0" FontStyle="Italic" Foreground="{DynamicResource PluginAccent}"
                         Text="Plan the nights ahead." />
                 </StackPanel>
             </Grid>
 
             <Border Height="1" Margin="0,16,0,16" Background="{DynamicResource BorderBrush}" />
+
+            <StackPanel x:Name="PreparedAtlasMaps" HorizontalAlignment="Left" MaxWidth="840" Margin="0,0,0,12">
+                <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" FontSize="15" FontWeight="Bold"
+                         Text="Higher-resolution Prebuilt Atlas Image Caches" />
+                <TextBlock Foreground="{DynamicResource PluginText}" TextWrapping="Wrap" Margin="0,6,0,0">
+                    Explore the Solar System immediately using the bundled maps included with Unphased Nights.
+                </TextBlock>
+                <TextBlock Foreground="{DynamicResource PluginText}" TextWrapping="Wrap" Margin="0,6,0,0">
+                    For higher-resolution imagery, additional scientific layers and greater surface detail, download our optional
+                    <Hyperlink Foreground="{DynamicResource PluginText}" RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-plugin-caches/blob/main/golden-samples-v1.0.0.0/README.md">collection of prepared image caches</Hyperlink>.
+                </TextBlock>
+                <TextBlock Foreground="{DynamicResource PluginText}" TextWrapping="Wrap" Margin="0,6,0,0">
+                    <Hyperlink Foreground="{DynamicResource PluginText}" RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-plugin-caches/releases/tag/golden-samples-v1.0.0.0">Download a compatible ZIP file</Hyperlink>,
+                    open Atlas and select <Bold>Import…</Bold> from the body selection menu. Choose the downloaded ZIP to start using your new imagery.
+                </TextBlock>
+                <TextBlock Foreground="{DynamicResource PluginText}" TextWrapping="Wrap" Margin="0,6,0,0">
+                    No separate installation is required. Once imported, your maps are available offline.
+                </TextBlock>
+                <TextBlock Foreground="{DynamicResource PluginText}" TextWrapping="Wrap" Margin="0,10,0,0">
+                    To prepare your own maps, download the <Hyperlink Foreground="{DynamicResource PluginText}" RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-atlas-release/releases">Atlas Cache Builder</Hyperlink>.
+                </TextBlock>
+            </StackPanel>
 
             <!-- About: the last section on the page, closed like the ones above it. Who makes it,
                  where the Moon data comes from, how it was measured, and the comparison table inside
@@ -428,38 +455,33 @@
                         Written and maintained by zakky2k. The matching source snapshot and notes for each version are available on the
                         <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-nights-plugin-release/releases">GitHub releases page</Hyperlink>.
                     </TextBlock>
-                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0">
-                        Download the <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-atlas-release/releases">Atlas Cache Builder</Hyperlink>
-                        or browse <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-plugin-caches/releases">prepared image caches</Hyperlink>.
-                    </TextBlock>
-
                     <TextBox Style="{StaticResource SelectableTextStyle}" Text="Development status" FontWeight="Bold" Margin="0,10,0,0" />
-                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Opacity="0.85" Margin="10,4,0,0"
+                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="10,4,0,0"
                         Text="Night Planner and Lunar Atlas are both under active development, with ongoing improvements to functionality, visualisation and the user experience. See the changelog for recent improvements, and for what is still rough." />
 
                     <TextBox Style="{StaticResource SelectableTextStyle}" Text="Lunar Atlas data sources" FontWeight="Bold" FontSize="15" Margin="0,16,0,0" />
-                    <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource PrimaryBrush}">
+                    <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource PluginText}">
                         Lunar names and positions come from the
                         <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://planetarynames.wr.usgs.gov/Page/MOON/target">Gazetteer of Planetary Nomenclature</Hyperlink>,
                         maintained by the USGS Astrogeology Science Center for the International Astronomical Union Working Group for Planetary System Nomenclature, with NASA support.
                         <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://planetarynames.wr.usgs.gov/GIS_Downloads">Moon GIS export</Hyperlink> accessed November 29, 2026.
                     </TextBlock>
-                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PrimaryBrush}">
+                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PluginText}">
                         The optional crater overlay uses <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://astrogeology.usgs.gov/search/map/moon_crater_database_v1_robbins">Moon Crater Database v1</Hyperlink>
                         by Stuart J. Robbins (Southwest Research Institute), published in 2018 by the USGS Astrogeology Science Center for NASA’s Planetary Data System Annex.
                         <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://doi.org/10.1029/2018JE005592">Robbins (2019), Journal of Geophysical Research: Planets</Hyperlink>.
                     </TextBlock>
-                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PrimaryBrush}">
+                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PluginText}">
                         Photo and elevation come from NASA’s Scientific Visualization Studio
                         <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://svs.gsfc.nasa.gov/4720/">CGI Moon Kit</Hyperlink>
                         (Ernie Wright and Noah Petro), using LRO LROC WAC imagery and LRO LOLA elevation.
                     </TextBlock>
-                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PrimaryBrush}">
+                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PluginText}">
                         We thank the SELENE (Kaguya) Terrain Camera team and the
                         <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://darts.isas.jaxa.jp/missions/pds/pds_kaguya_en.html">SELENE Data Archive</Hyperlink>
                         for supplying the data. JAXA developed and operated the Japanese SELENE mission.
                     </TextBlock>
-                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PrimaryBrush}">
+                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PluginText}">
                         Mare outlines use NASA/LROC’s <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_LROC_GLOBAL_MARE">LROC_GLOBAL_MARE_180</Hyperlink>
                         dataset, credited to the Lunar Reconnaissance Orbiter Camera team and
                         <Hyperlink RequestNavigate="OpenSource" NavigateUri="https://www.hou.usra.edu/meetings/lpsc2014/pdf/2861.pdf">Nelson et al. (2014)</Hyperlink>.

@@ -55,7 +55,7 @@
     <Authors>zakky2k</Authors>
     <!-- N.I.N.A. displays the manifest's Descriptions.ShortDescription under the plugin name
          and in its store listing. The schema allows up to 256 characters. -->
-    <Description>Find the right time for your target, even when your target is the Moon. Plan observing nights with interactive altitude charts in Night Planner, and explore the Moon with maps and NASA imagery in Lunar Atlas.</Description>
+    <Description>Plan your night and preview the Moon, planets and their moons from your observing site. View from Earth shows the illuminated disc or crescent relative to your horizon at the selected time.</Description>
     <!-- The long description: the plugin's write-up, in markdown, and the only description prose that
          is not on our Options page. N.I.N.A. draws this one string twice - on the plugin's settings tab
          under a Description heading of its own, always below everything our own template draws, and in
@@ -82,11 +82,12 @@
 A dockable Imaging panel for N.I.N.A.
 
 - Night Planner helps astrophotographers visualise observing conditions across consecutive nights.
-- Lunar Atlas shows the Moon's appearance from the selected observatory at a chosen time with accurately rendered shadows.
+- View from Earth shows how the illuminated disc is oriented above your local horizon, including the tilt of a crescent.
+- The Orrery shows the Solar System in motion.
 
 By combining solar altitude, lunar altitude, Moon phase and twilight periods in a single interactive chart, the planner provides a clear and intuitive overview of the astronomical conditions that influence nighttime imaging.
 
-Switch between Night Planner to compare observing nights and Lunar Atlas to explore the Moon at the selected time.
+Choose a date in Night Planner, then open a body to preview it at that time.
 
 ## Night Planner
 
@@ -101,9 +102,15 @@ Switch between Night Planner to compare observing nights and Lunar Atlas to expl
 - Custom horizon clearance along one selected object's path.
 - Experimental lunar occultation alerts for displayed planets and single stars, and optional deep-sky proximity alerts. Find next searches up to 90 days ahead.
 
-## Lunar Atlas
+## View from Earth
 
-The Imaging dock also supports Mars and imports compatible Mars caches for offline use.
+Each body opens in View from Earth with Horizon Up. Set your observing site and time to calculate the viewing angle and phase. The preview illustrates the disc even when the object is below the horizon. Check its altitude before observing.
+
+Bundled colour maps illustrate surface or cloud detail. They do not predict current weather or the exact colours you will capture. Download and import optional image packs for more detail. Choose Globe view to rotate a body freely.
+
+Orrery textures adapted from [Solar System Scope](https://www.solarsystemscope.com/textures/) (copyright Solar System Scope) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Moon mosaics include NASA/JPL/USGS and Cassini ISS imagery (NASA/JPL/Space Science Institute). See orrery/ASSETS.md for individual credits.
+
+### Moon
 
 - Switch between a vector map and a NASA photograph with lighting and terrain shadows, and between Horizon Up and Moon North Up.
 - Zoom and pan to explore named lunar features, landing sites, and optional detailed crater outlines.
@@ -122,8 +129,8 @@ Night Planner and Lunar Atlas share the Display Palette control.
 
 ## Observatory location
 
-- Night Planner and Lunar Atlas use the observatory location from the active N.I.N.A. profile by default.
-- Set a manual location to plan from another site or view the Moon as it appears from there.
+- Night Planner and View from Earth use the observatory location from the active N.I.N.A. profile by default.
+- Set a manual location to plan from another site or preview the sky from there.
 
 ## Astronomical calculations
 

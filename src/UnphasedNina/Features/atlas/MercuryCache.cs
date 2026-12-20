@@ -21,19 +21,29 @@ internal sealed class MercuryCache : IDisposable {
 
     private sealed record Member(string Path, long Bytes, string Sha256);
     private sealed record Level(int Width, int Height, string Photo, string Terrain,
-        string RgbB = null, string MethaneA = null, string MethaneB = null, string Colour = null) {
+        string RgbB = null, string MethaneA = null, string MethaneB = null, string Colour = null,
+        string RgbC = null, string MethaneC = null) {
         internal string For(string key) => key switch {
             "photo" => Photo, "colour" => Colour, "rgbB" => RgbB, "methaneA" => MethaneA, "methaneB" => MethaneB,
+            "rgbC" => RgbC, "methaneC" => MethaneC,
             _ => throw Invalid("OPAL band")
         };
     }
-    private sealed record Source(string Id, string Credits, string Sha256, string Rotation, string Filter, GalileoGrid Grid = null, long Bytes = 0);
+    private sealed record Source(string Id, string Credits, string Sha256, string Rotation, string Filter, JsonElement Grid = default, long Bytes = 0) {
+        internal T Projection<T>() where T : class {
+            if (Grid.ValueKind != JsonValueKind.Object) return null;
+            try { return Grid.Deserialize<T>(MarsCache.Json); }
+            catch (JsonException error) { throw new InvalidDataException("Invalid raster source grid.", error); }
+        }
+    }
     private sealed record Codecs(string Photo, string Terrain, double? HeightStep,
-        string Ssi5700, string Ssi5713, string Ssi9426, string RgbB, string MethaneA, string MethaneB) {
+        string Ssi5700, string Ssi5713, string Ssi9426, string RgbB, string MethaneA, string MethaneB,
+        string RgbC = null, string MethaneC = null) {
         [System.Text.Json.Serialization.JsonExtensionData]
         public Dictionary<string, JsonElement> Extra { get; set; }
         internal string For(string id) => id switch {
             "photo" => Photo, "rgbB" => RgbB, "methaneA" => MethaneA, "methaneB" => MethaneB,
+            "rgbC" => RgbC, "methaneC" => MethaneC,
             "ssi5700" => Ssi5700, "ssi5713" => Ssi5713, "ssi9426" => Ssi9426,
             _ => id != null && Extra != null && Extra.TryGetValue(id, out var item) &&
                  item.ValueKind == JsonValueKind.String ? item.GetString() : null
@@ -44,6 +54,27 @@ internal sealed class MercuryCache : IDisposable {
         Footprint[] Radar, string RadarEdition, string Registration);
     private sealed record Footprint(string Code, string Look, int Width, int Height);
     internal bool Ganymede => manifest.Body == "ganymede";
+    internal bool Titan => manifest.Body == "titan";
+    private static Level TitanLevel(string key) {
+        var grid = TitanGrid.All[key];
+        return new(grid.Width,grid.Height,key+".zip",null);
+    }
+
+    private static void CheckTitan(Manifest m) {
+        if (m.Format != "unphased-titan-cache-v2" || m.Channels != "LA" ||
+            m.Observations is not { Length: <= 17 } || m.Levels[0].Terrain != null ||
+            m.Codecs is not { Ssi5700: null, Ssi5713: null, Ssi9426: null, RgbB: null, MethaneA: null, MethaneB: null, HeightStep: null } ||
+            (m.Codecs.Extra?.Count ?? 0) != m.Observations.Length ||
+            m.Levels[0].Width != TitanGrid.All["photo"].Width ||
+            !TitanGrid.All.Keys.Where(k => k != "photo" && m.Observations.Contains(k)).SequenceEqual(m.Observations))
+            throw Invalid("Titan layers");
+        foreach (var source in m.Sources)
+            if (source?.Id == null || !TitanGrid.All.TryGetValue(source.Id, out var grid)
+                || source.Sha256 != grid.Sha256 || source.Bytes != grid.Size ||
+                source.Projection<TitanGrid>() is not { } projection || !grid.Matches(projection))
+                throw Invalid("Titan source or grid");
+    }
+
     internal bool Europa => manifest.Body == "europa";
     internal bool Includes(string key) => manifest.Observations?.Contains(key) == true;
     internal bool ReliefAvailable(string band) => Europa ? Includes(band + "dem") : HasTerrain;
@@ -73,8 +104,8 @@ internal sealed class MercuryCache : IDisposable {
         }
         foreach (var source in m.Sources) {
             if (source?.Id == null || !products.TryGetValue(source.Id, out var product) ||
-                source.Sha256 != product.Sha256 || source.Grid == null ||
-                source.Grid with { Name = product.Name, Sha256 = product.Sha256, Size = product.Size } != product)
+                source.Sha256 != product.Sha256 || source.Projection<GalileoGrid>() is not { } projection ||
+                projection with { Name = product.Name, Sha256 = product.Sha256, Size = product.Size } != product)
                 throw Invalid($"{body} source or registration");
         }
     }
@@ -95,23 +126,128 @@ internal sealed class MercuryCache : IDisposable {
         var window = Window(key);
         return new(window.Width,window.Height,key+".zip",null);
     }
-    private static readonly string[] OpalBands = ["photo", "rgbB", "methaneA", "methaneB"];
+    private static readonly string[] OpalBands = ["photo", "rgbB", "rgbC", "methaneA", "methaneB", "methaneC"];
     internal bool Saturn => manifest.Body == "saturn";
-    internal bool Opal => Jupiter || Saturn;
+    // The illustrative layer belongs to the viewer, never to an imported OPAL manifest.
+    private byte[] visualMap;
+    internal bool Bundled { get; private init; }
+    internal bool CacheUnavailable { get; private init; }
+
+    internal static string BundledLabel(string body) => body switch {
+        "venus" => "Bundled cloud illustration",
+        "titan" => "Bundled illustrative haze",
+        "mercury" or "jupiter" or "saturn" or "uranus" or "neptune" => "Bundled illustration",
+        "io" or "europa" or "ganymede" or "callisto" or "enceladus" => "Bundled mosaic",
+        _ => throw new ArgumentOutOfRangeException(nameof(body))
+    };
+
+    // Viewer defaults never enter the ZIP reader or the installed cache directory.
+    internal static MercuryCache OpenBundled(string body, bool unavailable = false) {
+        string label = BundledLabel(body);
+        var (width, credits) = body switch {
+            "titan" => (512, "Orrery simulation"),
+            "enceladus" => (1024, "Cassini ISS · NASA/JPL/Space Science Institute · USGS · February 2010"),
+            "io" or "europa" or "ganymede" or "callisto" => (1024, "NASA/JPL/USGS"),
+            _ => (body is "mercury" or "venus" or "jupiter" or "saturn" ? 4096 : 2048, "© Solar System Scope · solarsystemscope.com/textures · CC BY 4.0")
+        };
+        var index = new Manifest("bundled", body, "orrery-" + body, label, credits,
+            [], [new Level(width, width / 2, null, null)], [], null, "rgb", [], [], [], null, null);
+        return new MercuryCache(null, index) { Bundled = true, CacheUnavailable = unavailable };
+    }
+
+    internal static MercuryCache OpenViewer(string folder, string body) {
+        if (!File.Exists(Path.Combine(folder, ManifestFor(body)))) return OpenBundled(body);
+        try { return Open(folder, body); }
+        catch (Exception ex) when (IsCacheError(ex)) {
+            NINA.Core.Utility.Logger.Error("Could not open installed Atlas map for " + body, ex);
+            return OpenBundled(body, unavailable: true);
+        }
+    }
+
+    internal static bool IsCacheError(Exception ex) =>
+        ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException;
+
+    // The Orrery reads this same catalogue and pack via its local WebView host.
+    // Read just the requested JPEG and release the stream after decoding.
+    private static Stream OpenVisualMap(string body, int width) {
+        var assembly = typeof(MercuryCache).Assembly;
+        if (body == "titan") return assembly.GetManifestResourceStream("Atlas.titan.jpg")
+            ?? throw Invalid("missing Titan illustration");
+        string folder = Path.Combine(Path.GetDirectoryName(assembly.Location), "orrery");
+        string name = char.ToUpperInvariant(body[0]) + body[1..];
+        using var catalogue = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "catalogue.json")));
+        var index = catalogue.RootElement;
+        static bool Number(JsonElement value, out int number) {
+            number = 0;
+            return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out number);
+        }
+        if (index.ValueKind != JsonValueKind.Object || !index.TryGetProperty("version", out var version) ||
+            !Number(version, out int format) || format != 1 ||
+            !index.TryGetProperty("jpegWidths", out var widths) || widths.ValueKind != JsonValueKind.Object ||
+            !widths.TryGetProperty(name, out var grid) || !Number(grid, out int pixels) || pixels != width ||
+            !index.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Object ||
+            !assets.TryGetProperty(name, out var range) || range.ValueKind != JsonValueKind.Array ||
+            range.GetArrayLength() != 2 || !Number(range[0], out int offset) || !Number(range[1], out int size))
+            throw Invalid("shared map index");
+        using var pack = File.OpenRead(Path.Combine(folder, "models.bin"));
+        if (offset < 0 || size <= 0 || size > width * width * 2 || offset > pack.Length - size)
+            throw Invalid("shared map range");
+        pack.Position = offset;
+        byte[] jpeg = new byte[size];
+        pack.ReadExactly(jpeg);
+        return new MemoryStream(jpeg, writable: false);
+    }
+
+    private byte[] VisualMap() {
+        lock (tiles) {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (visualMap != null) return visualMap;
+            int width = Bundled ? manifest.Levels[0].Width : 2048;
+            using var stream = OpenVisualMap(manifest.Body, width);
+            var decoder = new System.Windows.Media.Imaging.JpegBitmapDecoder(stream,
+                System.Windows.Media.Imaging.BitmapCreateOptions.IgnoreColorProfile, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            var frame = decoder.Frames[0];
+            if (frame.PixelWidth != width || frame.PixelHeight != width / 2) throw Invalid("visual map grid");
+            var rgb = new System.Windows.Media.Imaging.FormatConvertedBitmap(frame, System.Windows.Media.PixelFormats.Rgb24, null, 0);
+            var pixels = new byte[width * frame.PixelHeight * 3];
+            rgb.CopyPixels(pixels, width * 3, 0);
+            return visualMap = pixels;
+        }
+    }
+
+    internal bool IceGiant => manifest.Body is "uranus" or "neptune";
+    internal string IceObservation(string key) => (manifest.Body, key) switch {
+        ("uranus", "photo") => "A · 16 Nov 2018 10:23-21:34 UTC",
+        ("uranus", "rgbB") => "B · 17 Nov 2018 02:16-16:37 UTC",
+        ("uranus", "methaneA") => "A · 16 Nov 2018 10:45-21:55 UTC",
+        ("uranus", "methaneB") => "B · 17 Nov 2018 02:38-16:59 UTC",
+        ("neptune", "photo") => "A · 09 Sep 2018 19:51-10 Sep 08:25 UTC",
+        ("neptune", "methaneA") => "A · 09 Sep 2018 20:05-10 Sep 08:41 UTC",
+        ("neptune", "rgbB") => "B · 05 Nov 2018 04:00-13:36 UTC",
+        ("neptune", "methaneB") => "B · 05 Nov 2018 04:17-13:52 UTC",
+        ("neptune", "rgbC") => "C · 05 Nov 2018 18:18-06 Nov 08:40 UTC",
+        ("neptune", "methaneC") => "C · 05 Nov 2018 18:35-06 Nov 08:56 UTC",
+        _ => throw Invalid("OPAL epoch")
+    };
+    internal bool Opal => Jupiter || Saturn || IceGiant;
     private SaturnMaterial rings;
     internal SaturnMaterial Rings => rings ??= new SaturnMaterial();
     internal bool Jupiter => manifest.Body == "jupiter";
-    internal string[] Bands => Europa
+    internal string[] ViewerBands => Bundled ? [] : IceGiant ? [..Bands, "visual"] : Bands;
+    internal string[] Bands => Bundled ? [] : Europa
         ? ["photo", ..GalileoGrid.Europa.Keys.Where(k => k != "photo" && !k.EndsWith("dem", StringComparison.Ordinal)
             && (Includes(k) || Includes(k+"dem")))]
-        : Venus ? ["photo", ..manifest.Observations] : manifest.Bands ?? [];
-    internal static bool Methane(string key) => key is "methaneA" or "methaneB";
+        : Venus || Titan ? ["photo", ..manifest.Observations] : manifest.Bands ?? [];
+    internal static bool Methane(string key) => key is "methaneA" or "methaneB" or "methaneC";
 
     private static HashSet<string> CheckOpal(Manifest m) {
+        bool ice = m.Body is "uranus" or "neptune";
         if (m.Channels != "OPAL" || m.Format != $"unphased-{m.Body}-cache-v2" || m.Observations != null ||
-            m.Codecs == null || m.Codecs.Terrain != null || m.Bands is not { Length: > 0 and <= 4 } ||
+            m.Codecs == null || m.Codecs.Terrain != null || m.Bands is not { Length: > 0 and <= 6 } ||
             !OpalBands.Where(b => m.Bands.Contains(b)).SequenceEqual(m.Bands) ||
             m.Bands.Contains("methaneA") && !m.Bands.Contains("photo") ||
+            m.Bands.Contains("rgbC") && m.Body != "neptune" ||
+            m.Bands.Contains("methaneC") && !m.Bands.Contains("rgbC") ||
             m.Bands.Contains("methaneB") && !m.Bands.Contains("rgbB")) throw Invalid("OPAL selection");
         var ids = new HashSet<string>();
         foreach (var band in OpalBands) {
@@ -121,9 +257,9 @@ internal sealed class MercuryCache : IDisposable {
                 continue;
             }
             if (codec is not ("deflate" or "png" or "jpeg")) throw Invalid("band encoding");
-            string rotation = band is "photo" or "methaneA" ? "a" : "b";
-            if (Methane(band)) ids.Add(rotation + (m.Body == "saturn" ? "fq727n" : "fq889n"));
-            else foreach (string filter in new[] { "f631n", "f502n", "f395n" }) ids.Add(rotation + filter);
+            string rotation = band == "photo" ? "a" : band[^1..].ToLowerInvariant();
+            if (Methane(band)) ids.Add(rotation + (ice || m.Body == "saturn" ? "fq727n" : "fq889n"));
+            else foreach (string filter in ice ? new[] { "f657n", "f547m", "f467m" } : new[] { "f631n", "f502n", "f395n" }) ids.Add(rotation + filter);
         }
         foreach (var s in m.Sources)
             if (s == null || !ids.Contains(s.Id) || s.Rotation != s.Id[..1].ToUpperInvariant() ||
@@ -173,13 +309,15 @@ internal sealed class MercuryCache : IDisposable {
             string.IsNullOrWhiteSpace(m.Credits) || m.Levels[0] == null) throw Invalid(ManifestFor(body));
 
         bool terrain = m.Levels[0].Terrain != null, io = body == "io";
-        bool opal = body is "jupiter" or "saturn", venus = body == "venus";
+        bool opal = body is "jupiter" or "saturn" or "uranus" or "neptune", venus = body == "venus";
         bool europa = body == "europa";
+        bool titan = body == "titan";
+        if (titan) CheckTitan(m);
         bool ganymede = body == "ganymede";
         var grids = GalileoGrid.ForBody(body);
         if (grids != null) CheckGalileo(m, grids);
         if (!ganymede && m.Registration != null) throw Invalid("unexpected registration");
-        if (!venus && ((!europa && (m.Files.Length > 12 || m.Sources.Length > 8)) || m.Radar != null || m.RadarEdition != null))
+        if (!venus && ((!titan && !europa && (m.Files.Length > 12 || m.Sources.Length > (body == "neptune" ? 12 : 8))) || m.Radar != null || m.RadarEdition != null))
             throw Invalid("unexpected radar metadata");
         if (venus) {
             if (m.Channels != "RGBA" || m.Format != prefix+"2" || m.Observations is not { Length: <= 32 } ||
@@ -195,7 +333,7 @@ internal sealed class MercuryCache : IDisposable {
         }
         if (!opal && !ganymede && m.Bands != null) throw Invalid("unexpected bands");
         var sourceIds = opal ? CheckOpal(m) : new HashSet<string> { "photo" };
-        if (!opal && !venus && grids == null && (io ? m.Channels != "RGBA" || m.Format != prefix + "2" || m.Observations is not { Length: <= 3 }
+        if (!titan && !opal && !venus && grids == null && (io ? m.Channels != "RGBA" || m.Format != prefix + "2" || m.Observations is not { Length: <= 3 }
                : m.Channels != null || m.Observations != null)) throw Invalid("channels or observations");
         if (m.Format == "unphased-mercury-cache-v3") {
             if (!terrain || m.Codecs is not { Photo: "deflate" or "jpeg" or "png",
@@ -224,8 +362,8 @@ internal sealed class MercuryCache : IDisposable {
         int width = m.Levels[0].Width;
         for (int i = 0; i < m.Levels.Length; i++, width /= 2) {
             var level = m.Levels[i];
-            if (level == null || width is < 2 or > 23040 || level.Width != width ||
-                level.Height != width / 2 || (grids == null && width % 2 != 0) || !opal && level.Photo != $"photo{i}.zip" ||
+            if (level == null || width < 2 || width > (titan ? 23048 : 23040) || level.Width != width ||
+                level.Height != width / 2 || (!titan && grids == null && width % 2 != 0) || !opal && level.Photo != $"photo{i}.zip" ||
                 level.Terrain != (terrain && (!io || i == 0) ? $"terrain{i}.zip" : null) ||
                 (width > 1024) != (i + 1 < m.Levels.Length)) throw Invalid("grid");
             long pixels = (long)width * level.Height;
@@ -246,7 +384,7 @@ internal sealed class MercuryCache : IDisposable {
         }
         foreach (var key in m.Observations ?? []) {
             if (ganymede) continue; // Colour already has a global level pyramid.
-            var region = europa ? EuropaLevel(key) : venus ? RadarLevel(key) : RegionalLevel(key);
+            var region = titan ? TitanLevel(key) : europa ? EuropaLevel(key) : venus ? RadarLevel(key) : RegionalLevel(key);
             expected.Add(region.Photo ?? region.Terrain, region.Width * region.Height * (region.Photo != null ? 3L : 5L) + ManifestLimit);
         }
         foreach (var file in m.Files) {
@@ -297,7 +435,7 @@ internal sealed class MercuryCache : IDisposable {
                 AtlasCachePackage.Copy(staging, zip.GetEntry(PrefixFor(body) + member.Path), member.Path, buffer, member.Sha256);
             }
             foreach (var level in m.Levels) {
-                if (body is "jupiter" or "saturn") {
+                if (body is "jupiter" or "saturn" or "uranus" or "neptune") {
                     foreach (var band in m.Bands)
                         Verify(staging, level, level.For(band), Methane(band) ? 2 : 4, m.Codecs.For(band));
                     continue;
@@ -309,7 +447,7 @@ internal sealed class MercuryCache : IDisposable {
             }
             foreach (var id in m.Observations ?? []) {
                 if (body == "ganymede") continue;
-                var region = body == "europa" ? EuropaLevel(id) : body == "venus" ? RadarLevel(id) : RegionalLevel(id);
+                var region = body == "titan" ? TitanLevel(id) : body == "europa" ? EuropaLevel(id) : body == "venus" ? RadarLevel(id) : RegionalLevel(id);
                 Verify(staging, region, region.Photo ?? region.Terrain, region.Photo != null ? 2 : 4, m.Codecs.For(id));
             }
             return new(m.Label, AtlasCachePackage.Activate(staging, target, body + "-atlas"));
@@ -383,8 +521,9 @@ internal sealed class MercuryCache : IDisposable {
         tile = DecodeTile(archive, level, x, y, stride,
             Ganymede && file == level.Colour ? manifest.Codecs.For("colour") :
             Opal ? manifest.Codecs.For(file == level.Photo ? "photo" : file == level.RgbB ? "rgbB" :
+                file == level.RgbC ? "rgbC" : file == level.MethaneC ? "methaneC" :
                 file == level.MethaneA ? "methaneA" : "methaneB") :
-            Europa && !file.StartsWith("photo", StringComparison.Ordinal) ? manifest.Codecs.For(Path.GetFileNameWithoutExtension(file)) :
+            (Europa || Titan) && !file.StartsWith("photo", StringComparison.Ordinal) ? manifest.Codecs.For(Path.GetFileNameWithoutExtension(file)) :
             file == level.Terrain ? manifest.Codecs?.Terrain : (file.StartsWith("ssi", StringComparison.Ordinal) || file.StartsWith("sar", StringComparison.Ordinal))
                 ? manifest.Codecs.For(Path.GetFileNameWithoutExtension(file)) : manifest.Codecs?.Photo);
         if (tiles.Count >= 32) tiles.Remove(admissionOrder.Dequeue());
@@ -416,7 +555,12 @@ internal sealed class MercuryCache : IDisposable {
             private byte[] tile;
             private readonly int west, north;
             private readonly GalileoGrid europaGrid;
+            private readonly TitanGrid titanGrid;
             internal Region(string id) {
+                if (TitanGrid.All.TryGetValue(id, out titanGrid)) {
+                    grid = TitanLevel(id);
+                    return;
+                }
                 if (GalileoGrid.Europa.TryGetValue(id, out europaGrid)) {
                     grid = EuropaLevel(id);
                     return;
@@ -432,7 +576,7 @@ internal sealed class MercuryCache : IDisposable {
                 pitch = id switch { "terrain" => 900, "ssi9426" => 319, _ => 185 };
             }
             internal void Apply(MercuryCache owner, double lat, double lon, ref Sample value) {
-                var (x, y) = europaGrid != null ? europaGrid.Cell(lon,lat) : owner.Venus ? VenusGrid.Radar(lon,lat) : IoGrid.Cell(lon, lat, pitch);
+                var (x, y) = titanGrid != null ? titanGrid.Cell(lon,lat) : europaGrid != null ? europaGrid.Cell(lon,lat) : owner.Venus ? VenusGrid.Radar(lon,lat) : IoGrid.Cell(lon, lat, pitch);
                 if (owner.Venus) {
                     x = (x - west + VenusGrid.Width) % VenusGrid.Width;
                     y -= north;
@@ -455,14 +599,21 @@ internal sealed class MercuryCache : IDisposable {
 
         internal Sampler(MercuryCache owner, double pitch, bool includeTerrain, string day = null, string band = null) {
             this.owner = owner;
+            if (owner.Bundled) {
+                level = owner.manifest.Levels[0];
+                photo = owner.VisualMap();
+                Rgb = true;
+                return;
+            }
             this.band = owner.Opal || owner.Ganymede ? band ?? owner.Bands[0] : "photo";
-            if ((owner.Opal || owner.Ganymede) && !owner.Bands.Contains(this.band)) throw Invalid("unavailable band");
+            if ((owner.Opal || owner.Ganymede) && !owner.ViewerBands.Contains(this.band)) throw Invalid("unavailable band");
+            if (owner.IceGiant && this.band == "visual") photo = owner.VisualMap();
             if (owner.Venus && band != null && band != "photo") {
                 if (!owner.manifest.Observations.Contains(band)) throw Invalid("unavailable radar");
                 regions = [new Region(band)];
             }
-            if (owner.Europa && band != null && band != "photo") {
-                if (!owner.Bands.Contains(band)) throw Invalid("unavailable Europa site");
+            if ((owner.Europa || owner.Titan) && band != null && band != "photo") {
+                if (!owner.Bands.Contains(band)) throw Invalid("unavailable regional map");
                 var local = new List<Region>();
                 if (owner.Includes(band)) local.Add(new Region(band));
                 if (includeTerrain && owner.ReliefAvailable(band)) local.Add(new Region(band+"dem"));
@@ -485,6 +636,13 @@ internal sealed class MercuryCache : IDisposable {
         }
 
         internal Sample Read(double latitude, double longitude) {
+            if (owner.Bundled || band == "visual") {
+                // Orrery globe.js places the prime meridian at horizontal centre.
+                int width = owner.Bundled ? level.Width : 2048;
+                var (u, v) = MercuryGrid.Cell(longitude + 180, latitude, width, width / 2);
+                int pixel = (v * width + u) * 3;
+                return new(photo[pixel], true, float.NaN, photo[pixel+1], photo[pixel+2]);
+            }
             if (owner.Jupiter && !JupiterGrid.Covered(latitude)) return default;
             var (x, y) = owner.Venus ? VenusGrid.Global(longitude,latitude,level.Width)
                 : MercuryGrid.Cell(longitude, latitude, level.Width, level.Height);
@@ -520,7 +678,7 @@ internal sealed class MercuryCache : IDisposable {
             }
             float height = !terrain ? float.NaN :
                 BinaryPrimitives.ReadSingleLittleEndian(heights.AsSpan(offset * 4));
-            var mono = new Sample(photo[offset * 2], photo[offset * 2 + 1] != 0, height);
+            var mono = owner.Titan && regions != null ? default : new Sample(photo[offset * 2], photo[offset * 2 + 1] != 0, height);
             if (regions != null)
                 foreach (var region in regions) region.Apply(owner, latitude, longitude, ref mono);
             return mono;
@@ -532,6 +690,7 @@ internal sealed class MercuryCache : IDisposable {
             disposed = true;
             foreach (var archive in archives.Values) archive.Dispose();
             archives.Clear();
+            visualMap = null;
             tiles.Clear();
             admissionOrder.Clear();
         }

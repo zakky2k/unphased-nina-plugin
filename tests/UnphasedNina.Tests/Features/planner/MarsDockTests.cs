@@ -24,6 +24,64 @@ using Zakfo.Unphased.Features.settings;
 namespace Zakfo.Unphased.Tests.Features.planner;
 
 public partial class PlannerPanelWiringTests {
+    private void SelectAtlasBody(Button arrow, string id) {
+        var menu = arrow.ContextMenu;
+        menu.UpdateLayout();
+        var choices = menu.Items.OfType<MenuItem>().Where(item => item.IsCheckable).ToArray();
+        var target = choices.Single(item => Equals(item.Tag, id));
+        if (!target.IsVisible) {
+            var parent = id is "enceladus" or "titan" ? "saturn" : "jupiter";
+            var disclosure = Only<Button>(choices.Single(item => Equals(item.Tag, parent)));
+            disclosure.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            menu.UpdateLayout();
+        }
+        Assert.That(target.IsVisible, Is.True, id);
+        Assert.That(target.InputGestureText, Is.Not.Empty);
+        target.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.IsOpen = false;
+        host.UpdateLayout();
+        arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        menu = arrow.ContextMenu;
+        menu.UpdateLayout();
+        var active = menu.Items.OfType<MenuItem>().Single(item => item.IsChecked);
+        Assert.That(active.Tag, Is.EqualTo(id));
+        Assert.That(active.IsVisible, Is.True, "Active moon must remain visible");
+        menu.IsOpen = false;
+    }
+
+    private static void SelectOption(Button button, string name) {
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var popup = button.ContextMenu;
+        var entry = popup.Items.OfType<MenuItem>().Single(i => Equals(i.Header, name));
+        Assert.That(entry.IsEnabled, Is.True, name);
+        entry.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        popup.IsOpen = false;
+    }
+
+    private static void CheckBundledMap(LunarAtlasView atlas, string body) {
+        WaitForAtlas(() => atlas.Detail.Source != null && atlas.CapturePrintJob(true) != null, atlas);
+        Assert.That(atlas.MercuryCredit.Text, Does.StartWith(MercuryCache.BundledLabel(body)));
+        atlas.DisplayMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var modes = atlas.DisplayMode.ContextMenu;
+        Assert.That(modes.Items.OfType<MenuItem>().Select(item => item.Header),
+            Is.EqualTo(new[] { "View from Earth", "Globe view" }), body);
+        modes.IsOpen = false;
+        Assert.That(atlas.OpalBand.Visibility, Is.EqualTo(Visibility.Collapsed));
+        Assert.That(atlas.MercuryRelief.Visibility, Is.EqualTo(Visibility.Collapsed));
+        Assert.That(atlas.SaturnControls.Visibility == Visibility.Visible, Is.EqualTo(body == "saturn"));
+        if (body is "venus" or "saturn") {
+            var preview = atlas.CapturePrintJob(true).Preview(atlas.DefaultPrintOptions(), CancellationToken.None);
+            WaitForAtlas(() => preview.IsCompleted, atlas);
+            Assert.That(preview.GetAwaiter().GetResult().PixelWidth, Is.Positive);
+        }
+        Assert.That(Directory.Exists(atlas.RasterFolder(body)), Is.False);
+        using var map = MercuryCache.OpenViewer(atlas.RasterFolder(body), body);
+        Assert.That(map.Bundled && !map.CacheUnavailable, Is.True);
+        Assert.That(map.Read(0, -180), Is.EqualTo(map.Read(0, 180)));
+        Assert.That(map.Read(90, 0).Valid && map.Read(-90, 0).Valid, Is.True);
+        Assert.That(map.Read(0, 0).Height, Is.NaN);
+    }
+
     private static void DeleteDockFixture(DirectoryInfo folder) {
         // The last cancelled raster read can briefly hold a ZIP after switching back to Planner.
         var timer = Stopwatch.StartNew();
@@ -241,31 +299,6 @@ public partial class PlannerPanelWiringTests {
         } finally { DeleteDockFixture(temp); }
     }
 
-    private void SelectAtlasBody(Button arrow, string id) {
-        var menu = arrow.ContextMenu;
-        menu.UpdateLayout();
-        var choices = menu.Items.OfType<MenuItem>().Where(item => item.IsCheckable).ToArray();
-        var target = choices.Single(item => Equals(item.Tag, id));
-        if (!target.IsVisible) {
-            var parent = id is "enceladus" or "titan" ? "saturn" : "jupiter";
-            var disclosure = Only<Button>(choices.Single(item => Equals(item.Tag, parent)));
-            disclosure.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            menu.UpdateLayout();
-        }
-        Assert.That(target.IsVisible, Is.True, id);
-        Assert.That(target.InputGestureText, Is.Not.Empty);
-        target.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        menu.IsOpen = false;
-        host.UpdateLayout();
-        arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        menu = arrow.ContextMenu;
-        menu.UpdateLayout();
-        var active = menu.Items.OfType<MenuItem>().Single(item => item.IsChecked);
-        Assert.That(active.Tag, Is.EqualTo(id));
-        Assert.That(active.IsVisible, Is.True, "Active moon must remain visible");
-        menu.IsOpen = false;
-    }
-
     [TestCase(480)]
     [TestCase(1100)]
     public void AtlasHeaderMenuOpensFromPlannerAndAtlas(int width) {
@@ -373,7 +406,7 @@ public partial class PlannerPanelWiringTests {
             var arrow = (Button)root.FindName("AtlasBodyMenu");
             arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             SelectAtlasBody(arrow, "enceladus");
-            WaitForAtlas(() => atlas.Status.Text.Contains("No Enceladus map"), atlas);
+            CheckBundledMap(atlas, "enceladus");
             string Fixture(string fault = null) => Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.Package(
                 temp.FullName, true, fault, "enceladus");
             var external = Environment.GetEnvironmentVariable("UNPHASED_ENCELADUS_ZIP");
@@ -391,7 +424,7 @@ public partial class PlannerPanelWiringTests {
             atlas.ImageBrightness.Value = .25;
             panel.SetAtlasZoom(2);
             atlas.SwitchBody(false, true);
-            WaitForAtlas(() => atlas.Status.Text.Contains("No Mercury map"), atlas);
+            CheckBundledMap(atlas, "mercury");
             Assert.That(panel.AtlasTitle, Is.EqualTo("Mercury Atlas"));
             Assert.That(atlas.ImageBrightness.Value, Is.Zero);
             atlas.SwitchBody(false, true, "enceladus");
@@ -434,7 +467,7 @@ public partial class PlannerPanelWiringTests {
             var arrow = (Button)root.FindName("AtlasBodyMenu");
             arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             SelectAtlasBody(arrow, "io");
-            WaitForAtlas(() => atlas.Status.Text.Contains("No Io map"), atlas);
+            CheckBundledMap(atlas, "io");
             string Fixture(string fault = null) => Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.Package(
                 temp.FullName, false, fault, "io");
             var external = Environment.GetEnvironmentVariable("UNPHASED_IO_ZIP");
@@ -446,6 +479,7 @@ public partial class PlannerPanelWiringTests {
             WaitForAtlas(() => atlas.Detail.Source != null && atlas.CapturePrintJob(true) != null, atlas);
             Assert.That(panel.AtlasTitle, Is.EqualTo("Io Atlas"));
             Assert.That(atlas.MercuryCredit.Text, Does.Contain("Galileo"));
+            host.UpdateLayout();
             // Wrapped credits must not stretch the controls sharing their row.
             foreach (var control in new Control[] { atlas.RasterImport, atlas.RasterReset, atlas.IoObservation }) {
                 if (control.Visibility != Visibility.Visible) continue;
@@ -468,7 +502,7 @@ public partial class PlannerPanelWiringTests {
             atlas.ImageBrightness.Value = .25;
             panel.SetAtlasZoom(2);
             atlas.SwitchBody(false, true);
-            WaitForAtlas(() => atlas.Status.Text.Contains("No Mercury map"), atlas);
+            CheckBundledMap(atlas, "mercury");
             Assert.That(panel.AtlasTitle, Is.EqualTo("Mercury Atlas"));
             Assert.That(atlas.ImageBrightness.Value, Is.Zero);
             atlas.SwitchBody(false, true, "io");
@@ -532,12 +566,9 @@ public partial class PlannerPanelWiringTests {
     [Test]
     public void CallistoDockRoundTrip() => ObservationDock("callisto");
 
-    private void ObservationDock(string body) {
-        bool venus = body == "venus", saturn = body == "saturn", europa = body == "europa";
-        bool ganymede = body == "ganymede", callisto = body == "callisto";
-        bool mosaic = GalileoGrid.ForBody(body) != null;
-        string name = AtlasBodies.All[body].Name;
-        int mono = callisto ? -1 : ganymede ? 0 : venus || europa ? 1 : 2;
+    [Test]
+    public void TitanDockRoundTrip() {
+        const string body = "titan";
         var temp = Directory.CreateTempSubdirectory(body+"-dock-");
         try {
             PluginSettings.Shared?.Dispose();
@@ -553,12 +584,76 @@ public partial class PlannerPanelWiringTests {
             var arrow = (Button)root.FindName("AtlasBodyMenu");
             arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             SelectAtlasBody(arrow, body);
-            WaitForAtlas(() => atlas.Status.Text.Contains("No "+name+" map"), atlas);
+            CheckBundledMap(atlas, body);
+            var zip = Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.TitanPackage(temp.FullName);
+            var import = atlas.ImportZipAsync(zip, request => AtlasCachePackage.ImportChoice.Replace);
+            WaitForAtlas(() => import.IsCompleted, atlas);
+            Assert.That(import.GetAwaiter().GetResult().RasterId, Is.EqualTo(body));
+            File.Delete(zip);
+            WaitForAtlas(() => atlas.Detail.Source != null && atlas.CapturePrintJob(true) != null, atlas);
+            Assert.That(panel.AtlasTitle, Is.EqualTo("Titan Atlas"));
+            Assert.That(atlas.OpalBand.Items.Count, Is.EqualTo(18));
+            using var installed = MercuryCache.Open(atlas.RasterFolder(body),body);
+            int index = 0;
+            foreach (var (id,grid) in TitanGrid.All) {
+                atlas.OpalBand.SelectedIndex = index++;
+                Assert.That(atlas.TitanFocus.Visibility, Is.EqualTo(Visibility.Visible));
+                atlas.TitanFocus.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.That(atlas.ImageSaturation.IsEnabled, Is.False);
+                var sampler = new MercuryCache.Sampler(installed,.001,false,band:id);
+                var limits = grid.Limits;
+                double latitude = limits != null ? (limits["MAXIMUM_LATITUDE"]+limits["MINIMUM_LATITUDE"])/2 :
+                    id == "north" ? 90 : id == "south" ? -90 : 0;
+                double longitude = limits != null ? -(limits["WESTERNMOST_LONGITUDE"]+limits["EASTERNMOST_LONGITUDE"])/2 : 0;
+                Assert.That(sampler.Read(latitude,longitude).Valid, Is.True, id);
+            }
+            var polar = new MercuryCache.Sampler(installed,.001,false,band:"north");
+            Assert.That(polar.Read(90,0).Valid, Is.True);
+            Assert.That(polar.Read(0,0).Valid, Is.False);
+            Assert.That(installed.Read(0,0).Valid, Is.True);
+            string bad = Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.TitanPackage(temp.FullName,true);
+            Assert.Throws<InvalidDataException>(() => AtlasCachePackage.Install(bad,temp.FullName,temp.FullName,rasterFolder:atlas.RasterFolder));
+            using var retained = MercuryCache.Open(atlas.RasterFolder(body),body);
+            Assert.That(retained.Id, Is.EqualTo(installed.Id));
+            atlas.SwitchBody(false,true);
+            CheckBundledMap(atlas, "mercury");
+            panel.ShowPlannerCommand.Execute(null);
+            host.UpdateLayout();
+        } finally { DeleteDockFixture(temp); }
+    }
+
+    [TestCase("uranus")]
+    [TestCase("neptune")]
+    public void IceGiantDockRoundTrip(string body) => ObservationDock(body);
+
+    private void ObservationDock(string body) {
+        bool venus = body == "venus", saturn = body == "saturn", europa = body == "europa";
+        bool ganymede = body == "ganymede", callisto = body == "callisto";
+        bool mosaic = GalileoGrid.ForBody(body) != null;
+        string name = AtlasBodies.All[body].Name;
+        int mono = body == "neptune" ? 3 : callisto ? -1 : ganymede ? 0 : venus || europa ? 1 : 2;
+        var temp = Directory.CreateTempSubdirectory(body+"-dock-");
+        try {
+            PluginSettings.Shared?.Dispose();
+            var profiles = ProfilesWithNoSite();
+            using var settings = new PluginSettings(profiles, Path.Combine(temp.FullName, "viewer.json"));
+            settings.Initialize();
+            settings.SiteLatOverride = "51.4773207";
+            settings.SiteLonOverride = "0";
+            var panel = new PlannerDockableVM(profiles, new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object, null, settings);
+            var root = Panel(panel);
+            var atlas = Only<LunarAtlasView>(root);
+            atlas.MercuryFolder = Path.Combine(temp.FullName, "mercury-atlas");
+            var arrow = (Button)root.FindName("AtlasBodyMenu");
+            arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            SelectAtlasBody(arrow, body);
+            CheckBundledMap(atlas, body);
             string Fixture(string fault = null) => callisto
                 ? Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.CallistoPackage(temp.FullName, fault)
                 : mosaic
                 ? Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.GalileoPackage(temp.FullName, fault, ganymede)
-                : Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.ObservationPackage(temp.FullName, fault, venus, saturn);
+                : Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.ObservationPackage(temp.FullName, fault, venus, saturn,
+                    body is "uranus" or "neptune" ? body : null);
             string siblingId = null;
             if (callisto) {
                 var sibling = Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.GalileoPackage(temp.FullName, null, true);
@@ -596,7 +691,16 @@ public partial class PlannerPanelWiringTests {
             Assert.That(atlas.MercuryCredit.Text, Does.Contain(mosaic ? "Galileo" : venus ? "Magellan" : "OPAL"));
             Assert.That(atlas.MercuryRelief.IsEnabled, Is.EqualTo(venus && external != null));
             Assert.That(atlas.ImageSaturation.IsEnabled, Is.EqualTo(!mosaic));
-            Assert.That(atlas.OpalBand.Items.Count, Is.EqualTo(callisto ? 0 : europa ? external == null ? 2 : 6 : venus || ganymede ? 2 : 4));
+            Assert.That(atlas.OpalBand.Items.Count, Is.EqualTo(callisto ? 0 : europa ? external == null ? 2 : 6 : venus || ganymede ? 2 : body == "neptune" ? 7 : body == "uranus" ? 5 : 4));
+            if (body is "uranus" or "neptune") {
+                var old = atlas.OpalBand.SelectedIndex;
+                atlas.OpalBand.SelectedIndex = atlas.OpalBand.Items.Count - 1;
+                WaitForAtlas(() => atlas.CapturePrintJob(true) != null, atlas);
+                Assert.That(atlas.MercuryCredit.Text, Does.Contain("Solar System Scope"));
+                Assert.That(atlas.ImageSaturation.IsEnabled, Is.True);
+                atlas.OpalBand.SelectedIndex = old;
+                WaitForAtlas(() => atlas.CapturePrintJob(true) != null, atlas);
+            }
             Assert.That(atlas.SaturnControls.Visibility == Visibility.Visible, Is.EqualTo(saturn));
             if (saturn) {
                 Assert.That(atlas.SaturnInfo.Text, Does.Contain("mutual shadows"));
@@ -673,7 +777,7 @@ public partial class PlannerPanelWiringTests {
                 atlas.SwitchBody(false, true, "venus");
             }
             atlas.SwitchBody(false, true);
-            WaitForAtlas(() => atlas.Status.Text.Contains("No Mercury map"), atlas);
+            CheckBundledMap(atlas, "mercury");
             Assert.That(panel.AtlasTitle, Is.EqualTo("Mercury Atlas"));
             Assert.That(atlas.ImageBrightness.Value, Is.Zero);
             atlas.SwitchBody(false, true, body);
@@ -707,7 +811,8 @@ public partial class PlannerPanelWiringTests {
             menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "View from Earth"))
                 .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.IsOpen = false;
-            WaitForAtlas(() => panel.AtlasConsolePhase.Contains(mosaic ? "Jupiter sight line" : venus ? "Radar surface" : "System III") && atlas.Detail.Source != null, atlas);
+            WaitForAtlas(() => panel.AtlasConsolePhase.Contains(mosaic ? "Jupiter sight line" : venus ? "Radar surface" :
+                body == "uranus" ? "° E" : body == "neptune" ? "° W" : "System III") && atlas.Detail.Source != null, atlas);
             Assert.That(atlas.Orientation.IsEnabled, Is.True);
             if (saturn) {
                 atlas.OpalBand.SelectedIndex = 0;
@@ -796,6 +901,15 @@ public partial class PlannerPanelWiringTests {
                 if (saturn) {
                     Assert.That(samples.All(s => s.Read(20, 120).Valid), Is.True);
                     if (external != null) Assert.That(samples.All(s => !s.Read(89.9,120).Valid), Is.True);
+                } else if (body is "uranus" or "neptune") {
+                    Assert.That(samples.All(s => s.Read(0, 120).Valid), Is.True);
+                    if (external != null) {
+                        int pole = body == "uranus" ? 85 : -85;
+                        var visual = new MercuryCache.Sampler(opened, 0, false, band: "visual");
+                        Assert.That(visual.Read(-pole, 120).Valid && visual.Read(pole, 120).Valid, Is.True);
+                        Assert.That(visual.Read(0, 0), Is.EqualTo(visual.Read(0, 360)));
+                        Assert.That(samples.All(s => s.Read(pole,120).Valid && !s.Read(-pole,120).Valid), Is.True);
+                    }
                 } else Assert.That(samples.All(s => !s.Read(85, 120).Valid && s.Read(0, 120).Valid), Is.True);
                 Assert.That(samples.Select(s => s.Read(saturn ? 20 : 0, 120)).Distinct().Count(), Is.GreaterThanOrEqualTo(3));
             }
@@ -805,7 +919,7 @@ public partial class PlannerPanelWiringTests {
             // The serial renderer disposes ZIP readers asynchronously. Wait for the
             // next open on the same queue before removing the temporary installation.
             atlas.SwitchBody(false, true);
-            WaitForAtlas(() => atlas.Status.Text.Contains("No Mercury map"), atlas);
+            CheckBundledMap(atlas, "mercury");
             panel.ShowPlannerCommand.Execute(null);
             host.UpdateLayout();
         } finally { DeleteDockFixture(temp); }
@@ -836,7 +950,10 @@ public partial class PlannerPanelWiringTests {
             menu.IsOpen = false;
             host.UpdateLayout();
             Assert.That(panel.AtlasTitle, Is.EqualTo("Mercury Atlas"));
-            WaitForAtlas(() => atlas.Status.Text.Contains("No Mercury map"), atlas);
+            Assert.That(atlas.Orientation.IsEnabled, Is.True);
+            WaitForAtlas(() => atlas.Status.Text.Contains("observing location"), atlas);
+            SelectOption(atlas.DisplayMode, "Globe view");
+            CheckBundledMap(atlas, "mercury");
             var utc = panel.AtlasInstant;
             Assert.That(atlas.Toolbar.Visibility, Is.EqualTo(Visibility.Collapsed));
             var zip = Zakfo.Unphased.Tests.Features.atlas.MercuryCacheTests.Package(temp.FullName, terrain);
@@ -862,6 +979,9 @@ public partial class PlannerPanelWiringTests {
             Assert.That(atlas.MercurySolar.Value, Is.EqualTo(.7));
             Assert.That(panel.AtlasTimeControls && !panel.AtlasSkyControls, Is.True);
             atlas.Options.IsExpanded = true;
+            Assert.That(atlas.SliderBox.Visibility, Is.EqualTo(Visibility.Collapsed));
+            atlas.ImageSection.IsChecked = true;
+            atlas.ImageSection.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var options = (ScrollViewer)atlas.Options.Content;
             foreach (var width in new[] { 304, 240, 200 }) {
                 options.Width = width;
@@ -903,8 +1023,8 @@ public partial class PlannerPanelWiringTests {
                     atlas.CapturePrintJob() != null, atlas);
                 original = (BitmapSource)atlas.Detail.Source;
             }
-            var editor = (StackPanel)((WrapPanel)atlas.PhotoBrightness.Children[0]).Children[1];
-            var percent = (TextBox)editor.Children[1];
+            var percent = Only<TextBox>(atlas.PhotoBrightness);
+            var editor = (StackPanel)percent.Parent;
             CheckRedraw(() => ((Button)editor.Children[3]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
             Assert.That(percent.Text, Is.EqualTo("1"));
             Assert.That(atlas.ImageBrightness.Value, Is.EqualTo(.01));
@@ -959,14 +1079,6 @@ public partial class PlannerPanelWiringTests {
             Assert.That(panel.AtlasZoom, Is.EqualTo(2));
             Assert.That(atlas.MercurySolar.Value, Is.Zero);
             Assert.That(panel.AtlasInstant, Is.EqualTo(utc));
-            void SelectOption(Button button, string name) {
-                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                var popup = button.ContextMenu;
-                var entry = popup.Items.OfType<MenuItem>().Single(i => Equals(i.Header, name));
-                Assert.That(entry.IsEnabled, Is.True, name);
-                entry.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-                popup.IsOpen = false;
-            }
             SelectOption(atlas.DisplayMode, "View from Earth");
             WaitForAtlas(() => atlas.Status.Text.Contains("observing location"), atlas);
             settings.SiteLatOverride = "51.4773207";
@@ -992,7 +1104,12 @@ public partial class PlannerPanelWiringTests {
             Assert.That(atlas.MercurySolarPanel.Visibility, Is.EqualTo(Visibility.Visible));
             panel.ShowPlannerCommand.Execute(null);
             host.UpdateLayout();
-        } finally { DeleteDockFixture(temp); }
+        } finally {
+            // Detach even when a UI assertion fails, so a held archive cannot mask the failure.
+            host.Content = null;
+            host.UpdateLayout();
+            DeleteDockFixture(temp);
+        }
     }
 
     [Test]
@@ -1027,6 +1144,10 @@ public partial class PlannerPanelWiringTests {
         atlas.MarsSolScrub.Value = atlas.MarsSolScrub.Value < 720 ? 1220 : 100;
         Assert.That(panel.AtlasInstant, Is.Not.EqualTo(utc));
         panel.AtlasInstant = utc;
+        Assert.That(atlas.Orientation.IsEnabled, Is.True);
+        Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(1));
+        SelectOption(atlas.DisplayMode, "Globe view");
+        WaitForAtlas(() => atlas.CapturePrintJob() != null, atlas);
         atlas.ShadowLevel.Value = .4;
         var previous = atlas.Detail.Source;
         atlas.BeginDrag(new Point(120, 110), true);

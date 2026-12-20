@@ -56,7 +56,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
         /// N.I.N.A. draws it in italic above its own Options caption, and is deliberately not
         /// repeated at the top of our options page.</summary>
         private const string Lede =
-            "Plan observing nights with interactive altitude charts in Night Planner, and explore the Moon with maps and NASA imagery in Lunar Atlas.";
+            "View from Earth shows the illuminated disc or crescent relative to your horizon at the selected time.";
         private const string PillarsHeading = "Three perspectives. One view of the night.";
 
         /// <summary>The lines that open the plugin's write-up, in order: a markdown title, one line saying
@@ -71,7 +71,8 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             "# Unphased Nights",
             "A dockable Imaging panel for N.I.N.A.",
             "- Night Planner helps astrophotographers visualise observing conditions across consecutive nights.",
-            "- Lunar Atlas shows the Moon's appearance from the selected observatory at a chosen time with accurately rendered shadows.",
+            "- View from Earth shows how the illuminated disc is oriented above your local horizon, including the tilt of a crescent.",
+            "- The Orrery shows the Solar System in motion.",
         };
         private const string WhatItPutsInOneChart =
             "By combining solar altitude, lunar altitude, Moon phase and twilight periods in a single interactive chart, the planner provides a clear and intuitive overview of the astronomical conditions that influence nighttime imaging.";
@@ -83,7 +84,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             // worth setting up for, so it leads. Round 13 put it first and renamed two of the three.
             (
                 "Lunar and planetary phases",
-                "Explore the dynamic phases of the Moon, Mercury and Venus alongside their altitude curves. Identify periods when the Moon is below the horizon, assess potential moonlight interference and discover moon-free imaging opportunities. Use Lunar Atlas to examine the visible lunar surface at its calculated phase, with photorealistic surface detail and high-definition dynamic terrain shadows.",
+                "Explore the dynamic phases of the Moon, Mercury and Venus alongside their altitude curves. Identify periods when the Moon is below the horizon, assess potential moonlight interference and discover moon-free imaging opportunities. Choose View from Earth to see the tilt of the illuminated disc or crescent relative to your horizon. Import optional image packs for more detail.",
                 "Understand the Moon and inner planets.",
                 "lunar-phases.svg"),
             (
@@ -260,7 +261,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
 
             var strokes = Regex.Matches(xaml, "Stroke=\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
             Assert.That(strokes, Has.Count.EqualTo(11), "every stroke declares its colour the same way");
-            Assert.That(strokes, Is.All.EqualTo("{DynamicResource PrimaryBrush}"),
+            Assert.That(strokes, Is.All.EqualTo("{DynamicResource PluginText}"),
                 "the drawings inherit the active theme foreground, so a night palette recolours them");
 
             // Nothing that could quietly turn into an icon font or a bundled picture later.
@@ -333,7 +334,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             var descriptions = new Plugin().Descriptions;
 
             Assert.Multiple(() => {
-                const string tagline = "Find the right time for your target, even when your target is the Moon.";
+                const string tagline = "Plan your night and preview the Moon, planets and their moons from your observing site.";
                 Assert.That(descriptions.ShortDescription, Is.EqualTo($"{tagline} {Lede}"));
                 Assert.That(descriptions.ShortDescription.Length, Is.LessThanOrEqualTo(256));
 
@@ -349,7 +350,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                     Assert.That(listing, Does.Contain(line), "the listing says what the plugin is");
                 }
                 Assert.That(listing, Does.Contain(WhatItPutsInOneChart), "and what it draws in one chart");
-                Assert.That(listing, Does.Contain("Switch between Night Planner to compare observing nights"),
+                Assert.That(listing, Does.Contain("Choose a date in Night Planner"),
                     "and how the two views are switched between");
                 // Of all the plugin's strings this is the one kept to 7-bit ASCII, because it is the one
                 // that leaves the assembly: MSBuild copies it into the manifest, the release build publishes
@@ -361,16 +362,16 @@ namespace Zakfo.Unphased.Tests.Features.settings {
                 // Headings rather than bold lines, because this is markdown: they are what makes the same
                 // text readable as six sections on the store page and on the tab.
                 foreach (var heading in new[] {
-                    "## Night Planner", "## Lunar Atlas", "## Display and customisation",
+                    "## Night Planner", "## View from Earth", "## Display and customisation",
                     "## Observatory location", "## Astronomical calculations", "## Dock size",
                 }) {
                     Assert.That(listing, Does.Contain(heading), $"the write-up has the section '{heading}'");
                 }
                 // The bullets are counted rather than quoted one by one: Plugin.props is where they are
                 // written, and this is the guard that none were dropped on their way out of the page's old
-                // DESCRIPTION group - two under the title, ten for Night Planner, four for Lunar Atlas, five
+                // DESCRIPTION group - three under the title, ten for Night Planner, four for Lunar Atlas, five
                 // for display and customisation, and two each for location and calculations.
-                Assert.That(Regex.Matches(listing, "(?m)^- ").Count, Is.EqualTo(25),
+                Assert.That(Regex.Matches(listing, "(?m)^- ").Count, Is.EqualTo(26),
                     "every feature bullet survived the move");
                 // The write-up has to name the plugin the way its own header does: N.I.N.A. draws the
                 // assembly title above its Options caption and as the store page title, so the text below

@@ -45,7 +45,7 @@ public partial class LunarAtlasView {
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
             Width = 440, SizeToContent = SizeToContent.Height,
             Background = TryFindResource("BackgroundBrush") as Brush ?? SystemColors.WindowBrush,
-            Foreground = TryFindResource("PrimaryBrush") as Brush ?? SystemColors.WindowTextBrush
+            Foreground = TryFindResource("PluginText") as Brush ?? TryFindResource("PrimaryBrush") as Brush ?? SystemColors.WindowTextBrush
         };
         var layout = new StackPanel { Margin = new Thickness(20) };
         dialog.Content = layout;

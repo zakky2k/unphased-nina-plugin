@@ -189,6 +189,9 @@ public partial class PlannerPanelWiringTests {
                     Settled("body");
                     Assert.That(trace.Current.Scene.Body, Is.EqualTo("Mars"));
                     Assert.That(atlas.Detail.Source, Is.Not.Null);
+                    // These routes exercise the Globe camera before the photo or shadow sequence.
+                    SelectOption(atlas.DisplayMode, "Globe view");
+                    Settled("redraw");
                     if (marsShadow) {
                         int Frame() {
                             if (Environment.GetEnvironmentVariable("UNPHASED_DOCK_IMAGES") == "1")

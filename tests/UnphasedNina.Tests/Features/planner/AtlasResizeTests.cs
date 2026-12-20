@@ -180,8 +180,10 @@ public partial class PlannerPanelWiringTests {
     public void AtlasResizeKeepsGlobeRotationAndShiftPan(bool mars) {
         var atlas = ResizeFixture(out var panel);
         using var settings = panel.AtlasSettings;
-        if (mars) atlas.SwitchBody(true);
-        else SelectDisplayMode(atlas, "Globe view");
+        if (mars) {
+            atlas.SwitchBody(true);
+            SelectOption(atlas.DisplayMode, "Globe view");
+        } else SelectDisplayMode(atlas, "Globe view");
         bool Ready() => atlas.CapturePrintJob() != null && (mars ? atlas.Detail.Source != null :
             atlas.Map.ShadowMask?.PixelWidth == LunarAtlasView.GlobeShadowSize);
         WaitForAtlas(Ready, atlas);

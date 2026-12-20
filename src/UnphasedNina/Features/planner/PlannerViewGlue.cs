@@ -193,6 +193,7 @@ namespace Zakfo.Unphased.Features.planner {
             var palette = new ResourceDictionary();
             if ((ChartScheme)e.NewValue == ChartScheme.Night) {
                 foreach (var entry in PlannerPalette.NightChrome) palette[entry.Key] = entry.Value;
+                PluginContrast.Apply(palette, key => palette[key] as Brush);
             }
             element.Resources = palette;
         }

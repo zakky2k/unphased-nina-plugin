@@ -372,26 +372,26 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(atlas.ShadowLevel.Value, Is.EqualTo(.7));
             // Every toolbar slider shares one framed box, and the shadow slider reads out its
             // strength: the percent, with Off at one end and Full at the other.
-            Assert.That(Visual<Slider>(atlas.SliderBox).Select(s => s.Name),
-                Is.EqualTo(new[] {
-                    "FeatureDetail", "ShadowLevel", "MercurySolar", "ImageContrast", "ImageBrightness", "ImageSaturation",
-                    "ColourPassthrough", "LuminosityPassthrough", "DetailPassthrough", "MarsColour", "AtlasLabelSize", "MarsSolScrub"
-                }), "every slider shares the box, with the Mars sol last");
-            var framedControls = ((WrapPanel)atlas.SliderBox.Child).Children.Cast<UIElement>().ToArray();
-            Assert.That(framedControls.Take(4).OfType<Border>().Select(frame => frame.Child),
+            Assert.That(Visual<Slider>(atlas.ImageDrawer).Select(s => s.Name),
+                Is.EqualTo(new[] { "ImageContrast", "ImageBrightness", "ImageSaturation", "ShadowLevel", "MercurySolar" }));
+            Assert.That(Visual<Slider>(atlas.LightingDrawer).Select(s => s.Name),
+                Is.EquivalentTo(new[] { "MarsNight", "ColourPassthrough", "LuminosityPassthrough", "DetailPassthrough", "MarsColour" }));
+            Assert.That(Visual<Slider>(atlas.LabelsDrawer).Select(s => s.Name),
+                Is.EqualTo(new[] { "FeatureDetail", "AtlasLabelSize" }));
+            Assert.That(atlas.ViewTools.Children.OfType<Border>().Select(frame => frame.Child),
                 Is.EqualTo(new[] { atlas.DisplayMode, atlas.Orientation, atlas.ImageCache, atlas.OverlayOptions }));
-            Assert.That(atlas.Toolbar.Children[atlas.Toolbar.Children.Count - 1], Is.SameAs(atlas.ResetAtlasOptions));
-            Assert.That(Visual<CheckBox>(atlas.Toolbar), Does.Contain(atlas.HighContrastLabels));
-            Assert.That(Visual<CheckBox>(atlas.Toolbar), Does.Contain(atlas.MarsBoundaries));
-            Assert.That(Visual<ComboBox>(atlas.Toolbar), Does.Contain(atlas.MarsTiles));
+            Assert.That(atlas.ViewTools.Children.Contains(atlas.MarsTools), Is.True);
+            Assert.That(atlas.ViewTools.Children.Contains(atlas.ResetAtlasOptions), Is.True);
+            Assert.That(Visual<CheckBox>(atlas.LabelsDrawer), Does.Contain(atlas.HighContrastLabels));
+            Assert.That(Visual<CheckBox>(atlas.TerrainDrawer), Does.Contain(atlas.MarsBoundaries));
+            Assert.That(Visual<ComboBox>(atlas.TerrainDrawer), Does.Contain(atlas.MarsTiles));
             Assert.That(atlas.ImageBrightness.Value, Is.Zero);
             Assert.That(atlas.ImageSaturation.Value, Is.EqualTo(1));
             Assert.That(atlas.SliderBox.BorderThickness, Is.EqualTo(new System.Windows.Thickness(2)),
                 "the box wears the same 2 DIP frame as the header control groups");
             Assert.That(atlas.SliderBox.Padding, Is.EqualTo(new Thickness(4)));
             Assert.That(atlas.SliderBox.Margin.Bottom, Is.EqualTo(4));
-            foreach (var row in new[] { atlas.Toolbar, atlas.MercuryTools })
-                Assert.That(row.Margin.Bottom + atlas.SliderBox.Margin.Top, Is.EqualTo(4), row.Name);
+            Assert.That(atlas.SliderBox.Margin.Top, Is.EqualTo(4));
             Assert.That(atlas.ShadowLevelValue.Text, Is.EqualTo("70%"));
             Assert.That(atlas.SlopeSurface.Opacity, Is.EqualTo(.7));
             int strength60 = CompositeCenter();
@@ -1520,8 +1520,9 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Assert.That(toggles.Any(c => AutomationProperties.GetName(c) == "Smooth shadow relief"),
                 Is.False, "averaging the relief at sample time cost close to a minute per deep zoom "
                     + "redraw without a comparable visible improvement");
-            Assert.That(toggles.TakeLast(3).Select(AutomationProperties.GetName),
-                Is.EqualTo(new[] { "Landing and impact sites", "Full-resolution shadows", "High-contrast Atlas labels" }));
+            Assert.That(Visual<CheckBox>(atlas.LightingDrawer), Does.Contain(atlas.FullShadowControl));
+            Assert.That(Visual<CheckBox>(atlas.LabelsDrawer).Select(AutomationProperties.GetName),
+                Is.SupersetOf(new[] { "Landing and impact sites", "High-contrast Atlas labels" }));
             Assert.That(Visual<TextBlock>(atlas.OptionsGroup).Select(t => t.Text),
                 Does.Contain("High contrast labels"),
                 "the label switch is spelled out beside its toggle: the switch style shows only ON or OFF, "
@@ -1641,6 +1642,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
 
             SelectDisplayMode(atlas, "Photo");
             WaitForAtlas(() => atlas.Surface.Source != null, atlas);
+            Assert.That(atlas.ImageContrast.IsVisible, Is.False);
+            atlas.ImageSection.IsChecked = true;
+            atlas.ImageSection.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            host.UpdateLayout();
             Assert.That(atlas.ImageContrast.IsVisible, Is.True);
             Assert.That(atlas.ImageCache.Visibility, Is.EqualTo(Visibility.Visible));
             Assert.That(ContentOf(atlas.ImageCache), Is.EqualTo("Image Cache ▾"));
@@ -2526,6 +2531,11 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Chevron(options).IsChecked = true;
             host.UpdateLayout();
             Assert.That(settings.Groups.ATLAS_OPTIONS, Is.True, "an explicit expansion works in the compact dock");
+            var compactAtlas = Only<LunarAtlasView>(root);
+            Assert.That(compactAtlas.SliderBox.Visibility, Is.EqualTo(Visibility.Collapsed));
+            compactAtlas.LabelsSection.IsChecked = true;
+            compactAtlas.LabelsSection.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            host.UpdateLayout();
             Assert.That(((ScrollViewer)options.Content).ScrollableHeight, Is.GreaterThan(0));
         }
 

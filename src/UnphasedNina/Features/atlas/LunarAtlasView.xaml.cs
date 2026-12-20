@@ -97,6 +97,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         public LunarAtlasView() {
             InitializeComponent();
+            InitializeSections();
             AddPercentEditor(PhotoContrast, ImageContrast);
             AddPercentEditor(PhotoBrightness, ImageBrightness);
             AddPercentEditor(MercurySolarPanel, MercurySolar);
@@ -104,7 +105,7 @@ namespace Zakfo.Unphased.Features.atlas {
             // Keep a local scope for the width and readout bindings when it's hosted there.
             var optionsScope = new NameScope();
             NameScope.SetNameScope(OptionsGroup, optionsScope);
-            optionsScope.RegisterName(nameof(Toolbar), Toolbar);
+            optionsScope.RegisterName(nameof(OptionRows), OptionRows);
             optionsScope.RegisterName(nameof(FeatureDetail), FeatureDetail);
             optionsScope.RegisterName(nameof(MarsNight), MarsNight);
             optionsScope.RegisterName(nameof(ShadowLevel), ShadowLevel);
@@ -567,7 +568,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private void UpdateSaturation() {
             bool colour = mars || (mercury && RasterBody.DisplayProfile == "rasterColour" &&
-                (rasterId != "ganymede" || SelectedBand == "colour") && !MercuryCache.Methane(SelectedBand) && SelectedBand?.StartsWith("sar") != true) || (!mercury && (!IsPhoto || LunarAtlasAssets.HasColourPhoto));
+                (rasterId != "ganymede" || mercuryCache?.Bundled == true || SelectedBand == "colour") && !MercuryCache.Methane(SelectedBand) && SelectedBand?.StartsWith("sar") != true) || (!mercury && (!IsPhoto || LunarAtlasAssets.HasColourPhoto));
             ImageSaturation.IsEnabled = colour;
             PhotoSaturation.ToolTip = colour ? null : "This image is monochrome.";
             ImageSaturation.ToolTip = colour ? "Adjust colour strength. At 0% the image is grayscale." : "This image is monochrome.";
@@ -716,7 +717,7 @@ namespace Zakfo.Unphased.Features.atlas {
 
         private MenuItem CacheMapRow(string title, string description) {
             var row = MenuEntry(title, description);
-            row.SetResourceReference(ForegroundProperty, "PrimaryBrush");
+            row.SetResourceReference(ForegroundProperty, "PluginText");
             row.IsEnabled = false;
             return row;
         }
@@ -1053,12 +1054,14 @@ namespace Zakfo.Unphased.Features.atlas {
         // The slider remains the source of truth for rendering, persistence and reset.
         private static void AddPercentEditor(StackPanel host, Slider slider) {
             var title = System.Windows.Automation.AutomationProperties.GetName(slider);
-            var row = new WrapPanel { Margin = new Thickness(4, 0, 4, 0) };
-            row.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "PrimaryBrush");
+            var row = new DockPanel { Margin = new Thickness(4, 0, 4, 0), MinHeight = 24 };
+            row.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "PluginText");
             var editor = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
             var entry = new TextBox { MinWidth = 43, Padding = new Thickness(2), TextAlignment = TextAlignment.Right,
                 VerticalContentAlignment = VerticalAlignment.Center };
             System.Windows.Automation.AutomationProperties.SetName(entry, title + " percent");
+            entry.SetResourceReference(ForegroundProperty, "PluginText");
+            entry.SetResourceReference(BackgroundProperty, "BackgroundBrush");
             void Sync() => entry.Text = Math.Round(slider.Value * 100).ToString(CultureInfo.CurrentCulture);
             void Commit() {
                 if (int.TryParse(entry.Text, out int percent) && percent >= slider.Minimum * 100 && percent <= slider.Maximum * 100)
@@ -1071,6 +1074,8 @@ namespace Zakfo.Unphased.Features.atlas {
             }
             Button Change(int delta) {
                 var button = new Button { Content = delta < 0 ? "−" : "+", MinWidth = 23, Padding = new Thickness(2) };
+                button.SetResourceReference(ForegroundProperty, "PluginCaption");
+                button.SetResourceReference(BackgroundProperty, "ButtonBackgroundBrush");
                 System.Windows.Automation.AutomationProperties.SetName(button,
                     (delta < 0 ? "Decrease " : "Increase ") + title + " by one percentage point");
                 button.Click += (_, _) => Step(delta);
@@ -1095,9 +1100,10 @@ namespace Zakfo.Unphased.Features.atlas {
             editor.Children.Add(entry);
             editor.Children.Add(new TextBlock { Text = "%", VerticalAlignment = VerticalAlignment.Center });
             editor.Children.Add(Change(1));
-            row.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 4, 0) });
+            DockPanel.SetDock(editor, Dock.Right);
             row.Children.Add(editor);
+            row.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 4, 0), TextWrapping = TextWrapping.Wrap });
             host.Children.Insert(0, row);
         }
 

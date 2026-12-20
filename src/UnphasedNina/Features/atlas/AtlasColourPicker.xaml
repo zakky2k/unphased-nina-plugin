@@ -21,8 +21,8 @@
                 <RowDefinition Height="17"/>
             </Grid.RowDefinitions>
             <TextBlock Text="Surface" VerticalAlignment="Center" Margin="0,0,5,0"
-                       Foreground="{DynamicResource PrimaryBrush}"/>
-            <Button Grid.Column="1" Padding="1,0" VerticalAlignment="Center"
+                       Foreground="{DynamicResource PluginText}"/>
+            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Grid.Column="1" Padding="1,0" VerticalAlignment="Center"
                     Command="{Binding PickAtlasSurfaceColorCommand}"
                     AutomationProperties.Name="Surface colour"
                     ToolTip="Choose the surface fill of the vector Atlas map.">
@@ -30,8 +30,8 @@
                         Background="{Binding AtlasSurfaceColorBrush}"/>
             </Button>
             <TextBlock Grid.Row="1" Text="Mare" VerticalAlignment="Center" Margin="0,0,5,0"
-                       Foreground="{DynamicResource PrimaryBrush}"/>
-            <Button Grid.Row="1" Grid.Column="1" Padding="1,0" VerticalAlignment="Center"
+                       Foreground="{DynamicResource PluginText}"/>
+            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Grid.Row="1" Grid.Column="1" Padding="1,0" VerticalAlignment="Center"
                     Command="{Binding PickAtlasMareColorCommand}"
                     AutomationProperties.Name="Mare colour"
                     ToolTip="Choose the fill of the lunar maria in the vector Atlas map.">
@@ -39,9 +39,9 @@
                         Background="{Binding AtlasMareColorBrush}"/>
             </Button>
             <TextBlock Grid.Column="3" Text="Overlay" VerticalAlignment="Center" Margin="0,0,5,0"
-                       Foreground="{DynamicResource PrimaryBrush}"
+                       Foreground="{DynamicResource PluginText}"
                        ToolTip="Colour of the feature names, outlines and markers on the sunlit side of the Moon, in both Photo and Atlas views; Invert night in the atlas toolbar flips it past the terminator."/>
-            <Button Grid.Column="4" Padding="1,0" VerticalAlignment="Center"
+            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Grid.Column="4" Padding="1,0" VerticalAlignment="Center"
                 Command="{Binding PickAtlasOverlayColorCommand}"
                 AutomationProperties.Name="Overlay colour"
                 ToolTip="Colour of the feature names, outlines and markers on the sunlit side of the Moon. Click to open the colour dialog; the rectangle shows the current choice.">
@@ -49,9 +49,9 @@
                     Background="{Binding AtlasOverlayColorBrush}"/>
             </Button>
             <TextBlock Grid.Row="1" Grid.Column="3" Text="Grid" VerticalAlignment="Center" Margin="0,0,5,0"
-                       Foreground="{DynamicResource PrimaryBrush}"
+                       Foreground="{DynamicResource PluginText}"
                        ToolTip="Colour of the lunar latitude and longitude grid on the sunlit side, matching the Grid switch in the atlas toolbar."/>
-            <Button Grid.Row="1" Grid.Column="4" Padding="1,0" VerticalAlignment="Center"
+            <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Grid.Row="1" Grid.Column="4" Padding="1,0" VerticalAlignment="Center"
                 Command="{Binding PickAtlasGridColorCommand}"
                 AutomationProperties.Name="Grid colour"
                 ToolTip="Colour of the lunar latitude and longitude grid on the sunlit side. Click to open the colour dialog.">
