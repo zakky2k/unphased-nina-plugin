@@ -76,7 +76,7 @@ public partial class LunarAtlasView {
     private async void OnImportCache(object sender, RoutedEventArgs args) {
         if (changingCache) return;
         var picker = new Microsoft.Win32.OpenFileDialog {
-            Title = "Import an Unphased image cache",
+            Title = "Import an image cache or Golden Samples collection",
             Filter = "Unphased cache ZIP (*.zip)|*.zip",
             CheckFileExists = true
         };
@@ -89,6 +89,10 @@ public partial class LunarAtlasView {
         if ((owner == null ? picker.ShowDialog() : picker.ShowDialog(owner)) != true) return;
         AtlasCachePackage.Result result;
         try {
+            if (await Task.Run(() => GoldenSampleCollection.Recognize(picker.FileName))) {
+                if (!changingCache) ShowCollectionImport(owner, picker.FileName);
+                return;
+            }
             result = await ImportZipAsync(picker.FileName, request => ConfirmImport(owner, request));
         } catch (Exception error) when (IsCacheError(error)) {
             ReportCacheError(owner, "Image cache import failed", error);

@@ -42,6 +42,20 @@ Orrery and WebView2 have a separate 28 MiB allowance. Review their exact file
 list in `build/Orrery-Package.ps1` when updating assets or dependencies.
 Prepared caches remain separate from both limits.
 
+### Optional Golden Samples download
+
+Publish the owner-supplied `Caches.zip` separately from the plugin installer.
+Keep the eleven original ZIPs at the root with a single `README.txt`. Only
+Compact High Detail is included for the Moon. The individual Low and Medium
+downloads remain available. Use ordinary ZIP storage or Deflate.
+
+Before publishing, check each inner ZIP against the original release's
+`SHA256SUMS.txt` and the pinned entries in `GoldenSampleCollection.cs`.
+Exercise the final archive in the Beta importer with empty and existing
+caches. Record the outer archive size and checksum, then verify the public
+download against those same bytes after publication is authorised. Updating
+the selection or repacking individual caches requires a reader review.
+
 ## Benchmark each major release
 
 Run the [major-release Atlas benchmark](LUNAR-RENDER-BENCHMARK.md#major-release-baseline)
