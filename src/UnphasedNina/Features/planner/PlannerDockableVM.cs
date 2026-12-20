@@ -296,7 +296,7 @@ namespace Zakfo.Unphased.Features.planner {
         public string AtlasConsoleAz => atlasConsoleAz;
         public string AtlasConsoleTarget => atlasConsoleTarget;
         public string AtlasConsolePhase => atlasConsolePhase;
-        public string AtlasConsoleCursor => atlasConsoleCursor;
+        public string AtlasConsoleCursor => string.IsNullOrEmpty(atlasConsoleCursor) ? "0, 0" : atlasConsoleCursor;
         internal void SetAtlasConsole(string ra, string dec, string alt, string az, string phase) {
             atlasConsoleRa = ra;
             atlasConsoleDec = dec;

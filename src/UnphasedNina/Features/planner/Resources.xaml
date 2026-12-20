@@ -650,6 +650,11 @@
                                       Status="{Binding AtlasConsoleCursor, Mode=OneWay}"
                                       StatusHorizontalAlignment="Left" StatusSelectable="True"
                                       StatusWidth="115">
+                    <planner:ControlGroup.StatusAction>
+                        <TextBlock Text="Surface coordinates" Margin="0,0,0,5" FontSize="12"
+                                   Foreground="{DynamicResource PluginAccent}"
+                                   ToolTip="Move the pointer over the globe to see latitude and longitude."/>
+                    </planner:ControlGroup.StatusAction>
                     <WrapPanel VerticalAlignment="Center">
                         <Border BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
                                 Padding="4,1" Margin="0,0,6,0"
