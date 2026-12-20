@@ -8,7 +8,7 @@ function Get-AtlasPackageMembers($record) {
         $path = $member.path
         $plain = $path -cmatch '^[A-Za-z0-9._-]+\.(jpg|zlib|gz|tiles)$'
         $native = $path -cmatch '^kaguya-native/[A-Za-z0-9._-]+\.tiles$'
-        $support = $path -cin @('atlas-layer-recipe.json','atlas-cache-encoding.json','photo-tone-27k.bin',
+        $support = $path -cin @('atlas-layer-recipe.json','atlas-cache-encoding.json','atlas-overlays.json','photo-tone-27k.bin',
             'wac-emp-north-152.json','photo-selected.txt','elevation-selected.txt','polar-selected.txt',
             'regional-photo-selected.txt','wac-photo.enabled','wac-emp-north-152-installed.tiles.enabled')
         if ($path -isnot [string] -or !($plain -or $native -or $support) -or !$seen.Add($path) -or
