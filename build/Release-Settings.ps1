@@ -36,7 +36,10 @@ function Export-ReleaseSource([string]$Root, [string]$Commit, [string]$Prefix, [
     # Keep the source, dependencies, and build inputs needed for the plugin. The working
     # changelog, catalogue history, benchmarks, and the standalone viewer are separate.
     $inputs = @('src', 'build', 'assets', 'global.json', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'docs/PLUGIN-VERIFICATION.md',
-        'tools/orrery', 'tools/saturn-views.json', 'tools/saturn-profile-v1.bin', 'tools/saturn-opal-2025.bin',
+        'tools/orrery', 'tools/OrreryNative', 'tools/OrreryComparison/*.cs', 'tools/OrreryComparison/adapter.js',
+        'tools/OrreryD2/Build-Bridge.ps1', 'tools/OrreryD2/D2.targets', 'tools/OrreryD2/bridge.c',
+        'tools/OrreryD2/WebGpu.cs', 'tools/OrreryD2/globe.wgsl', 'tools/OrreryD2/ship.wgsl',
+        'tools/saturn-views.json', 'tools/saturn-profile-v1.bin', 'tools/saturn-opal-2025.bin',
         'tools/callisto-products.json', 'tools/ganymede-products.json', 'tools/europa-products.json',
         'tools/titan-products.json', 'tools/2k_uranus.jpg', 'tools/2k_neptune.jpg',
         'tools/atlas-bodies.json', 'tools/planner-palettes.json', 'tools/viewer-display-settings.json')

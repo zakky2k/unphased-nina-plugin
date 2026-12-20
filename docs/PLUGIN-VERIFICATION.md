@@ -1,5 +1,11 @@
 # Unphased Nights verification
 
+## 1.11.0.0 native Orrery review
+
+UPN-245 uses the native D2 renderer for the staged plugin. The 1.10 checks below describe the previous embedded viewport. The 1.11 Beta remains paused. Local checks exercised the .NET 8 loader, staged WPF panel with a mock profile, Vulkan, explicit DX12 and missing-bridge software recovery. An installed N.I.N.A. session still needs owner approval.
+
+On the approved test installation, open Imaging and select Orrery without touching the camera or resizing. Check a visible overview, 48 destinations, site and horizon, preset shadows, all three spacecraft families, palette changes and a return from Planner with the previous time and camera paused. Test narrow and wide layouts, monitor scale changes, View from Earth and Switch to Atlas. Check offline reopen, background idle, unloading, coexisting plugins, graphics recovery and upgrade or rollback with older WebView2 files present. Record the observed backend and check for outbound attempts independently of visible rendering.
+
 ## 1.10.0.0 Beta host checks
 
 Requires N.I.N.A. 3.2.0.9001 or later. Tested successfully on stable 3.2.0.9001, HF1 RC2 (3.2.1.3002-rc) and nightly 3.3.0.1074.

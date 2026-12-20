@@ -39,6 +39,11 @@ Push-Location $workDirectory
 try {
     # The staging ownership marker must not enter the distributable archive.
     $files = @(Get-ChildItem -LiteralPath $Stage -Recurse -File -Force | Where-Object Name -ne '.nina-template-stage')
+    $renderer = @($files | ForEach-Object { [IO.Path]::GetRelativePath($Stage, $_.FullName).Replace('\', '/') } |
+        Where-Object { $_ -match '^(orrery/|renderer/)|WebView2|^WinRT\.Runtime\.dll$|^Microsoft\.Windows\.SDK\.NET\.dll$' })
+    if (Compare-Object -ReferenceObject $OrreryPackageFiles -DifferenceObject $renderer -CaseSensitive) {
+        throw 'Missing or unexpected native Orrery files. Restage the plugin before packaging.'
+    }
     $stream = [IO.File]::Create($zip)
     $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
     try {
@@ -58,12 +63,12 @@ try {
         }
         # Account for the prepared cache separately from the compressed plugin.
         $baseBytes = $stream.Position - $orreryBytes
-        Write-Host "Compressed plugin $baseBytes bytes, Orrery and WebView2 $orreryBytes bytes."
+        Write-Host "Compressed plugin $baseBytes bytes, native Orrery $orreryBytes bytes."
         if ($baseBytes -gt (2112634 + 10500000)) {
             throw "Base plugin exceeds the Lunar Atlas package budget ($baseBytes > 12612634 bytes)."
         }
-        if ($orreryBytes -gt 28MB) {
-            throw "Orrery and WebView2 exceed the 28 MiB package budget ($orreryBytes bytes)."
+        if ($orreryBytes -gt 48MB) {
+            throw "Native Orrery exceeds the 48 MiB package budget ($orreryBytes bytes)."
         }
         if ($AtlasCacheSetPath) { Add-AtlasPackageCache -Archive $archive -CacheSet $AtlasCacheSetPath }
         if ($MarsCacheZipPath) { Add-MarsPackageCache -Archive $archive -CacheZip $MarsCacheZipPath }

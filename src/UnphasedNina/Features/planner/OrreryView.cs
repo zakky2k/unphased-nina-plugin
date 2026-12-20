@@ -5,17 +5,15 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
-using Microsoft.Web.WebView2.Core;
-using Microsoft.Web.WebView2.Wpf;
 using Zakfo.Unphased.Features.atlas;
 
 namespace Zakfo.Unphased.Features.planner;
 
 public sealed class OrreryView : ContentControl {
-    private const string Page = "https://orrery.unphased.invalid/viewport.html";
     private readonly DispatcherTimer siteTimer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private WebView2CompositionControl browser;
-    private OrreryProjections projections;
+    private IDisposable lifetime;
+    private Action<string> post;
+    private int generation;
     private string previousSite;
     private PlannerDockableVM owner;
     private void PaletteChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e) {
@@ -34,6 +32,7 @@ public sealed class OrreryView : ContentControl {
         Loaded += (_, _) => UpdateView();
         IsVisibleChanged += (_, _) => UpdateView();
         Unloaded += (_, _) => Close();
+        DataContextChanged += (_, _) => { Close(); UpdateView(); };
         siteTimer.Tick += (_, _) => SendSite();
     }
 
@@ -44,60 +43,42 @@ public sealed class OrreryView : ContentControl {
             owner.Orrery.Disconnect();
             owner = null;
         }
+        generation++;
         previousSite = null;
-        var old = browser;
-        browser = null;
-        var bindings = projections;
-        projections = null;
-        try {
-            Content = null;
-            old?.Dispose();
-        } finally {
-            bindings?.Dispose();
-        }
+        post = null;
+        Content = null;
+        lifetime?.Dispose();
+        lifetime = null;
     }
 
     private void UpdateView() {
-        if (!IsLoaded || !IsVisible) {
-            Close();
-            return;
-        }
-        // Enter through the WPF dispatcher even when a menu command was raised
-        // synchronously. All composition continuations must run on this UI thread.
-        Dispatcher.InvokeAsync(OpenAsync, DispatcherPriority.Loaded);
+        if (!IsLoaded || !IsVisible) { Close(); return; }
+        Dispatcher.InvokeAsync(Open, DispatcherPriority.Loaded);
     }
 
-    private async Task OpenAsync() {
-        if (!IsLoaded || !IsVisible || browser != null) return;
-        WebView2CompositionControl current = null;
+    private void Open() {
+        if (!IsLoaded || !IsVisible || lifetime != null || DataContext is not PlannerDockableVM panel) return;
+        // A hidden or replaced dock can still have messages queued on its dispatcher.
+        int current = ++generation;
+        void Fail(Exception error) {
+            if (current != generation) return;
+            Close();
+            Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Orrery unavailable. " + error.GetBaseException().Message };
+        }
         try {
-            var folder = Path.GetDirectoryName(typeof(OrreryView).Assembly.Location);
-            projections = OrreryProjections.Connect(typeof(WebView2CompositionControl).Assembly, typeof(OrreryView).Assembly);
-            current = new WebView2CompositionControl();
-            browser = current;
-            Content = current;
-            var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Unphased", "Orrery", "WebView2");
-            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: profile);
-            if (browser != current) return;
-            await current.EnsureCoreWebView2Async(environment);
-            if (browser != current) return;
-            var core = current.CoreWebView2;
-            core.SetVirtualHostNameToFolderMapping("orrery.unphased.invalid", Path.Combine(folder, "orrery"),
-                CoreWebView2HostResourceAccessKind.DenyCors);
-            core.NavigationStarting += (_, e) => e.Cancel = e.Uri != Page;
-            core.NewWindowRequested += (_, e) => e.Handled = true;
-            core.WebMessageReceived += (sender, e) => {
-                if (browser != current || e.Source != Page || DataContext is not PlannerDockableVM panel) return;
-                using var message = JsonDocument.Parse(e.WebMessageAsJson);
+            string folder = Path.Combine(Path.GetDirectoryName(typeof(OrreryView).Assembly.Location), "orrery");
+            var viewers = Core.AtlasBodies.All.Values.ToDictionary(b => b.Name, b => b.Prefix + "/viewer");
+            void Receive(string json) {
+                if (current != generation || DataContext != panel) return;
+                using var message = JsonDocument.Parse(json);
                 var value = message.RootElement;
                 if (value.ValueKind != JsonValueKind.Object) return;
                 if (value.TryGetProperty("ready", out _)) {
                     owner = panel;
                     owner.Planner.PropertyChanged += PaletteChanged;
-                    panel.Orrery.Connect(value.GetProperty("bodies").Deserialize<string[]>(), core.PostWebMessageAsJson);
+                    panel.Orrery.Connect(value.GetProperty("bodies").Deserialize<string[]>(), post);
                     SendSite();
-                    siteTimer.Start();
+                    if (current == generation) siteTimer.Start();
                     return;
                 }
                 if (value.TryGetProperty("state", out _)) {
@@ -107,9 +88,9 @@ public sealed class OrreryView : ContentControl {
                 if (value.TryGetProperty("observation", out var request)) {
                     try {
                         var input = request.Deserialize<StandaloneNightPlanner.OrreryObservation>();
-                        if (input != null) core.PostWebMessageAsJson(StandaloneNightPlanner.ObserveOrrery(input));
+                        if (input != null) post(StandaloneNightPlanner.ObserveOrrery(input));
                     } catch (Exception error) when (error is JsonException or InvalidDataException or ArgumentException) {
-                        core.PostWebMessageAsJson("{\"unavailable\":true}");
+                        post("{\"unavailable\":true}");
                     }
                     return;
                 }
@@ -120,27 +101,30 @@ public sealed class OrreryView : ContentControl {
                     utc > Core.OrreryEphemeris.End.ToUnixTimeMilliseconds()) return;
                 bool mars = body.GetString() == "Mars";
                 Dispatcher.BeginInvoke(() => {
-                    if (current != browser) return;
+                    if (current != generation) return;
                     panel.ShowAtlasCommand.Execute(null);
                     Atlas.SwitchBody(mars, target.UsesRasterWorkspace(), target.Id);
                     panel.AtlasInstant = DateTimeOffset.FromUnixTimeMilliseconds(utc);
                 });
+            }
+            var dock = DockRuntime.Instance.Open(folder, JsonSerializer.Serialize(viewers), json => {
+                try { Receive(json); }
+                catch (Exception error) { Fail(error); }
+            }, Fail);
+            lifetime = dock.Lifetime;
+            post = json => {
+                if (current != generation) return;
+                try { dock.Send(json); }
+                catch (Exception error) { Fail(error); }
             };
-            core.NavigationCompleted += (_, e) => {
-                if (!e.IsSuccess && current == browser) Content = "Orrery files unavailable. Check the plugin package.";
-            };
-            var viewers = Core.AtlasBodies.All.Values.ToDictionary(b => b.Name, b => b.Prefix + "/viewer");
-            await core.AddScriptToExecuteOnDocumentCreatedAsync("window.atlasViewers = " + JsonSerializer.Serialize(viewers) + ";");
-            if (current == browser) core.Navigate(Page);
+            Content = dock.View;
         } catch (Exception error) {
-            if (browser != current) return;
-            Close();
-            Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Orrery needs the WebView2 Runtime and its packaged files. " + error.GetBaseException().Message };
+            Fail(error);
         }
     }
 
     private void SendSite() {
-        if (DataContext is not PlannerDockableVM panel || browser?.CoreWebView2 is not { } core) return;
+        if (DataContext is not PlannerDockableVM panel || post == null) return;
         var site = panel.AtlasSettings.EffectiveAtlasSite();
         var profile = panel.AtlasSettings.ActiveHorizon;
         var horizon = profile == null ? null : Enumerable.Range(0, 360)
@@ -150,7 +134,7 @@ public sealed class OrreryView : ContentControl {
         string background = scheme == "Night" ? "#000000" : scheme == "Enhanced" ? "#071327" : "#0b111c";
         var message = JsonSerializer.Serialize(new { scheme, background, latitude = site?.Lat, longitude = site?.Lon, elevation = site?.Elev, horizon });
         if (previousSite == message) return;
-        core.PostWebMessageAsJson(message);
+        post(message);
         previousSite = message;
     }
 }
