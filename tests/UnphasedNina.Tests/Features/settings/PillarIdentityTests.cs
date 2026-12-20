@@ -56,7 +56,7 @@ namespace Zakfo.Unphased.Tests.Features.settings {
         /// N.I.N.A. draws it in italic above its own Options caption, and is deliberately not
         /// repeated at the top of our options page.</summary>
         private const string Lede =
-            "View from Earth shows the illuminated disc or crescent relative to your horizon at the selected time.";
+            "Preview the Moon and planets relative to your horizon.";
         private const string PillarsHeading = "Three perspectives. One view of the night.";
 
         /// <summary>The lines that open the plugin's write-up, in order: a markdown title, one line saying
@@ -70,12 +70,12 @@ namespace Zakfo.Unphased.Tests.Features.settings {
         private static readonly string[] WhatThePluginIs = {
             "# Unphased Nights",
             "A dockable Imaging panel for N.I.N.A.",
-            "- Night Planner helps astrophotographers visualise observing conditions across consecutive nights.",
-            "- View from Earth shows how the illuminated disc is oriented above your local horizon, including the tilt of a crescent.",
-            "- The Orrery shows the Solar System in motion.",
+            "- Night Planner shows when your target clears the horizon and how much darkness remains before moonrise.",
+            "- View from Earth shows the tilt of a crescent or the orientation of a planet relative to your horizon.",
+            "- The native Orrery lets you follow planets, moons and spacecraft through time.",
         };
         private const string WhatItPutsInOneChart =
-            "By combining solar altitude, lunar altitude, Moon phase and twilight periods in a single interactive chart, the planner provides a clear and intuitive overview of the astronomical conditions that influence nighttime imaging.";
+            "Compare twilight, solar and lunar altitude, and Moon phase on one chart to find an imaging window.";
 
         /// <summary>The pillar copy, in the order the page shows it. This is the one place these
         /// sentences are written in this repository; everything else is asserted against it.</summary>
@@ -334,8 +334,8 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             var descriptions = new Plugin().Descriptions;
 
             Assert.Multiple(() => {
-                const string tagline = "Plan your night and preview the Moon and planets from your observing site.";
-                const string orrery = "In the Orrery, zoom from the Solar System to individual planets and moons.";
+                const string tagline = "Compare dark hours and moonlight across nights.";
+                const string orrery = "Explore 14 worlds offline in Atlas, or follow moons and spacecraft in the native Orrery.";
                 Assert.That(descriptions.ShortDescription, Is.EqualTo($"{tagline} {Lede} {orrery}"));
                 Assert.That(descriptions.ShortDescription.Length, Is.LessThanOrEqualTo(256));
 

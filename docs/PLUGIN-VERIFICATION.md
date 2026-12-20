@@ -6,6 +6,10 @@ UPN-245 uses the native D2 renderer for the staged plugin. The 1.10 checks below
 
 ### Beta candidate checks
 
+The 1.11.0.0 Beta ZIP from `4677697` passed on two Windows x64 hosts running N.I.N.A. nightly 3.3.0.1074. Both installations matched all 47 package files, opened 14 Atlas workspaces and passed restart and rollback checks. The disconnected Windows Sandbox run covered first frame, camera and time restoration, playback, palettes, resize and UTC handoff. The second host used process-specific HTTP blocking. UPN-212 records the evidence and limitations.
+
+The declared minimum remains 3.2.0.9001. Earlier stable and HF1 RC2 checks below apply to the previous renderer. Repeat package verification for any rebuilt candidate, including a rebuild that changes embedded catalogue text.
+
 [Stage the matching installer and manifest](RELEASING.md#local-111-beta-test). Confirm the revision in the product version of `UnphasedNina.dll`. Expect `renderer/Unphased.Orrery.dll`, `renderer/atlas_d2.dll`, `renderer/wgpu_native-release.dll` and both WGSL files. Reject an overlay with the old WebView2 loader, bindings or `orrery/viewport.html`. Check the plugin folder separately from the host's own files.
 
 On the approved test installation, open Imaging and select Orrery without touching the camera or resizing. Check a visible overview, 48 destinations, site and horizon, preset shadows, all three spacecraft families, palette changes and a return from Planner with the previous time and camera paused. Test narrow and wide layouts, View from Earth and Switch to Atlas. Check offline reopen, background idle, unloading, coexisting plugins, software fallback at startup and upgrade or rollback with older WebView2 files present. Record the observed backend and check for outbound attempts independently of visible rendering.
