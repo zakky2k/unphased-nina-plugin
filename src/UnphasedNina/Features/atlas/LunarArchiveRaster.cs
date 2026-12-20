@@ -8,12 +8,14 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Features.atlas;
 
 /// <summary>Tiles retain their source grid. Coordinates refer to pixel centres.</summary>
 internal sealed class LunarArchiveRaster : IDisposable {
-    internal const int SupportedVersion = 3;
+    // Capability 4 accepts NAC regional DTMs in the existing height containers.
+    internal const int SupportedVersion = 4;
     private const string RoundedFormat = "unphased-archive-raster-v3";
     private const string Format = "unphased-archive-raster-v1";
     private const string EncodedFormat = "unphased-archive-raster-v2";
@@ -27,20 +29,8 @@ internal sealed class LunarArchiveRaster : IDisposable {
              Projection == "polar" && Math.Abs(Pole) == 1 && Radius == 1737400 &&
              double.IsFinite(Factor) && Factor > 0);
 
-        internal (double X, double Y) Pixel(double latitude, double longitude) {
-            double x, y;
-            if (Projection == "cylindrical") {
-                x = X + Math.IEEERemainder(longitude - X, 360);
-                y = latitude;
-            } else {
-                if (Pole * latitude < 0) return (double.PositiveInfinity, double.PositiveInfinity);
-                double angle = (longitude - Longitude) * Math.PI / 180;
-                double distance = 2 * Radius * Factor * Math.Tan((90 - Pole * latitude) * Math.PI / 360);
-                x = distance * Math.Sin(angle);
-                y = -Pole * distance * Math.Cos(angle);
-            }
-            return ((x - X) / Dx, (y - Y) / Dy);
-        }
+        internal (double X, double Y) Pixel(double latitude, double longitude) =>
+            LunarTerrainGrid.Pixel(latitude, longitude, X, Y, Dx, Dy, Pole, Longitude, Radius, Factor);
     }
 
     internal sealed record Header(string Format, string Catalogue, string Key, int Width, int Height,
@@ -52,6 +42,8 @@ internal sealed class LunarArchiveRaster : IDisposable {
     private ZipArchive archive;
     private readonly Dictionary<(int, int), Tile> tiles = new();
     private readonly Queue<(int, int)> order = new();
+    private (int Col, int Row) lastKey = (-1, -1);
+    private Tile lastTile;
     private sealed record Tile(int Width, float[] Heights, byte[] Photo, byte[] Mask);
     internal float HighestKm => Metadata.HighestMeters.GetValueOrDefault() * .001f + 10;
 
@@ -83,8 +75,18 @@ internal sealed class LunarArchiveRaster : IDisposable {
     }
 
     internal (float Value, float Coverage) Sample(double latitude, double longitude) {
-        var (x, y) = Metadata.Geometry.Pixel(latitude, longitude);
-        if (!(x >= -.5 && y >= -.5 && x <= Metadata.Width - .5 && y <= Metadata.Height - .5)) return default;
+        return TryLocate(latitude, longitude, out var pixel) ? SamplePixel(pixel) : default;
+    }
+
+    // Projection and half-pixel bounds depend only on immutable metadata. Reject
+    // misses before taking the shared tile lock, including on polar and wrapped grids.
+    internal bool TryLocate(double latitude, double longitude, out (double X, double Y) pixel) {
+        pixel = Metadata.Geometry.Pixel(latitude, longitude);
+        return pixel.X >= -.5 && pixel.Y >= -.5 && pixel.X <= Metadata.Width - .5 && pixel.Y <= Metadata.Height - .5;
+    }
+
+    internal (float Value, float Coverage) SamplePixel((double X, double Y) pixel) {
+        var (x, y) = pixel;
         double edge = Math.Min(Math.Min(x + .5, Metadata.Width - .5 - x),
             Math.Min(y + .5, Metadata.Height - .5 - y));
         x = Math.Clamp(x, 0, Metadata.Width - 1);
@@ -112,6 +114,15 @@ internal sealed class LunarArchiveRaster : IDisposable {
     }
 
     private Tile TileAt(int col, int row) {
+        // All four bilinear taps usually share a tile. Cache missing tiles too.
+        // Each different lookup replaces this reference, including after FIFO eviction.
+        if (lastKey == (col, row)) return lastTile;
+        lastTile = FindTile(col, row);
+        lastKey = (col, row);
+        return lastTile;
+    }
+
+    private Tile FindTile(int col, int row) {
         if (tiles.TryGetValue((col, row), out var tile)) return tile;
         int side = Metadata.TileSize;
         int width = Math.Min(side, Metadata.Width - col * side), height = Math.Min(side, Metadata.Height - row * side);
@@ -170,7 +181,8 @@ internal sealed class LunarArchiveRasterSet : IDisposable {
     private readonly object gate = new();
     internal float HighestKm => rasters.Count == 0 ? 0 : rasters.Max(item => item.HighestKm);
 
-    internal static bool IsTerrain(string id) => id == "lroc-gld100" || id.StartsWith("pgda-lola-", StringComparison.Ordinal);
+    internal static bool IsTerrain(string id) =>
+        id is "lroc-gld100" or "lroc-nac-dtms" || id.StartsWith("pgda-lola-", StringComparison.Ordinal);
     internal static bool IsPhoto(string id) => LunarKaguyaProduct.IsVariant(id) || id.StartsWith("nac-max-", StringComparison.Ordinal);
 
     internal LunarArchiveRasterSet(string[] catalogueIds, bool photo, LunarLayerRecipe recipe = null) {
@@ -218,10 +230,16 @@ internal sealed class LunarArchiveRasterSet : IDisposable {
     }
 
     internal float Terrain(float latitude, float longitude, float fallback, float opacity) {
+        int first = 0;
+        (double X, double Y) pixel = default;
+        while (first < rasters.Count && !rasters[first].TryLocate(latitude, longitude, out pixel)) first++;
+        if (first == rasters.Count) return fallback;
         lock (gate) {
             float remaining = 1, result = 0;
-            foreach (var raster in rasters) {
-                var (meters, coverage) = raster.Sample(latitude, longitude);
+            for (int i = first; i < rasters.Count; i++) {
+                var raster = rasters[i];
+                if (i != first && !raster.TryLocate(latitude, longitude, out pixel)) continue;
+                var (meters, coverage) = raster.SamplePixel(pixel);
                 result += (meters * .001f + 10) * coverage * remaining;
                 remaining *= 1 - coverage;
                 if (remaining <= 0) break;

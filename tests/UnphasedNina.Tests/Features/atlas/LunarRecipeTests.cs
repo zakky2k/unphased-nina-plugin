@@ -47,7 +47,21 @@ public sealed class LunarRecipeTests {
         if (string.IsNullOrEmpty(fixture)) Assert.Ignore("Set UNPHASED_ARCHIVE_READER_FIXTURE to sample coordinates for an isolated set.");
         var samples = JsonSerializer.Deserialize<ArchiveSample[]>(File.ReadAllText(fixture!))!;
         var previous = LunarAtlasAssets.FolderPath;
+        var export = Environment.GetEnvironmentVariable("UNPHASED_NAC_EXPORT");
+        var root = string.IsNullOrEmpty(export) ? null : Directory.CreateTempSubdirectory("atlas-nac-reader-");
         try {
+            if (root != null) {
+                var target = Path.Combine(root.FullName, "lunar-atlas");
+                LunarCacheImport.Install(export, target);
+                Assert.That(samples, Is.Not.Empty);
+                Assert.That(samples.All(x => x.Catalogue == "lroc-nac-dtms" && !x.Photo));
+                samples = samples.Select(x => x with { Path = Path.Combine(target, Path.GetFileName(x.Path)) }).ToArray();
+                LunarAtlasAssets.FolderPath = target;
+                LunarLayerRecipe.Invalidate();
+                LunarElevation.Invalidate();
+                Assert.That(LunarImageCache.ReadDescription(target).Layers.Any(
+                    x => x.Id == "lroc-nac-dtms" && x.Category == "elevation"));
+            }
             foreach (var sample in samples) {
                 LunarAtlasAssets.FolderPath = Path.GetDirectoryName(sample.Path)!;
                 if (LunarKaguyaProduct.IsVariant(sample.Catalogue)) {
@@ -66,9 +80,83 @@ public sealed class LunarRecipeTests {
                     Assert.That(coverage, Is.Zero, sample.Path);
                 }
             }
+            if (root != null) {
+                var point = samples.First(x => x.Value != null);
+                VerifyNacShadows(point, samples.First(x => x.Value == null), Path.GetDirectoryName(fixture)!);
+            }
         } finally {
             LunarAtlasAssets.FolderPath = previous;
+            if (root != null) {
+                LunarLayerRecipe.Invalidate();
+                LunarElevation.Invalidate();
+                root.Delete(true);
+            }
         }
+    }
+
+    private static void VerifyNacShadows(ArchiveSample point, ArchiveSample gap, string output) {
+        const int size = 96, reviewSize = 384;
+        const double zoom = 192;
+        var recipe = LunarLayerRecipe.Active;
+        Assert.That(recipe.ArchiveLayers, Is.EqualTo(new[] { "lroc-nac-dtms" }));
+        Assert.That(recipe.ArchiveTerrain.Weight(zoom), Is.EqualTo(1));
+        var policy = Path.Combine(LunarAtlasAssets.FolderPath, LunarLayerRecipe.FileName);
+        var scene = LunarAtlasGeometry.Calculate(
+            new DateTimeOffset(2026, 1, 27, 18, 0, 0, TimeSpan.Zero), new Site(50.0755, 14.4378, 250));
+        var normal = LunarProjection.Direction(point.Latitude, point.Longitude);
+        var east = LunarProjection.Direction(0, point.Longitude + 90);
+        const double span = 1.8 / LunarAtlasGeometry.RadiusKm;
+        var bounds = new Rect(-span / 2, -span / 2, span, span);
+        // Keep the installed base identical. Bypass only the regional layer for the control.
+        LunarLayerRecipe.UsePreviewRecipe(policy, recipe with { ArchiveLayers = [] });
+        using var baseline = new LunarElevation.RenderTerrain(zoom, span / size, detail: true);
+        LunarLayerRecipe.UsePreviewRecipe(policy, recipe);
+        using var regional = new LunarElevation.RenderTerrain(zoom, span / size, detail: true);
+        static float Height(LunarElevation.HeightGrid grid, ArchiveSample location) =>
+            grid.SampleKm((float)(.5 + location.Longitude / 360), (float)(.5 - location.Latitude / 180));
+        Assert.That(Height(regional.Grid, point), Is.EqualTo(point.Value!.Value / 1000 + 10).Within(.0001));
+        Assert.That(Height(regional.Grid, gap), Is.EqualTo(Height(baseline.Grid, gap)));
+        var outside = point with { Latitude = point.Latitude + 1 };
+        Assert.That(Height(regional.Grid, outside), Is.EqualTo(Height(baseline.Grid, outside)));
+
+        BitmapSource Draw(LunarElevation.HeightGrid grid, int sign, int pixels) {
+            var sun = Vector3.Normalize(normal * .05f + sign * east);
+            var view = new LunarProjection(scene with { Sun = sun }, false,
+                new LunarGlobeView(point.Latitude, point.Longitude));
+            return LunarShadowRelief.Render(view, bounds, pixels, pixels, CancellationToken.None,
+                refineEdges: true, grid: grid, includeSlope: false, grazingSunlight: true);
+        }
+
+        byte[] Capture(string name, BitmapSource mask) {
+            byte[] pixels = new byte[reviewSize * reviewSize * 4];
+            mask.CopyPixels(pixels, reviewSize * 4, 0);
+            byte[] grey = Enumerable.Range(0, reviewSize * reviewSize).Select(i => (byte)(255 - pixels[i * 4 + 3])).ToArray();
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(reviewSize, reviewSize, 96, 96, PixelFormats.Gray8, null, grey, reviewSize)));
+            using var stream = File.Create(Path.Combine(output, name + ".png"));
+            encoder.Save(stream);
+            return grey;
+        }
+
+        var original = Capture("base", Draw(baseline.Grid, 1, reviewSize));
+        var morning = Capture("east", Draw(regional.Grid, 1, reviewSize));
+        var evening = Capture("west", Draw(regional.Grid, -1, reviewSize));
+        Assert.That(morning.AsSpan().SequenceEqual(original), Is.False);
+        Assert.That(morning.AsSpan().SequenceEqual(evening), Is.False);
+        // Alternate already-open grids. No file writes, capture or bitmap reads during timing.
+        Draw(baseline.Grid, 1, size);
+        Draw(regional.Grid, 1, size);
+        var timings = new List<double>();
+        foreach (var trial in "ABBAABBA") {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            Draw(trial == 'A' ? baseline.Grid : regional.Grid, 1, size);
+            timings.Add(System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        }
+        File.WriteAllText(Path.Combine(output, "terrain-timings.json"), JsonSerializer.Serialize(new {
+            grid = "96x96", reviewGrid = "384x384", spanKm = 1.8, sequence = "ABBAABBA", milliseconds = timings,
+            changed = morning.Zip(original).Count(pair => pair.First != pair.Second),
+            moving = morning.Zip(evening).Count(pair => pair.First != pair.Second)
+        }));
     }
 
     private sealed record ArchiveSample(string Path, string Catalogue, bool Photo,
