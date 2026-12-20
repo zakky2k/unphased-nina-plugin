@@ -82,7 +82,9 @@ namespace Zakfo.Unphased.Features.planner {
             taken.Add(readout);
             foreach (var marker in markers) {
                 if (marker.Label == null) continue;
-                var text = DrawText(marker.Label, MarkerFs, palette.Ink(scheme));
+                var trackLabel = !printing && scheme == ChartScheme.Default &&
+                    marker.Body is NOVAS.Body.Sun or NOVAS.Body.Moon;
+                var text = DrawText(marker.Label, MarkerFs, trackLabel ? marker.Ink : palette.Ink(scheme));
                 text.MaxTextWidth = maxText;
                 text.MaxLineCount = 1;
                 text.Trimming = TextTrimming.CharacterEllipsis;

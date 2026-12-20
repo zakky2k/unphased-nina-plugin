@@ -435,7 +435,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// the scrub line and read as verticals that mean nothing.
         /// </summary>
         private void DrawSunMarkers(DrawingContext dc, double w, double h, double sx, double sy) {
-            var accent = palette.Accent(scheme);
+            var accent = !printing && scheme == ChartScheme.Default ? palette.SunTrack(scheme) : palette.Accent(scheme);
             double horizonY = NightChartVM.YSun(0) * sy;
             var taken = new List<Rect>(axisChips);
             // Every horizon crossing in the frame, not just the selected night's pair:

@@ -351,8 +351,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                 Assert.That(canvas[2], Is.Not.EqualTo(canvas[0]), "Enhanced has its own canvas");
                 Assert.That(sun[2], Is.Not.EqualTo(moon[2]), "Enhanced paints the sun and the moon in different colours");
                 Assert.That(horizon[2], Is.Not.EqualTo(sun[2]), "and the horizon is a third colour again");
-                // The theme and night palettes draw the sun in the ink colour, which is why
-                // they read as one bright line among many; Enhanced does not.
+                Assert.That(sun[0], Is.EqualTo(Color.FromRgb(0xFF, 0xDF, 0x40)));
+                Assert.That(moon[0], Is.EqualTo(Color.FromRgb(0xE6, 0xE6, 0xE6)));
+                Assert.That(PlannerPalette.EffectiveSun("", ChartScheme.Default), Is.SameAs(palette.SunTrack(ChartScheme.Default)));
+                Assert.That(PlannerPalette.EffectiveMoon("", ChartScheme.Default), Is.SameAs(palette.MoonTrack(ChartScheme.Default)));
                 Assert.That(sun[2], Is.Not.EqualTo(((SolidColorBrush)palette.Ink(ChartScheme.Enhanced)).Color),
                     "the sun is not simply the ink colour under Enhanced");
                 // The two palettes the plugin owns have to give the ink something to sit on.

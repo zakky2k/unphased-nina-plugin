@@ -60,10 +60,7 @@ namespace Zakfo.Unphased.Features.planner {
         // the 4.5:1 body-text bar and most clear 7:1. The gridline is 1.36:1 on purpose:
         // it is scaffolding, and a visible gridline would compete with the curves.
         //
-        // The curve pairs sit only 1.07-1.19 apart in luminance. That is deliberate - the
-        // N.I.N.A. palette can put a pale yellow moon track next to a near-white sun curve
-        // and a red-green viewer sees one line - so here the three lines separate by hue
-        // while staying equally bright.
+        // Enhanced separates the three curves by hue while keeping them similarly bright.
         private static readonly SolidColorBrush EnhancedCanvas = ParseHex(Enhanced.Canvas);
         private static readonly SolidColorBrush EnhancedSun = ParseHex(Enhanced.Sun);
         private static readonly SolidColorBrush EnhancedMoon = ParseHex(Enhanced.Moon);
@@ -142,7 +139,7 @@ namespace Zakfo.Unphased.Features.planner {
         /// </summary>
         public Brush SunTrack(ChartScheme scheme) => Paper ? Brushes.Black : sunOverride ?? SunDefault(scheme);
 
-        /// <summary>The moon track - lighter than the ink but same family by default.</summary>
+        /// <summary>The Moon uses neutral grey-white on the default chart.</summary>
         public Brush MoonTrack(ChartScheme scheme) => Paper ? Brushes.DarkSlateBlue : moonOverride ?? MoonDefault(scheme);
 
         private static Brush InkDefault(ChartScheme scheme) => scheme switch {
@@ -151,14 +148,17 @@ namespace Zakfo.Unphased.Features.planner {
             _ => WarmCream,
         };
 
-        // Enhanced gives the Sun its own amber track. The other palettes use chart ink.
-        private static Brush SunDefault(ChartScheme scheme) =>
-            scheme == ChartScheme.Enhanced ? EnhancedSun : InkDefault(scheme);
+        // Keep the two altitude tracks distinct from the host's UI and chart text colours.
+        private static Brush SunDefault(ChartScheme scheme) => scheme switch {
+            ChartScheme.Night => RedCurve,
+            ChartScheme.Enhanced => EnhancedSun,
+            _ => SolarYellow,
+        };
 
         private static Brush MoonDefault(ChartScheme scheme) => scheme switch {
             ChartScheme.Night => RedMoon,
             ChartScheme.Enhanced => EnhancedMoon,
-            _ => WarmRose,
+            _ => LunarWhite,
         };
 
         // The three pickable colours, from the plugin options, parsed once per change.
@@ -220,7 +220,8 @@ namespace Zakfo.Unphased.Features.planner {
         public static Brush EffectiveHorizon(string hex, ChartScheme scheme) => Effective(hex, scheme, HorizonDefault);
 
         private static readonly SolidColorBrush WarmCream = Freeze(Color.FromRgb(0xF2, 0xE5, 0xDA));
-        private static readonly SolidColorBrush WarmRose = Freeze(Color.FromRgb(0xE5, 0xB8, 0xAB));
+        private static readonly SolidColorBrush SolarYellow = Freeze(Color.FromRgb(0xFF, 0xDF, 0x40));
+        private static readonly SolidColorBrush LunarWhite = Freeze(Color.FromRgb(0xE6, 0xE6, 0xE6));
         internal static SolidColorBrush AtlasOverlayDefault => WarmCream;
         internal static SolidColorBrush AtlasGridDefault { get; } = Freeze(Color.FromRgb(0xD9, 0xC9, 0xBE));
         // NASA LRO natural-colour imagery guides the lighter highlands and darker basaltic maria.
