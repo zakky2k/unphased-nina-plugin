@@ -167,7 +167,7 @@ internal sealed class MercuryCache : IDisposable {
     internal static bool IsCacheError(Exception ex) =>
         ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException;
 
-    // The Orrery reads this same catalogue and pack via its local WebView host.
+    // The native Orrery reads the same catalogue and model pack from the plugin folder.
     // Read just the requested JPEG and release the stream after decoding.
     private static Stream OpenVisualMap(string body, int width) {
         var assembly = typeof(MercuryCache).Assembly;

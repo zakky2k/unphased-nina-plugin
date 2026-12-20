@@ -7,7 +7,8 @@ and run [`Build-Release.ps1`](../build/Build-Release.ps1) in PowerShell 7 from t
 Update the plugin version in [Plugin.props](../build/Plugin.props) before committing.
 
 ```powershell
-./build/Build-Release.ps1 -Tag v1.0.0.0 -Channel Beta
+./build/Build-Release.ps1 -Tag v1.11.0.0 -Channel Beta `
+    -AtlasCacheSetPath $verifiedMediumMoonDirectory -MarsCacheZipPath $verifiedVikingZip
 ```
 
 `-Tag` takes the four-part release version with a leading `v`. Use `-Channel Beta` for
@@ -37,10 +38,31 @@ includes the plugin source, build inputs and applicable licence notices. Build i
 with `dotnet build src/UnphasedNina/UnphasedNina.csproj -c Release`.
 
 Before publishing, complete the [Actions review](ATLAS-RELEASING.md#github-actions-review).
-The compressed base plugin retains its 12,612,634 byte limit. The embedded
-Orrery and WebView2 have a separate 28 MiB allowance. Review their exact file
-list in `build/Orrery-Package.ps1` when updating assets or dependencies.
+The compressed base plugin retains its 12,612,634 byte limit. The native
+Orrery assets and private renderer have a combined 48 MiB allowance. Review
+the [file list](../build/Orrery-Package.ps1) when changing assets or dependencies.
 Prepared caches remain separate from both limits.
+
+### Local 1.11 Beta test
+
+The build command validates a local ZIP and its matching source. It creates no tag
+and publishes nothing. Use a clean checkout outside directories named `artifacts`,
+`bin` or `obj` so the licence test can walk the sources. Supply the verified
+Medium Moon directory containing `atlas-cache-set.json` and the Viking Mars ZIP.
+Use the installer ZIP and manifest from the same build. Check the DLL's product
+version for its Git revision, since older WebView2 builds also used 1.11.0.0.
+
+```powershell
+$base = Join-Path $PWD 'artifacts/release/UnphasedNina.1.11.0.0'
+./build/Install-UnphasedRelease.ps1 -Version 1.11.0.0 -StageOnly `
+    -InstallerZip "$base.zip" -ManifestFile "$base.manifest.json"
+```
+
+For an approved live test, close N.I.N.A. and run the same command without
+`-StageOnly`. Keep the printed backup path. The installer replaces the plugin
+directory together with its renderer and both caches. Copying the general
+`bin` output can bring in host assemblies and omit the private renderer.
+Reload N.I.N.A. and follow the [candidate checks](PLUGIN-VERIFICATION.md#beta-candidate-checks).
 
 ### Optional Golden Samples download
 
