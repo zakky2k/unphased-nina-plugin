@@ -55,7 +55,7 @@
     <Authors>zakky2k</Authors>
     <!-- N.I.N.A. displays the manifest's Descriptions.ShortDescription under the plugin name
          and in its store listing. The schema allows up to 256 characters. -->
-    <Description>Plan your night and preview the Moon and planets from your observing site. View from Earth shows the illuminated disc or crescent relative to your horizon at the selected time. In the Orrery, zoom from the Solar System to individual planets and moons.</Description>
+    <Description>Compare dark hours and moonlight across nights. Preview the Moon and planets relative to your horizon. Explore 14 worlds offline in Atlas, or follow moons and spacecraft in the native Orrery.</Description>
     <!-- The long description: the plugin's write-up, in markdown, and the only description prose that
          is not on our Options page. N.I.N.A. draws this one string twice - on the plugin's settings tab
          under a Description heading of its own, always below everything our own template draws, and in
@@ -81,13 +81,13 @@
     <PluginLongDescription># Unphased Nights
 A dockable Imaging panel for N.I.N.A.
 
-Requires N.I.N.A. 3.2.0.9001 or later. Tested successfully on stable 3.2.0.9001, HF1 RC2 (3.2.1.3002-rc) and nightly 3.3.0.1074.
+Requires N.I.N.A. 3.2.0.9001 or later on Windows x64. We tested the 1.11 Beta package on nightly 3.3.0.1074. Earlier stable and HF1 RC2 tests used a previous build.
 
-- Night Planner helps astrophotographers visualise observing conditions across consecutive nights.
-- View from Earth shows how the illuminated disc is oriented above your local horizon, including the tilt of a crescent.
-- The Orrery shows the Solar System in motion.
+- Night Planner shows when your target clears the horizon and how much darkness remains before moonrise.
+- View from Earth shows the tilt of a crescent or the orientation of a planet relative to your horizon.
+- The native Orrery lets you follow planets, moons and spacecraft through time.
 
-By combining solar altitude, lunar altitude, Moon phase and twilight periods in a single interactive chart, the planner provides a clear and intuitive overview of the astronomical conditions that influence nighttime imaging.
+Compare twilight, solar and lunar altitude, and Moon phase on one chart to find an imaging window.
 
 Choose a date in Night Planner, then open a body to preview it at that time.
 
@@ -99,19 +99,21 @@ Choose a date in Night Planner, then open a body to preview it at that time.
 
 ## Orrery
 
-- See the positions of planets across the Solar System at the selected time.
-- Follow the orbits of natural satellites and the paths of selected spacecraft.
+The Orrery runs offline in the Imaging dock without an embedded browser. It uses Vulkan by default and can start with software rendering if GPU acceleration is unavailable. Some moons and Pluto have incomplete photographic coverage.
+
+- Choose from 48 destinations. Return from Night Planner to resume with the same camera and time, paused.
+- Follow a moon around its planet or trace the paths of Voyager, Pioneer and New Horizons.
 - Zoom in on Jupiter and Saturn to see shadow transits and identify the moons casting them.
-- Adjust the time step to watch years of orbital motion in a single animation.
+- Adjust the time step, pause at an event and switch to Atlas to see a supported body at the same time.
 
 ## Planetary Viewer
 
-- Explore 14 bodies with bundled maps, including selected 4K textures. Each viewer opens in View from Earth with Horizon Up.
+- Explore 14 bodies offline. Start in View from Earth with Horizon Up, or switch to Globe to rotate a body freely.
 - Set your observing site and time to calculate the viewing angle and phase.
 - Preview the illuminated disc even when the object is below your horizon.
 - Check the disc's orientation and the object's altitude before observing.
 
-Bundled colour maps illustrate surface or cloud detail. Download and import optional image packs for more detail. Choose Globe view to rotate a body freely.
+The Moon includes the Medium map and Mars includes Viking imagery. The other 12 bodies use bundled illustrations or mosaics. Venus shows clouds and Titan shows simulated haze. Use Import in the Atlas body menu to add optional image caches. Installed caches take precedence over bundled maps.
 
 See the [image cache sources and reuse terms](https://github.com/zakky2k/unphased-plugin-caches/blob/golden-samples-v1.0.0.0/golden-samples-v1.0.0.0/SOURCES.md) or open About in the plugin options for map credits.
 
@@ -124,7 +126,7 @@ See the [image cache sources and reuse terms](https://github.com/zakky2k/unphase
 
 ## Display and customisation
 
-Night Planner and Lunar Atlas share the Display Palette control.
+The Display Palette control applies to Night Planner, Atlas and the Orrery.
 
 - N.I.N.A. theme - a consistent appearance with the host application.
 - Night vision - a red-toned display designed for use at the telescope.
@@ -155,7 +157,7 @@ Control groups start collapsed on first launch. Open any group to use it. Unphas
 Orrery textures adapted from [Solar System Scope](https://www.solarsystemscope.com/textures/) (copyright Solar System Scope) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Moon mosaics include NASA/JPL/USGS and Cassini ISS imagery (NASA/JPL/Space Science Institute). See orrery/ASSETS.md in the plugin folder for individual credits.</PluginLongDescription>
     <RepositoryUrl>https://github.com/zakky2k/unphased-nights-plugin-release</RepositoryUrl>
     <PluginHomepage>https://github.com/zakky2k/unphased-nights-plugin-release</PluginHomepage>
-    <PluginTags>night planning,planner,sun,moon,mars,twilight,altitude,ephemeris,chart,dockable</PluginTags>
+    <PluginTags>night planning,astrophotography,twilight,altitude,ephemeris,moon,lunar atlas,mars,planets,solar system,orrery,shadow transits,spacecraft,offline maps</PluginTags>
     <MinimumNinaVersion>3.2.0.9001</MinimumNinaVersion>
     <PluginLicense>MPL-2.0</PluginLicense>
     <PluginLicenseUrl>https://www.mozilla.org/en-US/MPL/2.0/</PluginLicenseUrl>

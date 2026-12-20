@@ -1,5 +1,15 @@
 # Changelog
 
+## Unphased Nights 1.11.0.0 Beta
+
+Requires N.I.N.A. 3.2.0.9001 or later on Windows x64. We tested the 1.11 Beta package on nightly 3.3.0.1074. Earlier stable and HF1 RC2 tests used a previous build.
+
+- Replaced the Orrery’s embedded WebView2 viewport with a native renderer. It opens offline, uses Vulkan by default and supports software rendering if GPU startup fails.
+- Return from Night Planner to the same Orrery camera and time with playback paused. Switch to Atlas to inspect a supported body at the selected time.
+- Explore 14 Atlas workspaces offline with the Medium Moon map, Viking Mars imagery and 12 bundled illustrations or mosaics. Imported caches take priority.
+
+See the [1.11 Beta notes](docs/release-notes/v1.11.0.0.md) for installation, optional downloads and coverage limits.
+
 ## N.I.N.A. 1.10.0.0 Beta and Atlas Server 1.13.0.0
 
 Requires N.I.N.A. 3.2.0.9001 or later. Tested successfully on stable 3.2.0.9001, HF1 RC2 (3.2.1.3002-rc) and nightly 3.3.0.1074.
