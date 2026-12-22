@@ -9,8 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../tools/OrreryNative/DockRuntime.cs" Link="Features/planner/DockRuntime.cs" />
-    <!-- Titan is procedural in the Orrery. Other native maps share its indexed pack. -->
-    <EmbeddedResource Include="../../assets/atlas/titan.jpg" LogicalName="Atlas.titan.jpg" />
     <EmbeddedResource Include="../../assets/atlas-menu/*.jpg" LogicalName="AtlasMenu.%(Filename)%(Extension)" />
     <MapInput Include="../../tools/orrery/models.bin;../../tools/orrery/catalogue.json;../../assets/atlas/*.jpg;../../assets/plugin-orrery/*.jpg;../../assets/plugin-orrery/*.glb;../../tools/2k_*.jpg;../../build/Build-SharedMaps.ps1" />
     <OrreryFile Include="../../tools/orrery/ASSETS.md;../../tools/orrery/earth-blue-marble.jpg;../../tools/orrery/glyphs.png;../../tools/orrery/saturn-ring-profile.js;../../tools/orrery/scene.js;../../tools/orrery/states.bin" />

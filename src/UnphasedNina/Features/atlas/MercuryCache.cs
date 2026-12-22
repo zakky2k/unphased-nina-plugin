@@ -171,8 +171,6 @@ internal sealed class MercuryCache : IDisposable {
     // Read just the requested JPEG and release the stream after decoding.
     private static Stream OpenVisualMap(string body, int width) {
         var assembly = typeof(MercuryCache).Assembly;
-        if (body == "titan") return assembly.GetManifestResourceStream("Atlas.titan.jpg")
-            ?? throw Invalid("missing Titan illustration");
         string folder = Path.Combine(Path.GetDirectoryName(assembly.Location), "orrery");
         string name = char.ToUpperInvariant(body[0]) + body[1..];
         using var catalogue = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "catalogue.json")));
