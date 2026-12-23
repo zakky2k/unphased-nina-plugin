@@ -117,7 +117,8 @@ namespace Zakfo.Unphased.Features.atlas {
             CancellationToken token, bool refineEdges = false, LunarElevation.HeightGrid grid = null,
             bool includeSlope = true, bool grazingSunlight = false, ReliefKernel relief = ReliefKernel.Legacy,
             bool dephaseRelief = false, int smoothShadows = 0, MarchSettings march = null, MarchCounters counters = null,
-            bool daySideDetail = false, bool includeTerrain = true, GlobeShadowMask previewMask = null, double recipeZoom = 1) {
+            bool daySideDetail = false, bool includeTerrain = true, GlobeShadowMask previewMask = null, double recipeZoom = 1,
+            byte[] suppliedAlpha = null, int[] repair = null) {
             token.ThrowIfCancellationRequested();
             bool sphericalTerrain = LunarLayerRecipe.Active?.UsesSphericalTerrain == true;
             if (sphericalTerrain) {
@@ -151,6 +152,23 @@ namespace Zakfo.Unphased.Features.atlas {
                 nearField = false;
                 refineHorizon = false;
             }
+            // The standalone worker receives final (already supersampled) GPU alpha.
+            // Re-evaluate only uncertain centres and their four coarse neighbours.
+            if (suppliedAlpha != null) {
+                if (suppliedAlpha.Length != width * height || repair == null || !refineEdges)
+                    throw new ArgumentException("Invalid hybrid shadow plane.");
+                for (int i = 0; i < suppliedAlpha.Length; i++) pixels[4 * i + 3] = suppliedAlpha[i];
+                foreach (int i in repair) {
+                    token.ThrowIfCancellationRequested();
+                    int x = i % width, y = i / width;
+                    byte a = Centre(x, y);
+                    bool edge = x > 0 && x < width - 1 && y > 0 && y < height - 1 &&
+                        (Math.Abs(a - Centre(x - 1, y)) >= 48 || Math.Abs(a - Centre(x + 1, y)) >= 48 ||
+                         Math.Abs(a - Centre(x, y - 1)) >= 48 || Math.Abs(a - Centre(x, y + 1)) >= 48);
+                    pixels[4 * i + 3] = edge ? Supersample(x, y) : a;
+                }
+                return Finish();
+            }
             for (int y = 0; y < height; y++) {
                 token.ThrowIfCancellationRequested();
                 float sy = top + (y + .5f) * dy;
@@ -170,26 +188,36 @@ namespace Zakfo.Unphased.Features.atlas {
                 for (int i = 0; i < coarse.Length; i++) coarse[i] = pixels[i * 4 + 3];
                 for (int y = 1; y < height - 1; y++) {
                     token.ThrowIfCancellationRequested();
-                    float sy = top + (y + .5f) * dy;
                     for (int x = 1; x < width - 1; x++) {
                         int i = y * width + x;
                         int a = coarse[i];
                         if (Math.Abs(a - coarse[i - 1]) < 48 && Math.Abs(a - coarse[i + 1]) < 48 &&
                             Math.Abs(a - coarse[i - width]) < 48 && Math.Abs(a - coarse[i + width]) < 48) continue;
                         if (counters != null) counters.EdgePixels++;
-                        float sx = left + (x + .5f) * dx;
-                        float qx = dx * .25f, qy = dy * .25f;
-                        float sum = Coverage(sx - qx, sy - qy, .5f) + Coverage(sx + qx, sy - qy, .5f)
-                            + Coverage(sx - qx, sy + qy, .5f) + Coverage(sx + qx, sy + qy, .5f);
-                        pixels[i * 4 + 3] = (byte)MathF.Round(sum * (255 * .25f));
+                        pixels[i * 4 + 3] = Supersample(x, y);
                     }
                 }
             }
             if (smoothShadows > 0) SmoothAcrossShadows(pixels, width, height,
                 StreakAxis(frame, bounds, dx, dy), smoothShadows);
-            var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
-            bitmap.Freeze();
-            return bitmap;
+            return Finish();
+
+            BitmapSource Finish() {
+                var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
+                bitmap.Freeze();
+                return bitmap;
+            }
+
+            byte Centre(int x, int y) => (byte)MathF.Round(255 * Coverage(
+                left + (x + .5f) * dx, top + (y + .5f) * dy, 1));
+
+            byte Supersample(int x, int y) {
+                float sx = left + (x + .5f) * dx, sy = top + (y + .5f) * dy;
+                float qx = dx * .25f, qy = dy * .25f;
+                float sum = Coverage(sx - qx, sy - qy, .5f) + Coverage(sx + qx, sy - qy, .5f)
+                    + Coverage(sx - qx, sy + qy, .5f) + Coverage(sx + qx, sy + qy, .5f);
+                return (byte)MathF.Round(sum * (255 * .25f));
+            }
 
             float Coverage(float sx, float sy, float footprint) {
                 if (!frame.TryNormalAt(sx, sy, out var normal, out float emission)) return 0;
