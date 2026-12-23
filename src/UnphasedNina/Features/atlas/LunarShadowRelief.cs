@@ -143,7 +143,7 @@ namespace Zakfo.Unphased.Features.atlas {
             float rayStep = !includeTerrain || nightOnly ? 0 : RayStep(grid, dephaseRelief);
             // At deep zoom the march spacing spans several mask pixels, so the exact
             // position of the strongest obstruction matters along a sharp shadow edge.
-            bool refineHorizon = refineEdges && pixel <= rayStep * .5f;
+            bool refineHorizon = refineEdges && LunarTerrainPolicy.Refine(pixel, rayStep);
             bool nearField = refineHorizon && (march?.Fine ?? true);
             float nearFloorPixel = pixel * (march?.PixelFloor ?? NearFieldPixelRatio);
             float nearReachKm = march?.NearReachKm ?? NearFieldArcKm;
@@ -163,8 +163,8 @@ namespace Zakfo.Unphased.Features.atlas {
                     int x = i % width, y = i / width;
                     byte a = Centre(x, y);
                     bool edge = x > 0 && x < width - 1 && y > 0 && y < height - 1 &&
-                        (Math.Abs(a - Centre(x - 1, y)) >= 48 || Math.Abs(a - Centre(x + 1, y)) >= 48 ||
-                         Math.Abs(a - Centre(x, y - 1)) >= 48 || Math.Abs(a - Centre(x, y + 1)) >= 48);
+                        (Math.Abs(a - Centre(x - 1, y)) >= LunarTerrainPolicy.EdgeContrast || Math.Abs(a - Centre(x + 1, y)) >= LunarTerrainPolicy.EdgeContrast ||
+                         Math.Abs(a - Centre(x, y - 1)) >= LunarTerrainPolicy.EdgeContrast || Math.Abs(a - Centre(x, y + 1)) >= LunarTerrainPolicy.EdgeContrast);
                     pixels[4 * i + 3] = edge ? Supersample(x, y) : a;
                 }
                 return Finish();
@@ -191,8 +191,8 @@ namespace Zakfo.Unphased.Features.atlas {
                     for (int x = 1; x < width - 1; x++) {
                         int i = y * width + x;
                         int a = coarse[i];
-                        if (Math.Abs(a - coarse[i - 1]) < 48 && Math.Abs(a - coarse[i + 1]) < 48 &&
-                            Math.Abs(a - coarse[i - width]) < 48 && Math.Abs(a - coarse[i + width]) < 48) continue;
+                        if (Math.Abs(a - coarse[i - 1]) < LunarTerrainPolicy.EdgeContrast && Math.Abs(a - coarse[i + 1]) < LunarTerrainPolicy.EdgeContrast &&
+                            Math.Abs(a - coarse[i - width]) < LunarTerrainPolicy.EdgeContrast && Math.Abs(a - coarse[i + width]) < LunarTerrainPolicy.EdgeContrast) continue;
                         if (counters != null) counters.EdgePixels++;
                         pixels[i * 4 + 3] = Supersample(x, y);
                     }

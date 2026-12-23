@@ -216,7 +216,7 @@ internal sealed class LunarViewerRenderer {
             width = request.Width, height = request.Height, mode, photo, preview = request.Preview, zoom, maxZoom,
             printProof = request.PrintProof, printBrighten = request.PrintBrighten, printLabelOverride = request.PrintLabelOverride,
             backend = imagery.UsedGpu || usedGpuShadow || usedGpuSlopes ? "GPU" : "CPU",
-            photoBackend = outcome.PhotoBackend, shadowBackend = outcome.ShadowBackend,
+            photoBackend = outcome.PhotoBackend, shadowBackend = outcome.ShadowBackend, compositionBackend = "CPU",
             shadowWidth = shadow?.PixelWidth, shadowHeight = shadow?.PixelHeight,
             slopeBackend = imagery.Lit == null ? null : usedGpuSlopes ? "GPU" : "CPU",
             adapter = imagery.UsedGpu ? LunarGpuPhoto.Adapter :
@@ -403,7 +403,7 @@ internal sealed class LunarViewerRenderer {
         }
         var alpha = body.GetProperty("alpha").GetBytesFromBase64();
         var indices = body.GetProperty("repair");
-        if (alpha.Length != count || indices.GetArrayLength() > Math.Min(4096, count / 100))
+        if (alpha.Length != count || !LunarTerrainPolicy.AcceptCorrections(indices.GetArrayLength(), count))
             throw new InvalidDataException("Invalid shadow plane.");
         var repair = new int[indices.GetArrayLength()];
         for (int i = 0; i < repair.Length; i++) {
