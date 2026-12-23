@@ -234,7 +234,11 @@ internal sealed class LunarViewerRenderer {
             crop = Rectangle(crop),
             projection = new { view = Vector(frame.ViewDirection), up = Vector(frame.Up), right = Vector(frame.Right),
                 distanceKm = geometry.ObserverDistanceKm },
-            console = new { ra = console.Ra, dec = console.Dec, alt = console.Alt, az = console.Az, phase = console.Phase },
+            console = new {
+                ra = console.Ra, dec = console.Dec, alt = console.Alt, az = console.Az, phase = console.Phase,
+                subsolarLatitude = Math.Asin(Math.Clamp(geometry.Sun.Z, -1, 1)) * 180 / Math.PI,
+                subsolarLongitude = Math.Atan2(geometry.Sun.Y, geometry.Sun.X) * 180 / Math.PI
+            },
             features = map.Targets.Select(hit => new { name = hit.Feature.Name, kind = hit.Feature.Kind,
                 latitude = hit.Feature.Latitude, longitude = hit.Feature.Longitude, diameter = hit.Feature.Diameter,
                 x = hit.Point.X * scale, y = hit.Point.Y * scale, label = hit.Label.IsEmpty ? null : Rectangle(hit.Label, scale) })
