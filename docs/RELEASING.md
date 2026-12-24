@@ -1,5 +1,8 @@
 # Releasing Unphased Nights
 
+This guide covers the N.I.N.A. plugin. The standalone Unphased Atlas product has its own
+lifecycle and procedure: [ATLAS-RELEASING.md](ATLAS-RELEASING.md).
+
 ## Build and verify
 
 Start from a clean, committed development checkout. Use the [build requirements](../README.md#build-from-source)

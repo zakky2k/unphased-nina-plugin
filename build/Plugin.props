@@ -69,7 +69,7 @@
          emphasis, lists and links work and images work only as hosted raster pictures. Nothing written
          here can open and close, bind to a setting, read a local file or follow the display palette,
          which is why the pillar drawings stay on the page rather than coming here. The schema caps this
-         at 10,000 characters, as recorded in docs/UNPHASED-PUBLISH-RESEARCH.md, and it is now the one
+         at 10,000 characters, as recorded in docs/archive/UNPHASED-PUBLISH-RESEARCH.md, and it is now the one
          place the feature lists are written - PillarIdentityTests checks that they are here and not
          duplicated on the page.
          The text is kept in 7-bit ASCII on purpose. Unlike every other string in the plugin, this one leaves

@@ -267,7 +267,7 @@ Requires N.I.N.A. 3.2.0.9001 or later. Tested successfully on stable 3.2.0.9001,
 - Added a reusable [Lunar Atlas render benchmark](docs/LUNAR-RENDER-BENCHMARK.md). It uses installed
   caches and fixed observing geometry to compare terrain tiers, shadow ray steps and edge sampling.
   It exports matched renders, stage timings and probe counts.
-- Added a [152 ppd WAC_EMP polar colour pilot plan](docs/LUNAR-WAC-EMP-PILOT.md) for subsequent imagery
+- Added a [152 ppd WAC_EMP polar colour pilot plan](docs/archive/LUNAR-WAC-EMP-PILOT.md) for subsequent imagery
   comparisons. This release adds the benchmark and preserves the Atlas's render defaults.
 
 ## 0.11.10.1 Beta
@@ -383,7 +383,7 @@ Every colour map's popup also states what they share: all four are renderings of
 399 m per pixel at the equator, and the mosaic stops at ±70° latitude - near either pole every one of them
 shows a low-resolution albedo fill rather than surface detail. That is why the polar caps look soft at any
 zoom, and why the next step is elevation rather than more colour.
-[LUNAR-POLAR-ELEVATION-PLAN.md](docs/LUNAR-POLAR-ELEVATION-PLAN.md) works out how to bring LOLA's polar
+[LUNAR-POLAR-ELEVATION-PLAN.md](docs/archive/LUNAR-POLAR-ELEVATION-PLAN.md) works out how to bring LOLA's polar
 stereographic grids - 120 m per pixel over the caps, against the 474 m the current elevation grid offers
 there - into the elevation menu, and keeps the deferred WAC_EMP colour upgrade on the record.
 
