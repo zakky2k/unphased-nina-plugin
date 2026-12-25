@@ -19,7 +19,7 @@ namespace UnphasedNina.Tests.Features.atlas;
 /// <summary>
 /// A polar colour map is only useful if it lands where the terrain already does, so these tests drive
 /// the sampler with a synthetic grid whose every pixel says which grid cell it came from. The pilot
-/// mosaic itself is measured by tools/prepare-wac-emp-polar.py and by the render benchmark; this file
+/// mosaic itself is measured separately; this file
 /// checks the sampler against generated data it can predict exactly.
 /// </summary>
 [NonParallelizable, Apartment(ApartmentState.STA)]

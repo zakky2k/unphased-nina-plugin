@@ -52,8 +52,7 @@ namespace Zakfo.Unphased.Features.atlas {
             internal string MenuText => $"{Name} · {Width:N0} × {Height:N0} · {Size}";
 
             // ConvertedBytes is what the installed cache actually measures, taken from copies installed
-            // on a real machine rather than estimated - see the table in
-            // docs/LUNAR-ATLAS-VALIDATION.md. The 2025 mosaic is the reason it is worth recording: 2.4 GiB
+            // on a real machine rather than estimated. The 2025 mosaic is the reason it is worth recording: 2.4 GiB
             // of source becomes 60 MB of cache, so a single figure covering both routes overstates what
             // is needed by gigabytes.
             //

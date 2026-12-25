@@ -1208,7 +1208,7 @@ public class MarsViewTests {
         Assert.That(Directory.Exists(folder), Is.False);
     }
 
-    // Same independent JPL Horizons DE441 records as tools/test_mars_viewer.py.
+    // Independent JPL Horizons DE441 records.
     [TestCase(0, -57.049338, 90.65422, 8.92192179, 17.28)]
     [TestCase(6, -144.699960, 90.67597, 8.90374242, 48.89)]
     [TestCase(12, 127.649839, 90.69752, 8.88599587, 1.08)]
