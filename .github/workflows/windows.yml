@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - name: Validate the bundled lunar map
+        run: python tools/prepare-lunar-atlas.py --validate
       - name: Validate the Beta package and run the test suite
         shell: pwsh
         run: |

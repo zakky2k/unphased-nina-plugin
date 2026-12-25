@@ -7,9 +7,9 @@ and the standard test commands. Run the commands below from the repository root.
 
 Open **Actions → Windows checks**, select the run for your commit and click a
 job to see its steps and logs. The [workflow](.github/workflows/windows.yml)
-defines the triggers under `on` and the commands under `jobs`. Atlas parity compares the
-packaged browser and desktop viewers. Test and package checks the Beta build,
-tests and suite registration. These checks do not publish a release.
+defines the triggers under `on` and the commands under `jobs`. The test-and-package
+job validates the bundled lunar map, then checks the Beta build, the test suite and the
+package. These checks do not publish a release.
 
 Windows checks run only on tag pushes and manual requests. Run relevant
 tests locally for ordinary branch pushes and pull requests. Before tagging, use **Actions → Windows checks → Run workflow**, select the
@@ -38,8 +38,14 @@ dotnet msbuild src/UnphasedNina/UnphasedNina.csproj -t:DeployPlugin
 Reopen N.I.N.A. to load the plugin.
 
 The photorealistic glyphs are authored in the [master sprite sheet](assets/photorealistic-glyphs.png).
-The build ships the pair generated from it:
-the sheet as a JPEG, plus a zlib alpha plane for the rims. Edit the PNG and regenerate the pair.
+The build ships the pair [`tools/prepare-glyph-sheet.py`](tools/prepare-glyph-sheet.py)
+writes from it: the sheet as a JPEG, plus a zlib alpha plane for the rims. Edit the PNG
+and rerun the script (requires Python Pillow) to regenerate the pair.
+
+The bundled lunar map (`assets/lunar-map.tsv.gz`, embedded in the plugin) is validated
+by `python tools/prepare-lunar-atlas.py --validate`, which the release workflow runs.
+Regenerating the map from the pinned USGS/LROC sources additionally needs those two
+source archives, supplied out of band.
 
 ## Opt-in tests
 
