@@ -11,7 +11,7 @@
     <Compile Include="../../tools/OrreryNative/DockRuntime.cs" Link="Features/planner/DockRuntime.cs" />
     <EmbeddedResource Include="../../assets/atlas-menu/*.jpg" LogicalName="AtlasMenu.%(Filename)%(Extension)" />
     <MapInput Include="../../tools/orrery/models.bin;../../tools/orrery/catalogue.json;../../assets/atlas/*.jpg;../../assets/plugin-orrery/*.jpg;../../assets/plugin-orrery/*.glb;../../tools/2k_*.jpg;../../build/Build-SharedMaps.ps1" />
-    <OrreryFile Include="../../tools/orrery/ASSETS.md;../../tools/orrery/earth-blue-marble.jpg;../../tools/orrery/glyphs.png;../../tools/orrery/saturn-ring-profile.js;../../tools/orrery/scene.js;../../tools/orrery/states.bin" />
+    <OrreryFile Include="../../tools/orrery/ASSETS.md;../../tools/orrery/THREE-LICENSE.txt;../../tools/orrery/earth-blue-marble.jpg;../../tools/orrery/glyphs.png;../../tools/orrery/saturn-ring-profile.js;../../tools/orrery/scene.js;../../tools/orrery/states.bin" />
     <OrreryFile Include="$(IntermediateOutputPath)shared-maps/models.bin;$(IntermediateOutputPath)shared-maps/catalogue.json" />
     <Content Include="@(OrreryFile)" Link="orrery/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="CosineKitty.AstronomyEngine" Version="2.1.19" />

@@ -45,6 +45,30 @@ NINA.Plugin and the other N.I.N.A. assemblies are referenced, never redistribute
 in the plugin folder, the release archive, or the plugin's dependency list. N.I.N.A. itself is
 MPL-2.0.
 
+Native renderer (Orrery) components — bundled in renderer/
+-----------------------------------------------------------
+The native Orrery renderer and its bridge ship with the plugin. Their own source — atlas_d2.dll
+built from tools/OrreryD2/bridge.c, and Unphased.Orrery.dll built from tools/OrreryNative and the
+shared renderer sources — is Unphased Nights code under the project's MPL-2.0 licence. The
+redistributed third-party components are:
+
+- wgpu_native-release.dll — wgpu-native 29.0.1.1 (commit
+  6aed50955d934ac36049ba8d002034841633ae02), MIT licence, redistributed via the wgpu-py 0.33.0
+  wheel (MIT). Full text in the package's renderer/NOTICES.txt (generated at build time) and in
+  build/vendor/wgpu-native-LICENSE.txt in the source repository.
+- ClearScript 7.5.1.1 (ClearScript.Core.dll, ClearScript.V8.dll, ClearScript.V8.ICUData.dll,
+  ClearScriptV8.win-x64.dll) — MIT licence.
+- V8 — bundled inside ClearScriptV8.win-x64.dll; BSD-3-class licences (LICENSE, LICENSE.v8,
+  LICENSE.strongtalk, LICENSE.fdlibm), shipped in renderer/NOTICES.txt.
+- SkiaSharp 3.119.1 (SkiaSharp.dll, libSkiaSharp.dll) — MIT licence, including its native asset
+  third-party notices.
+- Newtonsoft.Json.dll — Newtonsoft.Json 13.0.3, MIT licence. Bundled pending runtime-compatibility
+  verification of its removal (UPN-304 AC19); if the removal verification fails, the pinned
+  attributed copy is retained under owner acceptance.
+
+The complete licence texts ship with the package in renderer/NOTICES.txt, generated at build time
+from the exact restored package versions.
+
 Atlas body menu thumbnails
 --------------------------
 The plugin embeds 96 × 48 JPEG thumbnails cropped and resized for navigation.
