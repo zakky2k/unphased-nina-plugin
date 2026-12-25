@@ -8,7 +8,7 @@ Requires N.I.N.A. 3.2.0.9001 or later on Windows x64. We tested the 1.11 Beta pa
 - Return from Night Planner to the same Orrery camera and time with playback paused. Switch to Atlas to inspect a supported body at the selected time.
 - Explore 14 Atlas workspaces offline with the Medium Moon map, Viking Mars imagery and 12 bundled illustrations or mosaics. Imported caches take priority.
 
-See the [1.11 Beta notes](docs/release-notes/v1.11.0.0.md) for installation, optional downloads and coverage limits.
+See the 1.11 Beta notes for installation, optional downloads and coverage limits.
 
 ## N.I.N.A. 1.10.0.0 Beta and Atlas Server 1.13.0.0
 
@@ -216,7 +216,7 @@ Requires N.I.N.A. 3.2.0.9001 or later. Tested successfully on stable 3.2.0.9001,
 
 - **Cache transfer** exports all installed Lunar Atlas caches to one folder. Import
   verifies and copies the missing caches offline without rebuilding them or overwriting
-  installed files. [Cache transfer instructions](docs/LUNAR-ATLAS-CACHE-TRANSFER.md)
+  installed files. Cache transfer instructions
 
 ## 0.11.17.0 Beta
 
@@ -224,7 +224,7 @@ Requires N.I.N.A. 3.2.0.9001 or later. Tested successfully on stable 3.2.0.9001,
   an archive folder or by downloading missing originals in N.I.N.A. Choose 152 ppd colour
   or 304 ppd with brightness detail. Rerunning the job skips completed caches.
 - The WAC_EMP PowerShell downloader can create and populate the complete archive from a
-  fresh folder. See the [WAC_EMP installation guide](docs/LUNAR-WAC-EMP-FULL-COVERAGE.md#first-time-installation).
+  fresh folder. See the WAC_EMP installation guide.
 
 ## 0.11.16.0 Beta
 
@@ -242,7 +242,7 @@ Requires N.I.N.A. 3.2.0.9001 or later. Tested successfully on stable 3.2.0.9001,
 
 - Added optional **WAC_EMP sector photos** for deep zoom in Lunar Atlas Photo mode. Import selected
   areas from prepared local caches for 152 ppd colour and registered 304 ppd brightness detail.
-  The selected base photo covers areas without installed WAC imagery. See the [sector runbook](docs/LUNAR-WAC-EMP-FULL-COVERAGE.md#prepare-and-test-local-sector-packages).
+  The selected base photo covers areas without installed WAC imagery. See the sector runbook.
 - Hardened manual `.tiles` imports with archive and decompression limits and PNG checks before
   decoding. A rejected import leaves the existing cache installed.
 
@@ -264,10 +264,10 @@ Requires N.I.N.A. 3.2.0.9001 or later. Tested successfully on stable 3.2.0.9001,
 
 ## 0.11.11.0 Beta
 
-- Added a reusable [Lunar Atlas render benchmark](docs/LUNAR-RENDER-BENCHMARK.md). It uses installed
+- Added a reusable Lunar Atlas render benchmark. It uses installed
   caches and fixed observing geometry to compare terrain tiers, shadow ray steps and edge sampling.
   It exports matched renders, stage timings and probe counts.
-- Added a [152 ppd WAC_EMP polar colour pilot plan](docs/archive/LUNAR-WAC-EMP-PILOT.md) for subsequent imagery
+- Added a 152 ppd WAC_EMP polar colour pilot plan for subsequent imagery
   comparisons. This release adds the benchmark and preserves the Atlas's render defaults.
 
 ## 0.11.10.1 Beta
@@ -334,7 +334,7 @@ Timed in the same runs, 7,000 points: 39 ms → 45 ms at Hermite and 11 ms → 5
 finer stride in terrain that is mostly in shadow at a 2° sun is not a slower march; sun angles where most
 rays run to their full reach have not been timed, and the numbers are from this desktop CPU, not from
 MeLE. The three masks per area, old / near field / reference, are in
-[lunar atlas validation](docs/LUNAR-ATLAS-VALIDATION.md#what-the-march-stride-costs-the-shadow-mask).
+lunar atlas validation.
 
 The bound on how far a ray is worth walking also took its maximum from the coarse grid alone, and over the
 poles that maximum is kilometres below what the caps hold - 6 km against 17.0 km over the test field - so
@@ -356,7 +356,7 @@ What it buys, measured over a crop from 72 to 90° north: the mean slope the sha
 catch grazing sunlight from **41% to 63%**. The elevation grid the caps replace there samples about
 474 m along a meridian but tens of kilometres along a parallel, which is why the poles were soft at any
 zoom. Two hillshades of the same crop, with and without, are in
-[lunar atlas validation](docs/LUNAR-ATLAS-VALIDATION.md#polar-terrain-with-and-without-the-caps).
+lunar atlas validation.
 
 What it does not buy: it changes no colour - the photo maps still show an albedo fill past ±70° - and
 the ray-march step floor of about 950 m means the finer grid pays off in slope detail and deeper zoom
@@ -377,13 +377,13 @@ Measured row by row, the two 27,360 × 13,680 maps are the same LROC mosaic rend
 pixel - so describing them by bit depth alone hid the only real difference. Each row now says what it
 buys: the 2019 mosaic is **measurably crisper wherever the source has data**, and the 2025 mosaic is
 **softer but carries colour depth and a wider tonal range**. The numbers are in
-[lunar atlas validation](docs/LUNAR-ATLAS-VALIDATION.md#what-the-two-full-size-colour-maps-actually-carry).
+lunar atlas validation.
 
 Every colour map's popup also states what they share: all four are renderings of that one mosaic, at
 399 m per pixel at the equator, and the mosaic stops at ±70° latitude - near either pole every one of them
 shows a low-resolution albedo fill rather than surface detail. That is why the polar caps look soft at any
 zoom, and why the next step is elevation rather than more colour.
-[LUNAR-POLAR-ELEVATION-PLAN.md](docs/archive/LUNAR-POLAR-ELEVATION-PLAN.md) works out how to bring LOLA's polar
+LUNAR-POLAR-ELEVATION-PLAN.md works out how to bring LOLA's polar
 stereographic grids - 120 m per pixel over the caps, against the 474 m the current elevation grid offers
 there - into the elevation menu, and keeps the deferred WAC_EMP colour upgrade on the record.
 
@@ -396,7 +396,7 @@ that the source TIFF was not kept to re-measure. It is kept, in `assets/nasa`, a
 `ConvertsPublishedNasaSource` now includes it: the cache is **27,083,230 bytes**. Installing that map from a
 file you placed asks for 90 MiB free instead of 94, and downloading it asks for 268 MiB instead of 272.
 
-Also recorded in [lunar atlas validation](docs/LUNAR-ATLAS-VALIDATION.md#what-the-two-full-size-colour-maps-actually-carry):
+Also recorded in lunar atlas validation:
 the two 27,360 × 13,680 colour maps are the same source rendered twice at 399 m per pixel, and above ±70°
 **neither** carries LROC WAC data - both are filled from a 3 km albedo map. Measured row by row, the 2025
 map's polar caps hold almost no local detail at all, which is why they look soft.
@@ -416,7 +416,7 @@ room - **124 MiB** for the 2025 map. The popup says so in the same breath: the c
 cache beside your file, so allow at least 124 MiB free.
 
 The figures come from caches installed on a real machine, except the 16K one, which is budgeted from an
-earlier 27 MiB observation; all are tabled in [lunar atlas validation](docs/LUNAR-ATLAS-VALIDATION.md#source-and-cache-sizes).
+earlier 27 MiB observation; all are tabled in lunar atlas validation.
 The explicit conversion test could not report the 8K and 16K caches at all, because it checked a plain JPEG
 cache with the tile reader and failed before printing the size; that check now decodes the JPEG instead.
 

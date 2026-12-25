@@ -1,7 +1,7 @@
 # Releasing Unphased Nights
 
 This guide covers the N.I.N.A. plugin. The standalone Unphased Atlas product has its own
-lifecycle and procedure: [ATLAS-RELEASING.md](ATLAS-RELEASING.md).
+lifecycle and procedure.
 
 ## Build and verify
 
@@ -40,7 +40,7 @@ fresh export of the commit used for the installer. The installer includes
 includes the plugin source, build inputs and applicable licence notices. Build it on Windows
 with `dotnet build src/UnphasedNina/UnphasedNina.csproj -c Release`.
 
-Before publishing, complete the [Actions review](ATLAS-RELEASING.md#github-actions-review).
+Before publishing, complete the GitHub Actions review.
 The compressed base plugin retains its 12,612,634 byte limit. The native
 Orrery assets and private renderer have a combined 48 MiB allowance. Review
 the [file list](../build/Orrery-Package.ps1) when changing assets or dependencies.
@@ -83,10 +83,10 @@ the selection or repacking individual caches requires a reader review.
 
 ## Benchmark each major release
 
-Run the [major-release Atlas benchmark](LUNAR-RENDER-BENCHMARK.md#major-release-baseline)
+Run the major-release Atlas benchmark
 from the release candidate checkout. Keep the report, input digests, raw timings,
 and Kaguya coverage snapshot with the release records for the next comparison.
-Add the [machine comparison](LUNAR-RENDER-BENCHMARK.md#machine-comparison)
+Add the machine comparison
 to the same report when a second machine's run is available.
 
 ## Manually install a published release

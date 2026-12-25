@@ -2,7 +2,7 @@
 
 ## 1.11.0.0 native Orrery review
 
-UPN-245 uses the native D2 renderer for the staged plugin. The 1.10 checks below describe the previous embedded viewport. Local 1.11 Beta preparation is active. Publication remains paused. After the loader and mock-profile checks, the owner authorised a clean installation in disconnected Windows Sandbox guests. [N.I.N.A. 3.3.0.1074 passed 12 dock opens](../tools/OrreryD2/ROLLOUT.md#disconnected-nina-host-checks) across Vulkan, explicit DX12 and genuine software fallback. The host attempted its manifest and artwork requests before the dock opened. Both failed offline. UPN-246 tracks the artwork request. The [installed-host comparison](../tools/OrreryD2/STARTUP.md) then passed 176 timed opens and verified file restoration on two PCs with other plugins present. A separate WPF check exercised wheel and keyboard input, drag through the adapter and layout scaling up to 200% on one monitor.
+UPN-245 uses the native D2 renderer for the staged plugin. The 1.10 checks below describe the previous embedded viewport. Local 1.11 Beta preparation is active. Publication remains paused. After the loader and mock-profile checks, the owner authorised a clean installation in disconnected Windows Sandbox guests. N.I.N.A. 3.3.0.1074 passed 12 dock opens across Vulkan, explicit DX12 and genuine software fallback. The host attempted its manifest and artwork requests before the dock opened. Both failed offline. UPN-246 tracks the artwork request. The installed-host comparison then passed 176 timed opens and verified file restoration on two PCs with other plugins present. A separate WPF check exercised wheel and keyboard input, drag through the adapter and layout scaling up to 200% on one monitor.
 
 ### Beta candidate checks
 

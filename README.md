@@ -4,7 +4,7 @@
 
 **Visualise darkness, twilight and moonlight with altitude overlays for the Moon, planets and deep-sky targets across consecutive nights in a single interactive astronomical chart.**
 
-**[Published Windows plugin downloads](https://github.com/zakky2k/unphased-nights-plugin-release/releases)** · [1.11.0.0 Beta notes for review](docs/release-notes/v1.11.0.0.md)
+**[Published Windows plugin downloads](https://github.com/zakky2k/unphased-nights-plugin-release/releases)** · 1.11.0.0 Beta notes for review
 
 Requires N.I.N.A. 3.2.0.9001 or later on Windows x64. We tested the 1.11 Beta package on nightly 3.3.0.1074. Earlier stable and HF1 RC2 tests used a previous build.
 
@@ -109,7 +109,6 @@ Use **Shadow intensity** in either globe mode.
 To add optional maps such as WAC_EMP imagery, use standalone Unphased Atlas to download sources,
 prepare a set in **Cache Builder**, save it to **Inventory**, and deploy it with NINA closed. The
 plugin's **Image Cache** menu shows the installed layers.
-[Cache Builder guide](tools/ARCHIVE-DOWNLOADER.md)
 
 **Print**, beside **Copy** in the console, puts the view as displayed on paper with the console
 readouts and a legend, trimming the empty space beside the disk instead of printing it as margin.
@@ -160,7 +159,7 @@ The four NASA colour maps are all renderings of the same LROC mosaic, 399 m per 
 they differ in processing rather than resolution: the 2019 maps are measurably crisper wherever the mosaic
 has data, and the 2025 map carries deeper colour and a wider tonal range. That mosaic stops at ±70°
 latitude, so near either pole every colour map shows a low-resolution albedo fill rather than surface
-detail. See [lunar atlas validation](docs/LUNAR-ATLAS-VALIDATION.md#what-the-two-full-size-colour-maps-actually-carry)
+detail. See the lunar atlas validation
 for the measurements.
 
 **Polar terrain** can be included in a Cache Builder recipe: NASA's LOLA polar grids, 75 to 90° at
@@ -230,7 +229,7 @@ dotnet build UnphasedNina.slnx
 dotnet test UnphasedNina.slnx
 ```
 
-[Contributor guide](CONTRIBUTING.md) · [Repository tools](tools/README.md) · [Maintainer release guide](docs/RELEASING.md)
+[Contributor guide](CONTRIBUTING.md) · [Maintainer release guide](docs/RELEASING.md)
 
 ## Maintenance and disclosure
 

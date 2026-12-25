@@ -2,8 +2,6 @@
 
 See [Build from source](README.md#build-from-source) for the build requirements
 and the standard test commands. Run the commands below from the repository root.
-See the [repository tools guide](tools/README.md) for the archive viewer, data
-preparation scripts, benchmarks, and diagnostics.
 
 ## Read a GitHub Actions run
 
@@ -40,9 +38,8 @@ dotnet msbuild src/UnphasedNina/UnphasedNina.csproj -t:DeployPlugin
 Reopen N.I.N.A. to load the plugin.
 
 The photorealistic glyphs are authored in the [master sprite sheet](assets/photorealistic-glyphs.png).
-The build ships the pair [`tools/prepare-glyph-sheet.py`](tools/prepare-glyph-sheet.py) writes from it:
-the sheet as a JPEG, plus a zlib alpha plane for the rims. Edit the PNG and rerun the script.
-The [reference sheet](assets/photorealistic-glyph-reference.png) shows the artwork before cropping.
+The build ships the pair generated from it:
+the sheet as a JPEG, plus a zlib alpha plane for the rims. Edit the PNG and regenerate the pair.
 
 ## Opt-in tests
 
