@@ -123,12 +123,22 @@ only in the non-D2 configuration used for the comparison baseline.
 
 ### Shared ownership versus plugin-specific code
 
-The shared production components are the scene (`scene.js`,
-`saturn-ring-profile.js`), the renderer assembly (`Unphased.Orrery.dll` and
-its closure), `UnphasedCore`, and the composed shared maps. The
-plugin-specific presentation and host integration are `OrreryView`,
-`OrreryVM`, `DockRuntime` and the WPF dock wiring. Fixes to shared
-behaviour belong in the shared components.
+Authoritative shared source is the scene (`scene.js` and
+`saturn-ring-profile.js`), the renderer and bridge implementations (the
+`tools/` sources compiled into `Unphased.Orrery.dll` and
+`atlas_d2.dll`), `UnphasedCore`, the shared resource inputs and their
+generation tooling. Compiled assemblies, native binaries and composed
+resource files (`models.bin`, `catalogue.json`, `atlas_d2.dll`,
+`wgpu_native-release.dll`) are derived artifacts: they are regenerated
+from that authoritative source by the documented build tooling and are
+never independently owned implementations. The plugin-specific
+presentation and host integration are `OrreryView`, `OrreryVM`,
+`DockRuntime` and the WPF dock wiring. Fixes to shared behaviour belong
+in the shared source, and derived artifacts are rebuilt rather than
+patched. A versioned consumption mechanism that would let private
+applications consume the shared implementation from this repository is a
+migration objective; it is not implemented or verified, and nothing here
+describes it as current architecture.
 
 ## Dependencies
 
@@ -138,13 +148,30 @@ behaviour belong in the shared components.
   renderer.
 - **OpenTK 4.9.4** — non-D2 configuration only (legacy comparison baseline).
 - **Newtonsoft.Json 13.0.3** — production code in this repository uses
-  `System.Text.Json` exclusively. The bundled Newtonsoft.Json.dll exists
-  through the host-assembly validation reference in `build/Nina.targets`
-  (`Private="true"`) and ships as a companion in the renderer package under
-  the accepted dependency arrangement; runtime-compatibility verification of
-  its removal is pending N.I.N.A. maintainer acceptance, and the pinned
-  attributed copy is retained until that verification concludes. No
-  dependency redesign is part of the current architecture.
+  `System.Text.Json` exclusively, and neither the plugin nor the renderer
+  assembly references Newtonsoft.Json at the assembly level. The dependency
+  enters the package transitively: `Microsoft.ClearScript.V8` 7.5.1.1
+  declares it for every target framework, it resolves through the
+  `OrreryNative.csproj` closure, and `build/Orrery-Package.ps1` lists it
+  in the renderer package. At runtime it is required only by ClearScript's
+  JSON marshalling layer: `V8ScriptEngine` construction binds to
+  `Newtonsoft.Json` unconditionally, and the renderer constructs the
+  engine exactly once, in `NativeSurface` — the single production
+  surface. An isolated package A/B check (renderer startup with and
+  without the bundled copy) demonstrated that removing it fails renderer startup with
+  `FileNotFoundException` on that binding. Because the isolated
+  `DockRuntime` load context resolves the renderer closure only from the
+  `renderer/` folder, the pinned, attributed, shipped copy is the
+  supported arrangement; relying on a host-provided copy would couple
+  renderer startup to host assembly packaging and weaken that isolation.
+  No ClearScript.V8 version in the current release line omits the
+  dependency, including the latest published 7.5.1.1. Retention is
+  therefore provisional, not a permanent architectural decision: a focused
+  removal investigation found no practical removal opportunity within the
+  approved constraints, and the arrangement is recorded for N.I.N.A.
+  maintainer review. The host-assembly validation reference in
+  `build/Nina.targets` (`Private="true"`) is a separate validation-only
+  mechanism; its plugin-level copy does not ship.
 - **CosineKitty.AstronomyEngine 2.1.19** and **NINA.Plugin** — pinned in
   `UnphasedNina.csproj`.
 
