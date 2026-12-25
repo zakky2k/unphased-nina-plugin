@@ -25,11 +25,18 @@ $version = "$($manifest.Version.Major).$($manifest.Version.Minor).$($manifest.Ve
 if ($version -ne $settings.Version) { throw 'Manifest version differs from tag.' }
 $expectedUrl = "$($settings.DownloadBase)/$archiveName"
 $sourceUrl = "$($settings.DownloadBase)/$sourceName.zip"
+
+# Upstream N.I.N.A. manifest convention (isbeorn/nina.plugin.manifests,
+# vendored CreateManifest.ps1): stable manifests omit Channel; only beta
+# manifests carry Channel = "Beta". Enforce that convention rather than
+# requiring a Channel value on every channel.
+$hasChannel = $manifest.PSObject.Properties.Name -contains 'Channel'
+$channelOk = if ($Channel -eq 'Beta') { $hasChannel -and $manifest.Channel -eq 'Beta' } else { -not $hasChannel }
 if ($manifest.Repository -ne $settings.Homepage -or $manifest.Homepage -ne $settings.Homepage -or
     $manifest.ChangelogURL -ne "$($settings.DownloadBase)/$AssemblyName.$($settings.Version)-notes.md" -or
     $manifest.Descriptions.FeaturedImageURL -ne $settings.FeaturedImage -or
     $manifest.Identifier -ne '09572065-E196-4DBA-B954-48F84B351DD1' -or
-    $manifest.Channel -ne $Channel -or $manifest.License -ne 'MPL-2.0') { throw 'Unexpected release metadata.' }
+    -not $channelOk -or $manifest.License -ne 'MPL-2.0') { throw 'Unexpected release metadata.' }
 if ($manifest.Name -eq 'My NINA Plugin' -or $manifest.Author -eq 'Plugin Author') { throw 'Set your plugin display name and author in Plugin.props before releasing.' }
 if ($manifest.Installer.URL -ne $expectedUrl -or $manifest.Installer.Type -ne 'ARCHIVE' -or $manifest.Installer.ChecksumType -ne 'SHA256') { throw 'Unexpected installer metadata.' }
 if ((Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash -ne $manifest.Installer.Checksum) { throw 'Archive checksum differs from manifest.' }
