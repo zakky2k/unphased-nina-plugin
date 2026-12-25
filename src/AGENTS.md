@@ -6,7 +6,7 @@ precedence; this file adds implementation contracts for this directory only.
 
 ## Architectural boundaries
 
-Verified contracts; [PLUGIN-ARCHITECTURE.md](../PLUGIN-ARCHITECTURE.md)
+Verified contracts; [PLUGIN-ARCHITECTURE.md](../docs/PLUGIN-ARCHITECTURE.md)
 carries the plugin architecture overview.
 
 - **Dependency direction.** UnphasedCore references no other project in the
@@ -35,6 +35,13 @@ carries the plugin architecture overview.
 - **Native renderer and host integration.** The N.I.N.A. dock keeps native
   bitmaps and accepts a result only while its request owns the viewport.
   Cache limits and body-specific rendering stay in their adapters.
+- **Orrery boundaries.** The shared JavaScript scene executes inside
+  Unphased.Orrery.dll through ClearScript/V8; the plugin reaches it only
+  through DockRuntime's isolated AssemblyLoadContext. GPU acceleration
+  (tools/OrreryD2) is an optional layer selected independently of scene
+  execution, with the CPU path as fallback. The WebView2 surface is not
+  production code. See the native orrery section of the plugin architecture
+  document.
 - **Display and clock formatting.** Options stores date order, clock cycle
   and label position per N.I.N.A. profile. WPF uses UnphasedCore
   `DisplayFormat`. Reformat existing labels from typed values on a display

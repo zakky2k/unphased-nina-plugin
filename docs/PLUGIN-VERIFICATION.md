@@ -2,11 +2,11 @@
 
 ## 1.11.0.0 native Orrery review
 
-UPN-245 uses the native D2 renderer for the staged plugin. The 1.10 checks below describe the previous embedded viewport. Local 1.11 Beta preparation is active. Publication remains paused. After the loader and mock-profile checks, the owner authorised a clean installation in disconnected Windows Sandbox guests. N.I.N.A. 3.3.0.1074 passed 12 dock opens across Vulkan, explicit DX12 and genuine software fallback. The host attempted its manifest and artwork requests before the dock opened. Both failed offline. UPN-246 tracks the artwork request. The installed-host comparison then passed 176 timed opens and verified file restoration on two PCs with other plugins present. A separate WPF check exercised wheel and keyboard input, drag through the adapter and layout scaling up to 200% on one monitor.
+The staged plugin uses the native D2 renderer. The 1.10 checks below describe the previous embedded viewport. After the loader and mock-profile checks, the owner authorised a clean installation in disconnected Windows Sandbox guests. N.I.N.A. 3.3.0.1074 passed 12 dock opens across Vulkan, explicit DX12 and genuine software fallback. The host attempted its manifest and artwork requests before the dock opened. Both failed offline. The artwork request is tracked separately. The installed-host comparison then passed 176 timed opens and verified file restoration on two PCs with other plugins present. A separate WPF check exercised wheel and keyboard input, drag through the adapter and layout scaling up to 200% on one monitor.
 
 ### Beta candidate checks
 
-The 1.11.0.0 Beta ZIP from `4677697` passed on two Windows x64 hosts running N.I.N.A. nightly 3.3.0.1074. Both installations matched all 47 package files, opened 14 Atlas workspaces and passed restart and rollback checks. The disconnected Windows Sandbox run covered first frame, camera and time restoration, playback, palettes, resize and UTC handoff. The second host used process-specific HTTP blocking. UPN-212 records the evidence and limitations.
+The 1.11.0.0 Beta ZIP from `4677697` passed on two Windows x64 hosts running N.I.N.A. nightly 3.3.0.1074. Both installations matched all 47 package files, opened 14 Atlas workspaces and passed restart and rollback checks. The disconnected Windows Sandbox run covered first frame, camera and time restoration, playback, palettes, resize and UTC handoff. The second host used process-specific HTTP blocking.
 
 The declared minimum remains 3.2.0.9001. Earlier stable and HF1 RC2 checks below apply to the previous renderer. Repeat package verification for any rebuilt candidate, including a rebuild that changes embedded catalogue text.
 
@@ -14,9 +14,9 @@ The declared minimum remains 3.2.0.9001. Earlier stable and HF1 RC2 checks below
 
 On the approved test installation, open Imaging and select Orrery without touching the camera or resizing. Check a visible overview, 48 destinations, site and horizon, preset shadows, all three spacecraft families, palette changes and a return from Planner with the previous time and camera paused. Test narrow and wide layouts, View from Earth and Switch to Atlas. Check offline reopen, background idle, unloading, coexisting plugins, software fallback at startup and upgrade or rollback with older WebView2 files present. Record the observed backend and check for outbound attempts independently of visible rendering.
 
-### Future host checks (UPN-249)
+### Future host checks
 
-The owner moved these two unverified checks into the medium-priority optimisation follow-up. Neither is required for the 1.11.0.0 Beta.
+These two checks are optional follow-up work. Neither is required for the 1.11.0.0 Beta.
 
 1. With the staged native build loaded, move the dock between two physical monitors at different scales and back. Check pointer alignment, drag, wheel zoom, text and the first image after the move. Switch to Planner and reopen with the camera and UTC restored paused.
 2. On an approved test rig without equipment attached, exercise native graphics device loss during playback. Confirm that N.I.N.A. stays responsive, presents a visible recovery or error, releases the old dock and allows a working reopen. Record adapter, backend and logs. A missing adapter at startup and a lost browser device are separate cases.

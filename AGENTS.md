@@ -5,7 +5,7 @@ Nights plugin repository. It covers the engineering principles and external
 maintainer requirements that govern every change, the repository layout, and
 where the authoritative documentation lives. The implementation contracts for
 `src/` are in [src/AGENTS.md](src/AGENTS.md); the plugin architecture is
-described in [PLUGIN-ARCHITECTURE.md](PLUGIN-ARCHITECTURE.md).
+described in [docs/PLUGIN-ARCHITECTURE.md](docs/PLUGIN-ARCHITECTURE.md).
 
 ## Engineering principles
 
@@ -25,6 +25,10 @@ Maintainer-defined policy for every change in this repository:
   dependencies or fallback paths without demonstrated need and approval.
 - Obtain maintainer approval before materially changing accepted
   architectural decisions.
+
+## Architecture documentation
+
+The plugin architecture is documented in [docs/PLUGIN-ARCHITECTURE.md](docs/PLUGIN-ARCHITECTURE.md). It is self-contained and plugin-scoped: it describes the implemented production source, build inputs and runtime behaviour of this repository and makes no cross-product architectural claims. Product-level statements for the wider Unphased product are maintained outside this repository; do not restate or compete with them here. Keep the document aligned with actual production behaviour when source, build inputs or runtime contracts change, record proposed-but-unimplemented consolidation explicitly as proposals, and keep inbound links and anchors resolving after any rename or retitle. Volatile release or publication status belongs in task records and the changelog, not in architecture documents.
 
 ## N.I.N.A. maintainer requirements
 
@@ -81,7 +85,7 @@ The standard test commands and build requirements are documented in
 
 - [README.md](README.md) — product overview, features, build from source.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — build, test and contribution workflow.
-- [PLUGIN-ARCHITECTURE.md](PLUGIN-ARCHITECTURE.md) — plugin architecture.
+- [docs/PLUGIN-ARCHITECTURE.md](docs/PLUGIN-ARCHITECTURE.md) — plugin architecture.
 - [src/AGENTS.md](src/AGENTS.md) — implementation contracts for `src/`.
 - [docs/RELEASING.md](docs/RELEASING.md) — maintainer release procedure.
 - [docs/PLUGIN-VERIFICATION.md](docs/PLUGIN-VERIFICATION.md) — verification checks.

@@ -42,7 +42,7 @@ with `dotnet build src/UnphasedNina/UnphasedNina.csproj -c Release`.
 
 Before publishing, complete the GitHub Actions review.
 The compressed base plugin retains its 12,612,634 byte limit. The native
-Orrery assets and private renderer have a combined 48 MiB allowance. Review
+Orrery assets and the renderer package have a combined 48 MiB allowance. Review
 the [file list](../build/Orrery-Package.ps1) when changing assets or dependencies.
 Prepared caches remain separate from both limits.
 
@@ -64,7 +64,7 @@ $base = Join-Path $PWD 'artifacts/release/UnphasedNina.1.11.0.0'
 For an approved live test, close N.I.N.A. and run the same command without
 `-StageOnly`. Keep the printed backup path. The installer replaces the plugin
 directory together with its renderer and both caches. Copying the general
-`bin` output can bring in host assemblies and omit the private renderer.
+`bin` output can bring in host assemblies and omit the renderer package.
 Reload N.I.N.A. and follow the [candidate checks](PLUGIN-VERIFICATION.md#beta-candidate-checks).
 
 ### Optional Golden Samples download
@@ -81,13 +81,14 @@ caches. Record the outer archive size and checksum, then verify the public
 download against those same bytes after publication is authorised. Updating
 the selection or repacking individual caches requires a reader review.
 
-## Benchmark each major release
+## Performance and regression checks each major release
 
-Run the major-release Atlas benchmark
-from the release candidate checkout. Keep the report, input digests, raw timings,
-and Kaguya coverage snapshot with the release records for the next comparison.
+Run the applicable performance and regression checks
+from the release candidate checkout. Keep the reports, inputs, digests and raw
+timings with the release records for the next comparison.
 Add the machine comparison
-to the same report when a second machine's run is available.
+to the same record when a second machine's run is available. These checks
+must not require private benchmark infrastructure.
 
 ## Manually install a published release
 

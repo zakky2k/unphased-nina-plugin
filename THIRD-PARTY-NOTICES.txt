@@ -63,7 +63,7 @@ redistributed third-party components are:
 - SkiaSharp 3.119.1 (SkiaSharp.dll, libSkiaSharp.dll) — MIT licence, including its native asset
   third-party notices.
 - Newtonsoft.Json.dll — Newtonsoft.Json 13.0.3, MIT licence. Bundled pending runtime-compatibility
-  verification of its removal (UPN-304 AC19); if the removal verification fails, the pinned
+  verification of its removal; if the removal verification fails, the pinned
   attributed copy is retained under owner acceptance.
 
 The complete licence texts ship with the package in renderer/NOTICES.txt, generated at build time
