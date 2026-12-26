@@ -25,18 +25,11 @@ $version = "$($manifest.Version.Major).$($manifest.Version.Minor).$($manifest.Ve
 if ($version -ne $settings.Version) { throw 'Manifest version differs from tag.' }
 $expectedUrl = "$($settings.DownloadBase)/$archiveName"
 $sourceUrl = "$($settings.DownloadBase)/$sourceName.zip"
-
-# Upstream N.I.N.A. manifest convention (isbeorn/nina.plugin.manifests,
-# vendored CreateManifest.ps1): stable manifests omit Channel; only beta
-# manifests carry Channel = "Beta". Enforce that convention rather than
-# requiring a Channel value on every channel.
-$hasChannel = $manifest.PSObject.Properties.Name -contains 'Channel'
-$channelOk = if ($Channel -eq 'Beta') { $hasChannel -and $manifest.Channel -eq 'Beta' } else { -not $hasChannel }
 if ($manifest.Repository -ne $settings.Homepage -or $manifest.Homepage -ne $settings.Homepage -or
     $manifest.ChangelogURL -ne "$($settings.DownloadBase)/$AssemblyName.$($settings.Version)-notes.md" -or
     $manifest.Descriptions.FeaturedImageURL -ne $settings.FeaturedImage -or
     $manifest.Identifier -ne '09572065-E196-4DBA-B954-48F84B351DD1' -or
-    -not $channelOk -or $manifest.License -ne 'MPL-2.0') { throw 'Unexpected release metadata.' }
+    $manifest.Channel -ne $Channel -or $manifest.License -ne 'MPL-2.0') { throw 'Unexpected release metadata.' }
 if ($manifest.Name -eq 'My NINA Plugin' -or $manifest.Author -eq 'Plugin Author') { throw 'Set your plugin display name and author in Plugin.props before releasing.' }
 if ($manifest.Installer.URL -ne $expectedUrl -or $manifest.Installer.Type -ne 'ARCHIVE' -or $manifest.Installer.ChecksumType -ne 'SHA256') { throw 'Unexpected installer metadata.' }
 if ((Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash -ne $manifest.Installer.Checksum) { throw 'Archive checksum differs from manifest.' }
@@ -52,6 +45,30 @@ try {
         throw 'Unexpected files in the installer archive.'
     }
     Test-AtlasPackageCache $archive
+    # Packaged Core assembly identity (UPN-310): the shipped UnphasedCore.dll must match the
+    # payload of the verified authoritative local package at the pinned identity. Lock files do not
+    # cover extracted-content substitution; this is the artifact-level guard (owner 2026-12-26).
+    $coreRepoRoot = Split-Path $PSScriptRoot -Parent
+    [xml]$corePin = Get-Content (Join-Path $coreRepoRoot 'UnphasedCore.pin') -Raw
+    $coreVersion = $corePin.Project.PropertyGroup.UnphasedCoreVersion
+    $coreNupkg = Join-Path $coreRepoRoot ".unphased-feed\Unphased.Core.$coreVersion.nupkg"
+    if (-not (Test-Path $coreNupkg)) { throw "Verified local Core package not found: $coreNupkg" }
+    $coreFeedZip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $coreNupkg).Path)
+    try {
+        $coreMs = New-Object IO.MemoryStream
+        $coreStream = $coreFeedZip.GetEntry('lib/net8.0/UnphasedCore.dll').Open()
+        $coreStream.CopyTo($coreMs); $coreStream.Dispose()
+        $corePayloadHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($coreMs.ToArray()))
+        $coreMs.Dispose()
+    } finally { $coreFeedZip.Dispose() }
+    $coreMs2 = New-Object IO.MemoryStream
+    $coreStream2 = $archive.GetEntry('UnphasedCore.dll').Open()
+    $coreStream2.CopyTo($coreMs2); $coreStream2.Dispose()
+    $corePackagedHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($coreMs2.ToArray()))
+    $coreMs2.Dispose()
+    if ($corePackagedHash -ne $corePayloadHash) {
+        throw 'The packaged UnphasedCore.dll differs from the verified local package payload (extracted-cache or source substitution).'
+    }
     if ($archive.Entries.FullName -clike "$MarsPackagePrefix*") {
         Get-VerifiedMarsCacheEntries $archive | Out-Null
     }

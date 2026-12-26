@@ -1,0 +1,14 @@
+<Project>
+  <!-- Single coordinated Unphased Core identity declaration (UPN-304.9, decision-3/decision-4).
+       UnphasedCoreVersion: the package version consumed by release-mode builds.
+       UnphasedCoreCommit: the exact Core source commit the package was generated from;
+         maintained automatically by tools/Get-UnphasedCorePackage.ps1 (do not edit by hand
+         except through the coordinated operation).
+       UnphasedCoreAstronomyEngineVersion: supporting-dependency alignment version; direct
+         consumers must match (build/UnphasedCore.props alignment check). -->
+  <PropertyGroup>
+    <UnphasedCoreVersion>1.0.0-local.1</UnphasedCoreVersion>
+    <UnphasedCoreCommit>147a50e7a5d00a6c487f62cf51656452fe01e14e</UnphasedCoreCommit>
+    <UnphasedCoreAstronomyEngineVersion>2.1.19</UnphasedCoreAstronomyEngineVersion>
+  </PropertyGroup>
+</Project>

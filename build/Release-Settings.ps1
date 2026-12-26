@@ -33,12 +33,27 @@ function Get-ReleaseSettings {
 }
 
 function Export-ReleaseSource([string]$Root, [string]$Commit, [string]$Prefix, [string]$OutputPath) {
-    # Keep the source, dependencies, and build inputs needed for the plugin. The working
-    # changelog, catalogue history, benchmarks, and the standalone viewer are separate.
-    $inputs = @('src', 'build', 'assets', 'global.json', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'docs/PLUGIN-VERIFICATION.md',
-        'tools/orrery', 'tools/OrreryNative', 'tools/OrreryComparison/*.cs', 'tools/OrreryComparison/adapter.js',
-        'tools/OrreryD2/Build-Bridge.ps1', 'tools/OrreryD2/D2.targets', 'tools/OrreryD2/bridge.c',
-        'tools/OrreryD2/WebGpu.cs', 'tools/OrreryD2/globe.wgsl', 'tools/OrreryD2/ship.wgsl',
+    # Keep the source, dependencies, build inputs and public test inputs needed to build,
+    # test and package the plugin and its native Orrery renderer. The working changelog,
+    # catalogue history, benchmarks and the standalone viewer are separate. The authoritative
+    # renderer, scene and bridge sources live under src/UnphasedCore/Orrery (covered by 'src');
+    # tools/Orrery* holds only the private verification harness and is deliberately excluded.
+    # NuGet.config is the repository's own source definition (<clear/> + nuget.org + the
+    # repository-relative local feed), so an independent builder restores deterministically
+    # and never falls back to machine-global feed state. The UnphasedCore.pin identity file
+    # and tools/Get-UnphasedCorePackage.ps1 generator are intentionally NOT exported: the
+    # source archive carries no Git history, and release-mode Core generation is guarded by
+    # the immutable-identity check that requires a resolvable pinned commit - that capability
+    # belongs to the curated public Git repository, not the source snapshot.
+    # UnphasedNina.slnx is the solution: a build input (the README builds and tests it) and
+    # the checkout marker the public tests use to find the source tree - they walk up from
+    # the test binary for this file plus src/UnphasedCore/NightCalculator.cs. README.md is
+    # the project's public front page; TheReadmeUsesTheSameFeatureNamesAndDrawings reads it
+    # to confirm the documented feature names and pillar drawings match the code. Both
+    # reference only public projects, so exporting them keeps the source snapshot
+    # self-contained for the public test suite instead of leaning on the private checkout.
+    $inputs = @('src', 'build', 'tests', 'assets', 'global.json', 'NuGet.config', 'UnphasedNina.slnx', 'README.md', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'docs/PLUGIN-VERIFICATION.md',
+        'tools/orrery',
         'tools/saturn-views.json', 'tools/saturn-profile-v1.bin', 'tools/saturn-opal-2025.bin',
         'tools/callisto-products.json', 'tools/ganymede-products.json', 'tools/europa-products.json',
         'tools/titan-products.json', 'tools/2k_uranus.jpg', 'tools/2k_neptune.jpg',

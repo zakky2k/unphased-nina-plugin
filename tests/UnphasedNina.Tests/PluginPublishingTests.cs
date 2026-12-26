@@ -110,7 +110,7 @@ namespace Zakfo.Unphased.Tests {
                 NUnit.Framework.Constraints.Constraint changelog = Is.EqualTo($"{rawRoot}/RELEASE-NOTES.md").Or.EqualTo(
                     $"{plugin.Repository}/releases/download/v{plugin.Version}/{notes}");
                 if (publicRepo == "zakky2k/unphased-nina-plugin") {
-                    // A coordinated release groups versioned assets under the Benchmark tag.
+                    // A private coordinated release groups versioned assets under the Benchmark tag.
                     changelog = changelog.Or.Matches(
                         $@"^https://github\.com/zakky2k/unphased-nina-plugin/releases/download/benchmark-v\d+\.\d+\.\d+\.\d+/{System.Text.RegularExpressions.Regex.Escape(notes)}$");
                 }
