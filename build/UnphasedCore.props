@@ -56,6 +56,9 @@
   </Target>
 
   <PropertyGroup Condition="'$(UnphasedCoreMode)' == 'Development'">
+    <!-- The sibling project is outside the solution. Forward the selected
+         configuration so a Release source archive cannot pick up Debug Core. -->
+    <ShouldUnsetParentConfigurationAndPlatform Condition="'$(Configuration)' == 'Release'">false</ShouldUnsetParentConfigurationAndPlatform>
     <_UnphasedCoreCsproj>$([MSBuild]::NormalizePath('$(UnphasedCoreSourceRoot)', 'src/UnphasedCore/UnphasedCore.csproj'))</_UnphasedCoreCsproj>
   </PropertyGroup>
   <ItemGroup Condition="'$(UnphasedCoreMode)' == 'Development'">
