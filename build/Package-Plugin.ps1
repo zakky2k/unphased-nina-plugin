@@ -42,7 +42,7 @@ $manifestPath = Join-Path $workDirectory "$archiveName.manifest.json"
 Push-Location $workDirectory
 try {
     # The staging ownership marker must not enter the distributable archive.
-    $files = @(Get-ChildItem -LiteralPath $Stage -Recurse -File -Force | Where-Object Name -ne '.nina-template-stage')
+    $files = @(Get-ChildItem -LiteralPath $Stage -Recurse -File -Force | Where-Object Name -ne '.nina-template-stage' | Sort-Object FullName -CaseSensitive -Culture en-US)
     $renderer = @($files | ForEach-Object { [IO.Path]::GetRelativePath($Stage, $_.FullName).Replace('\', '/') } |
         Where-Object { $_ -match '^(orrery/|renderer/)|WebView2|^WinRT\.Runtime\.dll$|^Microsoft\.Windows\.SDK\.NET\.dll$' })
     if (Compare-Object -ReferenceObject $OrreryPackageFiles -DifferenceObject $renderer -CaseSensitive) {
@@ -51,15 +51,24 @@ try {
     $stream = [IO.File]::Create($zip)
     $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
     try {
+        $fixedTime = [DateTimeOffset]::new(2000, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
         $orreryBytes = 0L
         foreach ($file in $files) {
             $entry = [IO.Path]::GetRelativePath($Stage, $file.FullName).Replace('\', '/')
             $start = $stream.Position
-            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $entry) | Out-Null
+            $item = $archive.CreateEntry($entry)
+            $item.LastWriteTime = $fixedTime
+            $inputFile = $file.OpenRead()
+            try {
+                $destination = $item.Open()
+                try { $inputFile.CopyTo($destination) } finally { $destination.Dispose() }
+            } finally { $inputFile.Dispose() }
             if ($entry -cin $OrreryPackageFiles) { $orreryBytes += $stream.Position - $start }
         }
         if ($SourceSnapshotUrl) {
-            $notice = [IO.StreamWriter]::new($archive.CreateEntry('SOURCE.txt').Open())
+            $sourceEntry = $archive.CreateEntry('SOURCE.txt')
+            $sourceEntry.LastWriteTime = $fixedTime
+            $notice = [IO.StreamWriter]::new($sourceEntry.Open())
             try {
                 $notice.WriteLine('The source code corresponding to this Unphased Nights release is available under the Mozilla Public License 2.0.')
                 $notice.WriteLine($SourceSnapshotUrl)

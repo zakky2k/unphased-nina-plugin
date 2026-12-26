@@ -1,0 +1,14 @@
+<Project>
+  <!-- Use the SDK's shared compiler and SourceLink mapping in Release.
+       Source archives lack Git metadata, so supply the same root there. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <Deterministic>true</Deterministic>
+    <DeterministicSourcePaths>true</DeterministicSourcePaths>
+  </PropertyGroup>
+  <Target Name="EnsureReleaseSourceRoot" BeforeTargets="InitializeSourceRootMappedPaths"
+          Condition="'$(DeterministicSourcePaths)' == 'true'">
+    <ItemGroup>
+      <SourceRoot Include="$(MSBuildThisFileDirectory)" Exclude="@(SourceRoot)" />
+    </ItemGroup>
+  </Target>
+</Project>
