@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [string]$CoreSourceRoot = "$PSScriptRoot/../../unphased-core",
     [Parameter(Mandatory)][string]$Stage,
     [Parameter(Mandatory)][string]$AssemblyName,
     [Parameter(Mandatory)][string]$OutputDirectory,
@@ -11,8 +12,11 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-. "$PSScriptRoot/Atlas-PackageCache.ps1"
-. "$PSScriptRoot/Orrery-Package.ps1"
+if ($AtlasCacheSetPath -or $MarsCacheZipPath) {
+    if (!$env:UNPHASED_CACHE_HELPER) { throw 'Cache packages require an explicit cache validation helper.' }
+    . $env:UNPHASED_CACHE_HELPER
+}
+. "$CoreSourceRoot/build/Orrery-Package.ps1"
 $Stage = (Resolve-Path -LiteralPath $Stage).Path
 if ($AtlasCacheSetPath) { $AtlasCacheSetPath = (Resolve-Path -LiteralPath $AtlasCacheSetPath).Path }
 if ($MarsCacheZipPath) { $MarsCacheZipPath = (Resolve-Path -LiteralPath $MarsCacheZipPath).Path }

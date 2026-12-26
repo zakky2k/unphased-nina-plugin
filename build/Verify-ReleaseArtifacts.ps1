@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [string]$CoreSourceRoot = "$PSScriptRoot/../../unphased-core",
     [Parameter(Mandatory)][string]$Directory,
     [Parameter(Mandatory)][string]$Tag,
     [string]$Repository = 'zakky2k/unphased-nights-plugin-release',
@@ -10,8 +11,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/Release-Settings.ps1"
-. "$PSScriptRoot/Atlas-PackageCache.ps1"
-. "$PSScriptRoot/Orrery-Package.ps1"
+$AtlasPackagePrefix = 'atlas-cache/'
+$MarsPackagePrefix = 'mars-atlas/'
+. "$CoreSourceRoot/build/Orrery-Package.ps1"
 $settings = Get-ReleaseSettings -Tag $Tag -Repository $Repository -Channel $Channel -DownloadBase $DownloadBase
 $archiveName = "$AssemblyName.$($settings.Version).zip"
 $archivePath = Join-Path $Directory $archiveName
@@ -44,7 +46,11 @@ try {
         (Compare-Object -ReferenceObject $expectedFiles -DifferenceObject $pluginFiles -CaseSensitive)) {
         throw 'Unexpected files in the installer archive.'
     }
-    Test-AtlasPackageCache $archive
+    if ($pluginFiles.Count -ne $archive.Entries.Count) {
+        if (!$env:UNPHASED_CACHE_HELPER) { throw 'Cannot verify bundled caches without the cache validation helper.' }
+        . $env:UNPHASED_CACHE_HELPER
+        Test-AtlasPackageCache $archive
+    }
     # Packaged Core assembly identity (UPN-310): the shipped UnphasedCore.dll must match the
     # payload of the verified authoritative local package at the pinned identity. Lock files do not
     # cover extracted-content substitution; this is the artifact-level guard (owner 2026-12-26).

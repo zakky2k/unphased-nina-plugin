@@ -22,7 +22,7 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 if (-not $FeedDir) { $FeedDir = Join-Path $repo '.unphased-feed' }
 if (-not $PinPath) { $PinPath = Join-Path $repo 'UnphasedCore.pin' }
-if (-not $CoreSourceRoot) { $CoreSourceRoot = $repo }
+if (-not $CoreSourceRoot) { $CoreSourceRoot = Join-Path $repo '../unphased-core' }
 
 [xml]$pinXml = Get-Content $PinPath -Raw
 $pg = $pinXml.Project.PropertyGroup
@@ -52,7 +52,7 @@ try {
   if ($prov.coreCommit.ToLowerInvariant() -ne $sha) { Reject "provenance coreCommit $($prov.coreCommit) != declared $sha (mis-associated identity)" }
 
   foreach ($r in $prov.resources) {
-    $p = Join-Path $repo ($r.path -replace '/', '\')
+    $p = Join-Path $CoreSourceRoot ($r.path -replace '/', '\')
     if (-not (Test-Path $p)) { Reject "resource input missing for hash check: $($r.path)" }
     $h = (Get-FileHash $p -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($h -ne $r.sha256) { Reject "resource $($r.path) hash mismatch (package vs current tree)" }

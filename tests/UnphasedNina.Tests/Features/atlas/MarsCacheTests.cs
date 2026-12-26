@@ -18,7 +18,7 @@ public sealed class MarsCacheTests {
     public sealed record Probe(string Key, double Lat, double Lon, double Pitch, int[] Rgba, float? Metres);
     public sealed record Inventory(string Zip, int Layers, int Overlays, Probe[] Probes);
 
-    [Test, Explicit("Run via tools/maintainer/verify-mars-reader.py with a local Inventory")]
+    [Test, Explicit("Run the external Mars reader harness with a local Inventory")]
     public void CompareInventorySamples() {
         string cases = Environment.GetEnvironmentVariable("UNPHASED_MARS_READER_CASES");
         Assert.That(cases, Is.Not.Null);

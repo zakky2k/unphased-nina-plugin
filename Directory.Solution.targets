@@ -1,0 +1,8 @@
+<Project>
+  <Target Name="PrepareCoreFeed" BeforeTargets="Restore" Condition="'$(UnphasedCoreMode)' == 'Release'">
+    <PropertyGroup>
+      <UnphasedCoreFeedSourceRoot Condition="'$(UnphasedCoreFeedSourceRoot)' == ''">$(MSBuildThisFileDirectory)../unphased-core</UnphasedCoreFeedSourceRoot>
+    </PropertyGroup>
+    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)tools/Get-UnphasedCorePackage.ps1&quot; -CoreSourceRoot &quot;$(UnphasedCoreFeedSourceRoot)&quot;" />
+  </Target>
+</Project>

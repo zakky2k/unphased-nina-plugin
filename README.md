@@ -222,7 +222,12 @@ edge from **1′ to 5°**. Elongated targets can trigger early.
 ## Build from source
 
 Use Windows, the .NET 10 SDK specified in [`global.json`](global.json) and the .NET 8
-Windows Desktop Runtime. Run both commands from the repository root.
+Windows Desktop Runtime. Keep the unphased-core and unphased-nina-plugin folders
+side by side, as in the source ZIP. Run both commands from unphased-nina-plugin.
+These commands build Core from source. For the pinned package route use Git checkouts,
+check out the exact Core revision in UnphasedCore.pin and add
+`-p:UnphasedCoreMode=Release -c Release` to both commands. The first restore
+generates the local package. Use a fresh NuGet cache for release verification.
 
 ```powershell
 dotnet build UnphasedNina.slnx

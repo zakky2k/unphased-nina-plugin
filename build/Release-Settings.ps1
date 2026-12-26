@@ -33,31 +33,36 @@ function Get-ReleaseSettings {
 }
 
 function Export-ReleaseSource([string]$Root, [string]$Commit, [string]$Prefix, [string]$OutputPath) {
-    # Keep the source, dependencies, build inputs and public test inputs needed to build,
-    # test and package the plugin and its native Orrery renderer. The working changelog,
-    # catalogue history, benchmarks and the standalone viewer are separate. The authoritative
-    # renderer, scene and bridge sources live under src/UnphasedCore/Orrery (covered by 'src');
-    # tools/Orrery* holds only the private verification harness and is deliberately excluded.
-    # NuGet.config is the repository's own source definition (<clear/> + nuget.org + the
-    # repository-relative local feed), so an independent builder restores deterministically
-    # and never falls back to machine-global feed state. The UnphasedCore.pin identity file
-    # and tools/Get-UnphasedCorePackage.ps1 generator are intentionally NOT exported: the
-    # source archive carries no Git history, and release-mode Core generation is guarded by
-    # the immutable-identity check that requires a resolvable pinned commit - that capability
-    # belongs to the curated public Git repository, not the source snapshot.
-    # UnphasedNina.slnx is the solution: a build input (the README builds and tests it) and
-    # the checkout marker the public tests use to find the source tree - they walk up from
-    # the test binary for this file plus src/UnphasedCore/NightCalculator.cs. README.md is
-    # the project's public front page; TheReadmeUsesTheSameFeatureNamesAndDrawings reads it
-    # to confirm the documented feature names and pillar drawings match the code. Both
-    # reference only public projects, so exporting them keeps the source snapshot
-    # self-contained for the public test suite instead of leaning on the private checkout.
-    $inputs = @('src', 'build', 'tests', 'assets', 'global.json', 'NuGet.config', 'UnphasedNina.slnx', 'README.md', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'docs/PLUGIN-VERIFICATION.md',
-        'tools/orrery',
-        'tools/saturn-views.json', 'tools/saturn-profile-v1.bin', 'tools/saturn-opal-2025.bin',
-        'tools/callisto-products.json', 'tools/ganymede-products.json', 'tools/europa-products.json',
-        'tools/titan-products.json', 'tools/2k_uranus.jpg', 'tools/2k_neptune.jpg',
-        'tools/atlas-bodies.json', 'tools/planner-palettes.json', 'tools/viewer-display-settings.json')
-    & git -C $Root archive --format=zip "--prefix=$Prefix/" "--output=$OutputPath" $Commit -- @inputs
-    if ($LASTEXITCODE) { throw 'Could not archive the committed plugin source.' }
+    # Two sibling source trees allow an offline source snapshot to use Development mode.
+    # Only committed content from the plugin revision and its exact Core pin is exported.
+    $core = Join-Path $Root '../unphased-core'
+    [xml]$pin = git -C $Root show "${Commit}:UnphasedCore.pin" | Out-String
+    if ($LASTEXITCODE) { throw 'Cannot read committed pin.' }
+    $sha = $pin.Project.PropertyGroup.UnphasedCoreCommit
+    if ($sha -notmatch '^[0-9a-f]{40}$') { throw 'Invalid Core revision.' }
+    $trees = @(
+        @{ Repo=$Root; Revision=$Commit; Name='unphased-nina-plugin' },
+        @{ Repo=$core; Revision=$sha; Name='unphased-core' }
+    )
+    $out = [IO.Compression.ZipFile]::Open($OutputPath, 'Create')
+    try {
+        foreach ($tree in $trees) {
+            $tmp = [IO.Path]::GetTempFileName()
+            try {
+                git -C $tree.Repo archive --format=zip "--output=$tmp" $tree.Revision
+                if ($LASTEXITCODE) { throw "Cannot export $($tree.Name)." }
+                $inputZip = [IO.Compression.ZipFile]::OpenRead($tmp)
+                try {
+                    foreach ($entry in $inputZip.Entries) {
+                        if (!$entry.Name) { continue }
+                        $copy = $out.CreateEntry("$Prefix/$($tree.Name)/$($entry.FullName)")
+                        $copy.LastWriteTime = $entry.LastWriteTime
+                        $source = $entry.Open()
+                        $target = $copy.Open()
+                        try { $source.CopyTo($target) } finally { $target.Dispose(); $source.Dispose() }
+                    }
+                } finally { $inputZip.Dispose() }
+            } finally { [IO.File]::Delete($tmp) }
+        }
+    } finally { $out.Dispose() }
 }

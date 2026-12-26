@@ -2,7 +2,7 @@
   <!-- Single-identity Unphased Core consumption mechanism (UPN-304.9; mechanism validated
        in UPN-304.6.2 and accepted by owner review 2026-12-25).
        UnphasedCoreMode=Development (default): direct ProjectReference to a Core source root
-         (default: this repository, where Core source lives until the repository split).
+         (default: sibling unphased-core).
        UnphasedCoreMode=Release: PackageReference from the local filesystem feed at the
          pinned version; the feed is automatically populated from pinned Core source by
          tools/Get-UnphasedCorePackage.ps1. Decision-4: local-feed-only distribution;
@@ -27,17 +27,34 @@
     <UnphasedCorePackageVersion Condition="'$(UnphasedCorePackageVersion)' == ''">0.0.0-local</UnphasedCorePackageVersion>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(UnphasedCoreMode)' == 'Development' AND '$(UnphasedCoreSourceRoot)' == ''">
+    <UnphasedCoreSourceRoot>$([MSBuild]::NormalizePath('$(_UnphasedCoreRepoRoot)', '../unphased-core'))</UnphasedCoreSourceRoot>
+  </PropertyGroup>
+  <!-- Post-split (UPN-304.8, ownership matrix §2.1/§4): Core source lives in the separate
+       Unphased Core repository. Release mode resolves the pinned Core checkout for local-feed
+       generation and build-time scene/map generation WITHOUT reusing the mutable Development
+       override property (the Release-mode rejection above still governs UnphasedCoreSourceRoot).
+       Default convention: sibling 'unphased-core' checkout; final workspace layout: UPN-304.11. -->
+  <PropertyGroup Condition="'$(UnphasedCoreMode)' == 'Release' AND '$(UnphasedCoreFeedSourceRoot)' == ''">
+    <UnphasedCoreFeedSourceRoot>$([MSBuild]::NormalizePath('$(_UnphasedCoreRepoRoot)', '../unphased-core'))</UnphasedCoreFeedSourceRoot>
+  </PropertyGroup>
+  <Target Name="UnphasedCoreVerifyFeedSourceRoot" BeforeTargets="Restore"
+          Condition="'$(UnphasedCoreMode)' == 'Release' AND !Exists('$(UnphasedCoreFeedSourceRoot)/src/UnphasedCore/UnphasedCore.csproj')">
+    <Error Text="Release mode requires the pinned Core source checkout for local-feed generation (UnphasedCoreFeedSourceRoot='$(UnphasedCoreFeedSourceRoot)'). Check out Unphased Core as the sibling 'unphased-core' directory, or set UnphasedCoreFeedSourceRoot explicitly." />
+  </Target>
+  <!-- The Core checkout used for build-time generation (shared maps, scene sources,
+       embedded resources) in BOTH modes; distinct from the mutable Development override. -->
+  <PropertyGroup Condition="'$(UnphasedCoreCheckoutRoot)' == ''">
+    <UnphasedCoreCheckoutRoot Condition="'$(UnphasedCoreSourceRoot)' != ''">$(UnphasedCoreSourceRoot)</UnphasedCoreCheckoutRoot>
+    <UnphasedCoreCheckoutRoot Condition="'$(UnphasedCoreCheckoutRoot)' == ''">$(UnphasedCoreFeedSourceRoot)</UnphasedCoreCheckoutRoot>
+  </PropertyGroup>
+
   <!-- Release mode rejects mutable development overrides (owner requirement). -->
   <Target Name="UnphasedCoreRejectMutableOverride" BeforeTargets="Restore;Build;Pack"
           Condition="'$(UnphasedCoreMode)' == 'Release' AND '$(UnphasedCoreSourceRoot)' != ''">
     <Error Text="Unphased Core release mode rejects mutable development overrides (UnphasedCoreSourceRoot='$(UnphasedCoreSourceRoot)'). Clear the override for release builds, or use UnphasedCoreMode=Development." />
   </Target>
 
-  <!-- Development mode: Core source root defaults to this repository (in-tree Core
-       until the repository split); override for a sibling Core checkout. -->
-  <PropertyGroup Condition="'$(UnphasedCoreMode)' == 'Development' AND '$(UnphasedCoreSourceRoot)' == ''">
-    <UnphasedCoreSourceRoot>$(_UnphasedCoreRepoRoot)</UnphasedCoreSourceRoot>
-  </PropertyGroup>
   <PropertyGroup Condition="'$(UnphasedCoreMode)' == 'Development'">
     <_UnphasedCoreCsproj>$([MSBuild]::NormalizePath('$(UnphasedCoreSourceRoot)', 'src/UnphasedCore/UnphasedCore.csproj'))</_UnphasedCoreCsproj>
   </PropertyGroup>
@@ -58,15 +75,16 @@
        generated from pinned Core source, refusing reuse of a cached package whose
        provenance commit differs from the current Core source (package-version reuse
        prevention). Idempotent: exits quickly when the feed is already coherent. -->
-  <Target Name="UnphasedCoreEnsureLocalPackage" BeforeTargets="Restore"
+  <Target Name="UnphasedCoreEnsureLocalPackage" BeforeTargets="Restore;PrepareForBuild"
           Condition="'$(UnphasedCoreMode)' == 'Release'">
-    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)../tools/Get-UnphasedCorePackage.ps1&quot; -Version &quot;$(UnphasedCorePackageVersion)&quot; -FeedDir &quot;$(UnphasedCoreFeed)&quot;" />
+    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)../tools/Get-UnphasedCorePackage.ps1&quot; -CoreSourceRoot &quot;$(UnphasedCoreFeedSourceRoot)&quot; -FeedDir &quot;$(UnphasedCoreFeed)&quot;" />
   </Target>
 
   <!-- Native renderer and shared scene source roots resolve in both modes
        (ported from the validated UPN-304.6.2 PoC). -->
   <PropertyGroup Condition="'$(UnphasedOrrerySourceRoot)' == ''">
     <UnphasedOrrerySourceRoot Condition="'$(UnphasedCoreSourceRoot)' != ''">$(UnphasedCoreSourceRoot)/src/UnphasedCore/Orrery</UnphasedOrrerySourceRoot>
+    <UnphasedOrrerySourceRoot Condition="'$(UnphasedOrrerySourceRoot)' == '' AND '$(UnphasedCoreFeedSourceRoot)' != ''">$(UnphasedCoreFeedSourceRoot)/src/UnphasedCore/Orrery</UnphasedOrrerySourceRoot>
     <UnphasedOrrerySourceRoot Condition="'$(UnphasedOrrerySourceRoot)' == ''">$(MSBuildThisFileDirectory)../src/UnphasedCore/Orrery</UnphasedOrrerySourceRoot>
   </PropertyGroup>
 
@@ -92,5 +110,8 @@
     </ItemGroup>
     <Error Condition="'$(UnphasedCoreAstronomyEngineVersion)' != '' AND '%(_UnphasedCoreAstronomyReferences.Version)' != '' AND '%(_UnphasedCoreAstronomyReferences.Version)' != '$(UnphasedCoreAstronomyEngineVersion)'"
            Text="Explicit CosineKitty.AstronomyEngine reference version '%(_UnphasedCoreAstronomyReferences.Version)' does not match the pinned Core alignment version '$(UnphasedCoreAstronomyEngineVersion)' (UnphasedCore.pin). Update both together through the coordinated Core dependency operation." />
+  </Target>
+  <Target Name="VerifyConsumedCore" AfterTargets="Build" Condition="'$(UnphasedCoreMode)' == 'Release' AND '$(MSBuildProjectName)' == 'UnphasedNina'">
+    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)Verify-CoreConsumption.ps1&quot; -RepositoryRoot &quot;$(MSBuildThisFileDirectory)..&quot; -AssemblyPath &quot;$(TargetDir)UnphasedCore.dll&quot;" />
   </Target>
 </Project>

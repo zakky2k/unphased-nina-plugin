@@ -581,8 +581,10 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() }) {
                 var dir = new DirectoryInfo(start);
                 for (int hop = 0; dir != null && hop < 10; hop++, dir = dir.Parent) {
-                    if (File.Exists(Path.Combine(dir.FullName, "UnphasedNina.slnx"))
-                        && File.Exists(Path.Combine(dir.FullName, "src", "UnphasedCore", "NightCalculator.cs"))) {
+                    // Post-split (UPN-304.8, ownership matrix §4): Unphased Core lives in its own
+                    // repository, so the plugin solution file alone identifies the plugin root; the
+                    // pre-split marker additionally required in-tree Core source.
+                    if (File.Exists(Path.Combine(dir.FullName, "UnphasedNina.slnx"))) {
                         return dir.FullName;
                     }
                 }

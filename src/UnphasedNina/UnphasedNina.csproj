@@ -1,6 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="../../build/Nina.props" />
   <Import Project="../../build/Plugin.props" />
+  <!-- Unphased Core consumption: single-identity mechanism (UPN-304.9).
+       Development (default): ProjectReference to the Core source root;
+       Release: PackageReference from the local feed at the pinned identity.
+       Imported before the Orrery items below: post-split (UPN-304.8) the scene
+       sources, shared-map inputs and generator resolve through the Core checkout
+       ($(UnphasedCoreCheckoutRoot)/$(UnphasedOrrerySourceRoot)), which the props
+       resolves in both modes. The explicit CosineKitty.AstronomyEngine reference
+       below is retained (direct consumption) and version-aligned by the mechanism. -->
+  <Import Project="../../build/UnphasedCore.props" />
   <PropertyGroup>
     <RootNamespace>Zakfo.Unphased</RootNamespace>
     <AssemblyName>UnphasedNina</AssemblyName>
@@ -9,19 +18,13 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../assets/atlas-menu/*.jpg" LogicalName="AtlasMenu.%(Filename)%(Extension)" />
-    <MapInput Include="../../tools/orrery/models.bin;../../src/UnphasedCore/Orrery/Scene/catalogue.json;../../assets/atlas/*.jpg;../../assets/plugin-orrery/*.jpg;../../assets/plugin-orrery/*.glb;../../tools/2k_*.jpg;../../build/Build-SharedMaps.ps1" />
-    <OrreryFile Include="../../tools/orrery/ASSETS.md;../../tools/orrery/THREE-LICENSE.txt;../../tools/orrery/earth-blue-marble.jpg;../../tools/orrery/glyphs.png;../../src/UnphasedCore/Orrery/Scene/saturn-ring-profile.js;../../src/UnphasedCore/Orrery/Scene/scene.js;../../tools/orrery/states.bin" />
+    <MapInput Include="$(UnphasedCoreCheckoutRoot)/tools/orrery/models.bin;$(UnphasedOrrerySourceRoot)/Scene/catalogue.json;$(UnphasedCoreCheckoutRoot)/assets/atlas/*.jpg;$(UnphasedCoreCheckoutRoot)/assets/plugin-orrery/*.jpg;$(UnphasedCoreCheckoutRoot)/assets/plugin-orrery/*.glb;$(UnphasedCoreCheckoutRoot)/tools/2k_*.jpg;$(UnphasedCoreCheckoutRoot)/build/Build-SharedMaps.ps1" />
+    <OrreryFile Include="$(UnphasedCoreCheckoutRoot)/tools/orrery/ASSETS.md;$(UnphasedCoreCheckoutRoot)/tools/orrery/THREE-LICENSE.txt;$(UnphasedCoreCheckoutRoot)/tools/orrery/earth-blue-marble.jpg;$(UnphasedCoreCheckoutRoot)/tools/orrery/glyphs.png;$(UnphasedOrrerySourceRoot)/Scene/saturn-ring-profile.js;$(UnphasedOrrerySourceRoot)/Scene/scene.js;$(UnphasedCoreCheckoutRoot)/tools/orrery/states.bin" />
     <OrreryFile Include="$(IntermediateOutputPath)shared-maps/models.bin;$(IntermediateOutputPath)shared-maps/catalogue.json" />
     <Content Include="@(OrreryFile)" Link="orrery/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="CosineKitty.AstronomyEngine" Version="2.1.19" />
     <PackageReference Include="NINA.Plugin" Version="$(NinaPackageVersion)" Condition="'$(NinaValidationDirectory)' == ''" />
   </ItemGroup>
-  <!-- Unphased Core consumption: single-identity mechanism (UPN-304.9).
-       Development (default): ProjectReference to the Core source root;
-       Release: PackageReference from the local feed at the pinned identity.
-       The explicit CosineKitty.AstronomyEngine reference above is retained
-       (direct consumption) and version-aligned by the mechanism's check. -->
-  <Import Project="../../build/UnphasedCore.props" />
   <ItemGroup>
     <InternalsVisibleTo Include="UnphasedNina.Tests" />
     <!-- The two glyph files are one sprite sheet stored as an RGB JPEG plus a zlib alpha plane; the
@@ -36,7 +39,7 @@
   </ItemGroup>
   <Target Name="BuildSharedMaps" BeforeTargets="PrepareForBuild" Inputs="@(MapInput)"
           Outputs="$(IntermediateOutputPath)shared-maps/models.bin;$(IntermediateOutputPath)shared-maps/catalogue.json">
-    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildProjectDirectory)/../../build/Build-SharedMaps.ps1&quot; -OutputDirectory &quot;$(IntermediateOutputPath)shared-maps&quot;" />
+    <Exec Command="pwsh -NoProfile -File &quot;$(UnphasedCoreCheckoutRoot)/build/Build-SharedMaps.ps1&quot; -OutputDirectory &quot;$(IntermediateOutputPath)shared-maps&quot;" />
   </Target>
   <Import Project="../../build/Nina.targets" />
   <Import Project="../../build/Plugin.targets" />

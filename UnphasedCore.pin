@@ -6,9 +6,9 @@
          except through the coordinated operation).
        UnphasedCoreAstronomyEngineVersion: supporting-dependency alignment version; direct
          consumers must match (build/UnphasedCore.props alignment check). -->
-  <PropertyGroup>
-    <UnphasedCoreVersion>1.0.0-local.1</UnphasedCoreVersion>
-    <UnphasedCoreCommit>147a50e7a5d00a6c487f62cf51656452fe01e14e</UnphasedCoreCommit>
+<PropertyGroup>
+    <UnphasedCoreVersion>1.0.0-local.4</UnphasedCoreVersion>
+    <UnphasedCoreCommit>23680ee808fdb66cf5bfbdac2f42811c8957fbab</UnphasedCoreCommit>
     <UnphasedCoreAstronomyEngineVersion>2.1.19</UnphasedCoreAstronomyEngineVersion>
   </PropertyGroup>
 </Project>

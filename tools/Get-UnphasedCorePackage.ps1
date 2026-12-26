@@ -26,7 +26,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
-if (-not $CoreSourceRoot) { $CoreSourceRoot = $repo }
+if (-not $CoreSourceRoot) { $CoreSourceRoot = Join-Path $repo '../unphased-core' }
 if (-not $FeedDir) { $FeedDir = Join-Path $repo '.unphased-feed' }
 $pinPath = Join-Path $repo 'UnphasedCore.pin'
 if (-not (Test-Path $pinPath)) { throw "Core identity pin not found: $pinPath" }
@@ -78,23 +78,10 @@ function Set-ReproduciblePackageTimestamps {
 
 $pin = Read-Pin
 if (-not $pin.Version) { throw 'UnphasedCore.pin declares no UnphasedCoreVersion.' }
-# Explicit coordinated update (-Version): the operator intentionally moves the identity to
-# the current checkout. Plain "ensure coherent" mode is governed by the pinned identity.
-$coordinatedUpdate = [bool]$Version
-# A coordinated identity move is an explicit -Version that CHANGES the declared version. The
-# build-invoked "ensure coherent" call (build/UnphasedCore.props passes the already-pinned
-# version) and plain mode are governed by the pinned identity and must not move it; only a real
-# version change re-anchors the identity (and the provenance source commit) to the checkout.
+# Only an explicit change of version can select a different revision.
 $identityMoved = [bool]($Version -and $Version -ne $pin.Version)
-if ($Version -and $Version -ne $pin.Version) {
-  # Coordinated selection/update: rewrite the pin version (single declaration point).
-  $raw = Get-Content $pinPath -Raw
-  $raw = $raw -replace '<UnphasedCoreVersion>[^<]*</UnphasedCoreVersion>', "<UnphasedCoreVersion>$Version</UnphasedCoreVersion>"
-  Set-Content $pinPath $raw -Encoding utf8 -NoNewline
-  $pin = Read-Pin
-  Write-Host "Pin updated: UnphasedCoreVersion=$($pin.Version)"
-}
-$version = $pin.Version
+$version = if ($identityMoved) { $Version } else { $pin.Version }
+if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$') { throw 'Invalid package version.' }
 
 # Current authoritative Core source identity.
 $sha = (git -C $CoreSourceRoot rev-parse HEAD).Trim().ToLowerInvariant()
@@ -119,61 +106,19 @@ $resources = @(
   'tools/titan-products.json', 'tools/callisto-products.json', 'tools/ganymede-products.json',
   'tools/europa-products.json', 'tools/atlas-bodies.json', 'tools/planner-palettes.json',
   'tools/viewer-display-settings.json')
+# Post-split (UPN-304.8): embedded resource inputs live in the Core checkout
+# (ownership matrix §2.1), not in the consuming plugin repository.
 $resourceRecords = foreach ($r in $resources) {
-  $p = Join-Path $repo $r
+  $p = Join-Path $CoreSourceRoot $r
   if (-not (Test-Path $p)) { throw "Missing resource input: $r" }
   [pscustomobject]@{ path = $r; sha256 = (Get-FileHash $p -Algorithm SHA256).Hash.ToLowerInvariant() }
 }
 
-if ((Test-Path $nupkg) -and -not $Regenerate) {
-  # Package-version reuse prevention: a cached package is reused only when the Core
-  # source CONTENT it was generated from is still identical. HEAD moving without
-  # touching Core source (pin updates, tooling fixes) does not invalidate it; any
-  # Core source or resource change does - bump UnphasedCoreVersion instead.
-  $tmp = Join-Path $env:TEMP ("corecheck-" + [guid]::NewGuid().ToString('N'))
-  New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-  try {
-    Copy-Item $nupkg "$tmp\p.zip"
-    Expand-Archive "$tmp\p.zip" "$tmp\pkg" -Force
-    $provPath = "$tmp\pkg\provenance\provenance.json"
-    if (-not (Test-Path $provPath)) { throw "Feed package $nupkg has no embedded provenance; remove it and regenerate." }
-    $prov = Get-Content $provPath -Raw | ConvertFrom-Json
-    $provCommit = $prov.coreCommit.ToLowerInvariant()
-    $corePathSpecs = @('src/UnphasedCore') + $resources
-    $changed = git -C $CoreSourceRoot diff --name-only $provCommit HEAD -- $corePathSpecs 2>$null
-    if ($LASTEXITCODE -ne 0 -or -not $changed) {
-      # Unresolvable provenance commit: treat as incompatible rather than trusting it.
-      if ($LASTEXITCODE -ne 0) {
-        throw "PACKAGE VERSION REUSE REJECTED: provenance commit $($provCommit) is not resolvable in the Core source; regenerate."
-      }
-      Write-Host "OK: Unphased.Core $version (generated from $provCommit) is still coherent - Core source content unchanged since generation."
-      exit 0
-    }
-    throw "PACKAGE VERSION REUSE REJECTED: Unphased.Core $version in the feed was generated from commit $provCommit, but Core source changed since (since-committed: $($changed -join ', ')). Bump UnphasedCoreVersion for a new identity; do not reuse cached artifacts for different source."
-  } finally { Remove-Item $tmp -Recurse -Force }
-}
-
-# Immutable identity guard (UPN-304.9 owner review section 2): in plain mode the declared
-# pinned Core identity governs generation - the current checkout must not silently diverge
-# from it. HEAD may move without touching Core source (content-identical generation stays
-# valid); Core source/resource divergence or uncommitted Core edits are rejected, because
-# the generated package's provenance would not match its content. Check out the pinned
-# commit, or run the coordinated -Version update to move the identity intentionally.
-# Development-mode (in-tree ProjectReference) consumption is unaffected by this guard.
-if (-not $coordinatedUpdate -and $pin.Commit) {
-  $guardSpecs = @('src/UnphasedCore') + $resources
-  $diverged = git -C $CoreSourceRoot diff --name-only $pin.Commit HEAD -- $guardSpecs 2>$null
-  if ($LASTEXITCODE -ne 0) {
-    throw "Pinned Core commit $($pin.Commit) is not resolvable in the Core source; regenerate or re-pin through the coordinated operation."
-  }
-  if ($diverged) {
-    throw "RELEASE GENERATION REJECTED (immutable Core identity): the pinned Core commit $($pin.Commit) and current HEAD diverge in Core source or resources ($($diverged -join ', ')). The declared immutable dependency identity governs release preparation, not the current development checkout HEAD. Check out the pinned commit, or run the coordinated operation with -Version to move the identity intentionally."
-  }
-  $dirty = git -C $CoreSourceRoot status --porcelain -- $guardSpecs
-  if ($dirty) {
-    throw "RELEASE GENERATION REJECTED: Core source has uncommitted changes; the generated package's provenance commit would not match its content. Commit the Core changes (and bump UnphasedCoreVersion if the identity moves) or clean the working tree first."
-  }
-}
+# Enforce the pin on both generated and cached packages, including build calls.
+if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[a-f0-9]{40}$') { throw 'Cannot resolve Core HEAD.' }
+if (!$identityMoved -and $sha -ne $pin.Commit) { throw 'Core HEAD differs from the exact pinned commit.' }
+$dirty = git -C $CoreSourceRoot status --porcelain --untracked-files=all
+if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Core source has uncommitted changes or cannot be inspected.' }
 
 # Generate: write provenance, then pack (exclusive lock guards parallel restores).
 # Provenance records the DECLARED Core source identity so the generated package is reproducible
@@ -205,12 +150,14 @@ for ($i = 0; $i -lt 60; $i++) {
 }
 if (-not $lock) { throw "Could not acquire feed generation lock: $lockPath" }
 try {
-  # Re-check after acquiring the lock (a parallel consumer may have generated meanwhile).
-  # -Regenerate forces the verified generation path, so it always repacks rather than
-  # reusing a package a parallel operation produced (UPN-310 modified Option B).
-  if ((Test-Path $nupkg) -and -not $Regenerate) {
-    Write-Host "OK: Unphased.Core $version generated by a parallel operation; skipping."
-    exit 0
+  # Validate even when another restore won the generation lock.
+  if (Test-Path $nupkg) {
+    if ($identityMoved) { throw 'Select a fresh version for a new identity.' }
+    if (!$Regenerate) {
+      & pwsh -NoProfile -File "$PSScriptRoot/Validate-UnphasedCore.ps1" -CoreSourceRoot $CoreSourceRoot -FeedDir $FeedDir
+      if ($LASTEXITCODE) { throw 'Invalid cached Core package.' }
+      exit 0
+    }
   }
   Set-Content $provOut $provJson -Encoding utf8
   dotnet pack $coreCsproj -c Release "-p:UnphasedCorePackageVersion=$version" -o $FeedDir
@@ -225,6 +172,7 @@ try {
   # pin to HEAD here would silently re-anchor the declared identity and break reproducibility.
   if ($identityMoved) {
     $raw = Get-Content $pinPath -Raw
+    $raw = $raw -replace '<UnphasedCoreVersion>[^<]*</UnphasedCoreVersion>', "<UnphasedCoreVersion>$version</UnphasedCoreVersion>"
     $raw = $raw -replace '<UnphasedCoreCommit>[^<]*</UnphasedCoreCommit>', "<UnphasedCoreCommit>$sha</UnphasedCoreCommit>"
     Set-Content $pinPath $raw -Encoding utf8 -NoNewline
   }

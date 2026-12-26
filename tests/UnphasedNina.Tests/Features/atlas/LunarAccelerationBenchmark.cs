@@ -116,7 +116,7 @@ public sealed class LunarAccelerationBenchmark : LunarBenchmarkFixture {
     [TestCase(0x8086U, Explicit = true)]
     public void BenchmarkPhotoShaderRendersOnSelectedHardware(uint vendor) {
         Assert.That(AppContext.TryGetSwitch("Unphased.Benchmark.AllowIntegratedGpu", out var enabled) && enabled,
-            Is.True, "Run this probe with the standalone BenchmarkHost.");
+            Is.True, "Run this probe with a benchmark host enabling integrated GPU probes.");
         RenderPhotoShaderOnSelectedHardware(vendor, true);
     }
 

@@ -37,6 +37,9 @@ $notesName = "$basename-notes.md"
 $metadata = @("-p:Version=$($settings.Version)", "-p:SourceRevisionId=$sourceCommit", "-p:EnableSourceLink=false",
     "-p:RepositoryUrl=$($settings.Homepage)", "-p:PluginHomepage=$($settings.Homepage)",
     "-p:PluginChangelogUrl=$($settings.DownloadBase)/$notesName", "-p:PluginFeaturedImageUrl=$($settings.FeaturedImage)")
+$previousMode = $env:UnphasedCoreMode
+try {
+$env:UnphasedCoreMode = 'Release'
 Invoke-Dotnet @('restore', $solution)
 Invoke-Dotnet (@('build', $solution, '-c', 'Release', '--no-restore') + $metadata)
 Invoke-Dotnet @('test', $solution, '-c', 'Release', '--no-build', '--no-restore')
@@ -53,3 +56,5 @@ $output = Join-Path $root 'artifacts/release'
 Export-ReleaseSource -Root $root -Commit $sourceCommit -Prefix $sourceName -OutputPath (Join-Path $output "$sourceName.zip")
 & "$PSScriptRoot/Verify-ReleaseArtifacts.ps1" -Directory $output -Tag $Tag -Repository $Repository -AssemblyName $assemblyName -SourceCommit $sourceCommit -Channel $Channel -DownloadBase $DownloadBase
 Write-Host "Validated release $Tag ($Channel). Assets: $output"
+
+} finally { $env:UnphasedCoreMode = $previousMode }

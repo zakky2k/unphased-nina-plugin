@@ -28,7 +28,7 @@
   <Target Name="StagePlugin" DependsOnTargets="Build">
     <Error Condition="'$(NinaValidationDirectory)' != ''" Text="Nightly validation builds are for testing only. Omit NinaValidationDirectory to stage the standard plugin." />
     <MakeDir Directories="$(PluginArtifactDirectory)" />
-    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)Build-NativeOrrery.ps1&quot; -Output &quot;$(PluginArtifactDirectory)/native-orrery&quot;" />
+    <Exec Command="pwsh -NoProfile -File &quot;$(UnphasedCoreCheckoutRoot)/build/Build-NativeOrrery.ps1&quot; -Output &quot;$(PluginArtifactDirectory)/native-orrery&quot;" />
     <ReadLinesFromFile File="$(PluginArtifactDirectory)/native-orrery/files.txt">
       <Output TaskParameter="Lines" ItemName="NativeOrreryFile" />
     </ReadLinesFromFile>
@@ -36,13 +36,10 @@
     <WriteLinesToFile File="$(PluginArtifactDirectory)/package-files.txt" Lines="@(NativeOrreryFile)" Overwrite="false" Encoding="UTF-8" />
     <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)Stage-Plugin.ps1&quot; -FileList &quot;$(PluginArtifactDirectory)/package-files.txt&quot; -Destination &quot;$(PluginStageDirectory)&quot;" />
   </Target>
-  <Target Name="DeployPlugin" DependsOnTargets="StagePlugin">
-    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)Deploy-Plugin.ps1&quot; -Stage &quot;$(PluginStageDirectory)&quot; -AssemblyName &quot;$(TargetFileName)&quot; -Destination &quot;$(PluginDeployDirectory)&quot; -NinaExe &quot;$(NinaExecutable)&quot;" />
-  </Target>
   <Target Name="RequireReleaseConfiguration">
     <Error Condition="'$(Configuration)' != 'Release'" Text="PackagePlugin requires Configuration=Release." />
   </Target>
   <Target Name="PackagePlugin" DependsOnTargets="RequireReleaseConfiguration;StagePlugin">
-    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)Package-Plugin.ps1&quot; -Stage &quot;$(PluginStageDirectory)&quot; -AssemblyName &quot;$(TargetFileName)&quot; -OutputDirectory &quot;$(PluginArtifactDirectory)/release&quot; -InstallerUrl &quot;$(PluginInstallerUrl)&quot; -Channel &quot;$(PluginChannel)&quot; -AtlasCacheSetPath &quot;$(AtlasCacheSetPath)&quot; -SourceSnapshotUrl &quot;$(PluginSourceSnapshotUrl)&quot; -MarsCacheZipPath &quot;$(MarsCacheZipPath)&quot;" />
+    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)Package-Plugin.ps1&quot; -CoreSourceRoot &quot;$(UnphasedCoreCheckoutRoot)&quot; -Stage &quot;$(PluginStageDirectory)&quot; -AssemblyName &quot;$(TargetFileName)&quot; -OutputDirectory &quot;$(PluginArtifactDirectory)/release&quot; -InstallerUrl &quot;$(PluginInstallerUrl)&quot; -Channel &quot;$(PluginChannel)&quot; -AtlasCacheSetPath &quot;$(AtlasCacheSetPath)&quot; -SourceSnapshotUrl &quot;$(PluginSourceSnapshotUrl)&quot; -MarsCacheZipPath &quot;$(MarsCacheZipPath)&quot;" />
   </Target>
 </Project>
