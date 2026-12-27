@@ -223,7 +223,9 @@ edge from **1′ to 5°**. Elongated targets can trigger early.
 
 Use Windows, the .NET 10 SDK specified in [`global.json`](global.json) and the .NET 8
 Windows Desktop Runtime. Install PowerShell 7 for map generation. Python and
-Pillow are needed only to regenerate glyphs. For Git builds clone [Core](https://github.com/zakky2k/unphased-core)
+Pillow are needed only to regenerate glyphs. For packaging, follow the
+[release checkout instructions](docs/RELEASING.md#build-and-verify) before
+cloning. For development clone [Core](https://github.com/zakky2k/unphased-core)
 into `../unphased-core`. In a fresh pair, select the matching revision from
 the plugin directory with PowerShell.
 

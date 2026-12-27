@@ -5,21 +5,48 @@ lifecycle and procedure.
 
 ## Build and verify
 
-Start from clean Git checkouts of the plugin and its pinned sibling Core.
-Verify both revisions and use a fresh package cache. The paired source
-archive contains both trees. Follow [the workflow prerequisites](../CONTRIBUTING.md#read-a-github-actions-run)
-before any hosted run. Confirm the intended distribution destination with
-the maintainer before publishing. The historical default is independent
-of the source repository.
+Use Windows x64, PowerShell 7, Git, the [build requirements](../README.md#build-from-source)
+and Python 3 with pip. Core downloads and verifies the pinned Zig and wgpu
+wheels. For offline native inputs, set `ATLAS_ORRERY_WHEELS` to a directory
+containing the exact wheels listed in Core’s `build/Build-NativeOrrery.ps1`.
 
-Use the [build requirements](../README.md#build-from-source)
-and run [`Build-Release.ps1`](../build/Build-Release.ps1) in PowerShell 7 from the repository root.
-Update the plugin version in [Plugin.props](../build/Plugin.props) before committing.
+Use fresh sibling clones with canonical GitHub origins. Preserve Git source
+bytes so debugger checksums match the files retrieved through SourceLink.
+A clean Git status alone allows newline conversion. Start from an empty
+directory and set `$reviewedPluginCommit` to the reviewed full commit ID.
+The [plugin version](../build/Plugin.props) must already be committed.
 
 ```powershell
-./build/Build-Release.ps1 -Tag v1.11.0.0 -Channel Beta `
-    -AtlasCacheSetPath $verifiedMediumMoonDirectory -MarsCacheZipPath $verifiedVikingZip
+git clone -c core.autocrlf=false https://github.com/zakky2k/unphased-core.git
+git clone -c core.autocrlf=false https://github.com/zakky2k/unphased-nina-plugin.git
+Set-Location unphased-nina-plugin
+git switch --detach $reviewedPluginCommit
+$pin = [xml](Get-Content -Raw UnphasedCore.pin)
+git -C ../unphased-core switch --detach $pin.Project.PropertyGroup.UnphasedCoreCommit
 ```
+
+Stop on any failed command. Use a fresh shell, checkout pair and package
+directory for each channel. Both channels write the same filenames.
+The dependency check regenerates Core, verifies the third-party lock
+and checks the consumed assembly. The release build verifies both the
+consumed and packaged Core DLLs and the plugin symbol mapping.
+
+```powershell
+$env:NUGET_PACKAGES = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+pwsh -NoProfile -File build/Qualify-ReleaseDependencies.ps1
+if ($LASTEXITCODE) { throw 'Dependency qualification failed.' }
+$version = ([xml](Get-Content -Raw build/Plugin.props)).SelectSingleNode('//Version').InnerText
+pwsh -NoProfile -File build/Build-Release.ps1 -Tag "v$version" -Channel Beta
+```
+
+For stable packaging use `-Channel Release`. The stable manifest omits
+`Channel`. The base packages require no external cache. Optional cache
+bundles require a trusted validation script supplied through
+`UNPHASED_CACHE_HELPER` for both packaging and verification. Omit
+`-AtlasCacheSetPath` and `-MarsCacheZipPath` for independent base builds.
+Follow the [workflow prerequisites](../CONTRIBUTING.md#read-a-github-actions-run)
+before any hosted run. Confirm the distribution destination and verify
+public access to the matching sources before publication.
 
 `-Tag` takes the four-part release version with a leading `v`. Use `-Channel Beta` for
 the opt-in beta channel. The distribution destination defaults to the
@@ -41,11 +68,15 @@ The script runs the Release build and tests, then writes the ZIP and manifest to
 
 It validates the manifest against the vendored N.I.N.A. schema and verifies the
 installer checksum, its versioned URLs, the existing plugin GUID, the bundled
-MPL-2.0 licence, and the DLL source revision. It compares the source ZIP with a
+MPL-2.0 licence, and the DLL source revision. It compares the source ZIP with
 fresh exports of the plugin commit and pinned Core commit. The installer includes
 `SOURCE.txt`, which identifies the matching public source asset. The snapshot
-includes the plugin source, build inputs and applicable licence notices. Build it on Windows
-with `dotnet build src/UnphasedNina/UnphasedNina.csproj -c Release`.
+includes the plugin source, build inputs and applicable licence notices.
+Extract both sibling directories under a fresh folder. From the extracted
+`unphased-nina-plugin` directory run `dotnet build UnphasedNina.slnx -c Release`
+and `dotnet test UnphasedNina.slnx -c Release --no-build`.
+The archive supports building without Git. Release packaging requires
+Git checkouts for revision and symbol provenance.
 
 Before publishing, complete the GitHub Actions review.
 The compressed base plugin retains its 12,612,634 byte limit. The native

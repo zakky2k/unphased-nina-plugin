@@ -23,6 +23,13 @@ $sourcePath = Join-Path $Directory "$sourceName.zip"
 $json = Get-Content -LiteralPath $manifestPath -Raw
 if (!(Test-Json -Json $json -SchemaFile "$PSScriptRoot/vendor/manifest.schema.json")) { throw 'Invalid manifest.' }
 $manifest = $json | ConvertFrom-Json
+# The vendored manifest writer emits Channel only for beta releases.
+$channelField = $manifest.PSObject.Properties['Channel']
+if ($Channel -eq 'Beta') {
+    if (!$channelField -or $channelField.Value -cne 'Beta') { throw 'Expected a Beta manifest.' }
+} elseif ($channelField) {
+    throw 'Stable release manifests must omit Channel.'
+}
 $version = "$($manifest.Version.Major).$($manifest.Version.Minor).$($manifest.Version.Patch).$($manifest.Version.Build)"
 if ($version -ne $settings.Version) { throw 'Manifest version differs from tag.' }
 $expectedUrl = "$($settings.DownloadBase)/$archiveName"
@@ -31,7 +38,7 @@ if ($manifest.Repository -ne $settings.Homepage -or $manifest.Homepage -ne $sett
     $manifest.ChangelogURL -ne "$($settings.DownloadBase)/$AssemblyName.$($settings.Version)-notes.md" -or
     $manifest.Descriptions.FeaturedImageURL -ne $settings.FeaturedImage -or
     $manifest.Identifier -ne '09572065-E196-4DBA-B954-48F84B351DD1' -or
-    $manifest.Channel -ne $Channel -or $manifest.License -ne 'MPL-2.0') { throw 'Unexpected release metadata.' }
+    $manifest.License -ne 'MPL-2.0') { throw 'Unexpected release metadata.' }
 if ($manifest.Name -eq 'My NINA Plugin' -or $manifest.Author -eq 'Plugin Author') { throw 'Set your plugin display name and author in Plugin.props before releasing.' }
 if ($manifest.Installer.URL -ne $expectedUrl -or $manifest.Installer.Type -ne 'ARCHIVE' -or $manifest.Installer.ChecksumType -ne 'SHA256') { throw 'Unexpected installer metadata.' }
 if ((Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash -ne $manifest.Installer.Checksum) { throw 'Archive checksum differs from manifest.' }
