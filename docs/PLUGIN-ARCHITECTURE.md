@@ -77,7 +77,7 @@ host calls and emits drawing commands that the surface renders.
 
 Core builds `Unphased.Orrery.dll` from `src/UnphasedCore/Orrery/Renderer/OrreryNative.csproj`.
 Its explicit source list includes `ISurface`, `NativeSurface` and `WebGpu`.
-The production build defines `NATIVE_ONLY`, `PLUGIN_DOCK` and `D2`.
+The production build defines `NATIVE_ONLY`, `PLUGIN_DOCK` and `WEBGPU`.
 The renderer hosts V8, composes frames with SkiaSharp and presents them to WPF.
 
 ### Isolated assembly loading
@@ -93,12 +93,12 @@ plugin and the host.
 ### WebGPU bridge and backend selection
 
 Core’s `src/UnphasedCore/Orrery/Renderer/Native` carries the native acceleration layer: `bridge.c` compiles
-to the `atlas_d2.dll` bridge, `WebGpu.cs` (a partial `Gpu` class) invokes it
-through P/Invoke (`openD2`, `uploadD2`, `meshD2`, `beginD2`, `drawD2`,
-`readD2`), and the `globe.wgsl`/`ship.wgsl` shaders run through
+to the `atlas_gpu.dll` bridge, `WebGpu.cs` (a partial `Gpu` class) invokes it
+through P/Invoke (`openGpu`, `uploadGpu`, `meshGpu`, `beginGpu`, `drawGpu`,
+`readGpu`), and the `globe.wgsl`/`ship.wgsl` shaders run through
 `wgpu_native-release.dll`. `WebGpu.Register` exposes the bridge to the
-shared scene's V8 engine. GPU backend selection (Vulkan first, Direct3D 12
-explicit, a low-power flag) is independent of shared-scene execution: the
+shared scene's V8 engine. The native renderer requests Vulkan and honours the low-power
+preference independently of shared-scene execution: the
 scene always runs in V8, and the GPU layer is an optional acceleration
 around it. When acceleration is unavailable the Skia CPU composition path
 carries the frame; the same fallback principle as the atlas dock applies —
@@ -109,9 +109,9 @@ a successful CPU fallback is not GPU qualification.
 Authoritative shared source is the scene (`scene.js` and
 `saturn-ring-profile.js`), the renderer and bridge implementations (the
 Core renderer sources compiled into `Unphased.Orrery.dll` and
-`atlas_d2.dll`), `UnphasedCore`, the shared resource inputs and their
+`atlas_gpu.dll`), `UnphasedCore`, the shared resource inputs and their
 generation tooling. Compiled assemblies, native binaries and composed
-resource files (`models.bin`, `catalogue.json`, `atlas_d2.dll`,
+resource files (`models.bin`, `catalogue.json`, `atlas_gpu.dll`,
 `wgpu_native-release.dll`) are derived artifacts: they are regenerated
 from that authoritative source by the documented build tooling and are
 never independently owned implementations. The plugin-specific

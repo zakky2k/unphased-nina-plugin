@@ -39,7 +39,7 @@ carries the plugin architecture overview.
   Unphased.Orrery.dll through ClearScript/V8; the plugin reaches it only
   through DockRuntime's isolated AssemblyLoadContext. The production GPU
   bridge lives in `unphased-core` under `src/UnphasedCore/Orrery/Renderer/Native`.
-  Core's `tools/OrreryD2` contains verification tools. The plugin selects GPU
+  Core's `tools/OrreryVerification` contains verification tools. The plugin selects GPU
   acceleration independently of scene execution and falls back to the CPU.
   WebView2 is outside production code. See the native orrery section of the plugin architecture
   document.

@@ -32,7 +32,7 @@ Unphased Nights provides its own dock in N.I.N.A.'s Imaging tab. Night Planner c
 
 ## Native Orrery candidate checks
 
-[Stage the matching installer and manifest](RELEASING.md#verify-the-candidate-in-nina). Confirm the revision in the product version of `UnphasedNina.dll`. Expect `renderer/Unphased.Orrery.dll`, `renderer/atlas_d2.dll`, `renderer/wgpu_native-release.dll` and both WGSL files. Reject an overlay with the old WebView2 loader, bindings or `orrery/viewport.html`. Check the plugin folder separately from the host's own files.
+[Stage the matching installer and manifest](RELEASING.md#verify-the-candidate-in-nina). Confirm the revision in the product version of `UnphasedNina.dll`. Expect `renderer/Unphased.Orrery.dll`, `renderer/atlas_gpu.dll`, `renderer/wgpu_native-release.dll` and both WGSL files. Reject an overlay with the old WebView2 loader, bindings or `orrery/viewport.html`. Check the plugin folder separately from the host's own files.
 
 On the approved test installation, open Imaging and select Orrery without touching the camera or resizing. Check a visible overview, 48 destinations, site and horizon, preset shadows, all three spacecraft families, palette changes and a return from Planner with the previous time and camera paused. Test narrow and wide layouts, View from Earth and Switch to Atlas. Check offline reopen, background idle, unloading, coexisting plugins, software fallback at startup and upgrade or rollback with older WebView2 files present. Record the observed backend and check for outbound attempts independently of visible rendering.
 
@@ -71,7 +71,7 @@ The desktop ran at its local console with N.I.N.A. open. The MeLE ran in a Remot
 
 ### 1.11.0.0 native Orrery review
 
-The staged plugin uses the native D2 renderer. The 1.10 checks below describe the previous embedded viewport. After the loader and mock-profile checks, the owner authorised a clean installation in disconnected Windows Sandbox guests. N.I.N.A. 3.3.0.1074 passed 12 dock opens across Vulkan, explicit DX12 and genuine software fallback. The host attempted its manifest and artwork requests before the dock opened. Both failed offline. The artwork request is tracked separately. The installed-host comparison then passed 176 timed opens and verified file restoration on two PCs with other plugins present. A separate WPF check exercised wheel and keyboard input, drag through the adapter and layout scaling up to 200% on one monitor.
+The staged plugin uses the native WebGPU renderer. The 1.10 checks below describe the previous embedded viewport. After the loader and mock-profile checks, the owner authorised a clean installation in disconnected Windows Sandbox guests. N.I.N.A. 3.3.0.1074 passed 12 dock opens across Vulkan, explicit DX12 and genuine software fallback. The host attempted its manifest and artwork requests before the dock opened. Both failed offline. The artwork request is tracked separately. The installed-host comparison then passed 176 timed opens and verified file restoration on two PCs with other plugins present. A separate WPF check exercised wheel and keyboard input, drag through the adapter and layout scaling up to 200% on one monitor.
 
 #### Beta candidate checks
 

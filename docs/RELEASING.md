@@ -190,7 +190,7 @@ compatibility or distribution rights.
   `SOURCE.txt`, asset credits, third-party notices and every referenced
   licence text. Confirm `orrery/ASSETS.md` resolves to
   `orrery/THREE-LICENSE.txt`. Check both `THIRD-PARTY-NOTICES.txt` and
-  `renderer/NOTICES.txt` for `atlas_d2.dll`, Newtonsoft.Json and the rest of
+  `renderer/NOTICES.txt` for `atlas_gpu.dll`, Newtonsoft.Json and the rest of
   the shipped renderer stack. Reconcile native binaries, scripts, fonts and
   imagery with their sources and redistribution permissions.
 - **Size and runtime changes.** Compare compressed sizes with the previous

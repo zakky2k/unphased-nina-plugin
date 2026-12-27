@@ -47,7 +47,7 @@ MPL-2.0.
 
 Native renderer (Orrery) components — bundled in renderer/
 -----------------------------------------------------------
-The native Orrery renderer and its bridge ship with the plugin. Their own source — atlas_d2.dll
+The native Orrery renderer and its bridge ship with the plugin. Their own source — atlas_gpu.dll
 built from src/UnphasedCore/Orrery/Renderer/Native/bridge.c, and Unphased.Orrery.dll built from the
 self-contained renderer project at src/UnphasedCore/Orrery/Renderer together with the shared scene
 sources at src/UnphasedCore/Orrery/Scene — is Unphased Nights code under the project's MPL-2.0

@@ -82,6 +82,15 @@ static class DockCheck {
                         if((await State()).GetProperty("focus").GetString()!="Saturn") throw new InvalidDataException("First state");
                         int first = Visible();
                         long firstMs = timer.ElapsedMilliseconds;
+                        if (args.Contains("--scene-regression") || args.Contains("--require-bridge")) {
+                            var expected = Path.Combine(AppContext.BaseDirectory, "renderer", "atlas_gpu.dll");
+                            using var process = Process.GetCurrentProcess();
+                            var bridge = process.Modules.Cast<ProcessModule>().Single(module =>
+                                string.Equals(module.ModuleName, "atlas_gpu.dll", StringComparison.OrdinalIgnoreCase));
+                            if (!string.Equals(bridge.FileName, expected, StringComparison.OrdinalIgnoreCase))
+                                throw new InvalidDataException($"Unexpected GPU bridge location {bridge.FileName}");
+                            Console.WriteLine($"Loaded {bridge.FileName}");
+                        }
                         window.Width=740;
                         window.Height=520;
                         await Task.Delay(150);
