@@ -7,40 +7,88 @@ links describe the releases named there.
 
 ## Package
 
-Check the [release procedure](RELEASING.md) against the selected ZIP.
+Check the [release procedure](RELEASING.md#review-the-package) against the selected ZIP.
 Confirm that the target framework is .NET 8 and that the assembly and
 manifest agree on the minimum N.I.N.A. version (3.2.0.9001). Verify the
 installer checksum against the manifest and the source notice against the
 versioned source snapshot.
 
-Compare every archived file with the staged inventory. Check the plugin,
-native renderer, private dependencies, symbols and licence notices. The
-host supplies N.I.N.A. assemblies. Optional Atlas image sets are separate
+Check the plugin, native renderer, private dependencies, symbols and
+licence notices. The host supplies N.I.N.A. assemblies. Optional Atlas image sets are separate
 downloads. See [third-party notices](../THIRD-PARTY-NOTICES.txt) for data
 credits and licences. Check installation without those sets before testing imports.
 
-Test the same installer on the current N.I.N.A. stable release, Beta
-(including an RC offered on that channel) and nightly. Also cover the
-declared minimum and any additional regression versions if different.
-For each build, record the executable version, installer SHA-256, rendering
-backend and outcome. Check the release notes against those results before
-publication. Earlier results apply only to the builds identified below.
+## Installed host qualification
+
+Use the [candidate installation procedure](RELEASING.md#verify-the-candidate-in-nina)
+to stage the matching ZIP and manifest. Check the product revision of
+`UnphasedNina.dll` and compare every staged file with the ZIP. Staging
+alone cannot verify the installed host. Use authorised test installations,
+isolated profiles and disconnected equipment. Preserve settings, the layout
+and the previous plugin before installing.
+
+- Test the **same installer SHA-256** on the exact `MinimumApplicationVersion`
+  in the manifest, current stable, Beta (including an offered RC), nightly
+  and additional regression hosts listed in the notes. One run covers matching
+  versions. A newer nightly cannot qualify the minimum.
+- Verify discovery and compare all installed files with the ZIP. Reject stale
+  files. Record the executable version, installer and installed file hashes,
+  loaded module paths, actual backend, logs and results for each build.
+- On a fresh profile, start with the [Orrery first-frame check](#native-orrery-candidate-checks)
+  before changing the layout. Then use the [central Imaging dock](#imaging-dock-setup-for-a-fresh-profile)
+  for Planner dates, navigation and [Atlas redraw and cache checks](#atlas-header-and-cache-import).
+- Confirm clean shutdown, restored state, unchanged file hashes after restart
+  and recovery of the previous installation. Include upgrade and rollback
+  from an installation containing the older WebView2 files.
+- Compare results with the release notes. Repeat qualification for any rebuilt
+  installer, including changes to embedded catalogue text. For major releases
+  retain inputs, digests and raw timings. Compare with previous runs and a
+  second machine where available. Keep checks reproducible with public tooling.
 
 ## Host behaviour
 
 Unphased Nights provides its own dock in N.I.N.A.'s Imaging tab. Night Planner can compare observing windows and multiple altitude curves, including a target selected in the Framing Assistant. Lunar Atlas draws a time-dependent, observer-specific Moon globe from local data. The plugin reads the active profile and framing target. Equipment and sequence operations remain with N.I.N.A.
 
+## Imaging dock setup for a fresh profile
+
+1. Open **Imaging** and show **Unphased Nights**. A fresh profile can place the plugin in a narrow side dock. Complete any [first-frame checks](#native-orrery-candidate-checks) in that layout before continuing.
+2. Drag the **Unphased Nights** title bar over the main central **Image** pane. Drop it on the **centre** docking target. Confirm **Unphased Nights** and **Image** appear as tabs in the same pane. If the plugin floats or opens beside **Image**, drag it onto the centre target again.
+3. Select **Unphased Nights**, maximise the N.I.N.A. window and drag the surrounding pane dividers outwards to give the viewport as much space as possible within **Imaging**. Use this layout for normal testing and screenshots.
+4. Switch to **Image** and back to **Unphased Nights**. Confirm the view renders in the expanded pane. Record the original narrow and expanded results separately when testing both layouts.
+
 ## Native Orrery candidate checks
 
-[Stage the matching installer and manifest](RELEASING.md#verify-the-candidate-in-nina). Confirm the revision in the product version of `UnphasedNina.dll`. Expect `renderer/Unphased.Orrery.dll`, `renderer/atlas_gpu.dll`, `renderer/wgpu_native-release.dll` and both WGSL files. Reject an overlay with the old WebView2 loader, bindings or `orrery/viewport.html`. Check the plugin folder separately from the host's own files.
+Check the plugin folder separately from the host files. Expect
+`renderer/Unphased.Orrery.dll`, `renderer/atlas_gpu.dll`,
+`renderer/wgpu_native-release.dll` and both WGSL files. Reject the old
+WebView2 loader, bindings or `orrery/viewport.html`.
 
-On the approved test installation, open Imaging and select Orrery without touching the camera or resizing. Check a visible overview, 48 destinations, site and horizon, preset shadows, all three spacecraft families, palette changes and a return from Planner with the previous time and camera paused. Test narrow and wide layouts, View from Earth and Switch to Atlas. Check offline reopen, background idle, unloading, coexisting plugins, software fallback at startup and upgrade or rollback with older WebView2 files present. Record the observed backend and check for outbound attempts independently of visible rendering.
+1. **First frame.** In an offline disposable guest, keep the initial 800 × 600
+   window and default dock unchanged. In **Imaging**, select **Orrery** from
+   **Night Planner**. Capture the overview before resizing, redocking or
+   moving the camera. A timestamp or a ready indicator alone does not count.
+2. **Compact controls.** Check the timestamp, reach the readout with Tab,
+   open it with Enter and dismiss it with Escape. Check long text and the
+   optional Atlas action at maximum zoom. Verify the scene stays visible.
+3. **Expanded view.** Follow the [fresh-profile setup](#imaging-dock-setup-for-a-fresh-profile).
+   Check all 48 destinations, site and horizon, shadow presets, the three
+   spacecraft families, palettes, View from Earth and Switch to Atlas.
+   Verify the selected time transfers to Atlas. Return to the original
+   narrow width and change focus to rule out a stale image.
+4. **Lifecycle.** Exercise playback, background idle, unloading, offline
+   reopening and coexistence with other plugins. Return from Planner and
+   check that the previous camera and time are restored with playback paused.
+5. **Backends.** Repeat the startup and layout checks with the guest vGPU
+   disabled to exercise adapter absence. Confirm the actual GPU and software
+   paths from logs. Record host version, layout, backend and outbound attempts
+   separately from staged tests. Visible rendering alone cannot establish
+   that no network requests were attempted.
 
 ## Atlas header and cache import
 
 In the Imaging dock, select the Atlas title beside Night Planner to return to the last body. Use the arrow beside it from either view to select a body or **Import…**. The check marks the current body. The second line shows its cache name or **No cache installed**. Both basic globes remain available without imagery.
 
-For verification, use a test profile with disposable cache installations. Check the following in a narrow and a wide dock.
+Use a test profile with disposable cache installations. Check the following in the narrow dock and the [expanded central pane](#imaging-dock-setup-for-a-fresh-profile). Confirm the Atlas redraws after switching bodies and resizing.
 
 1. Navigate to the title and arrow with Tab. Open the menu with Enter, select a body with the arrow keys and Enter, then reopen and dismiss with Escape. Check zoom and camera restoration across rapid switches.
 2. Import a ZIP for the other body. Cancel first and verify the current body and both installations are unchanged. Confirm the second time and check that Atlas switches only after success. Repeat in the reverse direction and verify both labels.
@@ -88,7 +136,7 @@ The staged plugin uses the native WebGPU renderer. The 1.10 checks below describ
 
 The 1.11.0.0 Beta ZIP from `4677697` passed on two Windows x64 hosts running N.I.N.A. nightly 3.3.0.1074. Both installations matched all 47 package files, opened 14 Atlas workspaces and passed restart and rollback checks. The disconnected Windows Sandbox run covered first frame, camera and time restoration, playback, palettes, resize and UTC handoff. The second host used process-specific HTTP blocking.
 
-The declared minimum remains 3.2.0.9001. Earlier stable and HF1 RC2 checks below apply to the previous renderer. Repeat package verification for any rebuilt candidate, including a rebuild that changes embedded catalogue text.
+The earlier stable and HF1 RC2 checks below apply to the previous renderer.
 
 #### Future host checks
 

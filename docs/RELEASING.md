@@ -229,7 +229,7 @@ both SHA-256 pins in the workflow using the LF bytes stored in Git.
    contains `publication.zip` and the provenance JSON. Compare the four file
    hashes with the full review output. Transport ZIP timestamps can differ.
 3. Complete the [package review](#review-the-package) and
-   [installed-host checks](#verify-the-candidate-in-nina) on the hosted
+   [installed-host checks](PLUGIN-VERIFICATION.md#installed-host-qualification) on the hosted
    installer. Stop if evidence is missing or any required check fails.
    The comparison expects exactly one successful manual candidate for this
    commit. Investigate duplicate, failed or retried runs before proceeding.
@@ -247,34 +247,17 @@ $install = @{ Version = $version; InstallerZip = "$base.zip"; ManifestFile = "$b
 ./build/Install-UnphasedRelease.ps1 @install -StageOnly
 ```
 
-Staging verifies and extracts the package. It does not check the installed
-host version or prove the plugin runs. Compare every staged file with the
-ZIP and verify the product revision in `UnphasedNina.dll`.
+Follow the [installed host qualification checklist](PLUGIN-VERIFICATION.md#installed-host-qualification)
+for staging checks, test profiles, required versions, in-app checks, restart
+and rollback. After staging and backing up the approved test installation,
+close N.I.N.A. Set `$exe` to the absolute path of the selected `NINA.exe` and
+run `./build/Install-UnphasedRelease.ps1 @install -NinaExecutable $exe`.
+Retain the backup path. Never deploy from the general build output.
 
-- Use isolated profiles, disconnected equipment and authorised test
-  installations. Preserve settings, layout and the previous plugin. Close
-  N.I.N.A., then run `./build/Install-UnphasedRelease.ps1 @install -NinaExecutable $exe`
-  with `$exe` set to the absolute path of the selected `NINA.exe`. Retain
-  the backup path. Compare all installed files with the ZIP and reject
-  unexpected leftovers. Never deploy from the general build output.
-- Test the **exact installer SHA-256** on the exact `MinimumApplicationVersion`
-  in the manifest, the current stable release, Beta and nightly, and any
-  additional regression hosts listed in the notes. One run covers matching
-  versions. Recheck the downloads before approval. If a channel has moved,
-  update the candidate and repeat qualification. Withhold publication for
-  any failed or pending result. Record executable versions, installed hashes,
-  loaded modules, backend, logs and results. A newer nightly cannot prove
-  the minimum. If the minimum fails, fix the problem or raise the minimum
-  to a verified build, regenerate the manifest and repeat qualification.
-- Check discovery, Imaging dock, Planner dates, Orrery first frame without
-  resizing, navigation, shadows, Atlas redraw, palettes, layout and restart.
-  Record actual GPU and software paths. Confirm clean shutdown, restored
-  state, unchanged file hashes after restart and recovery of the prior
-  installation. Use the [verification guide](PLUGIN-VERIFICATION.md) for
-  test details. Historical results cannot qualify a new installer.
-- For major releases, retain regression results, inputs, digests and raw
-  performance timings. Compare with previous runs and a second machine
-  where available. Checks must be reproducible with public tooling.
+Recheck the downloads before approval. If a channel has moved, update the
+candidate and repeat qualification. Withhold publication for any failed or
+pending result. If the minimum fails, fix the problem or raise the minimum
+to a verified build, regenerate the manifest and repeat qualification.
 
 ### Tag and approve
 
