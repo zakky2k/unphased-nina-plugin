@@ -1,0 +1,412 @@
+{
+  "mars": {
+    "mars-ctx-jezero": {
+      "credit": "NASA / Caltech · Mars Reconnaissance Orbiter · Global CTX Mosaic V01 · 5 m/px",
+      "filename": "MurrayLab_GlobalCTXMosaic_V01_{tile}.zip",
+      "resolution": 5
+    },
+    "mars-hrsc-areoid": {
+      "credit": "ESA / DLR · Mars Express · HRSC HMC-30 · 13E10 areoid DTM · 50 m/px",
+      "filename": "HMC_13E10_da5.tif",
+      "resolution": 50
+    },
+    "mars-hrsc-colour": {
+      "credit": "ESA / DLR · Mars Express · HRSC HMC-30 · 13E10 RGB · 50 m/px",
+      "filename": "HMC_13E10_co5.tif",
+      "resolution": 50
+    },
+    "mars-mola": {
+      "credit": "USGS / NASA · Mars Global Surveyor · MOLA elevation · 463 m/px",
+      "filename": "Mars_MGS_MOLA_DEM_mosaic_global_463m.tif",
+      "resolution": 463
+    },
+    "mars-viking": {
+      "credit": "USGS / NASA · Viking · MDIM 2.1 colour · 232 m/px",
+      "filename": "Mars_Viking_MDIM21_ClrMosaic_global_232m.tif",
+      "resolution": 232
+    }
+  },
+  "raster": {
+    "callisto": {
+      "photo": {
+        "bytes": 114640717,
+        "credit": "NASA Voyager 1 and 2 / Galileo SSI · USGS Astrogeology · RAND 1999"
+      }
+    },
+    "enceladus": {
+      "photo": {
+        "bytes": 103759864,
+        "credit": "Cassini ISS · NASA/JPL/Space Science Institute · February 2010 · USGS"
+      },
+      "terrain": {
+        "bytes": 1038511,
+        "credit": "Bland et al. · USGS Cassini ISS · 2019 PM · heights above best-fit ellipsoid"
+      }
+    },
+    "europa": {
+      "agenor": {
+        "bytes": 30923467,
+        "credit": "Galileo SSI · USGS Astrogeology · Bland et al. · CC0-1.0 · controlled mosaic"
+      },
+      "agenordem": {
+        "bytes": 168472,
+        "credit": "Galileo SSI · USGS Astrogeology · Bland et al. · CC0-1.0 · DTM v2"
+      },
+      "cilix": {
+        "bytes": 11135859,
+        "credit": "Galileo SSI · USGS Astrogeology · Bland et al. · CC0-1.0 · controlled mosaic"
+      },
+      "cilixdem": {
+        "bytes": 39708,
+        "credit": "Galileo SSI · USGS Astrogeology · Bland et al. · CC0-1.0 · DTM v2"
+      },
+      "photo": {
+        "bytes": 192777263,
+        "credit": "NASA Voyager and Galileo SSI · USGS Astrogeology · Becker, Archinal et al. (2010)"
+      },
+      "pwyll": {
+        "bytes": 3714294,
+        "credit": "Galileo SSI · USGS Astrogeology · Bland et al. · CC0-1.0 · controlled mosaic"
+      },
+      "pwylldem": {
+        "bytes": 50720,
+        "credit": "Galileo SSI · USGS Astrogeology · Bland et al. · CC0-1.0 · DTM v2"
+      },
+      "rhadamanthys": {
+        "bytes": 18803449,
+        "credit": "Galileo SSI · USGS Astrogeology · Bland et al. · CC0-1.0 · controlled mosaic"
+      },
+      "rhadamanthysdem": {
+        "bytes": 271306,
+        "credit": "Galileo SSI · USGS Astrogeology · Bland et al. · CC0-1.0 · DTM v2"
+      },
+      "yelland": {
+        "bytes": 14378377,
+        "credit": "Galileo SSI · USGS Astrogeology · Bland et al. · CC0-1.0 · controlled mosaic"
+      },
+      "yellanddem": {
+        "bytes": 54052,
+        "credit": "Galileo SSI · USGS Astrogeology · Bland et al. · CC0-1.0 · DTM v2"
+      }
+    },
+    "ganymede": {
+      "colour": {
+        "bytes": 199204541,
+        "credit": "NASA Voyager 1 and 2 / Galileo SSI · USGS Astrogeology · RAND 1999"
+      },
+      "photo": {
+        "bytes": 136844537,
+        "credit": "NASA Voyager 1 and 2 / Galileo SSI · USGS Astrogeology · RAND 1999"
+      }
+    },
+    "io": {
+      "photo": {
+        "bytes": 196637696,
+        "credit": "USGS, NASA/JPL · Voyager / Galileo SSI · historical false colour"
+      },
+      "ssi5700": {
+        "bytes": 4342767,
+        "credit": "USGS, Dundas et al. · Galileo SSI · Tvashtar · SSI 5700 · 1999-11-26 UTC"
+      },
+      "ssi5713": {
+        "bytes": 4342767,
+        "credit": "USGS, Dundas et al. · Galileo SSI · Tvashtar · SSI 5713 · 1999-11-26 UTC"
+      },
+      "ssi9426": {
+        "bytes": 1461141,
+        "credit": "USGS, Dundas et al. · Galileo SSI · Tvashtar · SSI 9426 · 2000-02-22 UTC"
+      },
+      "terrain": {
+        "bytes": 734703,
+        "credit": "USGS, Dundas et al. · Galileo SSI · Tvashtar · Relative elevation · uncontrolled"
+      }
+    },
+    "jupiter": {
+      "af395n": {
+        "bytes": 25922880,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "54faaf4f98bbfe0be99f0917c66b1f1da769e29e47887b0cee6124094fcde7a5"
+      },
+      "af502n": {
+        "bytes": 25922880,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "c5cea1faa5f485009bfc514504df30d9f628316ca51c79b60356a23742dd49e7"
+      },
+      "af631n": {
+        "bytes": 25922880,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "80c6fc0fbc4c09b4e0a3dae7bd1abfd14e2edaa5441371c7a1501279f3e86ca6"
+      },
+      "afq889n": {
+        "bytes": 25922880,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "1fef945a45ffaa16c0ae8f0f672c8cf038c82da6c692a107ab601fe9a4089bb0"
+      },
+      "bf395n": {
+        "bytes": 25922880,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "c37daf52bdc0749b7a3e9463a07a1c475f43791bdc0b9a122e1cdc8faf96147a"
+      },
+      "bf502n": {
+        "bytes": 25922880,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "4163dcd2437482454be34bcc474f78ee7de2aa78c24e54ef738878131f743a00"
+      },
+      "bf631n": {
+        "bytes": 25922880,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "d757c656b5661181eef56811e781054f82d60e028ffb141a576f78b43b717b51"
+      },
+      "bfq889n": {
+        "bytes": 25922880,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "2d473213f201c92331422b9304ebe07b71652e6c8b7a582aca162af48da7c690"
+      }
+    },
+    "mercury": {
+      "photo": {
+        "bytes": 4247470901,
+        "credit": "MDIS BDR v1 · Applied Coherent Technology, MESSENGER Team, ASU, JHU/APL, Carnegie Science"
+      },
+      "terrain": {
+        "bytes": 530934581,
+        "credit": "MESSENGER DEM v2 · Becker et al., USGS Astrogeology Science Center and NASA"
+      }
+    },
+    "neptune": {
+      "af467m": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "f544f107590f93bdf86c516ff05904e44a7e16d4d6cf164da4d8063a7e069f55"
+      },
+      "af547m": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "4b251f84d3769c6bce898d577bc2d8fd8ecb0395b46ff9e4f1aaeb300e0c76c2"
+      },
+      "af657n": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "a5a5b17b122b5dad0fc76891c79eb81e09bd398adbc837c61c9d8191e69691d8"
+      },
+      "afq727n": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "cf4d7ede7ef3a5c55f9997676f90849cf7b581f0460d63484689827db6b792dc"
+      },
+      "bf467m": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "f56d95fabb8a2e07fcb3ca0fd147ad6c9f5af95ce80f21c79aeee80198513f0d"
+      },
+      "bf547m": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "dc33e38f21fde03990cb5ec8efc652a2652067e56e3e25d02cdbb8927bf44edc"
+      },
+      "bf657n": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "d15484e82eac6369e2e8f9e8bea064c8bc85d24be5e76d48617ef29784fbde94"
+      },
+      "bfq727n": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "1e666c3748c2f7e855d706ac499aa27755a001ba61b133fb1f4512fcf6283cc4"
+      },
+      "cf467m": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "03fac21854312f7edb7d83df72f3f7a9975b1d771c04ee6f86deaa975c8f2edf"
+      },
+      "cf547m": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "b129dc2c786b88fc49ea1d1154b092ee9da6ad31f0f362886adca4022e93863e"
+      },
+      "cf657n": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "884d0216ce293bce327752d942f3acf2f4f08543a031ed61f8b65a3fd7ec2a1a"
+      },
+      "cfq727n": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "4ebaad613fb8a2d9151d109585e4c7e481969dc910e94178e1e79d8c68d84314"
+      }
+    },
+    "saturn": {
+      "af395n": {
+        "bytes": 6482880,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "d82e7b3642d5d236b1aa07db7e973178891f7ceef02270a2bc562a3f75751493"
+      },
+      "af502n": {
+        "bytes": 6482880,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "a24de5c3114451d40fd161d65c10ce1e0d13179478ee30367770b3b8d599cfbe"
+      },
+      "af631n": {
+        "bytes": 6482880,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "6b893f4225a6982a45ff890815471e3b533a1d4e1333e9fac22fd8f809567cd4"
+      },
+      "afq727n": {
+        "bytes": 6482880,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "7119dbec71ba6703d6a6909098fb20ae74593e28a985f3aaa0d67c353083b429"
+      },
+      "bf395n": {
+        "bytes": 6482880,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "c610f4f0bbe20b3835ed1f5fa4f4b579842566c4082fe1cb22e0495e16e050b1"
+      },
+      "bf502n": {
+        "bytes": 6482880,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "03a9cc2360bbf450c5f37e05e65b5f64e2bc886546b7260176268b912fa864c1"
+      },
+      "bf631n": {
+        "bytes": 6482880,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "fb0dc7eb52304228639891072f449251ef0e07a311903753f5339a03179a970c"
+      },
+      "bfq727n": {
+        "bytes": 6482880,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "15069818c323616ad7c4c887f01efcbd0b2f8f08c488c97d24843b246b183750"
+      }
+    },
+    "titan": {
+      "north": {
+        "bytes": 80955672,
+        "credit": "Weller et al. · USGS Astrogeology · NASA Cassini ISS · 938 nm · DOI 10.5066/P14FAEKS"
+      },
+      "photo": {
+        "bytes": 1062513466,
+        "credit": "Weller et al. · USGS Astrogeology · NASA Cassini ISS · 938 nm · DOI 10.5066/P14FAEKS"
+      },
+      "radar00n036": {
+        "bytes": 37610336,
+        "credit": "Kirk et al. · NASA/JPL · USGS · Cornell · Cassini RADAR T126 S00 · DOI 10.7298/knpx-8a85"
+      },
+      "radar00n108": {
+        "bytes": 36958331,
+        "credit": "Kirk et al. · NASA/JPL · USGS · Cornell · Cassini RADAR T126 S00 · DOI 10.7298/knpx-8a85"
+      },
+      "radar00n180": {
+        "bytes": 41096402,
+        "credit": "Kirk et al. · NASA/JPL · USGS · Cornell · Cassini RADAR T126 S00 · DOI 10.7298/knpx-8a85"
+      },
+      "radar00n252": {
+        "bytes": 37044658,
+        "credit": "Kirk et al. · NASA/JPL · USGS · Cornell · Cassini RADAR T126 S00 · DOI 10.7298/knpx-8a85"
+      },
+      "radar00n324": {
+        "bytes": 32254953,
+        "credit": "Kirk et al. · NASA/JPL · USGS · Cornell · Cassini RADAR T126 S00 · DOI 10.7298/knpx-8a85"
+      },
+      "radar43n045": {
+        "bytes": 36389619,
+        "credit": "Kirk et al. · NASA/JPL · USGS · Cornell · Cassini RADAR T126 S00 · DOI 10.7298/knpx-8a85"
+      },
+      "radar43n135": {
+        "bytes": 33209429,
+        "credit": "Kirk et al. · NASA/JPL · USGS · Cornell · Cassini RADAR T126 S00 · DOI 10.7298/knpx-8a85"
+      },
+      "radar43n225": {
+        "bytes": 47791872,
+        "credit": "Kirk et al. · NASA/JPL · USGS · Cornell · Cassini RADAR T126 S00 · DOI 10.7298/knpx-8a85"
+      },
+      "radar43n315": {
+        "bytes": 42757148,
+        "credit": "Kirk et al. · NASA/JPL · USGS · Cornell · Cassini RADAR T126 S00 · DOI 10.7298/knpx-8a85"
+      },
+      "radar43s045": {
+        "bytes": 37124273,
+        "credit": "Kirk et al. · NASA/JPL · USGS · Cornell · Cassini RADAR T126 S00 · DOI 10.7298/knpx-8a85"
+      },
+      "radar43s135": {
+        "bytes": 33672470,
+        "credit": "Kirk et al. · NASA/JPL · USGS · Cornell · Cassini RADAR T126 S00 · DOI 10.7298/knpx-8a85"
+      },
+      "radar43s225": {
+        "bytes": 25286428,
+        "credit": "Kirk et al. · NASA/JPL · USGS · Cornell · Cassini RADAR T126 S00 · DOI 10.7298/knpx-8a85"
+      },
+      "radar43s315": {
+        "bytes": 21951621,
+        "credit": "Kirk et al. · NASA/JPL · USGS · Cornell · Cassini RADAR T126 S00 · DOI 10.7298/knpx-8a85"
+      },
+      "radar78n180": {
+        "bytes": 44111193,
+        "credit": "Kirk et al. · NASA/JPL · USGS · Cornell · Cassini RADAR T126 S00 · DOI 10.7298/knpx-8a85"
+      },
+      "radar78s180": {
+        "bytes": 45808264,
+        "credit": "Kirk et al. · NASA/JPL · USGS · Cornell · Cassini RADAR T126 S00 · DOI 10.7298/knpx-8a85"
+      },
+      "south": {
+        "bytes": 80955672,
+        "credit": "Weller et al. · USGS Astrogeology · NASA Cassini ISS · 938 nm · DOI 10.5066/P14FAEKS"
+      }
+    },
+    "uranus": {
+      "af467m": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "330a1e0f8bfc9b8992d3526ac5dab0076ebbf070d0f0c6875ae32a727c80f2d4"
+      },
+      "af547m": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "5478b2a590c79e948d2bda289ba6effab31db7d60a67a826da1a08921a351e27"
+      },
+      "af657n": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "59f933999c987fedea0d650b3dffef5bcb921c62b310e1e38c6ed30f4cd2027c"
+      },
+      "afq727n": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "b51889623aafcc93fb184336d990f2a398ca39321760026e9371fba629abb24b"
+      },
+      "bf467m": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "6edc7ebb0e96bd4fdb30091837e88a671935085d63c869254f44337e0e756015"
+      },
+      "bf547m": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "b4a8e29bb816f7a720cf9c8173de13cbc5d977b168ecdcb5cd937279af687f8b"
+      },
+      "bf657n": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "ea58af00cf575989461ed06eadab559147d95ef9677f597bfe10a8a58fd42534"
+      },
+      "bfq727n": {
+        "bytes": 1045440,
+        "credit": "A. Simon and OPAL team · NASA/ESA HST WFC3/UVIS · STScI/AURA, MAST · doi:10.17909/T9G593",
+        "sha256": "0bd7087902766d31469edc7955ef0d9da4e285b450c211bd5fa544227ee8a3fb"
+      }
+    },
+    "venus": {
+      "photo": {
+        "bytes": 100762261,
+        "credit": "NASA/JPL Magellan · USGS Astrogeology Science Center · PDS Geosciences Node",
+        "sha256": "6bfcd1ccaa79bad8b6d6943a86b6c77b65c7cf48a6ecbf900e429e334f584f43"
+      },
+      "sar": {
+        "credit": "NASA/JPL Magellan · USGS Astrogeology Science Center · NSSDC"
+      },
+      "terrain": {
+        "bytes": 67142279,
+        "credit": "NASA/JPL Magellan · USGS Astrogeology Science Center · Peter Ford, Gordon Pettengill, Fang Liu and Joan Quigley",
+        "sha256": "92dd2c8850b128f9dcceb400f1367e3df96229f5309840fee4275b74f192ea11"
+      }
+    }
+  }
+}

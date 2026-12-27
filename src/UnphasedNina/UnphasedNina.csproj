@@ -33,6 +33,7 @@
     <EmbeddedResource Include="../../assets/photorealistic-glyphs-alpha.zlib" LogicalName="PhotorealisticGlyphs.Alpha.zlib" />
     <EmbeddedResource Include="../../assets/lunar-map.tsv.gz" LogicalName="LunarAtlas.Map.gz" />
     <EmbeddedResource Include="Features/atlas/LunarWacRecipes.json" LogicalName="LunarAtlas.WacRecipes.json" />
+    <EmbeddedResource Include="Features/atlas/CacheSources.json" LogicalName="Atlas.CacheSources.json" />
     <EmbeddedResource Include="Features/atlas/LunarCatalogues.json" LogicalName="LunarAtlas.Catalogues.json" />
     <EmbeddedResource Include="Features/atlas/LunarGpuShadow.hlsl" LogicalName="LunarAtlas.GpuShadow.hlsl" />
     <EmbeddedResource Include="Features/atlas/LunarGpuPhoto.hlsl" LogicalName="LunarAtlas.GpuPhoto.hlsl" />

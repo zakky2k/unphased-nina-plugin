@@ -288,7 +288,7 @@ public partial class LunarAtlasView {
                         IoObservation.SelectedIndex = 0;
                         IoObservation.Visibility = Visibility.Visible;
                     }
-                    MercuryCredit.Text = $"{opened.Label} · {opened.Credits}";
+                    MercuryCredit.Text = $"{opened.Label} · {opened.DisplayCredits}";
                     if (opened.IceGiant)
                         MercuryCredit.Text += " · 2K illustration © Solar System Scope · solarsystemscope.com/textures · CC BY 4.0";
                     if (body.Id == "callisto")

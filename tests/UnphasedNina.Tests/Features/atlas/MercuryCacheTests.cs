@@ -50,6 +50,7 @@ public sealed class MercuryCacheTests {
             Assert.That(cache.Bundled, Is.False);
             Assert.That(cache.HasTerrain, Is.EqualTo(terrain));
             Assert.That(cache.Credits, Is.EqualTo("MESSENGER"));
+            Assert.That(cache.DisplayCredits, Does.Contain("MDIS BDR").And.Contain("MESSENGER"));
             var black = cache.Read(67.5, 22.5);
             Assert.That(black.Valid, Is.True);
             Assert.That(black.Intensity, Is.Zero);
@@ -336,6 +337,20 @@ public sealed class MercuryCacheTests {
         return path;
     }
 
+    [TestCase("jupiter")]
+    [TestCase("saturn")]
+    [TestCase("uranus")]
+    [TestCase("neptune")]
+    public void IncorrectOpalSourceLeavesPreviousInstallationIntact(string body) {
+        string zip = ObservationPackage(root.FullName, "source", saturn: body == "saturn",
+            ice: body is "uranus" or "neptune" ? body : null);
+        string previous = root.CreateSubdirectory(body).FullName;
+        File.WriteAllText(Path.Combine(previous, "previous"), "ok");
+        Assert.That(() => AtlasCachePackage.Install(zip, PathFor("lunar"), PathFor("mars"), rasterFolder: PathFor),
+            Throws.TypeOf<InvalidDataException>().With.Message.Contains("source SHA-256"));
+        Assert.That(File.ReadAllText(Path.Combine(previous, "previous")), Is.EqualTo("ok"));
+    }
+
     internal static string ObservationPackage(string folder, string fault = null, bool venus = false, bool saturn = false, string ice = null) {
         string body = venus ? "venus" : saturn ? "saturn" : ice ?? "jupiter";
         const string radar = "sar258106_26470_8_4";
@@ -370,7 +385,7 @@ public sealed class MercuryCacheTests {
             return band.StartsWith("methane") ? new[] { r+"fq727n" } : new[] { r+"f657n", r+"f547m", r+"f467m" };
         }) : new[] { "af631n", "af502n", "af395n", "bf631n", "bf502n", "bf395n", saturn ? "afq727n" : "afq889n", saturn ? "bfq727n" : "bfq889n" })
             .Select(id => new { id, rotation = fault == "rotation" ? "A" : id[..1].ToUpperInvariant(),
-                filter = fault == "filter" ? "F631N" : id[1..].ToUpperInvariant(), credits = "OPAL", sha256 = new string('a',64) });
+                filter = fault == "filter" ? "F631N" : id[1..].ToUpperInvariant(), credits = "OPAL", sha256 = fault == "source" ? new string('0', 64) : CacheSources.Lookup(body, id).Sha256 });
         if (fault == "mixed") archive.CreateEntry("mars-atlas/" + MarsCache.ManifestName);
         if (venus) {
             Add(MercuryCache.ManifestFor("venus"), JsonSerializer.SerializeToUtf8Bytes(new {
@@ -380,7 +395,7 @@ public sealed class MercuryCacheTests {
                 radar = new[] { new { code = radar, look = fault == "look" ? "right" : "left", width = 8, height = 4 } },
                 format = "unphased-venus-cache-v2", id = Guid.NewGuid().ToString("N"),
                 label = "Magellan", credits = "Magellan", files,
-                sources = bands.Select(id => new { id, sha256 = new string('a',64), credits = "Magellan" }),
+                sources = bands.Select(id => new { id, sha256 = CacheSources.Lookup(body, id).Sha256 ?? new string('a',64), credits = "Magellan" }),
                 levels = new[] { new { width = 8, height = 4, photo = "photo0.zip" } }
             }));
             return path;

@@ -344,7 +344,7 @@ public partial class LunarAtlasView {
                     "mars-hrsc-colour" => "HRSC colour", _ => "HRSC elevation"
                 };
                 var entry = MenuEntry($"{name} · {group.Count()} {(group.Count() == 1 ? "tile" : "tiles")}",
-                    group.First().HeightDatum ?? "Toggle this imagery layer.");
+                    cache.LayerCredit(group.Key) + "\n" + (group.First().HeightDatum ?? "Toggle this imagery layer."));
                 entry.IsCheckable = true;
                 entry.IsChecked = !hiddenMars.Contains(group.Key);
                 entry.Click += (_, _) => {

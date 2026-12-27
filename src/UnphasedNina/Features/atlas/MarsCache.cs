@@ -12,9 +12,10 @@ namespace Zakfo.Unphased.Features.atlas;
 
 internal sealed record AtlasBody(string Id, double RadiusMetres, string LongitudeConvention, string HeightUnits);
 internal sealed record AtlasTransition(double Start, double End);
+internal sealed record MarsSource(string Filename, string Sha256, string Publisher, string Url, double? NativeMetresPerPixel);
 internal sealed record AtlasLevel(string File, int[] Samples);
 internal sealed record AtlasLayer(string File, int[] Samples, string Key, string Catalogue, string Kind,
-    double[] Bounds, string HeightDatum, LunarArchiveRaster.EncodingOptions Encoding, AtlasLevel[] Overviews) {
+    double[] Bounds, string HeightDatum, LunarArchiveRaster.EncodingOptions Encoding, AtlasLevel[] Overviews, MarsSource Source = null) {
     internal string Codec => Encoding?.Format ?? (Kind == "height" ? "float32" : "png");
     internal IEnumerable<AtlasLevel> Levels => new[] { new AtlasLevel(File, Samples) }.Concat(Overviews ?? []);
     internal AtlasFootprint Footprint => new(Bounds[0], Bounds[1], Bounds[2], Bounds[3]);
@@ -48,7 +49,7 @@ internal sealed class MarsCache : IDisposable {
     private sealed record Member(string Path, long Bytes, string Sha256);
     private sealed record Preview(string Image, string Elevation);
     private sealed record Manifest(string Format, string Body, string Id, string Label, Member[] Files,
-        AtlasLayer[] Layers, Preview[] Previews, Settings Draft, JsonElement Overlays);
+        AtlasLayer[] Layers, Preview[] Previews, Settings Draft, JsonElement Overlays, JsonElement Credits = default);
     internal sealed record Settings(AtlasTransition ArchivePhoto, AtlasTransition ArchiveTerrain, double BaseColour);
 
     internal string Id { get; }
@@ -57,10 +58,24 @@ internal sealed class MarsCache : IDisposable {
     internal IReadOnlyDictionary<string, AtlasLayer> Layers { get; }
     internal AtlasOverlaySnapshot.Layer[] Overlays { get; }
     private readonly MarsRasterReader reader;
+    private readonly JsonElement credits;
+
+    internal string LayerCredit(string catalogue) {
+        string key = catalogue switch {
+            "mars-viking" or "mars-mola" => "Viking/MOLA",
+            "mars-ctx-jezero" => "CTX",
+            _ => "HRSC"
+        };
+        var primary = CacheSources.MarsCredit(catalogue);
+        if (credits.ValueKind != JsonValueKind.Object || !credits.TryGetProperty(key, out var item) ||
+            item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString())) return primary;
+        return primary + "\nCache credits: " + item.GetString();
+    }
 
     private MarsCache(string folder, Manifest manifest) {
         Id = manifest.Id;
         Label = manifest.Label;
+        credits = manifest.Credits;
         Draft = manifest.Draft ?? new(null, null, 0);
         Layers = manifest.Layers.ToDictionary(layer => layer.Key);
         Overlays = manifest.Files.Any(member => member.Path == LunarOverlaySnapshot.FileName)
@@ -155,6 +170,7 @@ internal sealed class MarsCache : IDisposable {
                 (datum == null ? layer.Codec is not ("png" or "jpeg" or "tiff" or "geotiff")
                                : layer.Codec is not ("float32" or "height-delta" or "height-delta-rounded")))
                 throw Invalid($"unsupported grid, height datum or encoding for {layer.Key} ({layer.Codec})");
+            CacheSources.CheckMars(layer);
             string stem = layer.Key.Replace(':', '-');
             int i = 0, width = limit, height = limit;
             foreach (var level in layer.Levels) {

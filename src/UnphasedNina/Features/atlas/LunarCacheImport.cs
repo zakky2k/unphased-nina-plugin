@@ -22,7 +22,8 @@ internal static class LunarCacheImport {
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     internal sealed record Result(string Label, string PreviousCache);
-    private sealed record Manifest(int Version, string Label, Dictionary<string, int> ReaderRequirements, Member[] Files);
+    private sealed record Manifest(int Version, string Label, Dictionary<string, int> ReaderRequirements, Member[] Files,
+        string DescriptionSha256 = null, string SourceManifestSha256 = null);
     private sealed record Member(string Path, long Bytes, string Sha256);
 
     internal static Result Install(string zipPath, string target, IProgress<string> progress = null) {
@@ -46,6 +47,9 @@ internal static class LunarCacheImport {
         var manifest = JsonSerializer.Deserialize<Manifest>(metadata, Json);
         if (manifest is not { Version: 1, Files.Length: > 0 } || string.IsNullOrWhiteSpace(manifest.Label))
             throw new InvalidDataException("This ZIP is missing a supported Unphased cache manifest.");
+        if (manifest.SourceManifestSha256 != null && !CacheSources.IsDigest(manifest.SourceManifestSha256) ||
+            manifest.DescriptionSha256 != null && !CacheSources.IsDigest(manifest.DescriptionSha256))
+            throw new InvalidDataException("Invalid lunar cache metadata digest.");
         CheckCapabilities(manifest.ReaderRequirements);
 
         var payload = new Dictionary<string, Member>(StringComparer.OrdinalIgnoreCase);
@@ -108,7 +112,7 @@ internal static class LunarCacheImport {
                     Copy(entries[Prefix + member.Path], member.Path, member.Sha256);
                 }
                 Copy(index, LunarImageCache.SetManifestName);
-                Copy(description, LunarImageCache.FileName);
+                Copy(description, LunarImageCache.FileName, manifest.DescriptionSha256);
                 if (legacyEncoding != null) Copy(legacyEncoding, EncodingName);
             } finally { ArrayPool<byte>.Shared.Return(buffer); }
 

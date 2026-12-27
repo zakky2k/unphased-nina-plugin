@@ -46,6 +46,17 @@ For verification, use a test profile with disposable cache installations. Check 
 2. Import a ZIP for the other body. Cancel first and verify the current body and both installations are unchanged. Confirm the second time and check that Atlas switches only after success. Repeat in the reverse direction and verify both labels.
 3. When replacing an installed cache, verify the estimated backup size and that **Keep previous cache as backup** starts unchecked. Leaving it unchecked removes the previous installation after activation. Enable it to retain a backup. Verify both choices and confirm that a damaged ZIP leaves the original usable.
 
+Check lunar layer tooltips, Mars layer credits and the other bodies’ credit
+lines after reopening offline. Include a legacy cache and a current export.
+Verify that inconsistent product details or a mismatched declared digest
+leave the previous installation intact. No checksum prompt is required.
+
+For local import coverage, set `UNPHASED_CACHE_EXPORT_LIST` to a text file
+with one absolute ZIP path per line. Supply a single-body export for each
+supported body and optionally the complete image cache bundle. Run
+`dotnet test UnphasedNina.slnx -c Release --filter FullyQualifiedName~ImportAndReopenExportedCaches`.
+The test uses temporary installation directories.
+
 ## Astrometry
 
 Planet altitude and azimuth use N.I.N.A.'s `NOVAS.Place` with an Earth-surface observer and its `AstroUtil` coordinate utilities. Deep-sky target overlays use N.I.N.A.'s SOFA topocentric conversion after the Framing Assistant coordinates are normalized to J2000.

@@ -170,6 +170,15 @@ Licence attribution for the renderer closure ships in the package
   directory when present, then the package's `atlas-cache/` directory beside
   the plugin DLL. With no cache set present, the vector globe remains
   available with a geometric terminator.
+- **Cache imports.** The offline reader checks the payload inventory and
+  SHA-256 values before activation. It compares product declarations with
+  embedded catalogue records in `Features/atlas/CacheSources.json`, the lunar
+  catalogue and Core grid definitions. Source records describe the original
+  data. A processed tile has its own checksum. Metadata inside a ZIP cannot
+  independently authenticate the publisher. Older sets may omit the lunar
+  description checksum or Mars source record. Preserve their existing
+  file, structure and geometry checks. Keep supplied credits alongside
+  catalogue attribution.
 - **Asset regeneration.** Core owns `tools/prepare-glyph-sheet.py` and
   the master sprite sheet. Validate regenerated assets in both builds.
 

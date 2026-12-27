@@ -23,6 +23,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 ?? throw new InvalidDataException("Empty lunar catalogue metadata.");
         }
 
+        internal static string Credit(string key) =>
+            key != null && Catalogues.TryGetValue(key, out var info) ? info.Title : null;
         internal static Catalogue Get(string key) => Catalogues[key];
         internal static string Name(string key) => Get(key).Title;
         internal static string Wac(int pitch) => Name($"wac-{pitch}");

@@ -51,7 +51,10 @@ internal sealed class MercuryCache : IDisposable {
     }
     private sealed record Manifest(string Format, string Body, string Id, string Label, string Credits,
         Source[] Sources, Level[] Levels, Member[] Files, Codecs Codecs, string Channels, string[] Observations, string[] Bands,
-        Footprint[] Radar, string RadarEdition, string Registration);
+        Footprint[] Radar, string RadarEdition, string Registration) {
+        [System.Text.Json.Serialization.JsonIgnore]
+        internal string DisplayCredits { get; init; }
+    }
     private sealed record Footprint(string Code, string Look, int Width, int Height);
     internal bool Ganymede => manifest.Body == "ganymede";
     internal bool Titan => manifest.Body == "titan";
@@ -294,6 +297,7 @@ internal sealed class MercuryCache : IDisposable {
     internal string Id => manifest.Id;
     internal string Label => manifest.Label;
     internal string Credits => manifest.Credits;
+    internal string DisplayCredits => manifest.DisplayCredits ?? Credits;
     internal bool HasTerrain => manifest.Levels[0].Terrain != null || Europa && manifest.Observations.Any(k => k.EndsWith("dem", StringComparison.Ordinal));
 
     private MercuryCache(string folder, Manifest index) {
@@ -302,7 +306,7 @@ internal sealed class MercuryCache : IDisposable {
     }
 
     private static InvalidDataException Invalid(string name) => new($"Invalid raster cache: {name}.");
-    private static bool Digest(string value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
+    private static bool Digest(string value) => CacheSources.IsDigest(value);
 
     private static Manifest Parse(byte[] bytes, string body) {
         Manifest m;
@@ -400,7 +404,12 @@ internal sealed class MercuryCache : IDisposable {
                 file.Bytes <= 0 || file.Bytes > limit || !Digest(file.Sha256)) throw Invalid("file list");
         }
         if (expected.Count != 0) throw Invalid("missing raster");
-        return m;
+        var credits = m.Sources.Select(s => CacheSources.RasterCredit(body, s.Id, s.Sha256, s.Bytes))
+            .Where(text => text != null && !m.Credits.Contains(text, StringComparison.Ordinal)).Distinct().ToArray();
+        // Keep supplementary author and licensing text, including older exports.
+        return credits.Length == 0 ? m : m with {
+            DisplayCredits = string.Join(" · ", credits) + " · Cache credits: " + m.Credits
+        };
     }
 
     internal static MercuryCache Open(string folder, string body = "mercury") {

@@ -712,6 +712,8 @@ namespace Zakfo.Unphased.Features.atlas {
                     : "";
                 string state = inRecipe ? " (recipe)" : active ? " (active)" : "";
                 string offline = $"Offline cache · {FormatBytes(layer.Files.Sum(file => file.Bytes))}.";
+                var product = asset?.Name ?? LunarCatalogues.Credit(layer.Id);
+                if (product != null && product != layer.Title) offline += "\n" + product;
                 group.Items.Add(CacheMapRow(layer.Title + resolution + coverage + tiles + state,
                     string.IsNullOrWhiteSpace(layer.Notes) ? offline : $"{offline}\n\n{layer.Notes}"));
             }

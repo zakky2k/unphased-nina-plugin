@@ -189,6 +189,7 @@ public sealed class LunarCacheImportTests {
     }
 
     [TestCase("valid")]
+    [TestCase("description")]
     [TestCase("checksum")]
     [TestCase("unsupported")]
     [TestCase("traversal")]
@@ -206,6 +207,7 @@ public sealed class LunarCacheImportTests {
                 string checksum = Convert.ToHexString(SHA256.HashData(prepared));
                 Write("atlas-cache-set.json", JsonSerializer.SerializeToUtf8Bytes(new {
                     version = 1, label = "Compact",
+                    descriptionSha256 = variant == "description" ? new string('0', 64) : null,
                     readerRequirements = new { layerRecipe = variant == "unsupported" ? 999 : 1 },
                     files = new[] { new { path = photo, bytes = prepared.Length, sha256 = checksum } }
                 }));
@@ -238,7 +240,7 @@ public sealed class LunarCacheImportTests {
                 Assert.That(File.ReadAllText(Path.Combine(result.PreviousCache, Path.GetFileName(previous))), Is.EqualTo("previous terrain"));
             } else {
                 string detail = variant switch {
-                    "checksum" => "SHA-256",
+                    "checksum" or "description" => "SHA-256",
                     "unsupported" => "Update the Unphased Nights plugin",
                     _ => "Unexpected ZIP entry"
                 };

@@ -157,6 +157,8 @@ public sealed class MarsCacheTests {
             Assert.That(cache.Overlays[1].Paths.Single()[1].Longitude, Is.EqualTo(76));
             Assert.That(cache.Draft.ArchivePhoto.Start, Is.EqualTo(400));
             Assert.That(cache.Read(key, 17, 73).Alpha, Is.Zero);
+            if (catalogue == "mars-ctx-jezero")
+                Assert.That(cache.LayerCredit(catalogue), Does.Contain("Mars Reconnaissance Orbiter").And.Contain("Murray Lab"));
             Assert.That(cache.Read(key, 17, 71).Alpha, Is.Zero);
             var pixel = cache.Read(key, 17, 75 - 360);
             Assert.That(pixel.Alpha, Is.EqualTo(255));
@@ -194,6 +196,9 @@ public sealed class MarsCacheTests {
     [TestCase("missing-overlay")]
     [TestCase("overlay-body")]
     [TestCase("overlay-coordinates")]
+    [TestCase("source-name")]
+    [TestCase("source-hash")]
+    [TestCase("source-resolution")]
     [TestCase("overlay-hash")]
     [TestCase("dimensions")]
     [TestCase("duplicate")]
@@ -278,8 +283,13 @@ public sealed class MarsCacheTests {
         if (problem != "missing-overlay") files.Add(Member(vectorsName, overlay, problem == "overlay-hash"));
         byte[] index = JsonSerializer.SerializeToUtf8Bytes(new {
             format = "unphased-mars-cache-v1", body = problem == "body" ? "lunar" : "mars", id = Guid.NewGuid().ToString("N"),
-            label = "Test", files, overlays = new { }, draft = new { archivePhoto = new { start = 400, end = 900 } },
-            layers = new[] { new { file, key, catalogue, kind, bounds, heightDatum, samples = new[] { 2, 1 } } }
+            label = "Test", files, credits = new { CTX = "Murray Lab" }, overlays = new { }, draft = new { archivePhoto = new { start = 400, end = 900 } },
+            layers = new[] { new { file, key, catalogue, kind, bounds, heightDatum, samples = new[] { 2, 1 },
+                source = problem.StartsWith("source-") ? new {
+                    filename = problem == "source-name" ? "wrong.tif" : "MurrayLab_GlobalCTXMosaic_V01_E072_N16.zip",
+                    sha256 = problem == "source-hash" ? "unknown" : new string('a', 64),
+                    nativeMetresPerPixel = problem == "source-resolution" ? 10 : 5
+                } : null } }
         });
         string path = Path.Combine(folder, "test.zip");
         using var package = ZipFile.Open(path, ZipArchiveMode.Create);
