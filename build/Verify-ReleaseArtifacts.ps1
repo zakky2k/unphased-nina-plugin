@@ -34,7 +34,8 @@ $version = "$($manifest.Version.Major).$($manifest.Version.Minor).$($manifest.Ve
 if ($version -ne $settings.Version) { throw 'Manifest version differs from tag.' }
 $expectedUrl = "$($settings.DownloadBase)/$archiveName"
 $sourceUrl = "$($settings.DownloadBase)/$sourceName.zip"
-if ($manifest.Repository -ne $settings.Homepage -or $manifest.Homepage -ne $settings.Homepage -or
+if ($manifest.Repository -cne $settings.SourceRepositoryUrl) { throw 'Unexpected plugin source repository.' }
+if ($manifest.Homepage -ne $settings.Homepage -or
     $manifest.ChangelogURL -ne "$($settings.DownloadBase)/$AssemblyName.$($settings.Version)-notes.md" -or
     $manifest.Descriptions.FeaturedImageURL -ne $settings.FeaturedImage -or
     $manifest.Identifier -ne '09572065-E196-4DBA-B954-48F84B351DD1' -or

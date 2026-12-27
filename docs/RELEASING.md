@@ -91,7 +91,7 @@ public access to the matching sources before publication.
 the opt-in beta channel. The distribution destination defaults to the
 [public release repository](https://github.com/zakky2k/unphased-nights-plugin-release).
 `-Repository owner/repository` can set a different distribution destination.
-The source always comes from the current committed checkout.
+The source always comes from the current committed checkout. The manifest `Repository` identifies [the plugin source](https://github.com/zakky2k/unphased-nina-plugin) as defined in `build/Plugin.props`. The `-Repository` option controls the homepage, featured image and release downloads, including the notes and source snapshot.
 
 Pass `-MarsCacheZipPath` with a verified Atlas Mars export to bundle it in the installer.
 This can be used together with the existing Moon cache input. N.I.N.A. opens the

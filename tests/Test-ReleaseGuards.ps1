@@ -33,6 +33,24 @@ try {
         }
         Copy-Item -LiteralPath "$assets/$asset" -Destination $work.FullName
     }
+    # Check the emitted assembly metadata independently of the release settings.
+    $manifestFile = Get-Item "$work/*.manifest.json"
+    $manifest = Get-Content $manifestFile.FullName -Raw | ConvertFrom-Json
+    $source = 'https://github.com/zakky2k/unphased-nina-plugin'
+    . "$root/build/Release-Settings.ps1"
+    $alternate = Get-ReleaseSettings -Tag $candidate.Tag -Repository 'example/releases'
+    if ($manifest.Repository -cne $source -or $alternate.SourceRepositoryUrl -cne $source -or
+        $alternate.Homepage -cne 'https://github.com/example/releases') {
+        throw 'Plugin source must remain independent of distribution.'
+    }
+    $manifest.Repository = $alternate.Homepage
+    $manifest | ConvertTo-Json -Depth 20 | Set-Content $manifestFile.FullName
+    Expect-Failure {
+        & "$root/build/Verify-ReleaseArtifacts.ps1" -Directory $work.FullName -Tag $candidate.Tag `
+            -Channel $candidate.Channel -SourceCommit $candidate.PluginCommit
+    } 'Unexpected plugin source repository'
+    Copy-Item -LiteralPath "$assets/$($manifestFile.Name)" -Destination $work.FullName -Force
+
     $candidate.Event = 'workflow_dispatch'
     $candidate.Ref = 'refs/heads/example'
     $candidate.Run = '1'

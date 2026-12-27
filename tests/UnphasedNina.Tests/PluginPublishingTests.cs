@@ -101,14 +101,15 @@ namespace Zakfo.Unphased.Tests {
                         $"{what} has to be an absolute https URL for the store page to link it: '{url}'");
                 }
 
-                string publicRepo = new Uri(plugin.Repository).AbsolutePath.Trim('/');
+                string publicRepo = new Uri(plugin.Homepage).AbsolutePath.Trim('/');
                 var rawRoot = $"https://raw.githubusercontent.com/{publicRepo}/main";
                 Assert.That(plugin.Identifier, Is.EqualTo("09572065-E196-4DBA-B954-48F84B351DD1").IgnoreCase);
-                Assert.That(plugin.Homepage, Is.EqualTo(plugin.Repository));
+                Assert.That(plugin.Repository, Is.EqualTo("https://github.com/zakky2k/unphased-nina-plugin"));
+                Assert.That(plugin.Homepage, Does.Match(@"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"));
                 // NINA fetches plain Markdown for its changelog view. Release builds link to the notes for their version.
                 string notes = $"UnphasedNina.{plugin.Version}-notes.md";
                 NUnit.Framework.Constraints.Constraint changelog = Is.EqualTo($"{rawRoot}/RELEASE-NOTES.md").Or.EqualTo(
-                    $"{plugin.Repository}/releases/download/v{plugin.Version}/{notes}");
+                    $"{plugin.Homepage}/releases/download/v{plugin.Version}/{notes}");
                 if (publicRepo == "zakky2k/unphased-nina-plugin") {
                     // A private coordinated release groups versioned assets under the Benchmark tag.
                     changelog = changelog.Or.Matches(

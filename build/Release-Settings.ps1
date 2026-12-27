@@ -25,6 +25,7 @@ function Get-ReleaseSettings {
         Tag = $Tag
         Version = $version
         Repository = $Repository
+        SourceRepositoryUrl = ([xml](Get-Content -LiteralPath "$PSScriptRoot/Plugin.props" -Raw)).SelectSingleNode("/Project/PropertyGroup/RepositoryUrl").InnerText
         Channel = $Channel
         Homepage = $homepage
         DownloadBase = $DownloadBase

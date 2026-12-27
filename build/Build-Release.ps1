@@ -80,9 +80,9 @@ $basename = "$assemblyName.$($settings.Version)"
 $sourceName = "$basename-source"
 $notesName = "$basename-notes.md"
 # The SDK resolves source links from the checkout origin. The manifest's
-# distribution repository can differ from the source repository.
+# Repository identifies plugin source. Homepage identifies the distribution site.
 $metadata = @("-p:Version=$($settings.Version)", "-p:SourceRevisionId=$sourceCommit", "-p:EnableSourceLink=true",
-    "-p:RepositoryUrl=$($settings.Homepage)", "-p:PluginHomepage=$($settings.Homepage)",
+    "-p:RepositoryUrl=$($settings.SourceRepositoryUrl)", "-p:PluginHomepage=$($settings.Homepage)",
     "-p:PluginChangelogUrl=$($settings.DownloadBase)/$notesName", "-p:PluginFeaturedImageUrl=$($settings.FeaturedImage)")
 $previousMode = $env:UnphasedCoreMode
 try {
