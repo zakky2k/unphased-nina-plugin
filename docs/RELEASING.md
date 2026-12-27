@@ -1,280 +1,331 @@
 # Releasing Unphased Nights
 
-This guide covers the N.I.N.A. plugin. The standalone Unphased Atlas product has its own
-lifecycle and procedure.
+Use this procedure for every N.I.N.A. plugin release. **Qualify one commit on
+main, test its exact installer, then tag that same commit.** GitHub Actions
+rebuilds the tag and compares the two runs before a reviewer can approve
+publication. The N.I.N.A. catalogue submission is a separate manual step.
+
+Use the [workflow summary](#automated-release-checks) to review automation.
+For a release, work through [local verification](#build-and-verify),
+[hosted approval](#publish-on-github) and [catalogue submission](#submit-to-the-nina-catalogue).
+
+## Choose the release
+
+| Decision | Beta | Stable |
+| --- | --- | --- |
+| `RELEASE_CHANNEL` in [windows.yml](../.github/workflows/windows.yml) | `Beta` | `Release` |
+| Manifest | `Channel` is `Beta` | Omit `Channel` |
+| GitHub release | Prerelease | Regular release |
+| `MARK_LATEST` | `'false'` | `'false'` unless an advancing stable release is approved as latest |
+
+Both channels use the Release build configuration. The plugin channel is
+independent of the installed N.I.N.A. channel. A stable promotion needs its
+own higher version, candidate, host tests and tag.
+
+- Set a new four-part `Version` in [Plugin.props](../build/Plugin.props).
+  Each component is an integer from 0 to 65534 without leading zeroes.
+  Preserve `PluginId`. Review `MinimumNinaVersion`, the plugin name, repository,
+  descriptions and artwork. Check the corresponding [Core pin](../UnphasedCore.pin).
+- Write `docs/releases/<version>.md` with the exact heading
+  `# Unphased Nights <version>`, a blank line and reviewed public text.
+  Describe changes, size or dependency changes, the supported minimum and
+  regression hosts. Claim only verified results. The build appends the
+  source link. Never edit generated notes or manifests.
+- Commit the version, notes, pin and workflow settings together with the
+  intended source. Review the full plugin SHA and Core SHA independently.
+  Keep both histories browsable, including the native renderer, build inputs
+  and licence files. Check the public trees and history for credentials,
+  personal data and operational material before exposing them.
+- Keep a release record with the version, channel, commits, dependency
+  versions, test results and exclusions, asset digests, host evidence,
+  Actions run links, approvals and catalogue outcome. If source, settings,
+  notes or shipped bytes change, qualify the replacement from the beginning.
+  Never move an existing release tag or replace published assets.
 
 ## Automated release checks
 
-Use the fresh checkout instructions below, with the exact Core revision from
-the plugin pin. In PowerShell 7, run the same checks as Windows checks from
-the plugin root. Supply the full SHA you reviewed independently.
+This is the execution order in [Windows checks](../.github/workflows/windows.yml).
+The Windows build job has read access. Only the protected publication job on
+Ubuntu requests contents write access.
 
-```powershell
-./build/Invoke-ReleaseChecks.ps1 -Revision $reviewedPluginCommit -Channel Beta
-./tests/Test-ReleaseGuards.ps1
+```text
+WHEN manually dispatched
+    Require main at the full SHA supplied by the reviewer.
+    This prevents a moving branch from changing the candidate.
+WHEN a four-part version tag is pushed
+    Require a newly created tag. Rebuild to prove which source produced the release.
+OTHERWISE
+    Do not start a build for an ordinary branch push.
+
+FOR EITHER RUN
+    Check out full plugin history without retaining Git credentials.
+    Preserve Git file bytes so source checksums match debugger symbols.
+    Read the Core pin and clone that public revision to avoid a moving branch.
+    Set up .NET and Python. Test Core, then build and verify the resource manifest.
+    Restore locked dependencies and check the actual Core assembly used.
+    Build and test the plugin, package the native renderer and generate the assets.
+    Check required files, licence texts, manifest, sources, symbols and provenance.
+    Exercise rejection cases and offline publication tests to catch unsafe releases.
+    Retain full review evidence and a separate four-file bundle with provenance.
+    For a manual candidate, stop here. No release is created.
+
+FOR A TAG
+    Find exactly one successful manual candidate for the same main SHA.
+    Require first attempts, matching refs, Core pin, channel and asset hashes.
+    Verify both downloads and compare the tag output with candidate evidence.
+    Emit a digest of the review so the publisher can check the same evidence.
+
+ONLY FOR A SUCCESSFUL NEW TAG ON THE PUBLIC SOURCE REPOSITORY
+    Wait for protected release approval. Serialize publication jobs.
+    Require the exact acknowledged SHA before using the publication token.
+    Fetch the two publisher scripts at that SHA and verify their pinned hashes.
+    Recheck the approved digest, refs, runs and assets to detect any change.
+    Create a draft on the existing tag. Upload the four verified files.
+    Download them again and check hashes, draft metadata and inventory.
+    Recheck refs and evidence, then publish with the reviewed channel and latest flag.
+    On failure, stop and inspect the run and any existing draft before recovery.
 ```
 
-For stable use `-Channel Release`. To verify an existing source tag, also pass
-`-Tag v1.11.1.0` with the actual version from Plugin.props. Use a fresh pair
-for every run. Do not run the individual packaging commands below first.
-The automated workflow builds base packages only.
-
-The workflow records the reviewed channel in `RELEASE_CHANNEL` in
-[windows.yml](../.github/workflows/windows.yml). Set it to Beta or Release
-before reviewing the candidate. A manual run checks main
-against the supplied SHA. A push of the corresponding four-part source
-tag must resolve to the same commit and version. Do not reuse a version
-for a changed channel. Both runs require separate release approval.
-
-The runner checks out Core from its public origin, runs Core tests,
-builds and checks the resource manifest, qualifies locked dependencies,
-and runs the production build, tests and native packaging. It compares
-the production restore with the lock and generated Core package. It
-checks package inputs, notices, the source snapshot, symbol identities,
-SourceLink mappings and authored document hashes. Review the four assets
-and the versioned provenance JSON under `artifacts/release/`. Keep the
-matching Core and renderer PDBs in the symbols subdirectory for debugger checks.
-The read-only build retains review artifacts. Only the separate protected
-tag publisher can publish a release. Failed checks prevent artifact upload.
-
-Verify both builds on the authoritative source repository before using
-their records. Check the run IDs, events, channel, source tag, commits and
-asset digests. The JSON files support comparison. They carry no signature.
-Confirm anonymous source retrieval and live SourceLink resolution separately.
+The workflow does not create tags, operate N.I.N.A., verify anonymous public
+access or submit a catalogue PR. The operator owns those checks. A failed
+build or comparison blocks publication even if review artifacts are available.
 
 ## Build and verify
 
-Use Windows x64, PowerShell 7, Git, the [build requirements](../README.md#build-from-source)
-and Python 3 with pip. Core downloads and verifies the pinned Zig and wgpu
-wheels. For offline native inputs, set `ATLAS_ORRERY_WHEELS` to a directory
-containing the exact wheels listed in Coreâ€™s `build/Build-NativeOrrery.ps1`.
+Use Windows x64, PowerShell 7.3 or newer, Git, the [required .NET SDK and
+runtime](../README.md#build-from-source) and Python 3 with pip. Core obtains
+and checks the pinned Zig and wgpu wheels. For offline native inputs, set
+`ATLAS_ORRERY_WHEELS` to the directory containing the exact wheels listed
+in Core's `build/Build-NativeOrrery.ps1`.
 
-Use fresh sibling clones with canonical GitHub origins. Preserve Git source
-bytes so debugger checksums match the files retrieved through SourceLink.
-A clean Git status alone allows newline conversion. Start from an empty
-directory and set `$reviewedPluginCommit` to the reviewed full commit ID.
-The [plugin version](../build/Plugin.props) must already be committed.
+Start in an empty directory with a fresh shell and fresh sibling clones.
+Use the reviewed main commit. The commands read the version from the
+project and the channel from the checked-out workflow.
+Do not reuse a build directory between runs or channels. Stop on any failure.
 
 ```powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$reviewedPluginCommit = Read-Host 'Reviewed full plugin commit SHA'
+if ($reviewedPluginCommit -cnotmatch '^[0-9a-f]{40}$') { throw 'Expected a full SHA' }
 git clone -c core.autocrlf=false https://github.com/zakky2k/unphased-core.git
 git clone -c core.autocrlf=false https://github.com/zakky2k/unphased-nina-plugin.git
 Set-Location unphased-nina-plugin
 git switch --detach $reviewedPluginCommit
 $pin = [xml](Get-Content -Raw UnphasedCore.pin)
 git -C ../unphased-core switch --detach $pin.Project.PropertyGroup.UnphasedCoreCommit
+$props = [xml](Get-Content -Raw build/Plugin.props)
+$version = $props.SelectSingleNode('//Version').InnerText
+$tag = "v$version"
+$setting = Select-String -Path .github/workflows/windows.yml -Pattern '^  RELEASE_CHANNEL: (Beta|Release)$' -CaseSensitive
+if (@($setting).Count -ne 1) { throw 'Check the workflow channel' }
+$channel = $setting.Matches[0].Groups[1].Value
+$check = @{ Revision = $reviewedPluginCommit; Channel = $channel }
+# Only when verifying an existing release tag, also set $check.Tag = $tag
+./build/Invoke-ReleaseChecks.ps1 @check
+./tests/Test-ReleaseGuards.ps1
+python -B tests/test_publication.py
+python -B build/publication.py artifacts/release artifacts/publication.zip
 ```
 
-Stop on any failed command. Use a fresh shell, checkout pair and package
-directory for each channel. Both channels write the same filenames.
-The dependency check regenerates Core, verifies the third-party lock
-and checks the consumed assembly. The release build verifies both the
-consumed and packaged Core DLLs and the plugin symbol mapping.
+Use the full check above on a clean committed checkout. It runs the
+dependency and packaging scripts in order. Never supply a GitHub token to
+offline tests. A local run creates neither a hosted candidate nor a release.
 
-```powershell
-$env:NUGET_PACKAGES = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
-pwsh -NoProfile -File build/Qualify-ReleaseDependencies.ps1
-if ($LASTEXITCODE) { throw 'Dependency qualification failed.' }
-$version = ([xml](Get-Content -Raw build/Plugin.props)).SelectSingleNode('//Version').InnerText
-pwsh -NoProfile -File build/Build-Release.ps1 -Tag "v$version" -Channel Beta
-```
+Inspect the four files under `artifacts/release/` and compare each SHA-256
+with `UnphasedNina.<version>.provenance.json`. Keep the provenance and
+matching symbols with the review record. The JSON is unsigned, so confirm
+its origin from the actual workflow run.
 
-For stable packaging use `-Channel Release`. The stable manifest omits
-`Channel`. The base packages require no external cache. Optional cache
-bundles require a trusted validation script supplied through
-`UNPHASED_CACHE_HELPER` for both packaging and verification. Omit
-`-AtlasCacheSetPath` and `-MarsCacheZipPath` for independent base builds.
-Follow the [workflow prerequisites](../CONTRIBUTING.md#read-a-github-actions-run)
-before any hosted run. Confirm the distribution destination and verify
-public access to the matching sources before publication.
+| Published file | Verify |
+| --- | --- |
+| `UnphasedNina.<version>.zip` | Installed plugin, runtime files, notices and `SOURCE.txt` pointing to the matching source download |
+| `UnphasedNina.<version>-source.zip` | Exact exports of the plugin and pinned Core, including native source, build scripts and licences |
+| `UnphasedNina.<version>.manifest.json` | Schema, GUID, version, minimum host, channel, repository, versioned URLs and installer SHA-256 |
+| `UnphasedNina.<version>-notes.md` | Reviewed text, tested host claims and matching source link |
 
-`-Tag` takes the four-part release version with a leading `v`. Use `-Channel Beta` for
-the opt-in beta channel. The distribution destination defaults to the
-[plugin source repository](https://github.com/zakky2k/unphased-nina-plugin).
-`-Repository owner/repository` can set a different distribution destination.
-The source always comes from the current committed checkout. The manifest `Repository` identifies [the plugin source](https://github.com/zakky2k/unphased-nina-plugin) as defined in `build/Plugin.props`. The `-Repository` option controls the homepage, featured image and release downloads, including the notes and source snapshot.
+Extract the source ZIP into an empty directory. From its `unphased-nina-plugin`
+folder run `dotnet build UnphasedNina.slnx -c Release` and
+`dotnet test UnphasedNina.slnx -c Release --no-build`. Run the Core tests
+separately in its sibling checkout. A contributor must be able to build
+and test with public inputs alone. Packaging requires Git history.
 
-Pass `-MarsCacheZipPath` with a verified Atlas Mars export to bundle it in the installer.
-This can be used together with the existing Moon cache input. N.I.N.A. opens the
-bundled Mars map when there is no installed Mars cache. Importing a cache through
-**Image Cache â†’ Import** installs it independently and gives it precedence.
+## Review the package
 
-The script runs the Release build and tests, then writes the ZIP and manifest to
-`artifacts/release/`.
+Apply these checks to the actual hosted candidate before creating a tag.
+Record evidence for each decision. A passing build cannot establish host
+compatibility or distribution rights.
 
-- `UnphasedNina.<version>.zip`
-- `UnphasedNina.<version>.manifest.json`
-- `UnphasedNina.<version>-source.zip`
-- `UnphasedNina.<version>-notes.md`
-
-It validates the manifest against the vendored N.I.N.A. schema and verifies the
-installer checksum, its versioned URLs, the existing plugin GUID, the bundled
-MPL-2.0 licence, and the DLL source revision. It compares the source ZIP with
-fresh exports of the plugin commit and pinned Core commit. The installer includes
-`SOURCE.txt`, which identifies the matching public source asset. The snapshot
-includes the plugin source, build inputs and applicable licence notices.
-Extract both sibling directories under a fresh folder. From the extracted
-`unphased-nina-plugin` directory run `dotnet build UnphasedNina.slnx -c Release`
-and `dotnet test UnphasedNina.slnx -c Release --no-build`.
-The archive supports building without Git. Release packaging requires
-Git checkouts for revision and symbol provenance.
-
-Before publishing, complete the GitHub Actions review.
-The compressed base plugin retains its 12,612,634 byte limit. The native
-Orrery assets and the renderer package have a combined 48 MiB allowance. Review
-the file list in the pinned Core checkout (`build/Orrery-Package.ps1`) when changing assets or dependencies.
-Prepared caches remain separate from both limits.
-
-### Local 1.11 Beta test
-
-The build command validates a local ZIP and its matching source. It creates no tag
-and publishes nothing. Run the licence test from the plugin source checkout. Supply the verified
-Medium Moon directory containing `atlas-cache-set.json` and the Viking Mars ZIP.
-Use the installer ZIP and manifest from the same build. Check the DLL's product
-version for its Git revision, since older WebView2 builds also used 1.11.0.0.
-
-```powershell
-$base = Join-Path $PWD 'artifacts/release/UnphasedNina.1.11.0.0'
-./build/Install-UnphasedRelease.ps1 -Version 1.11.0.0 -StageOnly `
-    -InstallerZip "$base.zip" -ManifestFile "$base.manifest.json"
-```
-
-For an approved live test, close N.I.N.A. and run the same command without
-`-StageOnly`. Keep the printed backup path. The installer replaces the plugin
-directory together with its renderer and both caches. Copying the general
-`bin` output can bring in host assemblies and omit the renderer package.
-Reload N.I.N.A. and follow the [candidate checks](PLUGIN-VERIFICATION.md#beta-candidate-checks).
-
-### Optional Golden Samples download
-
-Publish the owner-supplied `Caches.zip` separately from the plugin installer.
-Keep the eleven original ZIPs at the root with a single `README.txt`. Only
-Compact High Detail is included for the Moon. The individual Low and Medium
-downloads remain available. Use ordinary ZIP storage or Deflate.
-
-Before publishing, check each inner ZIP against the original release's
-`SHA256SUMS.txt` and the pinned entries in `GoldenSampleCollection.cs`.
-Exercise the final archive in the Beta importer with empty and existing
-caches. Record the outer archive size and checksum, then verify the public
-download against those same bytes after publication is authorised. Updating
-the selection or repacking individual caches requires a reader review.
-
-## Performance and regression checks each major release
-
-Run the applicable performance and regression checks
-from the release candidate checkout. Keep the reports, inputs, digests and raw
-timings with the release records for the next comparison.
-Add the machine comparison
-to the same record when a second machine's run is available. These checks
-must not require private benchmark infrastructure.
-
-## Manually install a published release
-
-Close N.I.N.A. and run from the repository root.
-
-```powershell
-pwsh -NoProfile -File ./build/Install-UnphasedRelease.ps1 -Version 1.0.0.1
-```
-
-The installer verifies the release ZIP against the manifest, checks compatibility with
-the installed N.I.N.A. version, saves the previous plugin directory and installs the
-packaged cache. Use `-StageOnly` to verify and extract the ZIP for inspection, or
-`-InstallerZip` and `-ManifestFile` with local copies. An imported or manually
-deployed cache takes precedence over the bundled cache.
+- **Source and provenance.** Open the manifest's `Repository` without signing
+  in. It must lead to the [plugin source](https://github.com/zakky2k/unphased-nina-plugin)
+  with real history and the workflow. Follow the pin to the exact
+  [Core source](https://github.com/zakky2k/unphased-core) including the native
+  renderer. Verify clean anonymous builds. Check the shipped DLL revisions,
+  matching PDB identities and SourceLink mappings. Retrieve the authored
+  documents anonymously at both commits and compare their checksums with
+  the PDBs. A source ZIP alone is insufficient.
+- **Dependencies.** Compare the installer with the previous release, the
+  production lock, Core's `build/Orrery-Package.ps1` and the assemblies in
+  each supported host. Remove unnecessary duplicates. For any retained
+  duplicate, document why it is needed and verify the actual loaded paths,
+  versions and isolation. In particular, test ClearScript V8 startup with
+  the renderer's Newtonsoft.Json dependency and confirm that N.I.N.A. still
+  uses its own copy. Recheck the justification when dependencies change.
+- **Licences and attribution.** Inspect the ZIP itself. Check the MPL-2.0 licence,
+  `SOURCE.txt`, asset credits, third-party notices and every referenced
+  licence text. Confirm `orrery/ASSETS.md` resolves to
+  `orrery/THREE-LICENSE.txt`. Check both `THIRD-PARTY-NOTICES.txt` and
+  `renderer/NOTICES.txt` for `atlas_d2.dll`, Newtonsoft.Json and the rest of
+  the shipped renderer stack. Reconcile native binaries, scripts, fonts and
+  imagery with their sources and redistribution permissions.
+- **Size and runtime changes.** Compare compressed sizes with the previous
+  release and the limits in [Package-Plugin.ps1](../build/Package-Plugin.ps1).
+  Explain significant changes, including bundled planet images where relevant.
+  For changes to native rendering, explain the reason and verify first-frame
+  behavior on Vulkan and software fallback. Reject obsolete WebView2 files
+  in the plugin directory.
 
 ## Publish on GitHub
 
-The workflow compares the tag with the successful candidate. Publishing requires
-protected environment approval and an exact revision acknowledgement.
-Running the local commands never creates a tag or release. Never supply a
-token to the offline tests.
+### Activation requirements
+
+Before enabling hosted publication, verify both public repositories and
+their branch and tag protections. Restrict ref creation, changes and deletion
+to the authorised Git writer. Verify the publisher cannot create even a
+missing tag. GitHub contents write permits more than release management.
+Keep publication disabled if this authority cannot be controlled.
+
+Configure the `release` environment for release tags only, with required
+owner review and no administrative bypass. Check reviewer eligibility and
+the initiating identity. Keep `RELEASE_CONTROLS_SHA` unset at repository
+and organisation level. A matching variable alone cannot enforce approval.
+Check available Actions capacity for both runs and obtain approval before
+each hosted operation. If publisher scripts change, review them and update
+both SHA-256 pins in the workflow using the LF bytes stored in Git.
 
 ### Prepare and review
 
-- Write public notes in `docs/releases/<version>.md` with the exact heading
-  `# Unphased Nights <version>`, a blank line and reviewed text. Include the
-  supported minimum and the actual regression host after qualification.
-  Review for private information. The build normalises line endings and
-  appends the matching source link. Do not edit the generated notes.
-- Use `Beta` for prereleases and keep `MARK_LATEST` false. Stable uses
-  `Release`, omits the manifest channel and needs a new reviewed version.
-  Set `MARK_LATEST` true only for an approved advancing stable version.
-- Run the automated release checks above. Use `python -B tests/test_publication.py`
-  for offline policy and GitHub transport tests. The workflow pins the exact
-  publisher scripts. After reviewing any changes, update the two SHA-256 values
-  in the workflow using LF bytes as stored in Git.
-- After candidate approval, tag the exact main revision using the authorised
-  Git writer. The publisher must never create a tag. Both builds retain the
-  four files in a flat publication ZIP and the provenance JSON separately from
-  symbols. Compare the independent builds, exact refs, run attempts, Core pin,
-  asset hashes and notes. Confirm artifact identities from the authoritative runs.
-- For an offline preview from the verified tag checkout with a verified Core
-  feed, supply the two independently obtained records. Keep candidate evidence
-  outside the tag output directory.
+1. Open **Actions → Windows checks → Run workflow** on `main` and supply
+   the reviewed full SHA as `revision`. Keep main at that SHA through
+   publication. Confirm the repository, workflow path, event, ref, run ID,
+   attempt, commit and successful result in [the run](../CONTRIBUTING.md#read-a-github-actions-run).
+2. Download `UnphasedNina-<channel>-<SHA>` and `publication-<run ID>`.
+   Verify the artifact IDs and transport digests against the run. The latter
+   contains `publication.zip` and the provenance JSON. Compare the four file
+   hashes with the full review output. Transport ZIP timestamps can differ.
+3. Complete the [package review](#review-the-package) and
+   [installed-host checks](#verify-the-candidate-in-nina) on the hosted
+   installer. Stop if evidence is missing or any required check fails.
+   The comparison expects exactly one successful manual candidate for this
+   commit. Investigate duplicate, failed or retried runs before proceeding.
 
-  ```powershell
-  ./build/New-ReleaseDraft.ps1 -Tag v1.11.1.0 -Channel Beta -CandidateRecord $candidateJson -Directory $tagAssets
-  ```
+### Verify the candidate in N.I.N.A.
 
-### Activation requirements
+In the reviewed checkout, use the matching hosted ZIP and manifest from
+the same extracted artifact. Retain the version and tag variables from
+[Build and verify](#build-and-verify). Always pass the version explicitly.
 
-Activation requires separate authorisation and verified repository controls.
-Keep ref creation, update and deletion restricted to the approved Git writer.
-Verify that the publisher cannot create even a missing tag. Configure the
-protected release environment for release tags with a required owner reviewer
-and no administrative bypass. Check that the actual initiating and approving
-identities satisfy the review policy. Confirm public source, available compute
-and release permissions before enabling either job. GitHub contents write is
-broader than release management. Leave publication disabled if this authority
-is unacceptable or controls cannot be demonstrated.
+```powershell
+$assets = Read-Host 'Directory containing the extracted candidate files'
+$base = Join-Path $assets "UnphasedNina.$version"
+$install = @{ Version = $version; InstallerZip = "$base.zip"; ManifestFile = "$base.manifest.json" }
+./build/Install-UnphasedRelease.ps1 @install -StageOnly
+```
 
-The build job has Actions and contents read access. Only the protected
-publisher has Actions read and contents write. The publisher runs only on
-the first attempt of a new tag push to the public source repository after
-a successful comparison. Keep `RELEASE_CONTROLS_SHA`
-unset at repository and organisation level. After independently verifying
-the controls above, set it only in the release environment to the reviewed
-main SHA before tagging. A missing or stale value stops the job before the
-publisher fetches any scripts or uses its token.
-Clear it after publication or cancellation. The variable cannot replace
-environment approval or protect against changes to the environment.
-The review digest binds the owner decision to the exact run evidence. It is not proof of
-approval by itself. Review the environment deployment and job summary before
-granting approval. Untrusted artifacts supply data only. The publisher fetches
-only the hash-pinned scripts from the exact source revision.
+Staging verifies and extracts the package. It does not check the installed
+host version or prove the plugin runs. Compare every staged file with the
+ZIP and verify the product revision in `UnphasedNina.dll`.
+
+- Use isolated profiles, disconnected equipment and authorised test
+  installations. Preserve settings, layout and the previous plugin. Close
+  N.I.N.A., then run `./build/Install-UnphasedRelease.ps1 @install -NinaExecutable $exe`
+  with `$exe` set to the absolute path of the selected `NINA.exe`. Retain
+  the backup path. Compare all installed files with the ZIP and reject
+  unexpected leftovers. Never deploy from the general build output.
+- Test the **exact installer SHA-256** on the exact `MinimumApplicationVersion`
+  in the manifest and on each regression host named in the notes, including
+  the selected nightly. Record actual executable versions, installed hashes,
+  loaded modules, backend, logs and results. A newer nightly cannot prove
+  the minimum. If the minimum fails, fix the problem or raise the minimum
+  to a verified build, regenerate the manifest and repeat qualification.
+- Check discovery, Imaging dock, Planner dates, Orrery first frame without
+  resizing, navigation, shadows, Atlas redraw, palettes, layout and restart.
+  Record actual GPU and software paths. Confirm clean shutdown, restored
+  state, unchanged file hashes after restart and recovery of the prior
+  installation. Use the [verification guide](PLUGIN-VERIFICATION.md) for
+  test details. Historical results cannot qualify a new installer.
+- For major releases, retain regression results, inputs, digests and raw
+  performance timings. Compare with previous runs and a second machine
+  where available. Checks must be reproducible with public tooling.
+
+### Tag and approve
+
+After approval, set `RELEASE_CONTROLS_SHA` **only in the protected release
+environment** to the full reviewed main SHA. Have the authorised writer
+create the new `v<version>` tag on that exact commit and push that tag only.
+The publisher never creates the tag. Verify the public tag resolves to the
+candidate commit, including the target of an annotated tag.
+
+Inspect the tag run before approving the environment. Confirm both runs are
+first attempts on the correct repository and workflow. Compare the source
+commits, channel, Core package hash, four asset hashes and release notes.
+Review the job summary, evidence digest and pending deployment. If the
+installer differs from the tested bytes, withhold approval and investigate.
+
+For an optional offline preview, use the verified tag checkout with the
+matching Core feed. Set `$candidateJson` to the manual run's provenance
+file and `$tagAssets` to the extracted tag output in a separate directory.
+
+```powershell
+./build/New-ReleaseDraft.ps1 -Tag $tag -Channel $channel -CandidateRecord $candidateJson -Directory $tagAssets
+```
+
+Approve the protected deployment only after these checks pass. Clear the
+environment acknowledgement after publication or cancellation.
 
 ### Verification and recovery
 
-After approval, the publisher rechecks source identity, downloads both artifact
-sets, verifies the evidence, creates a draft on the existing tag, uploads four
-files, downloads and verifies each one and checks refs again before publishing.
-Use the release ID for recovery. A timeout or partial upload requires manual
-reconciliation. Leave incomplete drafts unpublished. Never automatically retry,
-replace bytes, change a tag or delete a release.
+Without signing in, download all four published assets. Compare their hashes
+with the tag record. Verify the release flags, latest designation, manifest
+links, artwork, source, tag and SourceLink again. Keep previous downloads
+available at their original URLs. Keep the manifest used for submission.
 
-After publication, independently verify the release flags and latest designation,
-installer checksum, source, notes, manifest, logo and SourceLink without signing
-in. Preserve earlier downloads at their original locations. On any discrepancy,
-withhold catalogue submission and request a decision on withdrawal or a new
-version. Archive the submitted manifest as `catalogue/manifest.<version>.json`.
+If a run times out or leaves a partial draft, retain the release ID and
+inspect its current state. Leave incomplete drafts unpublished. Never
+automatically retry, replace files, move tags or delete releases. Withhold
+catalogue submission on any discrepancy and decide whether to withdraw or
+issue a new version.
+
+## Manually install a published release
+
+Use the reviewed checkout for the published tag. Set `$version` from
+`Plugin.props` as above, verify the release URLs and close N.I.N.A.
+For an approved installation, run
+`./build/Install-UnphasedRelease.ps1 -Version $version -NinaExecutable $exe`
+with the actual host executable path. Omitting the local file arguments
+downloads the published manifest and ZIP. Keep the printed backup path.
+Use `-StageOnly` for inspection without replacing the installed plugin.
 
 ## Submit to the N.I.N.A. catalogue
 
-Each new version needs its own manifest update and merge to appear in the official
-storefront. Keep the existing download and checksum valid while the update is reviewed.
-
-
-1. Follow the [N.I.N.A. manifest submission guide](https://github.com/isbeorn/nina.plugin.manifests#readme)
-   for the folder path and review process. Use the manifest's
-   `MinimumApplicationVersion` and plugin version for the path, and name the
-   file `manifest.json` in the catalogue. Preserve the published plugin **GUID**
-   across releases: the `Identifier` is the plugin's identity to the catalogue and
-   to N.I.N.A. The display `Name` may change - it became *Unphased Nights* at
-   0.10.2.1, before anything was submitted - but renaming once a manifest is
-   published has to *move* `manifests/U/<old name>/â€¦` to the new name rather than
-   add a second manifest, because the catalogue build fails when one GUID appears
-   under two different names, and the rename should ride a version bump so
-   installed users are offered the change. A rename also changes the install folder
-   N.I.N.A. extracts into, so a copy under the old name can survive an update.
-2. Open a pull request against the catalogue repository with the manifest and
-   wait for review and merge. A manifest built with `-Channel Beta` is for users
-   who have enabled the beta plugin repository in N.I.N.A.
+1. Follow the [catalogue submission guide](https://github.com/isbeorn/nina.plugin.manifests#readme).
+   Use the published manifest unchanged as `manifest.json` under
+   `manifests/<first letter>/<plugin name>/<minimum host version>/<plugin version>/`.
+   Run the catalogue validator (`node gather.js` after installing the catalogue's
+   dependencies) and confirm this manifest passes. Preserve the GUID. For a
+   rename, move the existing name directory, increase the version and check
+   for leftover installations.
+2. The human maintainer must review, understand and test the code, verify
+   security, privacy, licensing, provenance and distribution rights, and
+   accept responsibility for maintenance and support. Confirm that N.I.N.A.
+   may publish the manifest and direct users to the download. Disclose material
+   [AI assistance](https://github.com/isbeorn/nina.plugin.manifests#ai-assisted-development).
+3. Open the catalogue PR with links to the public tag, Core pin, both
+   Actions runs and release. Report the exact hosts tested, installer
+   checksum, dependency and size changes, and attribution checks. Address
+   each outstanding review comment with evidence. Publication alone does
+   not establish catalogue acceptance.
+4. Archive the submitted file as `catalogue/manifest.<version>.json`.
+   After merge, check that the correct channel and minimum host see the
+   update, the download and checksum work, and existing installations
+   upgrade successfully. Record the PR outcome and storefront result.
