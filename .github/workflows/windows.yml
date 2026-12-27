@@ -20,6 +20,9 @@ env:
 
 jobs:
   test-and-package:
+    permissions:
+      contents: read
+      actions: read
     outputs:
       review: ${{ steps.review.outputs.review }}
       core_commit: ${{ steps.pin.outputs.commit }}
@@ -98,10 +101,9 @@ jobs:
           path: unphased-nina-plugin/artifacts/publication/
           if-no-files-found: error
           compression-level: 0
-      # Inactive until separate approval of artifact read access and release controls.
       - name: Compare the successful main candidate with this tag
         id: review
-        if: ${{ false && github.ref_type == 'tag' }}
+        if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
         working-directory: unphased-nina-plugin
         env:
           GH_TOKEN: ${{ github.token }}
@@ -111,22 +113,39 @@ jobs:
 
   publish:
     needs: test-and-package
-    if: ${{ false && github.event_name == 'push' && github.ref_type == 'tag' && needs.test-and-package.outputs.review != '' }}
+    if: >-
+      github.repository == 'zakky2k/unphased-nina-plugin' &&
+      github.event.repository.private == false &&
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      github.event.created && !github.event.deleted && github.run_attempt == '1' &&
+      needs.test-and-package.result == 'success' && needs.test-and-package.outputs.review != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release
     concurrency:
       group: plugin-publication
       cancel-in-progress: false
-    # Inherits read-only permissions. Activation requires a separate control review.
+    permissions:
+      actions: read
+      contents: write
     steps:
+      - name: Require release controls for this revision
+        shell: bash
+        env:
+          RELEASE_CONTROLS_SHA: ${{ vars.RELEASE_CONTROLS_SHA }}
+        run: |
+          set -eu
+          if [[ ! "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ || "$RELEASE_CONTROLS_SHA" != "$GITHUB_SHA" ]]; then
+            echo 'Verify the release environment and acknowledge the exact revision before publication.' >&2
+            exit 1
+          fi
       - name: Publish only the approved evidence using pinned publisher code
         env:
           GH_TOKEN: ${{ github.token }}
           APPROVED_REVIEW: ${{ needs.test-and-package.outputs.review }}
           CORE_COMMIT: ${{ needs.test-and-package.outputs.core_commit }}
           CORE_VERSION: ${{ needs.test-and-package.outputs.core_version }}
-          RELEASE_CONTROLS_VERIFIED: 'false'
+          RELEASE_CONTROLS_VERIFIED: ${{ vars.RELEASE_CONTROLS_SHA == github.sha && 'true' || 'false' }}
         shell: bash
         run: |
           set -eu

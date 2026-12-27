@@ -34,8 +34,8 @@ checks package inputs, notices, the source snapshot, symbol identities,
 SourceLink mappings and authored document hashes. Review the four assets
 and the versioned provenance JSON under `artifacts/release/`. Keep the
 matching Core and renderer PDBs in the symbols subdirectory for debugger checks.
-A successful workflow retains review artifacts only. It has read access
-and cannot publish a release. Failed checks prevent artifact upload.
+The read-only build retains review artifacts. Only the separate protected
+tag publisher can publish a release. Failed checks prevent artifact upload.
 
 Verify both builds on the authoritative source repository before using
 their records. Check the run IDs, events, channel, source tag, commits and
@@ -183,9 +183,10 @@ deployed cache takes precedence over the bundled cache.
 
 ## Publish on GitHub
 
-The workflow currently has read-only permissions. Cross-run verification and
-publication are disabled. Running the local commands never creates a tag or
-release. Never supply a token to the offline tests.
+The workflow compares the tag with the successful candidate. Publishing requires
+protected environment approval and an exact revision acknowledgement.
+Running the local commands never creates a tag or release. Never supply a
+token to the offline tests.
 
 ### Prepare and review
 
@@ -226,11 +227,17 @@ and release permissions before enabling either job. GitHub contents write is
 broader than release management. Leave publication disabled if this authority
 is unacceptable or controls cannot be demonstrated.
 
-The tag comparison needs Actions read in addition to the existing contents read.
-The publisher alone would need Actions read and contents write. Both inactive
-conditions and the disabled control acknowledgement must remain in place until
-the corresponding controls have been independently established. The review
-digest binds the owner decision to the exact run evidence. It is not proof of
+The build job has Actions and contents read access. Only the protected
+publisher has Actions read and contents write. The publisher runs only on
+the first attempt of a new tag push to the public source repository after
+a successful comparison. Keep `RELEASE_CONTROLS_SHA`
+unset at repository and organisation level. After independently verifying
+the controls above, set it only in the release environment to the reviewed
+main SHA before tagging. A missing or stale value stops the job before the
+publisher fetches any scripts or uses its token.
+Clear it after publication or cancellation. The variable cannot replace
+environment approval or protect against changes to the environment.
+The review digest binds the owner decision to the exact run evidence. It is not proof of
 approval by itself. Review the environment deployment and job summary before
 granting approval. Untrusted artifacts supply data only. The publisher fetches
 only the hash-pinned scripts from the exact source revision.

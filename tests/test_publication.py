@@ -2,9 +2,13 @@
 from dataclasses import replace
 from io import BytesIO
 import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import patch, Mock
 from zipfile import ZipFile
@@ -217,6 +221,43 @@ class PublicationTests(unittest.TestCase):
         for script in ("publication.py", "github_release.py"):
             data = (root / "build" / script).read_bytes().replace(b"\r\n", b"\n")
             self.assertIn(policy.digest(data).lower() + "  " + script, workflow)
+
+    def test_release_job_boundary(self):
+        workflow = (Path(__file__).resolve().parents[1] / policy.WORKFLOW).read_text(encoding="utf-8")
+        build, publisher = workflow.split("\n  publish:\n")
+        self.assertNotIn("contents: write", build)
+        self.assertEqual(workflow.count("contents: write"), 1)
+        self.assertIn("environment: release", publisher)
+        self.assertNotIn("uses:", publisher)
+        for condition in ("github.repository == '" + policy.REPOSITORY + "'",
+                          "github.event.repository.private == false", "github.event_name == 'push'",
+                          "github.ref_type == 'tag'", "github.event.created", "!github.event.deleted",
+                          "github.run_attempt == '1'", "needs.test-and-package.result == 'success'",
+                          "needs.test-and-package.outputs.review != ''"):
+            self.assertIn(condition, publisher.split("runs-on:")[0])
+        self.assertIn("vars.RELEASE_CONTROLS_SHA == github.sha", publisher)
+        self.assertLess(publisher.index("RELEASE_CONTROLS_SHA:"), publisher.index("GH_TOKEN:"))
+
+    def test_release_revision_guard(self):
+        # Exercise the actual first shell step without giving it a token.
+        workflow = (Path(__file__).resolve().parents[1] / policy.WORKFLOW).read_text(encoding="utf-8")
+        step = workflow.split("\n  publish:\n")[1].split("        run: |\n", 1)[1].split("\n      - name:", 1)[0]
+        if os.name == "nt":
+            git = Path(shutil.which("git.exe")).resolve()
+            bash = git.parents[1] / "bin/bash.exe"
+            if not bash.is_file():
+                self.skipTest("Git Bash unavailable")
+        else:
+            bash = "bash"
+        sha = "a" * 40
+        for actual, approved, valid in ((sha, "", False), (sha, "b" * 40, False),
+                                        ("", "", False), ("abc", "abc", False), (sha, sha, True)):
+            with self.subTest(actual=actual, approved=approved):
+                env = {k: os.environ[k] for k in ("PATH", "SystemRoot", "TEMP") if k in os.environ}
+                env.update(GITHUB_SHA=actual, RELEASE_CONTROLS_SHA=approved)
+                result = subprocess.run([bash, "--noprofile", "--norc", "-c", textwrap.dedent(step)],
+                                        env=env, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 0 if valid else 1, result.stderr)
 
     def test_bad_runs(self):
         for field, value in dict(repository="fork/plugin", workflow="another.yml", event="pull_request",
