@@ -13,26 +13,18 @@ SHA. A four-part version tag triggers the second check. Both builds must pass at
 the same commit and channel before publication. See [release checks](docs/RELEASING.md#automated-release-checks)
 for the local command, required evidence and publication review.
 
-## Stage or deploy a local build
+## Stage a local build
 
-PowerShell 7 is required for staging and deployment. Copy
-[`local.props.example`](local.props.example) to `local.props` and set
-`NinaExecutable` to the path to your installed `NINA.exe` so deployment can
-check compatibility.
-
-This command stages a Debug build under `artifacts/stage/Debug`.
+After the [source setup](README.md#build-from-source), use PowerShell 7
+to stage a Debug build under `artifacts/stage/Debug`.
 
 ```powershell
 dotnet msbuild src/UnphasedNina/UnphasedNina.csproj -t:StagePlugin
 ```
 
-Close N.I.N.A. before running the command to build, stage and install the plugin.
-
-```powershell
-dotnet msbuild src/UnphasedNina/UnphasedNina.csproj -t:DeployPlugin
-```
-
-Reopen N.I.N.A. to load the plugin.
+Staging leaves the installed plugin unchanged. For an approved installation
+of a published ZIP, follow [the release guide](docs/RELEASING.md#manually-install-a-published-release)
+to verify the release and run `build/Install-UnphasedRelease.ps1`.
 
 Regenerate glyphs from the master sheet in the Core checkout with
 Pillow. From the plugin root, direct the generated pair to the plugin assets.

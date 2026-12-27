@@ -37,10 +37,11 @@ carries the plugin architecture overview.
   Cache limits and body-specific rendering stay in their adapters.
 - **Orrery boundaries.** The shared JavaScript scene executes inside
   Unphased.Orrery.dll through ClearScript/V8; the plugin reaches it only
-  through DockRuntime's isolated AssemblyLoadContext. GPU acceleration
-  (tools/OrreryD2) is an optional layer selected independently of scene
-  execution, with the CPU path as fallback. The WebView2 surface is not
-  production code. See the native orrery section of the plugin architecture
+  through DockRuntime's isolated AssemblyLoadContext. The production GPU
+  bridge lives in `unphased-core` under `src/UnphasedCore/Orrery/Renderer/Native`.
+  Core's `tools/OrreryD2` contains verification tools. The plugin selects GPU
+  acceleration independently of scene execution and falls back to the CPU.
+  WebView2 is outside production code. See the native orrery section of the plugin architecture
   document.
 - **Display and clock formatting.** Options stores date order, clock cycle
   and label position per N.I.N.A. profile. WPF uses UnphasedCore

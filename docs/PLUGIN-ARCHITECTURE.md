@@ -143,8 +143,7 @@ patched.
   `renderer/` folder, the pinned, attributed, shipped copy is the
   supported arrangement; relying on a host-provided copy would couple
   renderer startup to host assembly packaging and weaken that isolation.
-  No ClearScript.V8 version in the current release line omits the
-  dependency, including the latest published 7.5.1.1. Retention is
+  The pinned ClearScript.V8 7.5.1.1 requires this dependency. Retention is
   therefore provisional, not a permanent architectural decision: a focused
   removal investigation found no practical removal opportunity within the
   approved constraints, and the arrangement is recorded for N.I.N.A.
@@ -182,9 +181,10 @@ manifest is validated against the vendored N.I.N.A. schema in `build/vendor`
 (kept unmodified; stable manifests omit `Channel`, beta manifests carry
 `Channel: "Beta"`, per the upstream convention). The native renderer is built
 by Core’s `build/Build-NativeOrrery.ps1` and composed by `build/Orrery-Package.ps1`
-(the authoritative package file list). Packaging accepts a saved atlas cache
-set through `-p:AtlasCacheSetPath` (or the `UNPHASED_ATLAS_CACHE_SET`
-environment variable). Release procedure:
+(the authoritative package file list). Automated releases ship the base
+plugin without optional Atlas image sets. For local packaging, a saved set
+can be supplied through `-p:AtlasCacheSetPath` or `UNPHASED_ATLAS_CACHE_SET`.
+Release procedure:
 [RELEASING.md](RELEASING.md).
 
 ## Testing and verification

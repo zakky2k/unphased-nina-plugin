@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The Windows installer includes the native renderer. Optional Atlas image
+  sets are distributed separately.
+- Added links to the source repository and versioned downloads.
+
 ## Unphased Nights 1.11.0.0 Beta
 
 Requires N.I.N.A. 3.2.0.9001 or later on Windows x64. We tested the 1.11 Beta package on nightly 3.3.0.1074. Earlier stable and HF1 RC2 tests used a previous build.
@@ -707,7 +713,7 @@ line. It does exactly what it did before.
   zoom. Balanced and **Full-resolution shadows** both use the fix once a ray-march
   step spans at least two shadow-mask pixels. The full-disc preview skips the extra
   samples. The fix works with the existing prefiltered elevation map.
-- In [`LunarShadowRelief.cs`](src/UnphasedNina/Features/atlas/LunarShadowRelief.cs#L254),
+- In [`LunarShadowRelief.cs`](src/UnphasedNina/Features/atlas/LunarShadowRelief.cs),
   `CastOcclusion` uses the normal ray spacing to find the strongest sampled
   obstruction. For a partially shadowed pixel, it samples up to two half-steps
   around that obstruction, within the original ray bounds, before computing how

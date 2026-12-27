@@ -28,9 +28,21 @@ own higher version, candidate, host tests and tag.
   descriptions and artwork. Check the corresponding [Core pin](../UnphasedCore.pin).
 - Write `docs/releases/<version>.md` with the exact heading
   `# Unphased Nights <version>`, a blank line and reviewed public text.
-  Describe changes, size or dependency changes, the supported minimum and
-  regression hosts. Claim only verified results. The build appends the
-  source link. Never edit generated notes or manifests.
+  Start the body with `Requires N.I.N.A. <minimum> or later on Windows x64.`
+  Use the four-part `MinimumNinaVersion` from the project. Verify that the
+  manifest, assembly, Plugin Info panel, catalogue description and README
+  all give that same minimum. Identify earlier test results by plugin build
+  and keep them separate from the current installer's results.
+  Describe changes, including size or dependency changes, and regression hosts.
+  Check the [N.I.N.A. downloads](https://nighttime-imaging.eu/download/)
+  and list the exact stable release, Beta and current nightly versions.
+  Include the RC designation when the Beta channel offers a release candidate.
+  Mark untested builds pending in drafts. Final notes must say the plugin
+  was tested on all three versions. Before publishing that statement,
+  verify the exact installer on each build and retain the results. Any
+  change to committed notes requires a fresh candidate and repeat checks.
+  The build appends the source link. Never edit generated
+  notes or manifests.
 - Commit the version, notes, pin and workflow settings together with the
   intended source. Review the full plugin SHA and Core SHA independently.
   Keep both histories browsable, including the native renderer, build inputs
@@ -101,6 +113,9 @@ in Core's `build/Build-NativeOrrery.ps1`.
 Start in an empty directory with a fresh shell and fresh sibling clones.
 Use the reviewed main commit. The commands read the version from the
 project and the channel from the checked-out workflow.
+A local run with a different channel only tests packaging. It leaves the
+workflow channel, version and release notes unchanged. For a stable release,
+commit the stable channel, a higher version and matching notes together.
 Do not reuse a build directory between runs or channels. Stop on any failure.
 
 ```powershell
@@ -243,8 +258,11 @@ ZIP and verify the product revision in `UnphasedNina.dll`.
   the backup path. Compare all installed files with the ZIP and reject
   unexpected leftovers. Never deploy from the general build output.
 - Test the **exact installer SHA-256** on the exact `MinimumApplicationVersion`
-  in the manifest and on each regression host named in the notes, including
-  the selected nightly. Record actual executable versions, installed hashes,
+  in the manifest, the current stable release, Beta and nightly, and any
+  additional regression hosts listed in the notes. One run covers matching
+  versions. Recheck the downloads before approval. If a channel has moved,
+  update the candidate and repeat qualification. Withhold publication for
+  any failed or pending result. Record executable versions, installed hashes,
   loaded modules, backend, logs and results. A newer nightly cannot prove
   the minimum. If the minimum fails, fix the problem or raise the minimum
   to a verified build, regenerate the manifest and repeat qualification.
@@ -321,7 +339,9 @@ Use `-StageOnly` for inspection without replacing the installed plugin.
    may publish the manifest and direct users to the download. Disclose material
    [AI assistance](https://github.com/isbeorn/nina.plugin.manifests#ai-assisted-development).
 3. Open the catalogue PR with links to the public tag, Core pin, both
-   Actions runs and release. Report the exact hosts tested, installer
+   Actions runs and release. Copy the full “Requires N.I.N.A.” sentence
+   from the release notes into the PR description. Check the version
+   against the manifest and catalogue path. Report the exact hosts tested, installer
    checksum, dependency and size changes, and attribution checks. Address
    each outstanding review comment with evidence. Publication alone does
    not establish catalogue acceptance.

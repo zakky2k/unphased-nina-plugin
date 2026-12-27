@@ -81,7 +81,9 @@
     <PluginLongDescription># Unphased Nights
 A dockable Imaging panel for N.I.N.A.
 
-Requires N.I.N.A. 3.2.0.9001 or later on Windows x64. We tested the 1.11 Beta package on nightly 3.3.0.1074. Earlier stable and HF1 RC2 tests used a previous build.
+Requires N.I.N.A. 3.2.0.9001 or later on Windows x64. See the release notes for this version.
+
+We tested plugin 1.10.0.0 Beta on stable 3.2.0.9001, Beta 3.2.1.3002 (HF1 RC2) and nightly 3.3.0.1074. We also tested 1.11.0.0 Beta on nightly 3.3.0.1074. An earlier build of 1.11.1.0 passed checks on stable 3.2.0.9001 and nightlies 3.3.0.1074 and 3.3.0.1075.
 
 - Night Planner shows when your target clears the horizon and how much darkness remains before moonrise.
 - View from Earth shows the tilt of a crescent or the orientation of a planet relative to your horizon.

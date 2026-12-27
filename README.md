@@ -4,9 +4,10 @@
 
 **Visualise darkness, twilight and moonlight with altitude overlays for the Moon, planets and deep-sky targets across consecutive nights in a single interactive astronomical chart.**
 
-**[Windows plugin releases](https://github.com/zakky2k/unphased-nina-plugin/releases)** · **[Historical Windows plugin downloads](https://github.com/zakky2k/unphased-nights-plugin-release/releases)** · 1.11.0.0 Beta notes for review
+**[Windows plugin releases](https://github.com/zakky2k/unphased-nina-plugin/releases)** · **[Historical Windows plugin downloads](https://github.com/zakky2k/unphased-nights-plugin-release/releases)**
 
-Requires N.I.N.A. 3.2.0.9001 or later on Windows x64. We tested the 1.11 Beta package on nightly 3.3.0.1074. Earlier stable and HF1 RC2 tests used a previous build.
+Requires N.I.N.A. 3.2.0.9001 or later on Windows x64. See the notes for your
+[release](https://github.com/zakky2k/unphased-nina-plugin/releases) for the host versions tested with that build.
 
 1. Close N.I.N.A. If upgrading manually, move the previous plugin folder outside the plugins directory. Extract the ZIP into an empty folder at
    `%LOCALAPPDATA%\NINA\Plugins\3.0.0\Unphased Nights\`.
@@ -81,8 +82,9 @@ to restore the starting layout. The chevron opens or closes the group.
 
 ## Prebuilt Atlas image caches
 
-Open the Atlas body menu to explore the bundled maps offline. The Moon uses the Medium map
-and Mars uses Viking imagery. Other bodies open with an Orrery illustration or mosaic.
+Open the Atlas body menu to explore offline. On a clean installation, the Moon and
+Mars have basic globes. Import a compatible image set for detailed Moon or Mars
+imagery. Other bodies open with an Orrery illustration or mosaic.
 Venus shows clouds and Titan shows simulated haze.
 
 For more detail or extra layers, open **Higher-resolution Prebuilt Atlas Image Caches** in
@@ -140,7 +142,7 @@ choices informed by lunar imaging and the natural contrast between the two terra
 [NASA’s Lunar Surface in Color](https://science.nasa.gov/resource/lunar-surface-in-color/)
 
 **Atlas** draws the embedded vector globe with mare outlines and named features. **Photo** renders
-imagery from the prepared cache packaged with the plugin or from a set deployed with Cache Builder.
+imagery from an imported set or one deployed with Cache Builder.
 A manually deployed set takes precedence. Without cached imagery, the vector globe is available and
 Photo mode is disabled. Both views show the Moon's
 apparent topocentric RA/Dec and offer **Overlay Details** and a lunar grid. Hover for lunar coordinates

@@ -5,40 +5,36 @@ plugin commit, Core commit, consumption mode and host version with results.
 Run the Core suite separately in its own checkout. Historical download
 links describe the releases named there.
 
-## 1.11.0.0 native Orrery review
+## Package
 
-The staged plugin uses the native D2 renderer. The 1.10 checks below describe the previous embedded viewport. After the loader and mock-profile checks, the owner authorised a clean installation in disconnected Windows Sandbox guests. N.I.N.A. 3.3.0.1074 passed 12 dock opens across Vulkan, explicit DX12 and genuine software fallback. The host attempted its manifest and artwork requests before the dock opened. Both failed offline. The artwork request is tracked separately. The installed-host comparison then passed 176 timed opens and verified file restoration on two PCs with other plugins present. A separate WPF check exercised wheel and keyboard input, drag through the adapter and layout scaling up to 200% on one monitor.
+Check the [release procedure](RELEASING.md) against the selected ZIP.
+Confirm that the target framework is .NET 8 and that the assembly and
+manifest agree on the minimum N.I.N.A. version (3.2.0.9001). Verify the
+installer checksum against the manifest and the source notice against the
+versioned source snapshot.
 
-### Beta candidate checks
+Compare every archived file with the staged inventory. Check the plugin,
+native renderer, private dependencies, symbols and licence notices. The
+host supplies N.I.N.A. assemblies. Optional Atlas image sets are separate
+downloads. See [third-party notices](../THIRD-PARTY-NOTICES.txt) for data
+credits and licences. Check installation without those sets before testing imports.
 
-The 1.11.0.0 Beta ZIP from `4677697` passed on two Windows x64 hosts running N.I.N.A. nightly 3.3.0.1074. Both installations matched all 47 package files, opened 14 Atlas workspaces and passed restart and rollback checks. The disconnected Windows Sandbox run covered first frame, camera and time restoration, playback, palettes, resize and UTC handoff. The second host used process-specific HTTP blocking.
+Test the same installer on the current N.I.N.A. stable release, Beta
+(including an RC offered on that channel) and nightly. Also cover the
+declared minimum and any additional regression versions if different.
+For each build, record the executable version, installer SHA-256, rendering
+backend and outcome. Check the release notes against those results before
+publication. Earlier results apply only to the builds identified below.
 
-The declared minimum remains 3.2.0.9001. Earlier stable and HF1 RC2 checks below apply to the previous renderer. Repeat package verification for any rebuilt candidate, including a rebuild that changes embedded catalogue text.
+## Host behaviour
+
+Unphased Nights provides its own dock in N.I.N.A.'s Imaging tab. Night Planner can compare observing windows and multiple altitude curves, including a target selected in the Framing Assistant. Lunar Atlas draws a time-dependent, observer-specific Moon globe from local data. The plugin reads the active profile and framing target. Equipment and sequence operations remain with N.I.N.A.
+
+## Native Orrery candidate checks
 
 [Stage the matching installer and manifest](RELEASING.md#verify-the-candidate-in-nina). Confirm the revision in the product version of `UnphasedNina.dll`. Expect `renderer/Unphased.Orrery.dll`, `renderer/atlas_d2.dll`, `renderer/wgpu_native-release.dll` and both WGSL files. Reject an overlay with the old WebView2 loader, bindings or `orrery/viewport.html`. Check the plugin folder separately from the host's own files.
 
 On the approved test installation, open Imaging and select Orrery without touching the camera or resizing. Check a visible overview, 48 destinations, site and horizon, preset shadows, all three spacecraft families, palette changes and a return from Planner with the previous time and camera paused. Test narrow and wide layouts, View from Earth and Switch to Atlas. Check offline reopen, background idle, unloading, coexisting plugins, software fallback at startup and upgrade or rollback with older WebView2 files present. Record the observed backend and check for outbound attempts independently of visible rendering.
-
-### Future host checks
-
-These two checks are optional follow-up work. Neither is required for the 1.11.0.0 Beta.
-
-1. With the staged native build loaded, move the dock between two physical monitors at different scales and back. Check pointer alignment, drag, wheel zoom, text and the first image after the move. Switch to Planner and reopen with the camera and UTC restored paused.
-2. On an approved test rig without equipment attached, exercise native graphics device loss during playback. Confirm that N.I.N.A. stays responsive, presents a visible recovery or error, releases the old dock and allows a working reopen. Record adapter, backend and logs. A missing adapter at startup and a lost browser device are separate cases.
-
-## 1.10.0.0 Beta host checks
-
-Requires N.I.N.A. 3.2.0.9001 or later. Tested successfully on stable 3.2.0.9001, HF1 RC2 (3.2.1.3002-rc) and nightly 3.3.0.1074.
-
-| Host | Development build checks |
-| --- | --- |
-| Stable 3.2.0.9001 | Planner and Lunar Atlas loaded. In Windows Sandbox on the stable build, the Orrery appeared after resizing the N.I.N.A. window. |
-| HF1 RC2 (3.2.1.3002-rc) | Orrery rendered on first open, after returning from Atlas and after resizing. |
-| Nightly 3.3.0.1074 | Orrery opened on two Windows hosts without Hocus Focus after the assembly resolution fix. |
-
-These observations apply to development builds. Repeat the checks with the packaged release candidate.
-
-Unphased Nights provides its own dock in N.I.N.A.'s Imaging tab. Night Planner can compare observing windows and multiple altitude curves, including a target selected in the Framing Assistant. Lunar Atlas draws a time-dependent, observer-specific Moon globe from local data. The plugin reads the active profile and framing target. Equipment and sequence operations remain with N.I.N.A.
 
 ## Atlas header and cache import
 
@@ -58,13 +54,9 @@ Sun and Moon planning uses the pinned Astronomy Engine package. The same core li
 
 In the development checkout, `NightAccuracyTests` checks the planning calculations against independent reference data. `LunarAtlasGeometryTests.MatchesHorizons` checks observer and Sun coordinates, illumination, disk orientation, and the horizon orientation derived from azimuth and altitude against JPL Horizons for Prague and Sydney. `OverlayAltitudesAgreeWithIndependentEphemerisAndFollowTheLatestFrame` exercises the plugin's NOVAS and SOFA adapters against Astronomy Engine and checks the chart update path. The adapter test uses the host's native astrometry files.
 
-## Package
+## Historical results
 
-The Windows plugin targets .NET 8 and builds against N.I.N.A. 3.2.0.9001. Its assembly metadata and installer manifest declare that same minimum. The release archive contains the plugin, its private dependencies, licence notices, and the prepared Atlas cache. The same [Compact - MedDetail cache](https://github.com/zakky2k/unphased-plugin-caches/releases/tag/v1.0.0.0) is also available as a standalone import ZIP. N.I.N.A. assemblies are supplied by the host. The manifest contains the installer checksum. The installer source notice points to the exact versioned source snapshot from the build.
-
-Sources and credits for the bundled lunar imagery, elevation, vector data, and Astronomy Engine are listed in THIRD-PARTY-NOTICES.txt.
-
-## Lunar Atlas benchmark
+### Lunar Atlas benchmark
 
 On 8 December 2026, the Ryzen 9 9950X3D desktop and Intel N100 MeLE each passed 32 display-mode cases. Both used the same benchmark source, photo and elevation fixtures, and 1,280 × 1,024 viewport. The figures below are CPU-only median settled times in milliseconds with low shadows. Each cell shows full disk / maximum zoom.
 
@@ -77,7 +69,36 @@ On 8 December 2026, the Ryzen 9 9950X3D desktop and Intel N100 MeLE each passed 
 
 The desktop ran at its local console with N.I.N.A. open. The MeLE ran in a Remote Desktop session with N.I.N.A. closed. Both runs also tried the GPU-enabled profile. Neither reported GPU photo, terrain shadow, or slope compute stages. The measurements cover Atlas rendering with the benchmark fixtures. Compact - MedDetail, Night Planner scrubbing, and interactive globe rotation were outside this run.
 
-## N.I.N.A. 3.3.0.1071 nightly verification
+### 1.11.0.0 native Orrery review
+
+The staged plugin uses the native D2 renderer. The 1.10 checks below describe the previous embedded viewport. After the loader and mock-profile checks, the owner authorised a clean installation in disconnected Windows Sandbox guests. N.I.N.A. 3.3.0.1074 passed 12 dock opens across Vulkan, explicit DX12 and genuine software fallback. The host attempted its manifest and artwork requests before the dock opened. Both failed offline. The artwork request is tracked separately. The installed-host comparison then passed 176 timed opens and verified file restoration on two PCs with other plugins present. A separate WPF check exercised wheel and keyboard input, drag through the adapter and layout scaling up to 200% on one monitor.
+
+#### Beta candidate checks
+
+The 1.11.0.0 Beta ZIP from `4677697` passed on two Windows x64 hosts running N.I.N.A. nightly 3.3.0.1074. Both installations matched all 47 package files, opened 14 Atlas workspaces and passed restart and rollback checks. The disconnected Windows Sandbox run covered first frame, camera and time restoration, playback, palettes, resize and UTC handoff. The second host used process-specific HTTP blocking.
+
+The declared minimum remains 3.2.0.9001. Earlier stable and HF1 RC2 checks below apply to the previous renderer. Repeat package verification for any rebuilt candidate, including a rebuild that changes embedded catalogue text.
+
+#### Future host checks
+
+These two checks are optional follow-up work. Neither is required for the 1.11.0.0 Beta.
+
+1. With the staged native build loaded, move the dock between two physical monitors at different scales and back. Check pointer alignment, drag, wheel zoom, text and the first image after the move. Switch to Planner and reopen with the camera and UTC restored paused.
+2. On an approved test rig without equipment attached, exercise native graphics device loss during playback. Confirm that N.I.N.A. stays responsive, presents a visible recovery or error, releases the old dock and allows a working reopen. Record adapter, backend and logs. A missing adapter at startup and a lost browser device are separate cases.
+
+### 1.10.0.0 Beta host checks
+
+Requires N.I.N.A. 3.2.0.9001 or later. Tested successfully on stable 3.2.0.9001, HF1 RC2 (3.2.1.3002-rc) and nightly 3.3.0.1074.
+
+| Host | Development build checks |
+| --- | --- |
+| Stable 3.2.0.9001 | Planner and Lunar Atlas loaded. In Windows Sandbox on the stable build, the Orrery appeared after resizing the N.I.N.A. window. |
+| HF1 RC2 (3.2.1.3002-rc) | Orrery rendered on first open, after returning from Atlas and after resizing. |
+| Nightly 3.3.0.1074 | Orrery opened on two Windows hosts without Hocus Focus after the assembly resolution fix. |
+
+These observations apply to development builds. Repeat the checks with the packaged release candidate.
+
+### N.I.N.A. 3.3.0.1071 nightly verification
 
 On 8 December 2026, automated and manual compatibility checks for Unphased Nights **1.0.0.0 Beta** completed successfully on N.I.N.A. **3.3.0.1071 Nightly**.
 
