@@ -8,8 +8,8 @@ and the standard test commands. Run the commands below from the repository root.
 Open **Actions → Windows checks**, select the run for your commit and click a
 job to see its steps and logs. The [workflow](.github/workflows/windows.yml)
 defines the triggers under `on` and the commands under `jobs`. Run the local build and tests for ordinary changes.
-For a reviewed release candidate, select its branch and enter its full commit
-SHA. A four-part version tag triggers the second check. Both runs must pass at
+For a reviewed release candidate, select `main` and enter its full commit
+SHA. A four-part version tag triggers the second check. Both builds must pass at
 the same commit and channel before publication. See [release checks](docs/RELEASING.md#automated-release-checks)
 for the local command, required evidence and publication review.
 

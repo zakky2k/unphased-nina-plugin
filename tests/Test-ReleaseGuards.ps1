@@ -26,9 +26,9 @@ try {
         Channel = $candidate.Channel
         CandidateRecord = "$work/candidate.json"
     }
-    if ($candidate.AssetsSHA256.Count -ne 3) { throw 'Expected three release assets.' }
+    if ($candidate.AssetsSHA256.Count -ne 4) { throw 'Expected four release assets.' }
     foreach ($asset in $candidate.AssetsSHA256.Keys) {
-        if ($asset -cnotmatch '^UnphasedNina\.\d+\.\d+\.\d+\.\d+(-source\.zip|\.zip|\.manifest\.json)$') {
+        if ($asset -cnotmatch '^UnphasedNina\.\d+\.\d+\.\d+\.\d+(-notes\.md|-source\.zip|\.zip|\.manifest\.json)$') {
             throw 'Unexpected release asset name.'
         }
         Copy-Item -LiteralPath "$assets/$asset" -Destination $work.FullName
@@ -52,7 +52,8 @@ try {
     Copy-Item -LiteralPath "$assets/$($manifestFile.Name)" -Destination $work.FullName -Force
 
     $candidate.Event = 'workflow_dispatch'
-    $candidate.Ref = 'refs/heads/example'
+    $candidate.Ref = 'refs/heads/main'
+    $candidate.Attempt = $tagged.Attempt = '1'
     $candidate.Run = '1'
     $tagged.Event = 'push'
     $tagged.Ref = "refs/tags/$($candidate.Tag)"
@@ -60,12 +61,20 @@ try {
     $candidate | ConvertTo-Json -Depth 6 | Set-Content $argsForCheck.CandidateRecord
     $tagged | ConvertTo-Json -Depth 6 | Set-Content "$work/$($record.Name)"
     & $check @argsForCheck
+    foreach ($field in 'Ref','Attempt') {
+        $old = $candidate[$field]
+        $candidate[$field] = if ($field -eq 'Ref') { 'refs/heads/another' } else { '2' }
+        $candidate | ConvertTo-Json -Depth 6 | Set-Content $argsForCheck.CandidateRecord
+        Expect-Failure { & $check @argsForCheck } 'separate candidate'
+        $candidate[$field] = $old
+    }
+    $candidate | ConvertTo-Json -Depth 6 | Set-Content $argsForCheck.CandidateRecord
     $tagged.Run = '1'
     $tagged | ConvertTo-Json -Depth 6 | Set-Content "$work/$($record.Name)"
     Expect-Failure { & $check @argsForCheck } 'separate candidate'
     $tagged.Run = '2'
     $tagged | ConvertTo-Json -Depth 6 | Set-Content "$work/$($record.Name)"
-    foreach ($field in 'PluginCommit','CoreCommit','CoreVersion','Tag','Channel') {
+    foreach ($field in 'PluginCommit','CoreCommit','CoreVersion','CorePackageSHA512','Tag','Channel') {
         $old = $candidate[$field]
         $candidate[$field] = 'incorrect'
         $candidate | ConvertTo-Json -Depth 6 | Set-Content $argsForCheck.CandidateRecord

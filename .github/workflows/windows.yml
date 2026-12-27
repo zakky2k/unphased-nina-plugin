@@ -13,13 +13,20 @@ on:
 permissions:
   contents: read
 
+env:
+  # Review both choices in the candidate commit. Its tag uses the same values.
+  RELEASE_CHANNEL: Beta
+  MARK_LATEST: 'false'
+
 jobs:
   test-and-package:
+    outputs:
+      review: ${{ steps.review.outputs.review }}
+      core_commit: ${{ steps.pin.outputs.commit }}
+      core_version: ${{ steps.pin.outputs.version }}
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      # Review this choice in the candidate commit. Its tag uses the same value.
-      RELEASE_CHANNEL: Beta
       GIT_CONFIG_COUNT: '1'
       GIT_CONFIG_KEY_0: core.autocrlf
       GIT_CONFIG_VALUE_0: 'false'
@@ -31,8 +38,8 @@ jobs:
           TAG_CREATED: ${{ github.event.created }}
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
-            if ($env:GITHUB_REF_TYPE -ne 'branch' -or $env:REVIEWED_SHA -cne $env:GITHUB_SHA) {
-              throw 'Select the branch at the reviewed candidate commit.'
+            if ($env:GITHUB_REF -cne 'refs/heads/main' -or $env:REVIEWED_SHA -cne $env:GITHUB_SHA) {
+              throw 'Select main at the reviewed candidate commit.'
             }
           } elseif ($env:GITHUB_EVENT_NAME -ne 'push' -or $env:GITHUB_REF_TYPE -ne 'tag' -or $env:TAG_CREATED -ne 'true') {
             throw 'Expected a newly created release tag.'
@@ -43,11 +50,16 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Check out the exact public Core revision
+        id: pin
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $pin = ([xml](Get-Content unphased-nina-plugin/UnphasedCore.pin -Raw)).Project.PropertyGroup.UnphasedCoreCommit
           if ($pin -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid Core revision.' }
+          $version = ([xml](Get-Content unphased-nina-plugin/UnphasedCore.pin -Raw)).Project.PropertyGroup.UnphasedCoreVersion
+          if ($version -cnotmatch '^[0-9A-Za-z.+-]+$') { throw 'Invalid Core version.' }
+          "commit=$pin" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
           git clone --no-checkout https://github.com/zakky2k/unphased-core.git unphased-core
           git -C unphased-core switch --detach $pin
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -65,6 +77,12 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $params.Tag = $env:GITHUB_REF_NAME }
           ./build/Invoke-ReleaseChecks.ps1 @params
           ./tests/Test-ReleaseGuards.ps1
+          python -B tests/test_publication.py
+          if ($LASTEXITCODE) { throw 'Publication tests failed.' }
+          New-Item artifacts/publication -ItemType Directory | Out-Null
+          python -B build/publication.py artifacts/release artifacts/publication/publication.zip
+          if ($LASTEXITCODE) { throw 'Publication bundling failed.' }
+          Copy-Item artifacts/release/*.provenance.json artifacts/publication/
       - name: Retain verified outputs for review
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -72,3 +90,51 @@ jobs:
           path: unphased-nina-plugin/artifacts/release/
           if-no-files-found: error
           compression-level: 0
+
+      - name: Retain the four release files and provenance separately
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: publication-${{ github.run_id }}
+          path: unphased-nina-plugin/artifacts/publication/
+          if-no-files-found: error
+          compression-level: 0
+      # Inactive until separate approval of artifact read access and release controls.
+      - name: Compare the successful main candidate with this tag
+        id: review
+        if: ${{ false && github.ref_type == 'tag' }}
+        working-directory: unphased-nina-plugin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE_COMMIT: ${{ steps.pin.outputs.commit }}
+          CORE_VERSION: ${{ steps.pin.outputs.version }}
+        run: python -B build/github_release.py verify
+
+  publish:
+    needs: test-and-package
+    if: ${{ false && github.event_name == 'push' && github.ref_type == 'tag' && needs.test-and-package.outputs.review != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    concurrency:
+      group: plugin-publication
+      cancel-in-progress: false
+    # Inherits read-only permissions. Activation requires a separate control review.
+    steps:
+      - name: Publish only the approved evidence using pinned publisher code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_REVIEW: ${{ needs.test-and-package.outputs.review }}
+          CORE_COMMIT: ${{ needs.test-and-package.outputs.core_commit }}
+          CORE_VERSION: ${{ needs.test-and-package.outputs.core_version }}
+          RELEASE_CONTROLS_VERIFIED: 'false'
+        shell: bash
+        run: |
+          set -eu
+          for script in publication.py github_release.py; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/build/$script?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > "$script"
+          done
+          sha256sum --check <<'HASHES'
+          d94a77af7d5ed13c7832ae5dda6f6617a1b33129e106013e6f73ede621fb0166  publication.py
+          a9e96f4d712b11637bfd25d8369718f17abe3fc8a6d576904d609b846c61ebcd  github_release.py
+          HASHES
+          python3 -B github_release.py publish

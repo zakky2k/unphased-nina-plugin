@@ -21,7 +21,7 @@ The automated workflow builds base packages only.
 
 The workflow records the reviewed channel in `RELEASE_CHANNEL` in
 [windows.yml](../.github/workflows/windows.yml). Set it to Beta or Release
-before reviewing the candidate. A manual run checks the selected branch
+before reviewing the candidate. A manual run checks main
 against the supplied SHA. A push of the corresponding four-part source
 tag must resolve to the same commit and version. Do not reuse a version
 for a changed channel. Both runs require separate release approval.
@@ -31,13 +31,13 @@ builds and checks the resource manifest, qualifies locked dependencies,
 and runs the production build, tests and native packaging. It compares
 the production restore with the lock and generated Core package. It
 checks package inputs, notices, the source snapshot, symbol identities,
-SourceLink mappings and authored document hashes. Review the three assets
+SourceLink mappings and authored document hashes. Review the four assets
 and the versioned provenance JSON under `artifacts/release/`. Keep the
 matching Core and renderer PDBs in the symbols subdirectory for debugger checks.
 A successful workflow retains review artifacts only. It has read access
 and cannot publish a release. Failed checks prevent artifact upload.
 
-Verify both runs on the authoritative source repository before using
+Verify both builds on the authoritative source repository before using
 their records. Check the run IDs, events, channel, source tag, commits and
 asset digests. The JSON files support comparison. They carry no signature.
 Confirm anonymous source retrieval and live SourceLink resolution separately.
@@ -47,7 +47,7 @@ Confirm anonymous source retrieval and live SourceLink resolution separately.
 Use Windows x64, PowerShell 7, Git, the [build requirements](../README.md#build-from-source)
 and Python 3 with pip. Core downloads and verifies the pinned Zig and wgpu
 wheels. For offline native inputs, set `ATLAS_ORRERY_WHEELS` to a directory
-containing the exact wheels listed in Core’s `build/Build-NativeOrrery.ps1`.
+containing the exact wheels listed in Coreâ€™s `build/Build-NativeOrrery.ps1`.
 
 Use fresh sibling clones with canonical GitHub origins. Preserve Git source
 bytes so debugger checksums match the files retrieved through SourceLink.
@@ -89,14 +89,14 @@ public access to the matching sources before publication.
 
 `-Tag` takes the four-part release version with a leading `v`. Use `-Channel Beta` for
 the opt-in beta channel. The distribution destination defaults to the
-[public release repository](https://github.com/zakky2k/unphased-nights-plugin-release).
+[plugin source repository](https://github.com/zakky2k/unphased-nina-plugin).
 `-Repository owner/repository` can set a different distribution destination.
 The source always comes from the current committed checkout. The manifest `Repository` identifies [the plugin source](https://github.com/zakky2k/unphased-nina-plugin) as defined in `build/Plugin.props`. The `-Repository` option controls the homepage, featured image and release downloads, including the notes and source snapshot.
 
 Pass `-MarsCacheZipPath` with a verified Atlas Mars export to bundle it in the installer.
 This can be used together with the existing Moon cache input. N.I.N.A. opens the
 bundled Mars map when there is no installed Mars cache. Importing a cache through
-**Image Cache → Import** installs it independently and gives it precedence.
+**Image Cache â†’ Import** installs it independently and gives it precedence.
 
 The script runs the Release build and tests, then writes the ZIP and manifest to
 `artifacts/release/`.
@@ -104,6 +104,7 @@ The script runs the Release build and tests, then writes the ZIP and manifest to
 - `UnphasedNina.<version>.zip`
 - `UnphasedNina.<version>.manifest.json`
 - `UnphasedNina.<version>-source.zip`
+- `UnphasedNina.<version>-notes.md`
 
 It validates the manifest against the vendored N.I.N.A. schema and verifies the
 installer checksum, its versioned URLs, the existing plugin GUID, the bundled
@@ -182,34 +183,72 @@ deployed cache takes precedence over the bundled cache.
 
 ## Publish on GitHub
 
-1. After approval and successful candidate checks, tag the exact reviewed
-   source commit. Wait for the tag run and review both runs as described
-   above. Keep the candidate provenance JSON outside the tag artifact folder.
-2. Check out the source tag with its pinned Core sibling. Run local automated
-   checks to regenerate the verified Core feed. Use the downloaded tag assets
-   and their provenance JSON in a separate folder. Write user-facing notes
-   outside that folder. After distribution approval, create a draft in the
-   separate release repository. Its distribution tag does not identify source.
+The workflow currently has read-only permissions. Cross-run verification and
+publication are disabled. Running the local commands never creates a tag or
+release. Never supply a token to the offline tests.
 
-   ```powershell
-   ./build/New-ReleaseDraft.ps1 -Tag v1.11.1.0 -Channel Beta -NotesFile $notes -CandidateRecord $candidateJson -Directory $tagAssets
-   ```
+### Prepare and review
 
-3. Review the draft, then publish it. The draft includes the installer, its
-   manifest, the source ZIP, and the versioned Markdown notes that N.I.N.A. fetches.
-   The release page links to the matching source ZIP by name, alongside GitHub's
-   generated archives of the release repository itself.
-4. Before submitting the manifest, check the installer, source, notes and logo
-   URLs without signing into GitHub. Verify that the installer SHA-256 matches
-   `Installer.Checksum`. Keep the published assets unchanged.
-5. Archive the submitted manifest in the development repo's
-   `catalogue/manifest.<version>.json`.
+- Write public notes in `docs/releases/<version>.md` with the exact heading
+  `# Unphased Nights <version>`, a blank line and reviewed text. Include the
+  supported minimum and the actual regression host after qualification.
+  Review for private information. The build normalises line endings and
+  appends the matching source link. Do not edit the generated notes.
+- Use `Beta` for prereleases and keep `MARK_LATEST` false. Stable uses
+  `Release`, omits the manifest channel and needs a new reviewed version.
+  Set `MARK_LATEST` true only for an approved advancing stable version.
+- Run the automated release checks above. Use `python -B tests/test_publication.py`
+  for offline policy and GitHub transport tests. The workflow pins the exact
+  publisher scripts. After reviewing any changes, update the two SHA-256 values
+  in the workflow using LF bytes as stored in Git.
+- After candidate approval, tag the exact main revision using the authorised
+  Git writer. The publisher must never create a tag. Both builds retain the
+  four files in a flat publication ZIP and the provenance JSON separately from
+  symbols. Compare the independent builds, exact refs, run attempts, Core pin,
+  asset hashes and notes. Confirm artifact identities from the authoritative runs.
+- For an offline preview from the verified tag checkout with a verified Core
+  feed, supply the two independently obtained records. Keep candidate evidence
+  outside the tag output directory.
 
-### Development repository visibility
+  ```powershell
+  ./build/New-ReleaseDraft.ps1 -Tag v1.11.1.0 -Channel Beta -CandidateRecord $candidateJson -Directory $tagAssets
+  ```
 
-Confirm that the approved distribution repository hosts the
-versioned installer, matching source ZIP and release notes. Check these links
-and the logo anonymously before submitting each catalogue manifest.
+### Activation requirements
+
+Activation requires separate authorisation and verified repository controls.
+Keep ref creation, update and deletion restricted to the approved Git writer.
+Verify that the publisher cannot create even a missing tag. Configure the
+protected release environment for release tags with a required owner reviewer
+and no administrative bypass. Check that the actual initiating and approving
+identities satisfy the review policy. Confirm public source, available compute
+and release permissions before enabling either job. GitHub contents write is
+broader than release management. Leave publication disabled if this authority
+is unacceptable or controls cannot be demonstrated.
+
+The tag comparison needs Actions read in addition to the existing contents read.
+The publisher alone would need Actions read and contents write. Both inactive
+conditions and the disabled control acknowledgement must remain in place until
+the corresponding controls have been independently established. The review
+digest binds the owner decision to the exact run evidence. It is not proof of
+approval by itself. Review the environment deployment and job summary before
+granting approval. Untrusted artifacts supply data only. The publisher fetches
+only the hash-pinned scripts from the exact source revision.
+
+### Verification and recovery
+
+After approval, the publisher rechecks source identity, downloads both artifact
+sets, verifies the evidence, creates a draft on the existing tag, uploads four
+files, downloads and verifies each one and checks refs again before publishing.
+Use the release ID for recovery. A timeout or partial upload requires manual
+reconciliation. Leave incomplete drafts unpublished. Never automatically retry,
+replace bytes, change a tag or delete a release.
+
+After publication, independently verify the release flags and latest designation,
+installer checksum, source, notes, manifest, logo and SourceLink without signing
+in. Preserve earlier downloads at their original locations. On any discrepancy,
+withhold catalogue submission and request a decision on withdrawal or a new
+version. Archive the submitted manifest as `catalogue/manifest.<version>.json`.
 
 ## Submit to the N.I.N.A. catalogue
 
@@ -224,7 +263,7 @@ storefront. Keep the existing download and checksum valid while the update is re
    across releases: the `Identifier` is the plugin's identity to the catalogue and
    to N.I.N.A. The display `Name` may change - it became *Unphased Nights* at
    0.10.2.1, before anything was submitted - but renaming once a manifest is
-   published has to *move* `manifests/U/<old name>/…` to the new name rather than
+   published has to *move* `manifests/U/<old name>/â€¦` to the new name rather than
    add a second manifest, because the catalogue build fails when one GUID appears
    under two different names, and the rename should ride a version bump so
    installed users are offered the change. A rename also changes the install folder

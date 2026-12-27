@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Tag,
-    [string]$Repository = 'zakky2k/unphased-nights-plugin-release',
+    [string]$Repository,
     [string]$DownloadBase,
     [string]$AtlasCacheSetPath = $env:UNPHASED_ATLAS_CACHE_SET,
     [string]$MarsCacheZipPath,
@@ -10,6 +10,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . "$PSScriptRoot/Release-Settings.ps1"
+if (!$Repository) { $Repository = $UnphasedPublicReleaseRepository }
 $settings = Get-ReleaseSettings -Tag $Tag -Repository $Repository -Channel $Channel -DownloadBase $DownloadBase
 function Invoke-Dotnet([string[]]$Arguments) {
     & dotnet @Arguments
@@ -100,6 +101,7 @@ if ($LASTEXITCODE -or $currentCommit -ne $sourceCommit) { throw 'HEAD changed du
 $changes = git -C $root status --porcelain
 if ($LASTEXITCODE -or $changes) { throw 'The checkout changed during the build.' }
 $output = Join-Path $root 'artifacts/release'
+[IO.File]::WriteAllText((Join-Path $output $notesName), (Get-ReleaseNotes $settings))
 Export-ReleaseSource -Root $root -Commit $sourceCommit -Prefix $sourceName -OutputPath (Join-Path $output "$sourceName.zip")
 & "$PSScriptRoot/Verify-ReleaseArtifacts.ps1" -Directory $output -Tag $Tag -Repository $Repository -AssemblyName $assemblyName -SourceCommit $sourceCommit -Channel $Channel -DownloadBase $DownloadBase
 Assert-PluginSourceLink (Join-Path $output "$basename.zip") $assemblyName $sourceCommit

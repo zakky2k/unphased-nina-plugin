@@ -3,7 +3,7 @@ param(
     [string]$CoreSourceRoot = "$PSScriptRoot/../../unphased-core",
     [Parameter(Mandatory)][string]$Directory,
     [Parameter(Mandatory)][string]$Tag,
-    [string]$Repository = 'zakky2k/unphased-nights-plugin-release',
+    [string]$Repository,
     [string]$DownloadBase,
     [ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$AssemblyName = 'UnphasedNina',
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit,
@@ -14,6 +14,7 @@ $ErrorActionPreference = 'Stop'
 $AtlasPackagePrefix = 'atlas-cache/'
 $MarsPackagePrefix = 'mars-atlas/'
 . "$CoreSourceRoot/build/Orrery-Package.ps1"
+if (!$Repository) { $Repository = $UnphasedPublicReleaseRepository }
 $settings = Get-ReleaseSettings -Tag $Tag -Repository $Repository -Channel $Channel -DownloadBase $DownloadBase
 $archiveName = "$AssemblyName.$($settings.Version).zip"
 $archivePath = Join-Path $Directory $archiveName

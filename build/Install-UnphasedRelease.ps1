@@ -41,7 +41,13 @@ function Assert-NinaClosed {
 
 if (!$IsWindows) { throw 'This installer requires Windows.' }
 if (!$StageOnly) { Assert-NinaClosed }
-$base = "https://github.com/zakky2k/unphased-nights-plugin-release/releases/download/v$Version"
+# Published versions through 1.11.0.0 remain at their original location.
+$repository = if ([version]$Version -le [version]'1.11.0.0') {
+    'zakky2k/unphased-nights-plugin-release'
+} else {
+    'zakky2k/unphased-nina-plugin'
+}
+$base = "https://github.com/$repository/releases/download/v$Version"
 $name = "UnphasedNina.$Version"
 $installerUrl = "$base/$name.zip"
 $root = [IO.Path]::GetFullPath($NinaDataDirectory)

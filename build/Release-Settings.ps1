@@ -1,5 +1,22 @@
 # Dot-source this helper to validate inputs without building or contacting GitHub.
-$UnphasedPublicReleaseRepository = 'zakky2k/unphased-nights-plugin-release'
+$UnphasedPublicReleaseRepository = 'zakky2k/unphased-nina-plugin'
+
+function Get-ReleaseAssetNames([string]$Version) {
+    $base = "UnphasedNina.$Version"
+    "$base.zip", "$base-source.zip", "$base.manifest.json", "$base-notes.md"
+}
+
+function Get-ReleaseNotes($Settings) {
+    $version = $Settings.Version
+    $path = "$PSScriptRoot/../docs/releases/$version.md"
+    $text = ([IO.File]::ReadAllText($path)).Replace("`r`n", "`n").Trim()
+    if (!$text.StartsWith("# Unphased Nights $version`n`n", [StringComparison]::Ordinal) -or
+        $text -match '(?im)\b(TODO|TBD|FIXME|private|internal only)\b|[A-Z]:[\\/]|file:|<!--|\r') {
+        throw 'Write reviewed public notes for the exact release version.'
+    }
+    $link = "$($Settings.DownloadBase)/UnphasedNina.$version-source.zip"
+    return "$text`n`n[Download the matching source code (MPL-2.0)]($link)`n"
+}
 
 function Get-ReleaseSettings {
     [CmdletBinding()]

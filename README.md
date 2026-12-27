@@ -4,7 +4,7 @@
 
 **Visualise darkness, twilight and moonlight with altitude overlays for the Moon, planets and deep-sky targets across consecutive nights in a single interactive astronomical chart.**
 
-**[Published Windows plugin downloads](https://github.com/zakky2k/unphased-nights-plugin-release/releases)** · 1.11.0.0 Beta notes for review
+**[Windows plugin releases](https://github.com/zakky2k/unphased-nina-plugin/releases)** · **[Historical Windows plugin downloads](https://github.com/zakky2k/unphased-nights-plugin-release/releases)** · 1.11.0.0 Beta notes for review
 
 Requires N.I.N.A. 3.2.0.9001 or later on Windows x64. We tested the 1.11 Beta package on nightly 3.3.0.1074. Earlier stable and HF1 RC2 tests used a previous build.
 

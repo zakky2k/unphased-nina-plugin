@@ -117,13 +117,19 @@ $identities = @(
 $symbolDir = New-Item -ItemType Directory -Force -Path "$Directory/symbols"
 Copy-Item -LiteralPath $symbols,"$renderer/Unphased.Orrery.pdb" -Destination $symbolDir.FullName
 $assets = [ordered]@{}
-foreach ($name in "$base.zip","$base-source.zip","$base.manifest.json") {
+. "$PSScriptRoot/Release-Settings.ps1"
+$settings = Get-ReleaseSettings -Tag $Tag -Channel $Channel
+if ([IO.File]::ReadAllText("$Directory/$base-notes.md") -cne (Get-ReleaseNotes $settings)) {
+    throw 'Release notes differ from the tagged source.'
+}
+foreach ($name in Get-ReleaseAssetNames $settings.Version) {
     $assets[$name] = (Get-FileHash -LiteralPath "$Directory/$name").Hash
 }
 [ordered]@{
     Tag = $Tag; Channel = $Channel; PluginCommit = $Revision
     CoreCommit = $pin.UnphasedCoreCommit; CoreVersion = $pin.UnphasedCoreVersion
     CorePackageSHA512 = $coreHash; DependencyCount = $expected.Count
+    Attempt = $env:GITHUB_RUN_ATTEMPT
     Event = $env:GITHUB_EVENT_NAME; Run = $env:GITHUB_RUN_ID; Ref = $env:GITHUB_REF
     AssetsSHA256 = $assets; BuildInputsSHA256 = $payload; Symbols = $identities
 } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$Directory/$base.provenance.json" -Encoding utf8

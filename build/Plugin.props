@@ -156,17 +156,17 @@ Control groups start collapsed on first launch. Open any group to use it. Unphas
 
 Orrery textures adapted from [Solar System Scope](https://www.solarsystemscope.com/textures/) (copyright Solar System Scope) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Moon mosaics include NASA/JPL/USGS and Cassini ISS imagery (NASA/JPL/Space Science Institute). See orrery/ASSETS.md in the plugin folder for individual credits.</PluginLongDescription>
     <RepositoryUrl>https://github.com/zakky2k/unphased-nina-plugin</RepositoryUrl>
-    <PluginHomepage>https://github.com/zakky2k/unphased-nights-plugin-release</PluginHomepage>
+    <PluginHomepage>https://github.com/zakky2k/unphased-nina-plugin</PluginHomepage>
     <PluginTags>night planning,astrophotography,twilight,altitude,ephemeris,moon,lunar atlas,mars,planets,solar system,orrery,shadow transits,spacecraft,offline maps</PluginTags>
     <MinimumNinaVersion>3.2.0.9001</MinimumNinaVersion>
     <PluginLicense>MPL-2.0</PluginLicense>
     <PluginLicenseUrl>https://www.mozilla.org/en-US/MPL/2.0/</PluginLicenseUrl>
-    <PluginChangelogUrl>https://raw.githubusercontent.com/zakky2k/unphased-nights-plugin-release/main/RELEASE-NOTES.md</PluginChangelogUrl>
+    <PluginChangelogUrl>https://raw.githubusercontent.com/zakky2k/unphased-nina-plugin/main/CHANGELOG.md</PluginChangelogUrl>
     <!-- The plugin icon. N.I.N.A. reads this from the DLL (FeaturedImageURL assembly metadata) and shows it
          at 25 px in the plugin list and 150 px on the plugin's settings page. The featured PNG, drawn from the Clear Horizon artwork,
          includes the terrain profile. The desktop ICO uses the simplified artwork. The URL must stay live because
          a non-empty but unreachable URL renders a blank rather than falling back to the default image. -->
-    <PluginFeaturedImageUrl>https://raw.githubusercontent.com/zakky2k/unphased-nights-plugin-release/main/assets/unphased-256.png</PluginFeaturedImageUrl>
+    <PluginFeaturedImageUrl>https://raw.githubusercontent.com/zakky2k/unphased-nina-plugin/main/assets/unphased-256.png</PluginFeaturedImageUrl>
     <!-- Left empty on purpose: there is no hosted screenshot yet. Fill these with real
           panel screenshots (a GitHub release asset works) once one exists - the store
           page shows them, and a made-up URL would only 404 there. -->

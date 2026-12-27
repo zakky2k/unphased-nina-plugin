@@ -16,17 +16,20 @@ $version = (Get-ReleaseSettings -Tag $Tag -Channel $Channel).Version
 $base = "UnphasedNina.$version"
 $candidate = Get-Content -LiteralPath $CandidateRecord -Raw | ConvertFrom-Json -AsHashtable
 $tagged = Get-Content -LiteralPath "$Directory/$base.provenance.json" -Raw | ConvertFrom-Json -AsHashtable
-if ($candidate.Event -cne 'workflow_dispatch' -or $candidate.Ref -cnotlike 'refs/heads/?*' -or
+if ($candidate.Event -cne 'workflow_dispatch' -or $candidate.Ref -cne 'refs/heads/main' -or
     $tagged.Event -cne 'push' -or $tagged.Ref -cne "refs/tags/$Tag" -or
     $candidate.Run -notmatch '^[1-9][0-9]*$' -or $tagged.Run -notmatch '^[1-9][0-9]*$' -or
+    $candidate.Attempt -cne '1' -or $tagged.Attempt -cne '1' -or
     $candidate.Run -eq $tagged.Run) { throw 'Expected separate candidate and release tag runs.' }
 $pin = ([xml](Get-Content "$PSScriptRoot/../UnphasedCore.pin" -Raw)).Project.PropertyGroup
 foreach ($record in $candidate,$tagged) {
-    if ($record.PluginCommit -cne $Revision -or $record.CoreCommit -cne $pin.UnphasedCoreCommit -or
+    if ($record.AssetsSHA256.Count -ne 4 -or !$record.CorePackageSHA512 -or
+        $record.CorePackageSHA512 -cne $tagged.CorePackageSHA512 -or
+        $record.PluginCommit -cne $Revision -or $record.CoreCommit -cne $pin.UnphasedCoreCommit -or
         $record.CoreVersion -cne $pin.UnphasedCoreVersion -or $record.Channel -cne $Channel -or $record.Tag -cne $Tag) {
         throw 'Release identity differs from the reviewed build.'
     }
-    foreach ($asset in "$base.zip","$base-source.zip","$base.manifest.json") {
+    foreach ($asset in Get-ReleaseAssetNames $version) {
         if ($record.AssetsSHA256[$asset] -ne (Get-FileHash -LiteralPath "$Directory/$asset").Hash) {
             throw "Release digest mismatch for $asset."
         }
