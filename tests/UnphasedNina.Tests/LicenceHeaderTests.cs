@@ -50,7 +50,7 @@ namespace Zakfo.Unphased.Tests {
             // thirty-eight files as of round 9, and the count only ever grows from here.
             Assert.That(files, Has.Count.GreaterThanOrEqualTo(38),
                 $"the walk under {root} found too few sources to be the real tree");
-            Assert.That(files.Any(f => NotSource.IsMatch(f)), Is.False,
+            Assert.That(files.Any(f => NotSource.IsMatch("/" + Path.GetRelativePath(root, f))), Is.False,
                 "build/vendor is unmodified third-party code with its own licence, so it stays out of the walk");
 
             var missing = files
@@ -70,14 +70,14 @@ namespace Zakfo.Unphased.Tests {
 
             // Skip excluded trees before traversal. Retired build artifacts can have private subdirectories.
             foreach (var directory in Directory.EnumerateDirectories(root)) {
-                if (NotSource.IsMatch(directory + Path.DirectorySeparatorChar)) continue;
+                if (NotSource.IsMatch("/" + Path.GetFileName(directory) + "/")) continue;
                 foreach (var file in SourceFiles(directory)) yield return file;
             }
         }
 
         /// <summary>
         /// Find the checkout this test was built from by walking up from the binary - the pair
-        /// <c>UnphasedNina.slnx</c> and <c>src/UnphasedCore/NightCalculator.cs</c> is this
+        /// <c>UnphasedNina.slnx</c> and <c>src/UnphasedNina/UnphasedNina.csproj</c> is this
         /// repository's shape. Null when the suite is run from a bare binary with no sources, which
         /// is a real deployment of the test DLL and should be reported, not failed.
         /// </summary>
@@ -89,7 +89,7 @@ namespace Zakfo.Unphased.Tests {
                 var dir = new DirectoryInfo(start);
                 for (int hop = 0; dir != null && hop < 10; hop++, dir = dir.Parent) {
                     if (File.Exists(Path.Combine(dir.FullName, "UnphasedNina.slnx"))
-                        && File.Exists(Path.Combine(dir.FullName, "src", "UnphasedCore", "NightCalculator.cs"))) {
+                        && File.Exists(Path.Combine(dir.FullName, "src", "UnphasedNina", "UnphasedNina.csproj"))) {
                         return dir.FullName;
                     }
                 }
