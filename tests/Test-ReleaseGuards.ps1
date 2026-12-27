@@ -1,0 +1,68 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# Run after Invoke-ReleaseChecks. All mutations are confined to disposable test fixtures.
+[CmdletBinding()]
+param([string]$Checkout = (Split-Path $PSScriptRoot))
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$assets = "$Checkout/artifacts/release"
+$record = Get-Item "$assets/*.provenance.json"
+$work = New-Item -ItemType Directory "$Checkout/artifacts/qualification/$([guid]::NewGuid())"
+$check = "$root/build/Test-ReleaseEvidence.ps1"
+function Expect-Failure([scriptblock]$Command, [string]$Reason) {
+    try { & $Command } catch {
+        if ($_.Exception.Message -notlike "*$Reason*") { throw }
+        Write-Host "Rejected as expected ($Reason)"
+        return
+    }
+    throw "Expected rejection ($Reason)."
+}
+try {
+    $candidate = Get-Content $record.FullName -Raw | ConvertFrom-Json -AsHashtable
+    $tagged = Get-Content $record.FullName -Raw | ConvertFrom-Json -AsHashtable
+    $argsForCheck = @{
+        Directory = $work.FullName
+        Tag = $candidate.Tag
+        Revision = $candidate.PluginCommit
+        Channel = $candidate.Channel
+        CandidateRecord = "$work/candidate.json"
+    }
+    if ($candidate.AssetsSHA256.Count -ne 3) { throw 'Expected three release assets.' }
+    foreach ($asset in $candidate.AssetsSHA256.Keys) {
+        if ($asset -cnotmatch '^UnphasedNina\.\d+\.\d+\.\d+\.\d+(-source\.zip|\.zip|\.manifest\.json)$') {
+            throw 'Unexpected release asset name.'
+        }
+        Copy-Item -LiteralPath "$assets/$asset" -Destination $work.FullName
+    }
+    $candidate.Event = 'workflow_dispatch'
+    $candidate.Ref = 'refs/heads/example'
+    $candidate.Run = '1'
+    $tagged.Event = 'push'
+    $tagged.Ref = "refs/tags/$($candidate.Tag)"
+    $tagged.Run = '2'
+    $candidate | ConvertTo-Json -Depth 6 | Set-Content $argsForCheck.CandidateRecord
+    $tagged | ConvertTo-Json -Depth 6 | Set-Content "$work/$($record.Name)"
+    & $check @argsForCheck
+    $tagged.Run = '1'
+    $tagged | ConvertTo-Json -Depth 6 | Set-Content "$work/$($record.Name)"
+    Expect-Failure { & $check @argsForCheck } 'separate candidate'
+    $tagged.Run = '2'
+    $tagged | ConvertTo-Json -Depth 6 | Set-Content "$work/$($record.Name)"
+    foreach ($field in 'PluginCommit','CoreCommit','CoreVersion','Tag','Channel') {
+        $old = $candidate[$field]
+        $candidate[$field] = 'incorrect'
+        $candidate | ConvertTo-Json -Depth 6 | Set-Content $argsForCheck.CandidateRecord
+        Expect-Failure { & $check @argsForCheck } 'identity differs'
+        $candidate[$field] = $old
+    }
+    $candidate | ConvertTo-Json -Depth 6 | Set-Content $argsForCheck.CandidateRecord
+    foreach ($asset in $candidate.AssetsSHA256.Keys) {
+        Add-Content -LiteralPath "$work/$asset" -Value 'corrupted'
+        Expect-Failure { & $check @argsForCheck } "digest mismatch for $asset"
+        Copy-Item -LiteralPath "$assets/$asset" -Destination $work.FullName -Force
+    }
+    & $check @argsForCheck
+} finally {
+    # Delete only the flat files created for this invocation.
+    Get-ChildItem -LiteralPath $work.FullName -File | Remove-Item
+    [IO.Directory]::Delete($work.FullName)
+}

@@ -1,9 +1,14 @@
 name: Windows checks
 
 on:
-  push:
-    tags: ['**']
   workflow_dispatch:
+    inputs:
+      revision:
+        description: Reviewed candidate commit (full SHA on the selected branch)
+        required: true
+        type: string
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: read
@@ -11,20 +16,59 @@ permissions:
 jobs:
   test-and-package:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
+    env:
+      # Review this choice in the candidate commit. Its tag uses the same value.
+      RELEASE_CHANNEL: Beta
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - name: Check the release ref
+        shell: pwsh
+        env:
+          REVIEWED_SHA: ${{ inputs.revision }}
+          TAG_CREATED: ${{ github.event.created }}
+        run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            if ($env:GITHUB_REF_TYPE -ne 'branch' -or $env:REVIEWED_SHA -cne $env:GITHUB_SHA) {
+              throw 'Select the branch at the reviewed candidate commit.'
+            }
+          } elseif ($env:GITHUB_EVENT_NAME -ne 'push' -or $env:GITHUB_REF_TYPE -ne 'tag' -or $env:TAG_CREATED -ne 'true') {
+            throw 'Expected a newly created release tag.'
+          }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          global-json-file: global.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-      - name: Validate the bundled lunar map
-        run: python tools/prepare-lunar-atlas.py --validate
-      - name: Validate the Beta package and run the test suite
+          path: unphased-nina-plugin
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check out the exact public Core revision
         shell: pwsh
         run: |
-          [xml]$props = Get-Content -Raw build/Plugin.props
-          $version = $props.SelectSingleNode('//Version').InnerText
-          ./build/Build-Release.ps1 -Tag "v$version" -Channel Beta
+          $PSNativeCommandUseErrorActionPreference = $true
+          $pin = ([xml](Get-Content unphased-nina-plugin/UnphasedCore.pin -Raw)).Project.PropertyGroup.UnphasedCoreCommit
+          if ($pin -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid Core revision.' }
+          git clone --no-checkout https://github.com/zakky2k/unphased-core.git unphased-core
+          git -C unphased-core switch --detach $pin
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.x'
+          global-json-file: unphased-nina-plugin/global.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Qualify dependencies, build, test and verify release assets
+        shell: pwsh
+        working-directory: unphased-nina-plugin
+        run: |
+          $params = @{ Revision = $env:GITHUB_SHA; Channel = $env:RELEASE_CHANNEL }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $params.Tag = $env:GITHUB_REF_NAME }
+          ./build/Invoke-ReleaseChecks.ps1 @params
+          ./tests/Test-ReleaseGuards.ps1
+      - name: Retain verified outputs for review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: UnphasedNina-${{ env.RELEASE_CHANNEL }}-${{ github.sha }}
+          path: unphased-nina-plugin/artifacts/release/
+          if-no-files-found: error
+          compression-level: 0

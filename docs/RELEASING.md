@@ -3,6 +3,45 @@
 This guide covers the N.I.N.A. plugin. The standalone Unphased Atlas product has its own
 lifecycle and procedure.
 
+## Automated release checks
+
+Use the fresh checkout instructions below, with the exact Core revision from
+the plugin pin. In PowerShell 7, run the same checks as Windows checks from
+the plugin root. Supply the full SHA you reviewed independently.
+
+```powershell
+./build/Invoke-ReleaseChecks.ps1 -Revision $reviewedPluginCommit -Channel Beta
+./tests/Test-ReleaseGuards.ps1
+```
+
+For stable use `-Channel Release`. To verify an existing source tag, also pass
+`-Tag v1.11.1.0` with the actual version from Plugin.props. Use a fresh pair
+for every run. Do not run the individual packaging commands below first.
+The automated workflow builds base packages only.
+
+The workflow records the reviewed channel in `RELEASE_CHANNEL` in
+[windows.yml](../.github/workflows/windows.yml). Set it to Beta or Release
+before reviewing the candidate. A manual run checks the selected branch
+against the supplied SHA. A push of the corresponding four-part source
+tag must resolve to the same commit and version. Do not reuse a version
+for a changed channel. Both runs require separate release approval.
+
+The runner checks out Core from its public origin, runs Core tests,
+builds and checks the resource manifest, qualifies locked dependencies,
+and runs the production build, tests and native packaging. It compares
+the production restore with the lock and generated Core package. It
+checks package inputs, notices, the source snapshot, symbol identities,
+SourceLink mappings and authored document hashes. Review the three assets
+and the versioned provenance JSON under `artifacts/release/`. Keep the
+matching Core and renderer PDBs in the symbols subdirectory for debugger checks.
+A successful workflow retains review artifacts only. It has read access
+and cannot publish a release. Failed checks prevent artifact upload.
+
+Verify both runs on the authoritative source repository before using
+their records. Check the run IDs, events, channel, source tag, commits and
+asset digests. The JSON files support comparison. They carry no signature.
+Confirm anonymous source retrieval and live SourceLink resolution separately.
+
 ## Build and verify
 
 Use Windows x64, PowerShell 7, Git, the [build requirements](../README.md#build-from-source)
@@ -143,12 +182,17 @@ deployed cache takes precedence over the bundled cache.
 
 ## Publish on GitHub
 
-1. Tag the exact build commit in the development repo for internal tracking.
-2. Write short release notes describing the visible changes and install or update
-   steps. From the same checkout, create a draft in the public release repo.
+1. After approval and successful candidate checks, tag the exact reviewed
+   source commit. Wait for the tag run and review both runs as described
+   above. Keep the candidate provenance JSON outside the tag artifact folder.
+2. Check out the source tag with its pinned Core sibling. Run local automated
+   checks to regenerate the verified Core feed. Use the downloaded tag assets
+   and their provenance JSON in a separate folder. Write user-facing notes
+   outside that folder. After distribution approval, create a draft in the
+   separate release repository. Its distribution tag does not identify source.
 
    ```powershell
-   ./build/New-ReleaseDraft.ps1 -Tag v1.0.0.0 -Channel Beta -NotesFile ./release-notes.md
+   ./build/New-ReleaseDraft.ps1 -Tag v1.11.1.0 -Channel Beta -NotesFile $notes -CandidateRecord $candidateJson -Directory $tagAssets
    ```
 
 3. Review the draft, then publish it. The draft includes the installer, its

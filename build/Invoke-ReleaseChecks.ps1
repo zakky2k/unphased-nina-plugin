@@ -1,0 +1,63 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Revision,
+    [Parameter(Mandatory)][ValidateSet('Beta','Release')][string]$Channel,
+    [string]$Tag,
+    [string]$Checkout = (Split-Path $PSScriptRoot)
+)
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+Set-StrictMode -Version Latest
+$plugin = (Resolve-Path -LiteralPath $Checkout).Path
+$core = (Resolve-Path -LiteralPath "$plugin/../unphased-core").Path
+$work = "$plugin/artifacts/qualification"
+$output = "$plugin/artifacts/release"
+$pin = ([xml](Get-Content "$plugin/UnphasedCore.pin" -Raw)).Project.PropertyGroup
+$version = ([xml](Get-Content "$plugin/build/Plugin.props" -Raw)).SelectSingleNode('//Version').InnerText
+$expectedTag = "v$version"
+. "$plugin/build/Release-Settings.ps1"
+Get-ReleaseSettings -Tag $expectedTag -Channel $Channel | Out-Null
+if ($Channel -cnotin 'Beta','Release') { throw 'Use the canonical channel spelling.' }
+function Assert-Checkout([string]$Path, [string]$Name, [string]$Commit) {
+    if ($Commit -cnotmatch '^[0-9a-f]{40}$' -or (git -C $Path rev-parse HEAD) -cne $Commit) {
+        throw "Unexpected revision for $Name."
+    }
+    if ((git -C $Path remote get-url origin) -cnotin "https://github.com/zakky2k/$Name.git","https://github.com/zakky2k/$Name") {
+        throw "Unexpected source origin for $Name."
+    }
+    if (git -C $Path status --porcelain --untracked-files=all) { throw "Dirty checkout for $Name." }
+}
+function Assert-Inputs {
+    Assert-Checkout $plugin 'unphased-nina-plugin' $Revision
+    Assert-Checkout $core 'unphased-core' $pin.UnphasedCoreCommit
+    if ($Tag) {
+        if ($Tag -cne $expectedTag) { throw 'Tag differs from Plugin.props.' }
+        if ((git -C $plugin rev-parse --verify "refs/tags/$Tag^{commit}") -cne $Revision) {
+            throw 'Tag differs from the approved revision.'
+        }
+    }
+}
+Assert-Inputs
+foreach ($path in $work,$output,"$plugin/local.props","$core/local.props","$plugin/.unphased-feed") {
+    if (Test-Path -LiteralPath $path) { throw "Use fresh release checkouts. Found $path" }
+}
+if ($env:UNPHASED_ATLAS_CACHE_SET -or $env:UNPHASED_CACHE_HELPER) { throw 'Base release checks require no cache overrides.' }
+New-Item -ItemType Directory -Path $work | Out-Null
+$previous = $env:NUGET_PACKAGES
+Push-Location $core
+try {
+    $env:NUGET_PACKAGES = "$work/packages"
+    dotnet test tests/UnphasedCore.Tests -c Release
+    foreach ($mode in 'Build','Verify') {
+        pwsh -NoProfile -File tools/Verify-UnphasedResourceBundle.ps1 -Mode $mode -PinPath "$plugin/UnphasedCore.pin" -ManifestPath "$work/resources.json"
+    }
+    Set-Location $plugin
+    pwsh -NoProfile -File build/Qualify-ReleaseDependencies.ps1 -CachePath "$work/locked"
+    pwsh -NoProfile -File build/Build-Release.ps1 -Tag $expectedTag -Channel $Channel
+    Assert-Inputs
+    & "$PSScriptRoot/Test-ReleaseProvenance.ps1" -Checkout $plugin -Directory $output -Tag $expectedTag -Channel $Channel -Revision $Revision
+} finally {
+    $env:NUGET_PACKAGES = $previous
+    Pop-Location
+}

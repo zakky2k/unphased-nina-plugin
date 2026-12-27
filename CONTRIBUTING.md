@@ -8,9 +8,10 @@ and the standard test commands. Run the commands below from the repository root.
 Open **Actions → Windows checks**, select the run for your commit and click a
 job to see its steps and logs. The [workflow](.github/workflows/windows.yml)
 defines the triggers under `on` and the commands under `jobs`. Run the local build and tests for ordinary changes.
-The workflow still references a missing lunar preparation script and lacks
-the pinned sibling checkout. Resolve both before requesting candidate or tag
-runs. Both runs must pass before publication.
+For a reviewed release candidate, select its branch and enter its full commit
+SHA. A four-part version tag triggers the second check. Both runs must pass at
+the same commit and channel before publication. See [release checks](docs/RELEASING.md#automated-release-checks)
+for the local command, required evidence and publication review.
 
 ## Stage or deploy a local build
 
@@ -90,5 +91,4 @@ use. Supply `UNPHASED_ROBBINS_ARCHIVE` separately for the full-catalog probe.
 
 ```powershell
 dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~ProfileRenderStages|FullyQualifiedName~RenderRobbinsCraterOverlay"
-python tools/prepare-lunar-atlas.py --validate
 ```
