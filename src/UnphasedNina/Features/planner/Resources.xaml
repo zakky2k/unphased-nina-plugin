@@ -1235,12 +1235,40 @@
             <atlas:LunarAtlasView x:Name="AtlasView" Grid.Row="2" Grid.Column="1"
                 Visibility="{Binding IsAtlasActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"/>
             <DockPanel Grid.Row="2" Grid.Column="1" Visibility="{Binding IsOrreryActive, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}">
-                <DockPanel DockPanel.Dock="Bottom" Margin="4">
-                    <TextBlock DockPanel.Dock="Left" Text="{Binding OrreryStamp}" VerticalAlignment="Center"/>
-                    <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" DockPanel.Dock="Right" Content="{Binding Orrery.AtlasLabel}" Command="{Binding Orrery.ActionCommand}" CommandParameter="atlas-handoff"
-                            Visibility="{Binding Orrery.State.Zoom.Offer, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}"/>
-                    <TextBlock Text="{Binding Orrery.Readout}" Margin="12,0,0,0" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                </DockPanel>
+                <planner:OrreryFooterScroll DockPanel.Dock="Bottom" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <planner:OrreryFooter Margin="4">
+                        <TextBlock x:Name="OrreryTime" Text="{Binding OrreryStamp}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        <Button x:Name="OrreryHandoff" Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}"
+                                Padding="4,2" Command="{Binding Orrery.ActionCommand}" CommandParameter="atlas-handoff"
+                                AutomationProperties.Name="{Binding Orrery.AtlasLabel}"
+                                Visibility="{Binding Orrery.State.Zoom.Offer, Converter={StaticResource CurveSwatchVisibility}, FallbackValue=Collapsed}">
+                            <TextBlock Text="{Binding Orrery.AtlasLabel}" TextWrapping="Wrap" TextAlignment="Center"/>
+                        </Button>
+                        <Button x:Name="OrreryDetails" Click="ShowOrreryDetails" HorizontalContentAlignment="Stretch"
+                                AutomationProperties.Name="{Binding Orrery.Readout}" AutomationProperties.HelpText="Show full Orrery readout"
+                                ToolTip="{Binding Orrery.Readout}" Foreground="{DynamicResource PrimaryBrush}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border Background="Transparent" BorderThickness="1" BorderBrush="Transparent" x:Name="Outline">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="Outline" Property="BorderBrush" Value="{DynamicResource SecondaryBrush}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Outline" Property="Background" Value="{DynamicResource SecondaryBackgroundBrush}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text=" ▴" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Orrery.Readout}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Button>
+                    </planner:OrreryFooter>
+                </planner:OrreryFooterScroll>
                 <planner:OrreryView x:Name="Orrery" Atlas="{Binding ElementName=AtlasView}"/>
             </DockPanel>
          </planner:ControlGroupDock>

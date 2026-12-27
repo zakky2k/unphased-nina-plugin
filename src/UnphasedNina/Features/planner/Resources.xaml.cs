@@ -87,6 +87,20 @@ namespace Zakfo.Unphased.Features.planner {
             if (options != null) ChartPrint.Show(owner, () => chart.CreatePrintPage(paper, options));
         }
 
+        private void ShowOrreryDetails(object sender, RoutedEventArgs e) {
+            var button = (Button)sender;
+            var details = new TextBox {
+                Text = System.Windows.Automation.AutomationProperties.GetName(button),
+                IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0),
+                MaxWidth = 380, MaxHeight = 220, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Foreground = button.Foreground, Background = (System.Windows.Media.Brush)button.TryFindResource("BackgroundBrush")
+            };
+            var menu = new ContextMenu { Items = { details } };
+            menu.Opened += (_, _) => details.Focus();
+            menu.Closed += (_, _) => button.Focus();
+            OpenMenu(button, menu);
+        }
+
         private static void OpenMenu(Button button, ContextMenu menu) {
             menu.PlacementTarget = button;
             menu.Placement = PlacementMode.Bottom;

@@ -41,6 +41,63 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         private Window host;
         private string previousCacheFolder;
 
+        [TestCase(1.0, 12)]
+        [TestCase(1.5, 18)]
+        public void OrreryFooterKeepsTheSceneAndLongDetailsReachable(double scale, double font) {
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(),
+                new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            var root = Panel(panel);
+            panel.ShowOrreryCommand.Execute(null);
+            var view = (OrreryView)root.FindName("Orrery");
+            var stamp = (TextBlock)root.FindName("OrreryTime");
+            var atlas = (Button)root.FindName("OrreryHandoff");
+            var details = (Button)root.FindName("OrreryDetails");
+            var footer = (OrreryFooter)stamp.Parent;
+            footer.LayoutTransform = new ScaleTransform(scale, scale);
+            TextBlock.SetFontSize(footer, font);
+            stamp.Text = "Wednesday 30 September 2026 UTC 23:59:59";
+            string text = string.Join(" · ", Enumerable.Repeat("Long observing site and status", 10));
+            panel.Orrery.Receive(System.Text.Json.JsonSerializer.SerializeToElement(new {
+                revision = 0, state = new { utc = 1741976100000L, selected = "Jupiter", status = text,
+                    layers = Array.Empty<string>(), overlays = Array.Empty<string>(),
+                    zoom = new { offer = true, value = 0 } }
+            }));
+            host.Height = 480;
+            foreach (int width in new[] { 178, 190, 900, 178 }) {
+                host.Width = width;
+                host.UpdateLayout();
+                Assert.That(view.ActualHeight, Is.GreaterThan(40), $"width {width}");
+                Assert.That(details.ActualWidth, Is.Positive);
+                Assert.That(atlas.IsVisible && atlas.IsEnabled, Is.True);
+                Assert.That(atlas.CommandParameter, Is.EqualTo("atlas-handoff"));
+                Assert.That(atlas.Command, Is.SameAs(panel.Orrery.ActionCommand));
+                Assert.That(AutomationProperties.GetName(details), Does.Contain(text));
+                Assert.That(details.Focusable && details.IsTabStop, Is.True);
+                Assert.That(new ButtonAutomationPeer(details).GetPattern(PatternInterface.Invoke), Is.Not.Null);
+                if (width <= 190) {
+                    Assert.That(details.ActualWidth, Is.EqualTo(footer.ActualWidth).Within(1));
+                    Assert.That(atlas.TranslatePoint(new Point(), footer).Y, Is.GreaterThanOrEqualTo(stamp.ActualHeight - 1));
+                    Assert.That(details.TranslatePoint(new Point(), footer).Y,
+                        Is.GreaterThanOrEqualTo(stamp.ActualHeight + atlas.ActualHeight - 1));
+                } else if (scale == 1) {
+                    Assert.That(details.TranslatePoint(new Point(), footer).X, Is.GreaterThan(stamp.ActualWidth));
+                }
+            }
+            ((IInvokeProvider)new ButtonAutomationPeer(details)).Invoke();
+            host.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+            var popup = PresentationSource.CurrentSources.Cast<PresentationSource>()
+                .Where(source => source.RootVisual != null && source.RootVisual.Dispatcher.CheckAccess())
+                .SelectMany(source => Visual<ContextMenu>(source.RootVisual))
+                .Single(menu => menu.PlacementTarget == details);
+            try {
+                Assert.That(Only<TextBox>(popup).Text, Is.EqualTo(AutomationProperties.GetName(details)));
+            } finally {
+                popup.IsOpen = false;
+            }
+        }
+
         [Test]
         public void StartupIntroductionShowsClosesAndCanBeShownAgain() {
             PluginSettings.Shared?.Dispose();
