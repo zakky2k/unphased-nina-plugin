@@ -1,6 +1,6 @@
 # src/ — implementation contracts
 
-These instructions apply to work under `src/` (UnphasedCore, UnphasedNina).
+These instructions apply to work under `src/` (UnphasedNina).
 The root [AGENTS.md](../AGENTS.md) governs the whole repository and takes
 precedence; this file adds implementation contracts for this directory only.
 
@@ -13,7 +13,7 @@ carries the plugin architecture overview.
   repository (verified from UnphasedCore.csproj); UnphasedNina references
   Core. Tests consume the production projects; production code never
   references tests.
-- **Component ownership.** src/UnphasedCore holds shared calculations and
+- **Component ownership.** The sibling Core project holds shared calculations and
   contracts (viewer stage policy `ViewerRenderPolicy`, terrain-shadow request
   `TerrainShadowRequest`, display formatting `DisplayFormat`).
   src/UnphasedNina/Features holds WPF and host integration. Fix shared

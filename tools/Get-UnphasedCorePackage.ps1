@@ -1,9 +1,9 @@
-# Get-UnphasedCorePackage.ps1 - coordinated Unphased Core dependency operation (UPN-304.9).
+# Get-UnphasedCorePackage.ps1 - coordinated Unphased Core dependency operation.
 # Single product-side operation that selects/updates the Core dependency identity
 # (UnphasedCore.pin) and automatically generates or validates the supporting records:
 #   - provenance.json (Core commit, package version, resource SHA-256 hashes,
 #     locked dependency list) embedded in the package,
-#   - the package itself in the repository-relative local feed (decision-4:
+#   - the package itself in the repository-relative local feed (
 #     local-feed-only distribution; external publication is not authorised).
 # Package-version reuse prevention: a cached package whose provenance commit differs
 # from the current Core source HEAD is REJECTED, never silently reused; bump the pin
@@ -17,7 +17,7 @@
 #                                                           # reuse; release qualification uses this so the
 #                                                           # trusted package hash is established through
 #                                                           # verified generation, not a cached package's
-#                                                           # self-declared identity (UPN-310 modified Option B)
+#                                                           # self-declared identity (per-build verification)
 param(
   [string]$Version,
   [string]$CoreSourceRoot,
@@ -106,7 +106,7 @@ $resources = @(
   'tools/titan-products.json', 'tools/callisto-products.json', 'tools/ganymede-products.json',
   'tools/europa-products.json', 'tools/atlas-bodies.json', 'tools/planner-palettes.json',
   'tools/viewer-display-settings.json')
-# Post-split (UPN-304.8): embedded resource inputs live in the Core checkout
+# Post-split: embedded resource inputs live in the Core checkout
 # (ownership matrix §2.1), not in the consuming plugin repository.
 $resourceRecords = foreach ($r in $resources) {
   $p = Join-Path $CoreSourceRoot $r
@@ -127,7 +127,7 @@ if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Core source has uncommitted changes
 # move re-anchors it to the checkout HEAD. Validate-UnphasedCore.ps1 requires provenance
 # coreCommit to equal the pin's UnphasedCoreCommit. No generation timestamp is embedded: a clock
 # would make every regeneration produce a different package hash, breaking the locked restore
-# against the committed lock-file record (UPN-310 reproducibility follow-up).
+# against the committed lock-file record (package reproducibility follow-up).
 $identityCommit = if ($identityMoved) { $sha } else { $pin.Commit }
 if (-not $identityCommit) { throw 'Cannot record Core source identity in provenance: no pinned commit declared; establish the identity through the coordinated operation.' }
 $prov = [pscustomobject]@{
@@ -163,7 +163,7 @@ try {
   dotnet pack $coreCsproj -c Release "-p:UnphasedCorePackageVersion=$version" -o $FeedDir
   if ($LASTEXITCODE -ne 0) { throw "dotnet pack failed for Unphased.Core $version" }
   # Make the generated packages byte-reproducible (fixed zip-entry timestamps) so the lock-file
-  # contentHash is stable across regenerations of the same source (UPN-310 reproducibility).
+  # contentHash is stable across regenerations of the same source (package reproducibility).
   Set-ReproduciblePackageTimestamps $nupkg
   Set-ReproduciblePackageTimestamps (Join-Path $FeedDir "Unphased.Core.$version.snupkg")
   # Record the generated identity back into the pin (single declaration point) - only when

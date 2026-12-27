@@ -1,10 +1,10 @@
-# Verify-CoreConsumption.ps1 - consumed-assembly integrity check (UPN-310).
-# Owner-approved bounded release hardening (2026-12-26 section 1): verifies that the
+# Verify-CoreConsumption.ps1 - consumed-assembly integrity check.
+# Verifies that the
 # Unphased.Core assembly actually consumed by a build matches the lib payload embedded
 # in the verified authoritative local package (.unphased-feed at the pinned identity).
 # NuGet lock files and cache metadata do NOT cover modification of extracted cache
-# contents; this check closes that gap (demonstrated by the B2 compatible-substitution
-# test, UPN-304.6.3/UPN-304.9 cache-integrity evidence).
+# contents; this check closes that gap (demonstrated by a compatible-substitution
+# test).
 # Usage:
 #   .\build\Verify-CoreConsumption.ps1 -AssemblyPath <built UnphasedCore.dll>
 #   .\build\Verify-CoreConsumption.ps1 -AssemblyPath <dll> -RepositoryRoot <root> -Version <v>

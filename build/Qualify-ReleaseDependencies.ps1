@@ -1,4 +1,4 @@
-# Qualify-ReleaseDependencies.ps1 - bounded release dependency-integrity qualification (UPN-310).
+# Qualify-ReleaseDependencies.ps1 - bounded release dependency-integrity qualification.
 # Owner-approved hardening (2026-12-26 section 1): standard NuGet lock file + locked-mode restore,
 # isolated package cache, and consumed-assembly verification against the verified authoritative
 # local Unphased.Core package. Routine ProjectReference development is UNAFFECTED: this script is
@@ -17,7 +17,7 @@
 # modification of extracted cache contents):
 #   1. packages.lock.json + RestoreLockedMode  -> third-party source/feed drift and version
 #      substitution against the COMMITTED baseline, and local Core verification against the
-#      TRUSTED per-build generated package (UPN-310 modified Option B: the committed record is
+#      TRUSTED per-build generated package (per-build verification: the committed record is
 #      the third-party baseline only; the Unphased.Core contentHash is established per-build by
 #      the verified generation, never from a committed historical value).
 #   2. Isolated qualification cache            -> pre-existing persistent-cache contamination
@@ -47,7 +47,7 @@ $feedDir = Join-Path $RepositoryRoot '.unphased-feed'
 $lockRecord = Join-Path $RepositoryRoot 'build\qualification\packages.lock.json'
 $lockInPlace = Join-Path $RepositoryRoot 'src\UnphasedNina\packages.lock.json'
 
-# 1. Feed package: VERIFIED generation (UPN-310 modified Option B). -Regenerate forces the
+# 1. Feed package: VERIFIED generation (per-build verification). -Regenerate forces the
 #    verified generation path (immutable-identity guards + pack + timestamp normalisation), so the
 #    trusted package hash is established through verified generation from validated pinned source -
 #    never by accepting a cached package's self-declared identity.
@@ -91,7 +91,7 @@ if ((Test-Path $globalCache) -and -not (Test-Path (Join-Path $CachePath 'cosinek
 #     left in the isolated cache by an earlier run is STALE: its contentHash no longer matches the
 #     trusted per-build package, and NuGet's global-packages-folder check would otherwise resolve
 #     the cached copy instead of the local feed (NU1403). Removing it forces Unphased.Core to
-#     resolve from the repository-local feed (decision-4: local-feed-only distribution), so the
+#     resolve from the repository-local feed (local-feed-only distribution), so the
 #     locked restore validates the trusted generated package. Third-party entries are untouched.
 $cachedCore = Join-Path $CachePath 'unphased.core'
 if (Test-Path $cachedCore) {
@@ -113,7 +113,7 @@ try {
             Remove-Item $lockInPlace -Force
             throw 'Synchronized lock file does not contain the Unphased.Core entry; the Release-mode graph was not resolved. Refusing to record it.'
         }
-        # UPN-310 modified Option B: the committed record is the THIRD-PARTY dependency baseline
+        # per-build verification: the committed record is the THIRD-PARTY dependency baseline
         # only. Strip the Unphased.Core entry - the local Core contentHash is established per-build
         # by the verified generation (never committed), so a coordinated Core identity move does not
         # change this record. Review and commit the third-party baseline diff.
@@ -132,7 +132,7 @@ try {
         throw "No committed third-party baseline at build/qualification/packages.lock.json. Run -SyncLockFile first and commit the record."
     }
     if (Test-Path $lockInPlace) { throw "An in-place packages.lock.json already exists at $lockInPlace; the qualification flow stages the record itself." }
-    # UPN-310 modified Option B: assemble a controlled PER-BUILD lock record = committed third-party
+    # per-build verification: assemble a controlled PER-BUILD lock record = committed third-party
     # baseline + an Unphased.Core entry whose contentHash is the freshly generated trusted package
     # hash (computed above through the verified generation). Third-party entries are NOT regenerated
     # here - the committed baseline is enforced as-is, so any unexpected third-party drift fails the

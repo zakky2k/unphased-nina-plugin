@@ -1,5 +1,10 @@
 # Unphased Nights verification
 
+Use the [paired source setup](../README.md#build-from-source). Record the
+plugin commit, Core commit, consumption mode and host version with results.
+Run the Core suite separately in its own checkout. Historical download
+links describe the releases named there.
+
 ## 1.11.0.0 native Orrery review
 
 The staged plugin uses the native D2 renderer. The 1.10 checks below describe the previous embedded viewport. After the loader and mock-profile checks, the owner authorised a clean installation in disconnected Windows Sandbox guests. N.I.N.A. 3.3.0.1074 passed 12 dock opens across Vulkan, explicit DX12 and genuine software fallback. The host attempted its manifest and artwork requests before the dock opened. Both failed offline. The artwork request is tracked separately. The installed-host comparison then passed 176 timed opens and verified file restoration on two PCs with other plugins present. A separate WPF check exercised wheel and keyboard input, drag through the adapter and layout scaling up to 200% on one monitor.

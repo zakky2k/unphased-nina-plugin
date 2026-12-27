@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="../../build/Nina.props" />
   <Import Project="../../build/Plugin.props" />
-  <!-- Unphased Core consumption: single-identity mechanism (UPN-304.9).
+  <!-- Unphased Core consumption: single-identity mechanism.
        Development (default): ProjectReference to the Core source root;
        Release: PackageReference from the local feed at the pinned identity.
-       Imported before the Orrery items below: post-split (UPN-304.8) the scene
+       Imported before the Orrery items below: post-split the scene
        sources, shared-map inputs and generator resolve through the Core checkout
        ($(UnphasedCoreCheckoutRoot)/$(UnphasedOrrerySourceRoot)), which the props
        resolves in both modes. The explicit CosineKitty.AstronomyEngine reference

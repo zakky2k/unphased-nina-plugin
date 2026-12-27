@@ -5,7 +5,14 @@ lifecycle and procedure.
 
 ## Build and verify
 
-Start from a clean, committed development checkout. Use the [build requirements](../README.md#build-from-source)
+Start from clean Git checkouts of the plugin and its pinned sibling Core.
+Verify both revisions and use a fresh package cache. The paired source
+archive contains both trees. Follow [the workflow prerequisites](../CONTRIBUTING.md#read-a-github-actions-run)
+before any hosted run. Confirm the intended distribution destination with
+the maintainer before publishing. The historical default is independent
+of the source repository.
+
+Use the [build requirements](../README.md#build-from-source)
 and run [`Build-Release.ps1`](../build/Build-Release.ps1) in PowerShell 7 from the repository root.
 Update the plugin version in [Plugin.props](../build/Plugin.props) before committing.
 
@@ -35,7 +42,7 @@ The script runs the Release build and tests, then writes the ZIP and manifest to
 It validates the manifest against the vendored N.I.N.A. schema and verifies the
 installer checksum, its versioned URLs, the existing plugin GUID, the bundled
 MPL-2.0 licence, and the DLL source revision. It compares the source ZIP with a
-fresh export of the commit used for the installer. The installer includes
+fresh exports of the plugin commit and pinned Core commit. The installer includes
 `SOURCE.txt`, which identifies the matching public source asset. The snapshot
 includes the plugin source, build inputs and applicable licence notices. Build it on Windows
 with `dotnet build src/UnphasedNina/UnphasedNina.csproj -c Release`.
@@ -43,14 +50,13 @@ with `dotnet build src/UnphasedNina/UnphasedNina.csproj -c Release`.
 Before publishing, complete the GitHub Actions review.
 The compressed base plugin retains its 12,612,634 byte limit. The native
 Orrery assets and the renderer package have a combined 48 MiB allowance. Review
-the [file list](../build/Orrery-Package.ps1) when changing assets or dependencies.
+the file list in the pinned Core checkout (`build/Orrery-Package.ps1`) when changing assets or dependencies.
 Prepared caches remain separate from both limits.
 
 ### Local 1.11 Beta test
 
 The build command validates a local ZIP and its matching source. It creates no tag
-and publishes nothing. Use a clean checkout outside directories named `artifacts`,
-`bin` or `obj` so the licence test can walk the sources. Supply the verified
+and publishes nothing. Run the licence test from the plugin source checkout. Supply the verified
 Medium Moon directory containing `atlas-cache-set.json` and the Viking Mars ZIP.
 Use the installer ZIP and manifest from the same build. Check the DLL's product
 version for its Git revision, since older WebView2 builds also used 1.11.0.0.
@@ -126,7 +132,7 @@ deployed cache takes precedence over the bundled cache.
 
 ### Development repository visibility
 
-The development repository is private. The public release repository hosts the
+Confirm that the approved distribution repository hosts the
 versioned installer, matching source ZIP and release notes. Check these links
 and the logo anonymously before submitting each catalogue manifest.
 

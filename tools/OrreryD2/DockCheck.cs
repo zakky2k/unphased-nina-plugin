@@ -14,7 +14,7 @@ static class DockCheck {
     [STAThread]
     static int Main(string[] args) {
         var app = new Application();
-        var window = new Window { Width = 900, Height = 600, Title = "UPN-245 isolated dock loader" };
+        var window = new Window { Width = 900, Height = 600, Title = "Isolated dock loader" };
         window.Loaded += async (_, _) => {
             try {
                 for (int pass=1;pass<=2;pass++) {

@@ -1,6 +1,6 @@
 # Repository instructions
 
-Guidance for contributors and coding agents working in the public Unphased
+Guidance for contributors and coding agents working in the Unphased
 Nights plugin repository. It covers the engineering principles and external
 maintainer requirements that govern every change, the repository layout, and
 where the authoritative documentation lives. The implementation contracts for
@@ -58,18 +58,16 @@ the stricter governs.
 
 ## Repository layout
 
-- `src/UnphasedCore/` — platform-independent calculations and contracts.
-- `src/UnphasedNina/` — the N.I.N.A. plugin (WPF and host integration).
-- `tests/UnphasedCore.Tests/`, `tests/UnphasedNina.Tests/` — the test suites.
-- `tools/ReferenceHost/` — standalone verification host for shared actions.
-- `tools/OrreryNative/`, `tools/OrreryPack/` — orrery native support and
-  packaging.
+- `src/UnphasedNina/` — WPF and host integration.
+- `tests/UnphasedNina.Tests/` — plugin regression suite.
+- `tools/` — Core package generation, validation and dock checks.
+- Sibling `unphased-core` — calculations, scene, native renderer and shared verification.
 - `build/` — build props/targets and release packaging (`Build-Release.ps1`).
 - `docs/` — release, verification and changelog documentation.
 
 ## Build and test
 
-From the repository root:
+Prepare the sibling Core checkout as in [Build from source](README.md#build-from-source). From the plugin root:
 
 ```powershell
 dotnet build UnphasedNina.slnx
@@ -95,7 +93,7 @@ The standard test commands and build requirements are documented in
 
 Tests live in the public `tests/` tree and must be runnable from a fresh
 clone without private infrastructure. Verification of shared actions runs
-through `tools/ReferenceHost`. Night-calculation accuracy is gated against
+in the Core checkout through `tools/ReferenceHost`. Night-calculation accuracy is gated against
 reference golden values in `tests/UnphasedCore.Tests/NightAccuracyTests.cs`.
 Do not reference private applications, benchmark harnesses or private task
 records from public tests or documentation.

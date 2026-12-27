@@ -9,22 +9,13 @@ restated here.
 
 ## Project layout and dependency direction
 
-The solution (`UnphasedNina.slnx`) builds four projects:
-
-- `src/UnphasedCore` — platform-independent calculations and contracts. It
-  references no other project.
-- `src/UnphasedNina` — the N.I.N.A. plugin (assembly `UnphasedNina`). It
-  references UnphasedCore and imports the shared build props and targets from
-  `build/` (`Nina.props`, `Plugin.props`, `Nina.targets`, `Plugin.targets`).
-- `tests/UnphasedCore.Tests`, `tests/UnphasedNina.Tests` — the test suites,
-  which consume the production projects.
-
-Production code never references tests. The `tools/` projects are not part
-of the solution build: `OrreryNative` builds the shared native renderer
-assembly (`Unphased.Orrery.dll`), `OrreryPack` is a packaging verification
-tool, `ReferenceHost` is a standalone verification host, and `OrreryD2`
-carries the D2 bridge source, build targets and WebGPU layer. The shared
-scene scripts and binary data live in `tools/orrery`.
+`UnphasedNina.slnx` contains `src/UnphasedNina` and `tests/UnphasedNina.Tests`.
+Tests reference production code in one direction. [Core settings](../build/UnphasedCore.props)
+select an editable project by default or the local package identified by
+[the pin](../UnphasedCore.pin) in Release consumption mode. Both routes use
+the Core checkout for scene inputs and map generation. The plugin owns
+N.I.N.A. integration, packaging and dock checks. Paths starting with
+`src/UnphasedCore` and the shared verification tools below belong to Core.
 
 ## UnphasedCore — shared calculations and contracts
 
@@ -52,8 +43,8 @@ presentation (`Features/planner/OrreryView.cs`, `OrreryVM.cs`) and the
 Options pages (`Features/settings`). `NightFrame` in `Features/planner` is a
 compatibility wrapper for plugin callers; the calculation logic stays in
 UnphasedCore. The plugin depends on the N.I.N.A. host assembly
-(`NINA.Plugin`) and the astronomy engine package, both pinned in
-`UnphasedNina.csproj`. `tools/OrreryNative/DockRuntime.cs` is compiled
+(`NINA.Plugin`) and the astronomy engine package declared in
+`UnphasedNina.csproj`. The host version comes from `build/Nina.props`. `src/UnphasedNina/Features/planner/DockRuntime.cs` is compiled
 directly into the plugin and owns the orrery assembly-loading boundary
 (described below).
 
@@ -73,7 +64,7 @@ kernels ship embedded (`LunarGpuShadow.hlsl`, `LunarGpuPhoto.hlsl`).
 
 ### Shared scene and execution engine
 
-The authoritative shared scene is the JavaScript in `tools/orrery/scene.js`.
+The authoritative shared scene is the JavaScript in `src/UnphasedCore/Orrery/Scene/scene.js`.
 It executes inside `Unphased.Orrery.dll` through a ClearScript V8 engine
 (`V8ScriptEngine` with `AllowReflection = false`), which is runtime
 compilation of the scene against C# host functions — no browser is involved
@@ -84,16 +75,10 @@ host calls and emits drawing commands that the surface renders.
 
 ### Renderer assembly and surfaces
 
-`Unphased.Orrery.dll` is built by `tools/OrreryNative/OrreryNative.csproj`
-from `Entry.cs` plus the shared `tools/OrreryComparison` implementation
-(`NativeSurface.cs`, `WebSurface.cs`, `Drawing.cs`, `Spacecraft.cs`,
-`Timings.cs`), compiled with `NATIVE_ONLY` and `PLUGIN_DOCK`. `ISurface` is
-the production surface contract. `NativeSurface` is the production
-implementation: it hosts the V8 engine, composes frames with SkiaSharp and
-presents them to WPF. `WebSurface.cs` also carries the legacy WebView2
-implementation, which the `NATIVE_ONLY` define compiles out; it is retained
-unchanged for historical reference, and its structural separation from the
-production contract is future work, not current architecture.
+Core builds `Unphased.Orrery.dll` from `src/UnphasedCore/Orrery/Renderer/OrreryNative.csproj`.
+Its explicit source list includes `ISurface`, `NativeSurface` and `WebGpu`.
+The production build defines `NATIVE_ONLY`, `PLUGIN_DOCK` and `D2`.
+The renderer hosts V8, composes frames with SkiaSharp and presents them to WPF.
 
 ### Isolated assembly loading
 
@@ -107,7 +92,7 @@ plugin and the host.
 
 ### WebGPU bridge and backend selection
 
-`tools/OrreryD2` carries the native acceleration layer: `bridge.c` compiles
+Core’s `src/UnphasedCore/Orrery/Renderer/Native` carries the native acceleration layer: `bridge.c` compiles
 to the `atlas_d2.dll` bridge, `WebGpu.cs` (a partial `Gpu` class) invokes it
 through P/Invoke (`openD2`, `uploadD2`, `meshD2`, `beginD2`, `drawD2`,
 `readD2`), and the `globe.wgsl`/`ship.wgsl` shaders run through
@@ -117,15 +102,13 @@ explicit, a low-power flag) is independent of shared-scene execution: the
 scene always runs in V8, and the GPU layer is an optional acceleration
 around it. When acceleration is unavailable the Skia CPU composition path
 carries the frame; the same fallback principle as the atlas dock applies —
-a successful CPU fallback is not GPU qualification. The D2 build
-configuration swaps the legacy `Gpu.cs` comparison path out; OpenTK remains
-only in the non-D2 configuration used for the comparison baseline.
+a successful CPU fallback is not GPU qualification.
 
 ### Shared ownership versus plugin-specific code
 
 Authoritative shared source is the scene (`scene.js` and
 `saturn-ring-profile.js`), the renderer and bridge implementations (the
-`tools/` sources compiled into `Unphased.Orrery.dll` and
+Core renderer sources compiled into `Unphased.Orrery.dll` and
 `atlas_d2.dll`), `UnphasedCore`, the shared resource inputs and their
 generation tooling. Compiled assemblies, native binaries and composed
 resource files (`models.bin`, `catalogue.json`, `atlas_d2.dll`,
@@ -135,10 +118,7 @@ never independently owned implementations. The plugin-specific
 presentation and host integration are `OrreryView`, `OrreryVM`,
 `DockRuntime` and the WPF dock wiring. Fixes to shared behaviour belong
 in the shared source, and derived artifacts are rebuilt rather than
-patched. A versioned consumption mechanism that would let private
-applications consume the shared implementation from this repository is a
-migration objective; it is not implemented or verified, and nothing here
-describes it as current architecture.
+patched.
 
 ## Dependencies
 
@@ -146,13 +126,12 @@ describes it as current architecture.
   `OrreryNative.csproj`; hosts the shared JavaScript scene in the renderer.
 - **SkiaSharp 3.119.1** — image decoding and frame composition in the
   renderer.
-- **OpenTK 4.9.4** — non-D2 configuration only (legacy comparison baseline).
 - **Newtonsoft.Json 13.0.3** — production code in this repository uses
   `System.Text.Json` exclusively, and neither the plugin nor the renderer
   assembly references Newtonsoft.Json at the assembly level. The dependency
   enters the package transitively: `Microsoft.ClearScript.V8` 7.5.1.1
   declares it for every target framework, it resolves through the
-  `OrreryNative.csproj` closure, and `build/Orrery-Package.ps1` lists it
+  `OrreryNative.csproj` closure, and Core’s `build/Orrery-Package.ps1` lists it
   in the renderer package. At runtime it is required only by ClearScript's
   JSON marshalling layer: `V8ScriptEngine` construction binds to
   `Newtonsoft.Json` unconditionally, and the renderer constructs the
@@ -180,11 +159,11 @@ Licence attribution for the renderer closure ships in the package
 
 ## Data and resources
 
-- **Embedded resources.** Planetary product data, atlas body definitions,
-  planner palettes, viewer display settings, the photorealistic glyph pair
-  and the lunar map are compiled into the assembly at build time.
+- **Embedded resources.** Core embeds planetary data, atlas body definitions,
+  planner palettes and viewer display settings. The plugin embeds the
+  photorealistic glyph pair and lunar map.
 - **Shared maps.** The build composes the globe and map inputs
-  (`MapInput` → `build/Build-SharedMaps.ps1`) into `shared-maps/models.bin`
+  (`MapInput` → Core’s `build/Build-SharedMaps.ps1`) into `shared-maps/models.bin`
   and `shared-maps/catalogue.json`, which ship beside the scene scripts in
   the package's `orrery/` folder.
 - **Atlas cache resolution.** The plugin reads installed atlas cache files
@@ -192,10 +171,8 @@ Licence attribution for the renderer closure ships in the package
   directory when present, then the package's `atlas-cache/` directory beside
   the plugin DLL. With no cache set present, the vector globe remains
   available with a geometric terminator.
-- **Asset regeneration.** The bundled glyph pair is regenerated by
-  `tools/prepare-glyph-sheet.py` from the master sprite sheet, and the
-  bundled lunar map is validated by `tools/prepare-lunar-atlas.py
-  --validate` (run in the release workflow). See `CONTRIBUTING.md`.
+- **Asset regeneration.** Core owns `tools/prepare-glyph-sheet.py` and
+  the master sprite sheet. Validate regenerated assets in both builds.
 
 ## Packaging and release
 
@@ -204,7 +181,7 @@ description and package metadata live in `build/Plugin.props`; the plugin
 manifest is validated against the vendored N.I.N.A. schema in `build/vendor`
 (kept unmodified; stable manifests omit `Channel`, beta manifests carry
 `Channel: "Beta"`, per the upstream convention). The native renderer is built
-by `build/Build-NativeOrrery.ps1` and composed by `build/Orrery-Package.ps1`
+by Core’s `build/Build-NativeOrrery.ps1` and composed by `build/Orrery-Package.ps1`
 (the authoritative package file list). Packaging accepts a saved atlas cache
 set through `-p:AtlasCacheSetPath` (or the `UNPHASED_ATLAS_CACHE_SET`
 environment variable). Release procedure:
@@ -212,11 +189,11 @@ environment variable). Release procedure:
 
 ## Testing and verification
 
-- `tests/UnphasedCore.Tests` gates night-calculation accuracy against
+- Core’s `tests/UnphasedCore.Tests` gates night-calculation accuracy against
   reference golden values (`NightAccuracyTests`).
 - `tests/UnphasedNina.Tests` covers plugin features, including the atlas,
   planner, orrery and packaging checks.
-- `tools/ReferenceHost` is a standalone host that verifies shared actions
+- Core’s `tools/ReferenceHost` is a standalone host that verifies shared actions
   (control direction and value) outside N.I.N.A.
 - The verification checks are recorded in
   [PLUGIN-VERIFICATION.md](PLUGIN-VERIFICATION.md).
@@ -224,11 +201,7 @@ environment variable). Release procedure:
 ## Current architecture versus proposed work
 
 This document describes the implemented production architecture only.
-Structural consolidation proposals — the `OrreryComparison`/`OrreryNative`/
-`OrreryD2` tooling layout, the legacy D1 comparison baseline and the
-non-productive WebView2 surface residue — are future work requiring owner
-approval. Nothing in this document should be read as endorsing a proposal,
-and no proposal has changed the production behaviour described above.
+Changes to the shared contract require coordinated consumer verification.
 
 ## Documentation map
 

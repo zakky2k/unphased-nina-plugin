@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="../../build/Nina.props" />
-  <!-- Post-split (UPN-304.8): the shared-verification fixture lives in the Core repository;
+  <!-- Post-split: the shared-verification fixture lives in the Core repository;
        resolve it through the single Core consumption mechanism's checkout root. -->
   <Import Project="../../build/UnphasedCore.props" />
   <PropertyGroup>

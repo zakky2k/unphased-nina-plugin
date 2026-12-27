@@ -1,5 +1,4 @@
-# Validate-UnphasedCore.ps1 - single-identity validation (UPN-304.9; ported from the
-# UPN-304.6.2 validated PoC, repository-relative defaults).
+# Validate-UnphasedCore.ps1 - single-identity validation.
 # Validates the declared Core identity (version + exact commit SHA in UnphasedCore.pin)
 # against:
 #   1. the package and symbols package present in the feed at the declared version,
@@ -10,7 +9,7 @@
 #   5. the SourceLink entry in the symbols package PDB (supplementary; not sole reliance),
 #   6. release-tag immutability: if a v<version> tag exists in the Core source, it must
 #      resolve to the declared commit (release-tag movement rejected).
-# Decision-3 rule: consistency is established against the DECLARED identity, not the
+# Identity rule: consistency is established against the DECLARED identity, not the
 # latest release; independent historical revisions remain consumable against their own
 # declared identity.
 param(
@@ -70,13 +69,7 @@ try {
   }
 
   # SourceLink verification in symbols (supplementary provenance channel, not sole reliance).
-  # Empirical finding (UPN-304.9): the SDK's built-in SourceLink (no explicit package
-  # reference) resolves the git REMOTE; it references the plugin repository during the
-  # monorepo phase and converges to zakky2k/unphased-core once Core source lives in its
-  # own repository (UPN-304.8/UPN-309.3). In checkouts whose origin is not the GitHub
-  # remote (e.g. local clones), native SourceLink degrades to local paths; the check is
-  # then SKIPped rather than failed - full SourceLink qualification is a post-publication
-  # requirement (owner review section 3).
+  # Local filesystem origins cannot establish a GitHub SourceLink mapping.
   $pdb = Get-ChildItem "$tmp\symbols" -Recurse -Filter 'UnphasedCore.pdb' | Select-Object -First 1
   if (-not $pdb) { Reject 'symbols package has no UnphasedCore.pdb for SourceLink verification' }
   $pdbText = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($pdb.FullName))
@@ -87,7 +80,7 @@ try {
     }
     if (-not $pdbText.Contains($sha)) { Reject "PDB SourceLink entry does not contain the declared commit $sha" }
   } else {
-    Write-Host "SKIP: SourceLink check - origin remote '$originUrl' is not the GitHub Core/plugin remote; native SourceLink degrades to local paths in this checkout. Re-verified in the authoritative repository."
+    Write-Host "SKIP: SourceLink check - origin remote '$originUrl' is not the GitHub Core/plugin remote; native SourceLink degrades to local paths in this checkout. Verify the mapping from a canonical checkout."
   }
 } finally {
   Remove-Item $tmp -Recurse -Force

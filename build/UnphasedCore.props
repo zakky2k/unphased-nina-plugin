@@ -1,14 +1,13 @@
 <Project>
-  <!-- Single-identity Unphased Core consumption mechanism (UPN-304.9; mechanism validated
-       in UPN-304.6.2 and accepted by owner review 2026-12-25).
+  <!-- Single-identity Unphased Core consumption mechanism.
        UnphasedCoreMode=Development (default): direct ProjectReference to a Core source root
          (default: sibling unphased-core).
        UnphasedCoreMode=Release: PackageReference from the local filesystem feed at the
          pinned version; the feed is automatically populated from pinned Core source by
-         tools/Get-UnphasedCorePackage.ps1. Decision-4: local-feed-only distribution;
+         tools/Get-UnphasedCorePackage.ps1. local-feed-only distribution;
          external publication is not part of this mechanism and is not authorised.
        One authoritative identity: version + exact commit SHA declared together in
-         UnphasedCore.pin (decision-3 corrected by decision-4). -->
+         UnphasedCore.pin. -->
   <PropertyGroup>
     <UnphasedCoreMode Condition="'$(UnphasedCoreMode)' == ''">Development</UnphasedCoreMode>
     <_UnphasedCoreRepoRoot>$(MSBuildThisFileDirectory)../</_UnphasedCoreRepoRoot>
@@ -30,11 +29,11 @@
   <PropertyGroup Condition="'$(UnphasedCoreMode)' == 'Development' AND '$(UnphasedCoreSourceRoot)' == ''">
     <UnphasedCoreSourceRoot>$([MSBuild]::NormalizePath('$(_UnphasedCoreRepoRoot)', '../unphased-core'))</UnphasedCoreSourceRoot>
   </PropertyGroup>
-  <!-- Post-split (UPN-304.8, ownership matrix §2.1/§4): Core source lives in the separate
+  <!-- Post-split: Core source lives in the separate
        Unphased Core repository. Release mode resolves the pinned Core checkout for local-feed
        generation and build-time scene/map generation WITHOUT reusing the mutable Development
        override property (the Release-mode rejection above still governs UnphasedCoreSourceRoot).
-       Default convention: sibling 'unphased-core' checkout; final workspace layout: UPN-304.11. -->
+       Default convention: sibling 'unphased-core' checkout; use an absolute override for other layouts. -->
   <PropertyGroup Condition="'$(UnphasedCoreMode)' == 'Release' AND '$(UnphasedCoreFeedSourceRoot)' == ''">
     <UnphasedCoreFeedSourceRoot>$([MSBuild]::NormalizePath('$(_UnphasedCoreRepoRoot)', '../unphased-core'))</UnphasedCoreFeedSourceRoot>
   </PropertyGroup>
@@ -84,7 +83,7 @@
   </Target>
 
   <!-- Native renderer and shared scene source roots resolve in both modes
-       (ported from the validated UPN-304.6.2 PoC). -->
+       (ported from the validated prototype). -->
   <PropertyGroup Condition="'$(UnphasedOrrerySourceRoot)' == ''">
     <UnphasedOrrerySourceRoot Condition="'$(UnphasedCoreSourceRoot)' != ''">$(UnphasedCoreSourceRoot)/src/UnphasedCore/Orrery</UnphasedOrrerySourceRoot>
     <UnphasedOrrerySourceRoot Condition="'$(UnphasedOrrerySourceRoot)' == '' AND '$(UnphasedCoreFeedSourceRoot)' != ''">$(UnphasedCoreFeedSourceRoot)/src/UnphasedCore/Orrery</UnphasedOrrerySourceRoot>
@@ -102,7 +101,7 @@
   </Target>
 
   <!-- AstronomyEngine version alignment: direct consumers that carry an explicit
-       PackageReference must match the pinned alignment version (decision-3 section 3:
+       PackageReference must match the pinned alignment version (alignment rule:
        explicit dependency retained; UnphasedNina and AtlasPreview verified direct
        consumers). Consumers without an explicit reference inherit the Core package's
        declared dependency and are not constrained here. -->

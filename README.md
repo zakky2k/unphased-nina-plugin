@@ -222,7 +222,17 @@ edge from **1′ to 5°**. Elongated targets can trigger early.
 ## Build from source
 
 Use Windows, the .NET 10 SDK specified in [`global.json`](global.json) and the .NET 8
-Windows Desktop Runtime. Keep the unphased-core and unphased-nina-plugin folders
+Windows Desktop Runtime. Install PowerShell 7 for map generation. Python and
+Pillow are needed only to regenerate glyphs. For Git builds clone [Core](https://github.com/zakky2k/unphased-core)
+into `../unphased-core`. In a fresh pair, select the matching revision from
+the plugin directory with PowerShell.
+
+```powershell
+$pin = [xml](Get-Content -Raw UnphasedCore.pin)
+git -C ../unphased-core switch --detach $pin.Project.PropertyGroup.UnphasedCoreCommit
+```
+
+Keep the unphased-core and unphased-nina-plugin folders
 side by side, as in the source ZIP. Run both commands from unphased-nina-plugin.
 These commands build Core from source. For the pinned package route use Git checkouts,
 check out the exact Core revision in UnphasedCore.pin and add
@@ -231,7 +241,7 @@ generates the local package. Use a fresh NuGet cache for release verification.
 
 ```powershell
 dotnet build UnphasedNina.slnx
-dotnet test UnphasedNina.slnx
+dotnet test UnphasedNina.slnx --no-build
 ```
 
 [Contributor guide](CONTRIBUTING.md) · [Maintainer release guide](docs/RELEASING.md)

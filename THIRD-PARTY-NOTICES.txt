@@ -35,7 +35,7 @@ MIT licence text:
 
 UnphasedCore — bundled as UnphasedCore.dll
 ------------------------------------------
-This plugin's own ephemeris-orchestration library, written for this project and released under
+The shared library is maintained in unphased-core and released under
 the same MPL-2.0 as the plugin. It has no third-party code in it beyond the reference to the
 Astronomy Engine above.
 
@@ -105,8 +105,8 @@ The repository's 4K photo test fixture is a derivative of the 8K lroc_color_pole
 mosaic based on Arizona State University's Hapke-normalized data, resampled to 4,096 × 2,048
 with a Lanczos filter and re-encoded as a baseline JPEG at quality 85 with 4:4:4 chroma
 (assets/lroc_color_4k.jpg in the source repository, SHA-256
-451E86BBE5725F12125F087518ACD0A024B6F69F4619500C36822E2C3B88693F, regenerable with
-tools/prepare-lunar-photo.py, which also writes the unresampled 8K derivative
+451E86BBE5725F12125F087518ACD0A024B6F69F4619500C36822E2C3B88693F, generated alongside
+the unresampled 8K derivative
 assets/lroc_color_8k.jpg, SHA-256 2DEC6A93B89F55FD3C6CB457BAB80CC8A4D1012B1015359B0D00C3DB99FA2C05).
 The companion elevation fixture is derived from
 NASA's 1440 × 720 ldem_4_uint.tif, based on LRO LOLA data. The TIFF was bilinearly resampled

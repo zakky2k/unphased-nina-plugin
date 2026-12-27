@@ -1,5 +1,5 @@
 <Project>
-  <!-- Single coordinated Unphased Core identity declaration (UPN-304.9, decision-3/decision-4).
+  <!-- Single coordinated Unphased Core identity declaration.
        UnphasedCoreVersion: the package version consumed by release-mode builds.
        UnphasedCoreCommit: the exact Core source commit the package was generated from;
          maintained automatically by tools/Get-UnphasedCorePackage.ps1 (do not edit by hand

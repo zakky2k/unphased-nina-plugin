@@ -7,14 +7,10 @@ and the standard test commands. Run the commands below from the repository root.
 
 Open **Actions → Windows checks**, select the run for your commit and click a
 job to see its steps and logs. The [workflow](.github/workflows/windows.yml)
-defines the triggers under `on` and the commands under `jobs`. The test-and-package
-job validates the bundled lunar map, then checks the Beta build, the test suite and the
-package. These checks do not publish a release.
-
-Windows checks run only on tag pushes and manual requests. Run relevant
-tests locally for ordinary branch pushes and pull requests. Before tagging, use **Actions → Windows checks → Run workflow**, select the
-candidate branch and verify the run used the intended commit. Both the
-manual candidate run and the subsequent tag run must pass before publication.
+defines the triggers under `on` and the commands under `jobs`. Run the local build and tests for ordinary changes.
+The workflow still references a missing lunar preparation script and lacks
+the pinned sibling checkout. Resolve both before requesting candidate or tag
+runs. Both runs must pass before publication.
 
 ## Stage or deploy a local build
 
@@ -37,15 +33,16 @@ dotnet msbuild src/UnphasedNina/UnphasedNina.csproj -t:DeployPlugin
 
 Reopen N.I.N.A. to load the plugin.
 
-The photorealistic glyphs are authored in the [master sprite sheet](assets/photorealistic-glyphs.png).
-The build ships the pair [`tools/prepare-glyph-sheet.py`](tools/prepare-glyph-sheet.py)
-writes from it: the sheet as a JPEG, plus a zlib alpha plane for the rims. Edit the PNG
-and rerun the script (requires Python Pillow) to regenerate the pair.
+Regenerate glyphs from the master sheet in the Core checkout with
+Pillow. From the plugin root, direct the generated pair to the plugin assets.
 
-The bundled lunar map (`assets/lunar-map.tsv.gz`, embedded in the plugin) is validated
-by `python tools/prepare-lunar-atlas.py --validate`, which the release workflow runs.
-Regenerating the map from the pinned USGS/LROC sources additionally needs those two
-source archives, supplied out of band.
+```powershell
+python ../unphased-core/tools/prepare-glyph-sheet.py --jpeg assets/photorealistic-glyphs.jpg --alpha assets/photorealistic-glyphs-alpha.zlib
+```
+
+Include the input provenance
+and resulting changes in review. Preserve MPL headers, [licence](LICENSE.txt),
+[third-party notices](THIRD-PARTY-NOTICES.txt) and vendor licence texts.
 
 ## Opt-in tests
 

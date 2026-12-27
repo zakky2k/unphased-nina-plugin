@@ -51,7 +51,7 @@ try {
         . $env:UNPHASED_CACHE_HELPER
         Test-AtlasPackageCache $archive
     }
-    # Packaged Core assembly identity (UPN-310): the shipped UnphasedCore.dll must match the
+    # Packaged Core assembly identity: the shipped UnphasedCore.dll must match the
     # payload of the verified authoritative local package at the pinned identity. Lock files do not
     # cover extracted-content substitution; this is the artifact-level guard (owner 2026-12-26).
     $coreRepoRoot = Split-Path $PSScriptRoot -Parent
