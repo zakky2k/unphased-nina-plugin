@@ -255,7 +255,39 @@ public sealed class LunarRecipeTests {
         }
     }
 
-    private static void WriteRegionalPhoto(string folder) {
+    [Test]
+    public void ProjectedRasterRejectsOversizedManifestBeforeParsing() {
+        var folder = Directory.CreateTempSubdirectory();
+        try {
+            string file = Path.Combine(folder.FullName, "archive-nac-max-north-fixture.tiles");
+            using (var zip = ZipFile.Open(file, ZipArchiveMode.Create))
+            using (var stream = zip.CreateEntry("manifest.json").Open())
+                stream.Write(new byte[16385]);
+            Assert.That(() => new LunarArchiveRaster(file, "nac-max-north", true),
+                Throws.TypeOf<InvalidDataException>().With.Message.Contains("oversized"));
+        } finally {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [TestCase(64)]
+    [TestCase(32)]
+    public void ProjectedPhotoChecksDimensionsBeforeDecode(int imageSize) {
+        var folder = Directory.CreateTempSubdirectory();
+        try {
+            WriteRegionalPhoto(folder.FullName, imageSize);
+            using var raster = new LunarArchiveRaster(folder.GetFiles("*.tiles").Single().FullName, "nac-max-north", true);
+            if (imageSize == 64)
+                Assert.That(raster.Sample(0, 0).Coverage, Is.Positive);
+            else
+                Assert.That(() => raster.Sample(0, 0), Throws.TypeOf<InvalidDataException>()
+                    .With.Message.Contains("unexpected PNG dimensions"));
+        } finally {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    private static void WriteRegionalPhoto(string folder, int imageSize = 64) {
         const int size = 64;
         using var archive = ZipFile.Open(Path.Combine(folder, "archive-nac-max-north-fixture.tiles"), ZipArchiveMode.Create);
         using (var stream = archive.CreateEntry("manifest.json").Open())
@@ -263,9 +295,9 @@ public sealed class LunarRecipeTests {
                 "fixture", size, size, 512, "photo",
                 new LunarArchiveRaster.Grid("cylindrical", -2, 2, 4d / (size - 1), -4d / (size - 1), 0, 0, 1737400, 1), null),
                 new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        var pixels = Enumerable.Repeat((byte)184, size * size).ToArray();
+        var pixels = Enumerable.Repeat((byte)184, imageSize * imageSize).ToArray();
         var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(size, size, 96, 96, PixelFormats.Gray8, null, pixels, size)));
+        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(imageSize, imageSize, 96, 96, PixelFormats.Gray8, null, pixels, imageSize)));
         using var encoded = new MemoryStream();
         encoder.Save(encoded);
         encoded.Position = 0;

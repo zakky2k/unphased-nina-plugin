@@ -16,12 +16,12 @@ namespace Zakfo.Unphased.Features.atlas {
         internal const int ManifestLimit = 64 << 10;
         private const int PilotMaxEntries = 19 * 19 + 1;
 
-        internal static ZipArchive Open(string path, long? fileLimit, int? entryLimit = null) {
+        internal static ZipArchive Open(string path, long? fileLimit, int? entryLimit = null, bool projected = false) {
             var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             try {
                 if (fileLimit.HasValue) {
                     CheckFileLength(file.Length, fileLimit.Value);
-                    CheckDirectory(file, entryLimit ?? PilotMaxEntries);
+                    CheckDirectory(file, entryLimit ?? PilotMaxEntries, projected);
                 }
                 return new ZipArchive(file, ZipArchiveMode.Read);
             } catch {
@@ -35,8 +35,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 throw new InvalidDataException("The photo cache archive has an unexpected file size.");
         }
 
-        private static void CheckDirectory(FileStream file, int maxEntries) {
-            // Both cache writers emit a single-disk ZIP with an uncommented, classic directory.
+        private static void CheckDirectory(FileStream file, int maxEntries, bool projected) {
+            // Cache writers emit a single-disk ZIP with an uncommented directory.
             // Bound the directory on disk before ZipArchive allocates and indexes its entries.
             Span<byte> end = stackalloc byte[22];
             if (file.Length < end.Length)
@@ -46,13 +46,39 @@ namespace Zakfo.Unphased.Features.atlas {
             int entries = BinaryPrimitives.ReadUInt16LittleEndian(end[10..]);
             long directoryLength = BinaryPrimitives.ReadUInt32LittleEndian(end[12..]);
             long directoryOffset = BinaryPrimitives.ReadUInt32LittleEndian(end[16..]);
+            long directoryEnd = file.Length - end.Length;
+            if (projected && directoryEnd >= 76) {
+                // Large projected rasters can use a fixed-size ZIP64 end record and locator.
+                Span<byte> tail = stackalloc byte[76];
+                file.Position = directoryEnd - tail.Length;
+                file.ReadExactly(tail);
+                if (BinaryPrimitives.ReadUInt32LittleEndian(tail[56..]) == 0x07064b50) {
+                    directoryEnd -= tail.Length;
+                    long count = BinaryPrimitives.ReadInt64LittleEndian(tail[32..]);
+                    if (BinaryPrimitives.ReadUInt32LittleEndian(tail) != 0x06064b50 ||
+                        BinaryPrimitives.ReadInt64LittleEndian(tail[4..]) != 44 ||
+                        BinaryPrimitives.ReadInt64LittleEndian(tail[16..]) != 0 ||
+                        BinaryPrimitives.ReadInt64LittleEndian(tail[24..]) != count ||
+                        count < 1 || count > maxEntries ||
+                        (directoryLength != uint.MaxValue && directoryLength != BinaryPrimitives.ReadInt64LittleEndian(tail[40..])) ||
+                        (directoryOffset != uint.MaxValue && directoryOffset != BinaryPrimitives.ReadInt64LittleEndian(tail[48..])) ||
+                        BinaryPrimitives.ReadInt32LittleEndian(tail[60..]) != 0 ||
+                        BinaryPrimitives.ReadInt64LittleEndian(tail[64..]) != directoryEnd ||
+                        BinaryPrimitives.ReadInt32LittleEndian(tail[72..]) != 1)
+                        throw new InvalidDataException("Invalid projected ZIP64 directory.");
+                    entries = (int)count;
+                    directoryLength = BinaryPrimitives.ReadInt64LittleEndian(tail[40..]);
+                    directoryOffset = BinaryPrimitives.ReadInt64LittleEndian(tail[48..]);
+                }
+            }
             if (BinaryPrimitives.ReadUInt32LittleEndian(end) != 0x06054b50
                 || BinaryPrimitives.ReadUInt32LittleEndian(end[4..]) != 0
-                || BinaryPrimitives.ReadUInt16LittleEndian(end[8..]) != entries
-                || entries < 2 || entries > maxEntries
+                || BinaryPrimitives.ReadUInt16LittleEndian(end[8..]) != Math.Min(entries, ushort.MaxValue)
+                || BinaryPrimitives.ReadUInt16LittleEndian(end[10..]) != Math.Min(entries, ushort.MaxValue)
+                || entries < (projected ? 1 : 2) || entries > maxEntries
                 || BinaryPrimitives.ReadUInt16LittleEndian(end[20..]) != 0
-                || directoryLength < entries * 46 || directoryLength > Math.Max(128 << 10, maxEntries * 128)
-                || directoryOffset + directoryLength != file.Length - end.Length)
+                || directoryLength < entries * 46 || directoryLength > Math.Max(128 << 10, (projected ? entries : maxEntries) * 128L)
+                || directoryOffset < 0 || directoryOffset != directoryEnd - directoryLength)
                 throw new InvalidDataException("The photo cache archive has an unsupported ZIP directory.");
             file.Position = 0;
         }
