@@ -905,6 +905,18 @@ public partial class PlannerPanelWiringTests {
             }
             var folder = atlas.RasterFolder(body);
             using var opened = MercuryCache.Open(folder, body);
+            if (venus) {
+                // The package members still match their hashes. Only the source attribution is invalid.
+                var previousPhoto = new MercuryCache.Sampler(opened, .001, false, band: "photo").Read(0, 0);
+                Assert.That(previousPhoto.Valid, Is.True);
+                Assert.That(() => AtlasCachePackage.Install(Fixture("source"), temp.FullName, temp.FullName,
+                    rasterFolder: atlas.RasterFolder), Throws.TypeOf<InvalidDataException>()
+                    .With.Message.Contains("Unexpected source SHA-256 for venus photo"));
+                using var restored = MercuryCache.Open(folder, body);
+                Assert.That(restored.Id, Is.EqualTo(opened.Id));
+                Assert.That(new MercuryCache.Sampler(restored, .001, false, band: "photo").Read(0, 0),
+                    Is.EqualTo(previousPhoto));
+            }
             var faults = new List<string> { "body", "mixed", "digest", "mask",
                 mosaic ? "truncated" : venus ? "look" : "filter",
                 mosaic ? "grid" : venus ? "edition" : "rotation" };

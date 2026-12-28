@@ -395,7 +395,12 @@ public sealed class MercuryCacheTests {
                 radar = new[] { new { code = radar, look = fault == "look" ? "right" : "left", width = 8, height = 4 } },
                 format = "unphased-venus-cache-v2", id = Guid.NewGuid().ToString("N"),
                 label = "Magellan", credits = "Magellan", files,
-                sources = bands.Select(id => new { id, sha256 = CacheSources.Lookup(body, id).Sha256 ?? new string('a',64), credits = "Magellan" }),
+                sources = bands.Select(id => new {
+                    id,
+                    sha256 = fault == "source" && id == "photo" ? new string('0', 64)
+                        : CacheSources.Lookup(body, id).Sha256 ?? new string('a', 64),
+                    credits = "Magellan"
+                }),
                 levels = new[] { new { width = 8, height = 4, photo = "photo0.zip" } }
             }));
             return path;
