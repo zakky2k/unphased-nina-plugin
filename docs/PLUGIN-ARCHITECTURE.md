@@ -70,6 +70,15 @@ with independent CPU fallback. Stage the matching ABI 4 bridge, runtime
 and notices together. Distribution requires the release verifier and a
 pinned Core package.
 
+In the N.I.N.A. dock, detailed Earth-view photos can use Vulkan for a
+single global recipe source at 2× and above. The renderer checks grading,
+brightness references and active overlays before projection. Compact
+elevation uses the same float upload as the standalone Viewer. A selected
+polar pair or a terrain blend excludes that shortcut. A fixed elevation
+band retains its overview through zoom changes. Polar and archive
+transitions still invalidate it. Overview frames can use the CPU even
+when the detail stage runs on Vulkan.
+
 For float lunar overviews without caps the plugin re-evaluates alpha
 127 and 128 with the CPU sampler. Legacy overview rays preserve sub-cell
 offsets through bilinear interpolation and height differencing. The existing

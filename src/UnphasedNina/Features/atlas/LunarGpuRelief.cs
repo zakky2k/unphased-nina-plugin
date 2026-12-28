@@ -39,6 +39,19 @@ internal static class LunarGpuRelief {
             ? LunarAtlasAssets.ElevationOptions.FirstOrDefault(asset => !asset.Tiled && asset.Cache == terrain.File)
             : null;
 
+    // A compact DEM uses the float overview upload. Never substitute it for
+    // a layered recipe or a selected polar pair. Tiled DEMs use the normal path.
+    internal static LunarAtlasAssets.NasaAsset DockElevation(LunarLayerRecipe recipe) =>
+        recipe != null ? ViewerRecipeElevation(recipe)
+        : LunarAtlasAssets.Selected(true) is { Tiled: false } compact && LunarAtlasAssets.SelectedPolar() == null
+            ? compact : null;
+
+    internal static void WarmDock() {
+        var recipe = LunarLayerRecipe.Active;
+        var elevation = DockElevation(recipe);
+        if (recipe == null || elevation != null) Warm(elevation);
+    }
+
     private sealed record Source(LunarAtlasAssets.NasaAsset Asset, string Path, long Bytes, DateTime Written) {
         internal static Source From(LunarAtlasAssets.NasaAsset asset) {
             string path = asset.Path;

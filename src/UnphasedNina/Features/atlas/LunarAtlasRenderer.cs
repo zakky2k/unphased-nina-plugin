@@ -80,7 +80,7 @@ namespace Zakfo.Unphased.Features.atlas {
             LunarAtlasAssets.NasaAsset viewerRecipeElevation = null) {
             var recipe = LunarLayerRecipe.Active;
             if (recipe != null) {
-                if (requireGpuPhoto) return default;
+                if (requireGpuPhoto && !allowViewerRecipeGpu) return default;
                 gpuPhoto &= allowViewerRecipeGpu;
                 gpuRelief &= viewerRecipeElevation != null;
             }
@@ -116,7 +116,7 @@ namespace Zakfo.Unphased.Features.atlas {
             token.ThrowIfCancellationRequested();
             var recipe = source == null ? LunarLayerRecipe.Active : null;
             var grade = applyRecipeTone ? recipe?.Tone?.CreateGrade() : null;
-            if (recipe != null && requireGpuPhoto && !allowPreviewRecipeGpu) return default;
+            if (recipe != null && requireGpuPhoto && !allowPreviewRecipeGpu && !allowViewerRecipeGpu) return default;
             daySideDetail &= !projection.IsGlobe;
             if (daySideDetail && !projection.MayContainSunAbove(bounds, detailFloor)) {
                 detail = false;

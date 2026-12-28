@@ -240,7 +240,7 @@ namespace Zakfo.Unphased.Features.atlas {
             if (e.PropertyName == nameof(PluginSettings.AtlasGpuRelief)) {
                 Dispatcher.InvokeAsync(() => {
                     if (dock?.AtlasSettings.AtlasGpuRelief == true && displayed is { Photo: true, Globe: null })
-                        _ = renders.RunAsync(LunarGpuRelief.Warm);
+                        _ = renders.RunAsync(LunarGpuRelief.WarmDock);
                     RefreshShadowQuality();
                     RequestDetail();
                 });
@@ -399,7 +399,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 var frame = await renders.RunAsync(() => {
                     var started = System.Diagnostics.Stopwatch.GetTimestamp();
                     if (earthPhoto && display.GpuPhoto) _ = LunarGpuPhoto.Warm();
-                    if (earthPhoto && display.GpuRelief) LunarGpuRelief.Warm();
+                    if (earthPhoto && display.GpuRelief) LunarGpuRelief.WarmDock();
                     var geometry = previewGeometry ?? LunarAtlasGeometry.Calculate(contract.Instant, contract.Site);
                     var projection = new LunarProjection(geometry, contract.HorizonUp, request.Globe);
                     var photo = request.Photo
@@ -901,7 +901,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private void ScheduleShadowRefresh() {
             if (reliefTimer == null || changingCache) return;
             reliefTimer.Stop();
-            if (LunarLayerRecipe.Active != null && dock is { } controller && controller.AtlasZoom != shadowRecipeZoom) {
+            if (LunarLayerRecipe.Active is { HasFixedTerrain: false } && dock is { } controller && controller.AtlasZoom != shadowRecipeZoom) {
                 shadowRecipeZoom = controller.AtlasZoom;
                 refinedShadow = null;
                 shadowHistory.Clear();
@@ -988,11 +988,14 @@ namespace Zakfo.Unphased.Features.atlas {
             try {
                 var display = CaptureDisplay();
                 bool fullResolution = display.FullShadows;
+                var recipe = LunarLayerRecipe.Active;
+                var elevation = display.GpuRelief && request.Detail.HasValue && !includeSlope
+                    ? LunarGpuRelief.DockElevation(recipe) : null;
                 var path = ViewerRenderPolicy.Select(display.GpuRelief,
-                    eligible: request.Detail.HasValue && !includeSlope && LunarLayerRecipe.Active == null);
+                    eligible: request.Detail.HasValue && !includeSlope && (recipe == null || elevation != null));
                 bool gpu = path.TryGpu();
                 var result = await renders.RunAsync(() => request.Detail is { } visible
-                    ? RenderShadowDetail(frame, visible, fullResolution, gpu, includeSlope, job.Token, request.RecipeZoom)
+                    ? RenderShadowDetail(frame, visible, fullResolution, gpu, includeSlope, job.Token, request.RecipeZoom, elevation)
                     : (Mask: LunarAtlasScene.ShadowOverview(frame, request.PreviewSize, includeSlope, request.RecipeZoom, job.Token),
                         Raster: default(ViewportRaster), Gpu: false),
                     job.Token, observed).ConfigureAwait(false);
@@ -1042,15 +1045,16 @@ namespace Zakfo.Unphased.Features.atlas {
         }
 
         private static (BitmapSource Mask, ViewportRaster Raster, bool Gpu) RenderShadowDetail(LunarProjection frame,
-            ViewportRaster visible, bool fullResolution, bool gpu, bool includeSlope, CancellationToken token, double recipeZoom) {
+            ViewportRaster visible, bool fullResolution, bool gpu, bool includeSlope, CancellationToken token, double recipeZoom,
+            LunarAtlasAssets.NasaAsset elevation) {
             var crop = AtlasRenderCoordinator.ShadowCrop(visible.Bounds, visible.Width, visible.Height, fullResolution);
             if (gpu && fullResolution && LunarGpuRelief.ReadyTwilightIncidence.HasValue) {
                 var padded = AtlasRenderCoordinator.GpuCrop(visible.Bounds, visible.Width, visible.Height,
                     Math.Max(.14, GpuPadding(LunarGpuPhoto.AvailableMemoryMiB)));
-                if (padded != crop && LunarGpuRelief.TryRender(frame, padded.Bounds, padded.Width, padded.Height, token) is { } expanded)
+                if (padded != crop && LunarGpuRelief.TryRender(frame, padded.Bounds, padded.Width, padded.Height, token, elevation) is { } expanded)
                     return (expanded, RenderedRaster(visible, padded), true);
             }
-            if (gpu && LunarGpuRelief.TryRender(frame, crop.Bounds, crop.Width, crop.Height, token) is { } accelerated)
+            if (gpu && LunarGpuRelief.TryRender(frame, crop.Bounds, crop.Width, crop.Height, token, elevation) is { } accelerated)
                 return (accelerated, RenderedRaster(visible, crop), true);
             token.ThrowIfCancellationRequested();
             var mask = LunarShadowRelief.Render(frame, crop.Bounds, crop.Width, crop.Height, token,
@@ -1224,8 +1228,9 @@ namespace Zakfo.Unphased.Features.atlas {
             detailPending?.Cancel();
             double zoom = dock.AtlasZoom;
             var display = CaptureDisplay();
+            var recipe = LunarLayerRecipe.Active;
             var path = ViewerRenderPolicy.Select(display.GpuPhoto,
-                eligible: !frame.IsGlobe && LunarLayerRecipe.Active == null);
+                eligible: !frame.IsGlobe && (recipe == null || (zoom >= 2 && recipe.CanTryDockPhotoGpu)));
             int memory = path.TryGpu() ? LunarGpuPhoto.AvailableMemoryMiB : 0;
             if (path.TryGpu()) path = ViewerRenderPolicy.Select(true, requiredBytes: 1,
                 availableBytes: memory * MiB);
@@ -1257,7 +1262,7 @@ namespace Zakfo.Unphased.Features.atlas {
                         observed?.Discard(job.IsCancellationRequested);
                         return;
                     }
-                    if (result.Photo.UsedGpu)
+                    if (result.Photo.UsedGpu && recipe == null)
                         photoHistory.Save(new(result.Raster, input, result.Photo), BitmapBytes(result.Photo.Unlit)
                             + BitmapBytes(result.Photo.Lit), PhotoCacheBytes(LunarGpuPhoto.AvailableMemoryMiB), 16);
                     ShowPhotoDetail(result.Photo, result.Raster.Bounds, zoom);
@@ -1279,7 +1284,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 LunarAtlasScene.RenderPhoto(frame, raster.Bounds, raster.Width, raster.Height, job.Token, key.NightVision,
                     key.PolarPhoto, key.RegionalPhoto, input.Contrast, input.Blend, detail: true, useWacPhoto: key.WacPhoto,
                     gpuRelief: input.GpuRelief, gpuPhoto: gpu, detailFloor: gpu ? input.DetailFloor : 0, requireGpuPhoto: gpu,
-                    recipeZoom: zoom, displayGrade: input.Grade);
+                    recipeZoom: zoom, displayGrade: input.Grade, allowViewerRecipeGpu: gpu && recipe != null,
+                    viewerRecipeElevation: input.GpuRelief ? LunarGpuRelief.DockElevation(recipe) : null);
         }
 
         private static PhotoInputs DetailInputs(double zoom, bool gpu, DockDisplay display) =>

@@ -16,6 +16,23 @@ namespace UnphasedNina.Tests.Features.atlas;
 
 [NonParallelizable, Apartment(ApartmentState.STA)]
 public sealed class LunarRecipeTests {
+    [Test]
+    public void DockGpuUsesOnlyTheSupportedRecipeLayers() {
+        var recipe = new LunarLayerRecipe(1, [new("color-16k.jpg", 0, 0)], [new("elevation-16.zlib", 0, 0)],
+            null, default, default, default, default);
+        Assert.That(recipe.CanTryDockPhotoGpu, Is.True);
+        Assert.That(recipe.HasFixedTerrain, Is.True);
+        Assert.That((recipe with { Terrain = [.. recipe.Terrain, new("elevation-32.zlib", 100, 200)] }).HasFixedTerrain, Is.False);
+        Assert.That((recipe with { Polar = new(300, 500) }).HasFixedTerrain, Is.False);
+        Assert.That((recipe with { ArchiveLayers = ["lroc-nac-dtms"] }).HasFixedTerrain, Is.False);
+        Assert.That((recipe with { Photos = [] }).CanTryDockPhotoGpu, Is.False);
+        Assert.That((recipe with { Photos = [.. recipe.Photos, new("color-8k.jpg", 2, 4)] }).CanTryDockPhotoGpu, Is.False);
+        Assert.That((recipe with { BrightnessReference = "color-8k.jpg" }).CanTryDockPhotoGpu, Is.False);
+        Assert.That(LunarGpuRelief.DockElevation(recipe with { Terrain = [] }), Is.Null);
+        Assert.That(LunarGpuRelief.DockElevation(recipe with { Terrain = [new("elevation-16.zlib", 1, 2)] }), Is.Null);
+        Assert.That(LunarGpuRelief.DockElevation(recipe with { ArchiveLayers = ["lroc-nac-dtms"] }), Is.Null);
+    }
+
     [TestCase(1)]
     [TestCase(-1)]
     public void ArchivePolarGridUsesPixelCentresAndHemisphereOrientation(int pole) {

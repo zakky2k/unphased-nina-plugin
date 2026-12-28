@@ -16,6 +16,18 @@ internal sealed record LunarLayerRecipe(int Version, LunarLayerBand[] Photos, Lu
     LunarZoomBand ArchiveTerrain = default, LunarPhotoTone Tone = null, Dictionary<string, LunarLayerTone> LayerTones = null) {
     internal const string FileName = "atlas-layer-recipe.json";
     internal const int SupportedVersion = 6;
+    // Final texture, grading and blend eligibility is checked by the renderer.
+    internal bool CanTryDockPhotoGpu => Photos is [{ Start: 0, End: 0 }]
+        && ArchiveLayers?.Any(LunarArchiveRasterSet.IsPhoto) != true
+        && (BrightnessReference == null || BrightnessReference == Photos[0].File)
+        && GradeFor(Photos[0].File) == null;
+
+    // A fixed elevation band has the same overview at every zoom. Blended
+    // terrain and polar or archive transitions must still invalidate the mask.
+    internal bool HasFixedTerrain => Terrain is [{ Start: 0, End: 0 }]
+        && Polar is { Start: 0, End: 0 }
+        && ArchiveLayers?.Any(LunarArchiveRasterSet.IsTerrain) != true;
+
     internal bool VectorBase => Photos is { Length: 0 };
     internal bool UsesSphericalTerrain => Version >= 6 && Terrain is { Length: 0 };
     internal LunarPhotoTone.Grade? GradeFor(string layer) =>
