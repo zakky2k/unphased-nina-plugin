@@ -84,3 +84,12 @@ function Export-ReleaseSource([string]$Root, [string]$Commit, [string]$Prefix, [
         }
     } finally { $out.Dispose() }
 }
+
+# NuGet and SDK source roots affect the ordinal assigned to sibling repositories.
+# Accept only the unique generated root for the exact revision in the Core pin.
+function Get-SharedSourcePrefix($Documents, [string]$Revision) {
+    $expected = "https://raw.githubusercontent.com/zakky2k/unphased-core/$Revision/*"
+    $keys = @($Documents.Keys | Where-Object { $_ -cmatch '^/_[1-9][0-9]*/\*$' -and $Documents[$_] -ceq $expected })
+    if ($keys.Count -ne 1) { throw 'Expected one pinned shared Core SourceLink root.' }
+    $keys[0].TrimEnd('*')
+}

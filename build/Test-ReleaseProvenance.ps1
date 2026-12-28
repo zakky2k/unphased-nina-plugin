@@ -65,6 +65,7 @@ foreach ($component in 'SkiaSharp','ClearScript','Newtonsoft.Json','V8','wgpu','
     if (!$notices.Contains($component)) { throw "Missing renderer notice for $component." }
 }
 
+. "$PSScriptRoot/Release-Settings.ps1"
 function Test-Symbols($Dll, $Pdb, $Root, $Repo, $Commit) {
     $assembly = [System.Reflection.PortableExecutable.PEReader]::new([IO.File]::OpenRead($Dll))
     try {
@@ -86,21 +87,20 @@ function Test-Symbols($Dll, $Pdb, $Root, $Repo, $Commit) {
             })
             $url = "https://raw.githubusercontent.com/zakky2k/$Repo/$Commit/*"
             $hasShared = $Repo -ceq 'unphased-nina-plugin'
-            $sharedUrl = "https://raw.githubusercontent.com/zakky2k/unphased-core/$($pin.UnphasedCoreCommit)/*"
             if ($links.Count -ne 1 -or $links[0].documents.Count -ne (1 + [int]$hasShared) -or
-                $links[0].documents['/_/*'] -cne $url -or
-                ($hasShared -and $links[0].documents['/_1/*'] -cne $sharedUrl)) {
+                $links[0].documents['/_/*'] -cne $url) {
                 throw "Unexpected SourceLink mapping for $Dll."
             }
+            if ($hasShared) { $prefix = Get-SharedSourcePrefix $links[0].documents $pin.UnphasedCoreCommit }
             $count = $sharedCount = 0
             foreach ($handle in $reader.Documents) {
                 $doc = $reader.GetDocument($handle)
                 $path = $reader.GetString($doc.Name)
-                $shared = $hasShared -and $path.StartsWith('/_1/src/AtlasShared/', [StringComparison]::Ordinal)
+                $shared = $hasShared -and $path.StartsWith(($prefix + "src/AtlasShared/"), [StringComparison]::Ordinal)
                 if ((!$shared -and !$path.StartsWith('/_/')) -or $path -match '[:\\]|/\.\./') { throw "Nonportable document in $Dll." }
                 if (!$shared -and $path -match '/obj/') { continue }
                 if ($shared) {
-                    $document = Join-Path $core $path.Substring(4)
+                    $document = Join-Path $core $path.Substring($prefix.Length)
                     $sharedCount++
                 } else {
                     $document = Join-Path $Root $path.Substring(3)
@@ -128,7 +128,6 @@ $identities = @(
 $symbolDir = New-Item -ItemType Directory -Force -Path "$Directory/symbols"
 Copy-Item -LiteralPath $symbols,"$renderer/Unphased.Orrery.pdb" -Destination $symbolDir.FullName
 $assets = [ordered]@{}
-. "$PSScriptRoot/Release-Settings.ps1"
 $settings = Get-ReleaseSettings -Tag $Tag -Channel $Channel
 if ([IO.File]::ReadAllText("$Directory/$base-notes.md") -cne (Get-ReleaseNotes $settings)) {
     throw 'Release notes differ from the tagged source.'

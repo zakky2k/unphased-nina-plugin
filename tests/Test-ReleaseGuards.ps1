@@ -40,6 +40,12 @@ try {
     $manifest = Get-Content $manifestFile.FullName -Raw | ConvertFrom-Json
     $source = 'https://github.com/zakky2k/unphased-nina-plugin'
     . "$root/build/Release-Settings.ps1"
+    $coreUrl = "https://raw.githubusercontent.com/zakky2k/unphased-core/$($candidate.CoreCommit)/*"
+    $roots = @{ '/_2/*' = $coreUrl }
+    if ((Get-SharedSourcePrefix $roots $candidate.CoreCommit) -cne '/_2/') { throw 'Incorrect mapped source prefix.' }
+    Expect-Failure { Get-SharedSourcePrefix $roots ('0' * 40) } 'pinned shared Core'
+    $roots['/_1/*'] = $coreUrl
+    Expect-Failure { Get-SharedSourcePrefix $roots $candidate.CoreCommit } 'pinned shared Core'
     $alternate = Get-ReleaseSettings -Tag $candidate.Tag -Repository 'example/releases'
     if ($manifest.Repository -cne $source -or $alternate.SourceRepositoryUrl -cne $source -or
         $alternate.Homepage -cne 'https://github.com/example/releases') {

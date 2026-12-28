@@ -52,11 +52,11 @@ function Assert-PluginSourceLink([string]$Installer, [string]$Assembly, [string]
                 }
             })
             $expected = "https://raw.githubusercontent.com/zakky2k/unphased-nina-plugin/$Revision/*"
-            $shared = "https://raw.githubusercontent.com/zakky2k/unphased-core/$CoreRevision/*"
             if ($links.Count -ne 1 -or $links[0].documents.Count -ne 2 -or
-                $links[0].documents['/_/*'] -cne $expected -or $links[0].documents['/_1/*'] -cne $shared) {
+                $links[0].documents['/_/*'] -cne $expected) {
                 throw 'Packaged symbols must link to the exact plugin and shared Core commits. Check the Git origin.'
             }
+            $null = Get-SharedSourcePrefix $links[0].documents $CoreRevision
         } finally { $provider.Dispose() }
     } finally { $zip.Dispose() }
 }
