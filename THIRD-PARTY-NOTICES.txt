@@ -6,6 +6,10 @@ This plugin ships other people's code alongside its own. The plugin's own source
 The matching plugin source snapshot is attached to each version at
 https://github.com/zakky2k/unphased-nina-plugin/releases.
 
+Atlas uses a top-level copy of wgpu-native 29.0.1.1 from wgpu-py 0.33.0.
+Terrain-NOTICES.txt includes the licences for this runtime and identifies
+the MPL-2.0 terrain bridge. The Orrery ships its own copy under renderer/.
+
 Astronomy Engine — bundled as astronomy.dll
 -------------------------------------------
 Author: Don Cross (CosineKitty), copyright (c) 2019-2022.

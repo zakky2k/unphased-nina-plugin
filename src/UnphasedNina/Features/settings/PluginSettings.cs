@@ -167,8 +167,6 @@ namespace Zakfo.Unphased.Features.settings {
                     profiles.ProfileChanged += OnProfileChanged;
                     profiles.HorizonChanged += OnHorizonChanged;
                     ChartDefaults.PropertyChanged += OnChartDefaultsChanged;
-                    LunarGpuPhoto.DriverFailed += OnPhotoDriverFailed;
-                    LunarGpuRelief.DriverFailed += OnReliefDriverFailed;
                     SeedSiteDrafts();
                     initialized = true;
                     if (carriedNightFlag) SaveGlobal();
@@ -647,21 +645,6 @@ namespace Zakfo.Unphased.Features.settings {
                 SaveGlobal();
                 RaisePropertyChanged(nameof(AtlasGpuPhoto));
             }
-        }
-
-        private void OnPhotoDriverFailed() => DisableGpuAfterDriverFailure(photo: true);
-
-        private void OnReliefDriverFailed() => DisableGpuAfterDriverFailure(photo: false);
-
-        private void DisableGpuAfterDriverFailure(bool photo) {
-            var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher != null && !dispatcher.CheckAccess()) {
-                dispatcher.InvokeAsync(() => DisableGpuAfterDriverFailure(photo));
-                return;
-            }
-            if (!initialized) return;
-            if (photo) AtlasGpuPhoto = false;
-            else AtlasGpuRelief = false;
         }
 
         /// <summary>
@@ -1256,8 +1239,6 @@ namespace Zakfo.Unphased.Features.settings {
             profiles.ProfileChanged -= OnProfileChanged;
             profiles.HorizonChanged -= OnHorizonChanged;
             ChartDefaults.PropertyChanged -= OnChartDefaultsChanged;
-            LunarGpuPhoto.DriverFailed -= OnPhotoDriverFailed;
-            LunarGpuRelief.DriverFailed -= OnReliefDriverFailed;
             initialized = false;
         }
 

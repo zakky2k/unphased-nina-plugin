@@ -26,7 +26,7 @@ internal sealed class MarsRenderer : IDisposable {
     internal string MapLabel => Cache?.Label ?? (visual == null ? "Mars · shaded sphere" :
         "Mars · 4K illustration · © Solar System Scope · solarsystemscope.com/textures · CC BY 4.0");
     private readonly Dictionary<string, Terrain> grids = new();
-    private (string Adapter, Action<int, float[], int, int> Upload, Func<TerrainShadowRequest, uint[]> Render, IDisposable Device) gpu;
+    private VulkanTerrain gpu;
     private string gpuFailure;
     private bool unavailable;
     private readonly Terrain[] uploads = new Terrain[2];
@@ -123,10 +123,9 @@ internal sealed class MarsRenderer : IDisposable {
     private uint[] Shadows(Terrain t, int slot, LunarProjection p, Rect crop, int w, int h, float solar, bool full) {
         if (unavailable || t == null) return null;
         try {
-            if (gpu.Device == null)
-                gpu = LunarGpuShadowDevice.OpenPlanet((ulong)grids.Values.Sum(grid => grid.Heights.LongLength * 4));
+            gpu ??= VulkanTerrain.OpenPlanet((ulong)grids.Values.Sum(grid => grid.Heights.LongLength * 4));
             if (uploads[slot] != t) {
-                gpu.Upload(slot, t.Heights, t.Width, t.Height);
+                gpu.UploadOverview(t.Heights, t.Width, t.Height, slot);
                 uploads[slot] = t;
             }
             float d = p.DistanceRadii;
@@ -143,8 +142,8 @@ internal sealed class MarsRenderer : IDisposable {
                 OutOfMemoryException => "allocation-failed",
                 _ => "gpu-render-failed"
             };
-            gpu.Device?.Dispose();
-            gpu = default;
+            gpu?.Dispose();
+            gpu = null;
             LunarRasterDiagnostics.Error("Mars terrain will use CPU shadows.", ex);
             return null;
         }
@@ -285,7 +284,7 @@ internal sealed class MarsRenderer : IDisposable {
     }
 
     public void Dispose() {
-        gpu.Device?.Dispose();
+        gpu?.Dispose();
         Cache?.Dispose();
         visual = null;
     }

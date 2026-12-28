@@ -104,11 +104,19 @@ build or comparison blocks publication even if review artifacts are available.
 
 ## Build and verify
 
+The Windows project compiles the terrain bridge from the pinned Core
+checkout. The three top-level terrain files are `UnphasedTerrain.dll`,
+`wgpu_native-release.dll` and `Terrain-NOTICES.txt`. The Orrery has its own
+runtime under `renderer/`. Preserve both copies. The verifier rebuilds
+the terrain payload from a clean Core checkout and compares every byte.
+Test startup in both panel orders and CPU recovery with the bridge absent
+from a disposable copy. Restore the entire previous package on rollback.
+
 Use Windows x64, PowerShell 7.3 or newer, Git, the [required .NET SDK and
 runtime](../README.md#build-from-source) and Python 3 with pip. Core obtains
 and checks the pinned Zig and wgpu wheels. For offline native inputs, set
 `ATLAS_ORRERY_WHEELS` to the directory containing the exact wheels listed
-in Core's `build/Build-NativeOrrery.ps1`.
+in Core's `build/Restore-VulkanInputs.ps1`.
 
 Start in an empty directory with a fresh shell and fresh sibling clones.
 Use the reviewed main commit. The commands read the version from the

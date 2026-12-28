@@ -4,7 +4,6 @@
 using System.Diagnostics;
 using System.IO;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows;
@@ -86,61 +85,36 @@ public sealed class LunarAccelerationBenchmark : LunarBenchmarkFixture {
             (null, "Automatic"), (0x10de, "NVIDIA"), (0x1002, "AMD"), (0x8086, "Intel")
         }) {
             try {
-#if VULKAN_TERRAIN
                 using var session = new VulkanTerrain.PhotoSession(vendor);
                 var memory = session.Memory();
                 Assert.That(memory.Budget, Is.Positive);
                 TestContext.Progress.WriteLine($"{label}: {session.Adapter}, {memory.Budget} bytes budget.");
-#else
-                string adapter = LunarD3D11.CreateDevice(out nint device, out nint context, out nint budget,
-                    out ulong dedicated, vendor);
-                try {
-                    Assert.That(LunarD3D11.TryQueryMemory(budget, out var memory), Is.True);
-                    TestContext.Progress.WriteLine($"{label}: {adapter}, {dedicated / (1UL << 20)} MiB dedicated, "
-                        + $"{memory.Budget / (1UL << 20)} MiB DXGI budget.");
-                } finally {
-                    LunarD3D11.Release(context);
-                    LunarD3D11.Release(device);
-                    LunarD3D11.Release(budget);
-                }
-#endif
             } catch (NotSupportedException) when (vendor.HasValue) {
-                TestContext.Progress.WriteLine($"{label}: no eligible dedicated device, CPU fallback.");
+                TestContext.Progress.WriteLine($"{label}: selected Vulkan adapter does not match.");
             }
         }
-#if VULKAN_TERRAIN
         Assert.Throws<NotSupportedException>(() => new VulkanTerrain.PhotoSession(uint.MaxValue).Dispose());
-#else
-        Assert.That(() => LunarD3D11.CreateDevice(out _, out _, out _, out _, vendor: uint.MaxValue),
-            Throws.TypeOf<NotSupportedException>());
-#endif
     }
 
     [TestCase(0x10deU, Explicit = true)]
     [TestCase(0x1002U, Explicit = true)]
     [TestCase(0x8086U, Explicit = true)]
     public void PhotoShaderRendersOnSelectedHardware(uint vendor) {
-        RenderPhotoShaderOnSelectedHardware(vendor, false);
+        RenderPhotoShaderOnSelectedHardware(vendor);
     }
 
     [TestCase(0x1002U, Explicit = true)]
     [TestCase(0x8086U, Explicit = true)]
     public void BenchmarkPhotoShaderRendersOnSelectedHardware(uint vendor) {
-        Assert.That(AppContext.TryGetSwitch("Unphased.Benchmark.AllowIntegratedGpu", out var enabled) && enabled,
-            Is.True, "Run this probe with a benchmark host enabling integrated GPU probes.");
-        RenderPhotoShaderOnSelectedHardware(vendor, true);
+        Assert.That(Environment.GetEnvironmentVariable("UNPHASED_TERRAIN_ADAPTER"), Is.EqualTo("integrated"),
+            "Run this probe with the integrated Vulkan adapter selected.");
+        RenderPhotoShaderOnSelectedHardware(vendor);
     }
 
-    private static void RenderPhotoShaderOnSelectedHardware(uint vendor, bool requireDedicated) {
-
+    private static void RenderPhotoShaderOnSelectedHardware(uint vendor) {
         LunarGpuPhotoDevice device;
         try {
-#if VULKAN_TERRAIN
             device = new(vendor: vendor);
-#else
-            using var shader = new StreamReader(typeof(LunarGpuPhoto).Assembly.GetManifestResourceStream("LunarAtlas.GpuPhoto.hlsl"));
-            device = new(shader.ReadToEnd(), vendor, requireDedicated: requireDedicated);
-#endif
         } catch (NotSupportedException ex) {
             Assert.Ignore(ex.Message);
             return;
@@ -474,13 +448,14 @@ public sealed class LunarAccelerationBenchmark : LunarBenchmarkFixture {
         }
     }
 
-    [Test, Explicit("Checks Direct3D availability and measures the CPU work in a native WAC 304 ppd cache build.")]
+    [Test, Explicit("Checks Vulkan availability and measures the CPU work in a native WAC 304 ppd cache build.")]
     public void ProfileCacheBuildAndCheckGpu() {
-        int hr = D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0, [0xb100, 0xb000], 2, 7,
-            out var device, out uint level, out var context);
-        if (context != IntPtr.Zero) Marshal.Release(context);
-        if (device != IntPtr.Zero) Marshal.Release(device);
-        TestContext.Progress.WriteLine($"D3D11 hardware device HRESULT 0x{hr:X8}; feature level 0x{level:X4}.");
+        try {
+            using var session = new VulkanTerrain.PhotoSession();
+            TestContext.Progress.WriteLine($"Vulkan photo adapter {session.Adapter}.");
+        } catch (NotSupportedException ex) {
+            TestContext.Progress.WriteLine($"No Vulkan photo acceleration. {ex.Message}");
+        }
 
         string previous = LunarAtlasAssets.FolderPath;
         string folder = Path.Combine(Path.GetTempPath(), "lunar-wac-profile-" + Guid.NewGuid().ToString("N"));
@@ -517,11 +492,6 @@ public sealed class LunarAccelerationBenchmark : LunarBenchmarkFixture {
 
         static double Seconds(long ticks) => (double)ticks / Stopwatch.Frequency;
     }
-
-    [DllImport("d3d11.dll", ExactSpelling = true)]
-    private static extern int D3D11CreateDevice(IntPtr adapter, uint driverType, IntPtr software, uint flags,
-        [In] uint[] featureLevels, uint levelCount, uint sdkVersion, out IntPtr device, out uint featureLevel,
-        out IntPtr context);
 
     [Test, Explicit("Measures the elevation sampling used by slope lighting without photo or shadow work.")]
     public void ProfileElevationSampling() {

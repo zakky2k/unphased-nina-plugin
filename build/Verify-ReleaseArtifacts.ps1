@@ -14,6 +14,7 @@ $ErrorActionPreference = 'Stop'
 $AtlasPackagePrefix = 'atlas-cache/'
 $MarsPackagePrefix = 'mars-atlas/'
 . "$CoreSourceRoot/build/Orrery-Package.ps1"
+. "$PSScriptRoot/Terrain-Package.ps1"
 if (!$Repository) { $Repository = $UnphasedPublicReleaseRepository }
 $settings = Get-ReleaseSettings -Tag $Tag -Repository $Repository -Channel $Channel -DownloadBase $DownloadBase
 $archiveName = "$AssemblyName.$($settings.Version).zip"
@@ -48,7 +49,7 @@ if ((Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash -ne $manifes
 $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $archivePath).Path)
 try {
     $expectedFiles = @("$AssemblyName.dll", "$AssemblyName.pdb", 'UnphasedCore.dll', 'astronomy.dll', 'LICENSE.txt',
-        'THIRD-PARTY-NOTICES.txt', 'SOURCE.txt') + $OrreryPackageFiles
+        'THIRD-PARTY-NOTICES.txt', 'SOURCE.txt') + $OrreryPackageFiles + $TerrainPackageFiles
     $pluginFiles = @($archive.Entries.FullName | Where-Object { !$_.StartsWith($AtlasPackagePrefix, [StringComparison]::Ordinal) -and
         !$_.StartsWith($MarsPackagePrefix, [StringComparison]::Ordinal) })
     if ($pluginFiles.Count -ne $expectedFiles.Count -or
@@ -65,6 +66,19 @@ try {
     # cover extracted-content substitution; this is the artifact-level guard (owner 2026-12-26).
     $coreRepoRoot = Split-Path $PSScriptRoot -Parent
     [xml]$corePin = Get-Content (Join-Path $coreRepoRoot 'UnphasedCore.pin') -Raw
+    # Rebuild from the exact clean Core checkout. Do not trust a staged DLL
+    # or load a native library supplied by the installer under inspection.
+    $revision = git -C $CoreSourceRoot rev-parse --verify HEAD
+    if ($LASTEXITCODE -or $revision -cne $corePin.Project.PropertyGroup.UnphasedCoreCommit) {
+        throw 'Terrain source differs from the pinned Core commit.'
+    }
+    $changes = git -C $CoreSourceRoot status --porcelain --untracked-files=all
+    if ($LASTEXITCODE -or $changes) { throw 'Verify terrain against a clean Core checkout.' }
+    $native = Join-Path $coreRepoRoot 'artifacts/verify-terrain'
+    & "$CoreSourceRoot/build/Build-VulkanTerrain.ps1" -Output $native -Rebuild
+    foreach ($entry in $TerrainPackageFiles) {
+        Assert-PackageInput $archive $entry $native
+    }
     $coreVersion = $corePin.Project.PropertyGroup.UnphasedCoreVersion
     $coreNupkg = Join-Path $coreRepoRoot ".unphased-feed\Unphased.Core.$coreVersion.nupkg"
     if (-not (Test-Path $coreNupkg)) { throw "Verified local Core package not found: $coreNupkg" }

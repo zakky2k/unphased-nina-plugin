@@ -106,6 +106,8 @@ $resources = @(
   'tools/titan-products.json', 'tools/callisto-products.json', 'tools/ganymede-products.json',
   'tools/europa-products.json', 'tools/atlas-bodies.json', 'tools/planner-palettes.json',
   'tools/viewer-display-settings.json')
+$resources += @(Get-ChildItem -LiteralPath "$CoreSourceRoot/src/UnphasedCore/Terrain" -Filter '*.wgsl' -File |
+    Sort-Object Name | ForEach-Object { "src/UnphasedCore/Terrain/$($_.Name)" })
 # Post-split: embedded resource inputs live in the Core checkout
 # (ownership matrix §2.1), not in the consuming plugin repository.
 $resourceRecords = foreach ($r in $resources) {

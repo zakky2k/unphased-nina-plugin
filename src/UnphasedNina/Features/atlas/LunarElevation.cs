@@ -143,7 +143,6 @@ namespace Zakfo.Unphased.Features.atlas {
             internal float SampleKm(float u, float v, ReliefKernel kernel) => Sample(u, v, kernel);
 
             internal double RaySampleKm(float longitude, float latitude, ReliefKernel kernel) {
-#if VULKAN_TERRAIN
                 // Keep sub-cell offsets until after the grid origin has been subtracted.
                 // Rounding absolute texture coordinates to float can flip a half-shadow.
                 if (heights.Length > 0 && polar == null && archiveTerrain == null && kernel == ReliefKernel.Legacy) {
@@ -160,7 +159,6 @@ namespace Zakfo.Unphased.Features.atlas {
                         double.Lerp(heights[above + left], heights[above + right], x),
                         double.Lerp(heights[below + left], heights[below + right], x), row - top);
                 }
-#endif
                 return Sample(.5f + longitude / MathF.Tau, .5f - latitude / MathF.PI, kernel);
             }
 

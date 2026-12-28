@@ -7,7 +7,6 @@ using Zakfo.Unphased.Features.settings;
 using Moq;
 using NINA.Profile.Interfaces;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
 using Zakfo.Unphased.Features.atlas;
 
@@ -496,28 +495,35 @@ namespace Zakfo.Unphased.Tests.Features.settings {
         }
 
         [Test]
-        public void GpuDriverFailureDisablesOnlyTheAffectedAtlasOption() {
+        public void GpuSessionRetirementPreservesIndependentAtlasOptions() {
             var profiles = ProfilesWithAstrometry(50, 14).Object;
             WithSettingsFile("{}", _ => {
                 using (var settings = new PluginSettings(profiles)) {
                     settings.Initialize();
-                    LunarGpuPhoto.ReportDriverFailure(new InvalidOperationException("Temporary dispatch failure"));
-                    LunarGpuRelief.ReportDriverFailure(new InvalidOperationException("Temporary dispatch failure"));
                     Assert.That(settings.AtlasGpuPhoto, Is.True);
                     Assert.That(settings.AtlasGpuRelief, Is.True);
-                    LunarGpuPhoto.ReportDriverFailure(new OutOfMemoryException());
+                    // An unsupported viewport takes the fallback without changing either preference.
+                    Assert.That(LunarGpuRelief.TryRender(default, default, 4097, 1, CancellationToken.None), Is.Null);
+                    Assert.That(LunarGpuPhoto.TryRender(default, default, 4097, 1,
+                        null, null, null, null, null, null, 1, false, false, CancellationToken.None,
+                        null, 0, null, null), Is.Null);
+                    LunarGpuPhoto.Clear();
+                    LunarGpuRelief.Clear();
                     Assert.That(settings.AtlasGpuPhoto, Is.True);
-                    LunarGpuPhoto.ReportDriverFailure(new COMException("Device removed", unchecked((int)0x887a0005)));
-                    Assert.That(settings.AtlasGpuPhoto, Is.False);
                     Assert.That(settings.AtlasGpuRelief, Is.True);
+                    settings.AtlasGpuPhoto = false;
                 }
-                using var reopened = new PluginSettings(profiles);
-                reopened.Initialize();
-                Assert.That(reopened.AtlasGpuPhoto, Is.False);
-                reopened.AtlasGpuPhoto = true;
-                LunarGpuRelief.ReportDriverFailure(new COMException("Driver error", unchecked((int)0x887a0020)));
-                Assert.That(reopened.AtlasGpuPhoto, Is.True);
-                Assert.That(reopened.AtlasGpuRelief, Is.False);
+                using (var reopened = new PluginSettings(profiles)) {
+                    reopened.Initialize();
+                    Assert.That(reopened.AtlasGpuPhoto, Is.False);
+                    Assert.That(reopened.AtlasGpuRelief, Is.True);
+                    reopened.AtlasGpuPhoto = true;
+                    reopened.AtlasGpuRelief = false;
+                }
+                using var restored = new PluginSettings(profiles);
+                restored.Initialize();
+                Assert.That(restored.AtlasGpuPhoto, Is.True);
+                Assert.That(restored.AtlasGpuRelief, Is.False);
             });
         }
 

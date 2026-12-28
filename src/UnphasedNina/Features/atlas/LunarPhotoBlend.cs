@@ -65,7 +65,7 @@ internal readonly record struct LunarPhotoBlend(float Colour, float Luminosity, 
 
     internal static float Light(Vector3 color) => Vector3.Dot(color, LightWeights);
 
-    // Keep this in step with BlendLayers in LunarGpuPhoto.hlsl.
+    // Keep this in step with blend() in the Core Photo.wgsl shader.
     internal Vector3 Combine(Vector3 nasa, float nasaLow, Vector3 broadNasa, LunarPhotoLayer wac,
         LunarPhotoLayer kaguya, out float contribution, Vector4 match = default) {
         float w = Wac * wac.Weight;

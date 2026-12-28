@@ -51,6 +51,28 @@ try {
     } 'Unexpected plugin source repository'
     Copy-Item -LiteralPath "$assets/$($manifestFile.Name)" -Destination $work.FullName -Force
 
+    # A replaced bridge must fail even when the installer checksum is recomputed.
+    $installer = Get-Item "$work/UnphasedNina.$($candidate.Tag.Substring(1)).zip"
+    $zip = [IO.Compression.ZipFile]::Open($installer.FullName, [IO.Compression.ZipArchiveMode]::Update)
+    try {
+        $stream = $zip.GetEntry('UnphasedTerrain.dll').Open()
+        try {
+            $value = $stream.ReadByte()
+            $stream.Position = 0
+            $stream.WriteByte($value -bxor 1)
+        } finally { $stream.Dispose() }
+    } finally { $zip.Dispose() }
+    $manifest = Get-Content $manifestFile.FullName -Raw | ConvertFrom-Json
+    $manifest.Installer.Checksum = (Get-FileHash $installer.FullName).Hash
+    $manifest | ConvertTo-Json -Depth 20 | Set-Content $manifestFile.FullName
+    Expect-Failure {
+        & "$Checkout/build/Verify-ReleaseArtifacts.ps1" -Directory $work.FullName -Tag $candidate.Tag `
+            -Channel $candidate.Channel -SourceCommit $candidate.PluginCommit
+    } 'Plugin archive hash differs from input: UnphasedTerrain.dll'
+    foreach ($asset in $installer, $manifestFile) {
+        Copy-Item -LiteralPath "$assets/$($asset.Name)" -Destination $work.FullName -Force
+    }
+
     $candidate.Event = 'workflow_dispatch'
     $candidate.Ref = 'refs/heads/main'
     $candidate.Attempt = $tagged.Attempt = '1'

@@ -18,7 +18,6 @@ internal static class LunarGpuRelief {
     private static Task<LoadResult> loading;
     private static CancellationTokenSource preparation;
     private static long completedShadows, completedSlopes;
-    internal static event Action DriverFailed;
     internal static bool IsPreparing => Volatile.Read(ref loading) is { IsCompleted: false };
     internal static (long Shadows, long Slopes) CompletedRenders =>
         (Interlocked.Read(ref completedShadows), Interlocked.Read(ref completedSlopes));
@@ -101,13 +100,8 @@ internal static class LunarGpuRelief {
             } catch (Exception ex) when (CanFallback(ex)) {
                 LunarRasterDiagnostics.Error("Unphased reverted to CPU lunar shadows.", ex);
                 Retire();
-#if VULKAN_TERRAIN
                 // A failed device is retired. Let a subsequent frame create a fresh session.
                 loading = Task.FromResult(LoadResult.FromFailure(ex) with { RetryAfter = Environment.TickCount64 + 5000 });
-#else
-                loading = Task.FromResult(LoadResult.FromFailure(ex));
-#endif
-                ReportDriverFailure(ex);
                 return null;
             }
         }
@@ -157,10 +151,6 @@ internal static class LunarGpuRelief {
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
-    internal static void ReportDriverFailure(Exception error) {
-        if (LunarGpuErrors.IsDriverFailure(error.HResult)) DriverFailed?.Invoke();
-    }
-
     private static LoadResult Prepare(InputSet set, CancellationToken token) {
         bool entered = false;
         try {
@@ -176,14 +166,11 @@ internal static class LunarGpuRelief {
             return default;
         } catch (NotSupportedException ex) {
             LunarRasterDiagnostics.Info("Unphased using CPU lunar relief. " + ex.Message);
-#if VULKAN_TERRAIN
             if (ex is VulkanTerrain.AdapterUnavailableException)
                 return new(null, Environment.TickCount64 + 30000, "adapter-unavailable");
-#endif
             return new(null, FailureReason: "adapter-unavailable");
         } catch (Exception ex) when (CanFallback(ex)) {
             LunarRasterDiagnostics.Error("Unphased could not prepare GPU lunar shadows. Using CPU.", ex);
-            if (!token.IsCancellationRequested) ReportDriverFailure(ex);
             return LoadResult.FromFailure(ex);
         } finally {
             if (entered) PrepareGate.Release();
@@ -196,12 +183,8 @@ internal static class LunarGpuRelief {
 }
 
 internal sealed class LunarGpuReliefSession : IDisposable {
-#if VULKAN_TERRAIN
     private readonly VulkanTerrain device;
     private readonly LunarElevation.HeightGrid referenceGrid;
-#else
-    private readonly LunarGpuShadowDevice device;
-#endif
     private readonly int demWidth, demHeight, capSize;
     private readonly float cellKm, peak, capPitch, twilight;
     internal float TwilightIncidence => twilight;
@@ -219,29 +202,20 @@ internal sealed class LunarGpuReliefSession : IDisposable {
         bool floatOverview = !elevation.Tiled;
         TerrainBytes = (floatOverview ? sizeof(float) : 2UL) * (ulong)demWidth * (ulong)demHeight
             + 4UL * (ulong)capSize * (ulong)capSize;
-#if VULKAN_TERRAIN
         device = VulkanTerrain.OpenMoon(TerrainBytes, floatOverview, availableLimit);
-#else
-        using var shader = new StreamReader(typeof(LunarGpuReliefSession).Assembly.GetManifestResourceStream("LunarAtlas.GpuShadow.hlsl"));
-        device = new LunarGpuShadowDevice(shader.ReadToEnd(), TerrainBytes, floatOverview, availableLimit: availableLimit);
-#endif
         try {
             if (floatOverview) {
                 var overview = LunarElevation.ReadRecipeOverview(elevation);
                 token.ThrowIfCancellationRequested();
                 device.UploadOverview(overview.OverviewSamples, demWidth, demHeight);
                 peak = overview.HighestKm;
-#if VULKAN_TERRAIN
                 if (capSize == 0) referenceGrid = overview;
-#endif
             } else peak = Upload(0, path, elevation, token);
             if (capSize > 0) {
                 peak = Math.Max(peak, Upload(1, northPath, north, token));
                 peak = Math.Max(peak, Upload(2, southPath, south, token));
             }
-#if VULKAN_TERRAIN
             TerrainBytes = device.ResidentLunarBytes;
-#endif
             twilight = LunarShadowRelief.TwilightIncidence(peak);
         } catch {
             device.Dispose();
@@ -250,7 +224,6 @@ internal sealed class LunarGpuReliefSession : IDisposable {
     }
 
     internal BitmapSource Render(LunarProjection frame, Rect bounds, int width, int height, CancellationToken token = default) {
-#if VULKAN_TERRAIN
         if (referenceGrid != null) {
             var alpha = device.RenderMasks(Request(frame, bounds, width, height));
             // Resolve either side of the binary boundary with the same DEM and CPU sampler.
@@ -265,7 +238,6 @@ internal sealed class LunarGpuReliefSession : IDisposable {
                 grid: referenceGrid, includeSlope: false, grazingSunlight: true, daySideDetail: true,
                 suppliedAlpha: alpha, repair: repair.ToArray(), parallelOverview: true);
         }
-#endif
         var pixels = RenderRaster(frame, bounds, width, height, slopes: false);
         var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
         bitmap.Freeze();
@@ -314,22 +286,16 @@ internal sealed class LunarGpuReliefSession : IDisposable {
                     tile.AsSpan(row * bytes, bytes).CopyTo(band.Span.Slice((row * asset.Width + x) * 2, bytes));
             }
         }
-#if VULKAN_TERRAIN
         if (device.UsesCompressedHeights) {
             device.UploadCompressedRows(index, asset.Width, asset.Height, ReadRows, token);
             return BitConverter.ToUInt32(maximum) * .0005f;
         }
-#endif
         var result = new byte[checked(asset.Width * asset.Height * 2)];
         for (int y = 0; y < asset.Height; y += side) {
             int rows = Math.Min(side, asset.Height - y);
             ReadRows(y, result.AsMemory(y * asset.Width * 2, rows * asset.Width * 2));
         }
-#if VULKAN_TERRAIN
         device.Upload(index, result, asset.Width, asset.Height, token);
-#else
-        device.Upload(index, result, asset.Width, asset.Height);
-#endif
         return BitConverter.ToUInt32(maximum) * .0005f;
     }
 

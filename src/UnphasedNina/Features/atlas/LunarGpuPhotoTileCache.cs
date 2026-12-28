@@ -3,30 +3,12 @@
 
 using System.IO;
 using System.Numerics;
-#if !VULKAN_TERRAIN
-using static Zakfo.Unphased.Features.atlas.LunarD3D11;
-#else
 using Zakfo.Unphased.Core;
-#endif
 
 namespace Zakfo.Unphased.Features.atlas;
 
-#if VULKAN_TERRAIN
-internal sealed class LunarGpuPhotoTileCache(VulkanTerrain.PhotoSession session, ulong dedicatedBytes) : IDisposable {
-    private readonly int maxDrawSlots = (int)Math.Clamp(dedicatedBytes / (4 * BytesPerTile), 128UL, 512UL);
-    private nint Allocate(int slices) => session.Allocate(slices);
-    private void Release(nint bank) => session.Release((int)bank);
-    private void Copy(nint dst, int at, nint src, int from) => session.Copy((int)dst, at, (int)src, from);
-    private void Upload(int slot, LunarGpuPhotoTile tile) =>
-        session.Upload((int)drawTexture, slot, tile.Pixels, tile.Width, tile.Height);
-#else
-internal sealed unsafe class LunarGpuPhotoTileCache(nint device, nint context, ulong dedicatedBytes) : IDisposable {
-    private readonly int maxDrawSlots = (int)Math.Clamp(dedicatedBytes / (4 * BytesPerTile), 128UL, 2048UL);
-    private nint Allocate(int slices) => Texture(device, TileSide, TileSide, R32Uint, 0, slices: slices);
-    private void Copy(nint dst, int at, nint src, int from) => CopyTile(context, dst, at, src, from);
-    private void Upload(int slot, LunarGpuPhotoTile tile) =>
-        UploadTile(context, drawTexture, slot, tile.Pixels, tile.Width, tile.Height);
-#endif
+internal sealed class LunarGpuPhotoTileCache(VulkanTerrain.PhotoSession session, ulong initialBudget) : IDisposable {
+    private readonly int maxDrawSlots = (int)Math.Clamp(initialBudget / (4 * BytesPerTile), 128UL, 512UL);
     private const int TileSide = LunarGpuPhotoGrid.TextureTileSize;
     internal const ulong BytesPerTile = TileSide * TileSide * sizeof(uint);
     private const int BankSize = 64;
@@ -34,7 +16,7 @@ internal sealed unsafe class LunarGpuPhotoTileCache(nint device, nint context, u
     private readonly Dictionary<TileKey, int> viewport = new();
     private readonly Dictionary<TileKey, (HistoryBank Bank, int Slot)> history = new();
     private readonly List<HistoryBank> banks = new();
-    private nint drawTexture;
+    internal int DrawBank { get; private set; }
     private DrawSlot[] slots = [];
     private long frame;
 
@@ -42,14 +24,13 @@ internal sealed unsafe class LunarGpuPhotoTileCache(nint device, nint context, u
     private readonly record struct DrawSlot(TileKey? Key, long Used);
     private readonly record struct Load(int Slot, LunarGpuPhotoGrid Grid, TileKey Key);
 
-    private sealed class HistoryBank(nint texture) {
-        internal nint Texture { get; } = texture;
+    private sealed class HistoryBank(int id) {
+        internal int Id { get; } = id;
         internal TileKey[] Keys { get; } = new TileKey[BankSize];
         internal int Count { get; set; }
         internal long Used { get; set; }
     }
 
-    internal nint DrawView { get; private set; }
     internal int AllocatedSlots => slots.Length + banks.Count * BankSize;
 
     internal static int BudgetSlots(ulong dedicated, ulong budget, ulong usage, int allocated) {
@@ -67,7 +48,7 @@ internal sealed unsafe class LunarGpuPhotoTileCache(nint device, nint context, u
     }
 
     internal void Trim(int limit) {
-        if (slots.Length > limit) ReleaseDrawTexture();
+        if (slots.Length > limit) ReleaseDrawBank();
         TrimHistory((limit - slots.Length) / BankSize);
     }
 
@@ -77,7 +58,7 @@ internal sealed unsafe class LunarGpuPhotoTileCache(nint device, nint context, u
         foreach (uint word in requestedPages) needed += BitOperations.PopCount(word);
         stats = new(needed, 0, MemoryLimitMiB: limit, AllocatedMiB: AllocatedSlots);
         if (needed > 0 && (limit < 2 || needed > Math.Min(maxDrawSlots, limit))) return null;
-        EnsureDrawTexture(needed, limit);
+        EnsureDrawBank(needed, limit);
 
         var pageSlots = new uint[tableEntries];
         var versions = new Dictionary<int, LunarPhotoSourceVersion>();
@@ -119,7 +100,7 @@ internal sealed unsafe class LunarGpuPhotoTileCache(nint device, nint context, u
                     slot = available[placed.Count];
                     placed.Add(request.Key, slot);
                     if (history.TryGetValue(request.Key, out var saved)) {
-                        Copy(drawTexture, slot, saved.Bank.Texture, saved.Slot);
+                        session.Copy(DrawBank, slot, saved.Bank.Id, saved.Slot);
                         CommitDrawSlot(slot, request.Key, current);
                         saved.Bank.Used = current;
                         copies++;
@@ -138,7 +119,7 @@ internal sealed unsafe class LunarGpuPhotoTileCache(nint device, nint context, u
             var tile = load.Grid.ReadTile(load.Key.X, load.Key.Y);
             if (tile.Width is <= 0 or > TileSide || tile.Height is <= 0 or > TileSide || tile.Pixels.Length != tile.Width * tile.Height)
                 throw new InvalidDataException("A GPU photo tile has unexpected dimensions.");
-            Upload(load.Slot, tile);
+            session.Upload(DrawBank, load.Slot, tile.Pixels, tile.Width, tile.Height);
             uploadBytes += (ulong)tile.Pixels.Length * sizeof(uint);
             CommitDrawSlot(load.Slot, load.Key, current);
             if (historyLimit > 0) SaveTile(load, historyLimit, current);
@@ -148,17 +129,12 @@ internal sealed unsafe class LunarGpuPhotoTileCache(nint device, nint context, u
         return pageSlots;
     }
 
-    private void EnsureDrawTexture(int needed, int limit) {
+    private void EnsureDrawBank(int needed, int limit) {
         if (slots.Length >= needed) return;
         int size = Math.Min(Math.Min(limit, maxDrawSlots), ((needed + BankSize - 1) / BankSize) * BankSize);
-        ReleaseDrawTexture();
+        ReleaseDrawBank();
         TrimHistory((limit - size) / BankSize);
-#if VULKAN_TERRAIN
-        DrawView = drawTexture = Allocate(size);
-#else
-        drawTexture = Texture(device, TileSide, TileSide, R32Uint, ShaderResource, slices: size);
-        DrawView = View(device, drawTexture);
-#endif
+        DrawBank = session.Allocate(size);
         slots = new DrawSlot[size];
     }
 
@@ -169,10 +145,10 @@ internal sealed unsafe class LunarGpuPhotoTileCache(nint device, nint context, u
     }
 
     private void SaveTile(Load load, int historyLimit, long used) {
-        // A history bank has no shader view. It only supplies GPU-to-GPU copies into the viewport bank.
+        // Only the viewport bank is bound for drawing. History banks supply GPU-to-GPU copies.
         var bank = banks.LastOrDefault(existing => existing.Count < BankSize);
         if (bank == null && banks.Count < historyLimit) {
-            bank = new(Allocate(BankSize));
+            bank = new(session.Allocate(BankSize));
             banks.Add(bank);
         }
         if (bank == null) {
@@ -182,7 +158,7 @@ internal sealed unsafe class LunarGpuPhotoTileCache(nint device, nint context, u
         int slot = bank.Count++;
         bank.Keys[slot] = load.Key;
         bank.Used = used;
-        Copy(bank.Texture, slot, drawTexture, load.Slot);
+        session.Copy(bank.Id, slot, DrawBank, load.Slot);
         history.Add(load.Key, (bank, slot));
     }
 
@@ -191,7 +167,7 @@ internal sealed unsafe class LunarGpuPhotoTileCache(nint device, nint context, u
             var bank = banks.MinBy(existing => existing.Used);
             Forget(bank);
             banks.Remove(bank);
-            Release(bank.Texture);
+            session.Release(bank.Id);
         }
     }
 
@@ -201,12 +177,9 @@ internal sealed unsafe class LunarGpuPhotoTileCache(nint device, nint context, u
         bank.Count = 0;
     }
 
-    private void ReleaseDrawTexture() {
-#if !VULKAN_TERRAIN
-        Release(DrawView);
-#endif
-        DrawView = 0;
-        Release(drawTexture); drawTexture = 0;
+    private void ReleaseDrawBank() {
+        session.Release(DrawBank);
+        DrawBank = 0;
         slots = [];
         viewport.Clear();
     }

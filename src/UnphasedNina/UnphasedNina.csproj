@@ -10,6 +10,7 @@
        resolves in both modes. The explicit CosineKitty.AstronomyEngine reference
        below is retained (direct consumption) and version-aligned by the mechanism. -->
   <Import Project="../../build/UnphasedCore.props" />
+  <Import Project="$(UnphasedCoreCheckoutRoot)/build/VulkanTerrain.targets" />
   <PropertyGroup>
     <RootNamespace>Zakfo.Unphased</RootNamespace>
     <AssemblyName>UnphasedNina</AssemblyName>
@@ -35,8 +36,6 @@
     <EmbeddedResource Include="Features/atlas/LunarWacRecipes.json" LogicalName="LunarAtlas.WacRecipes.json" />
     <EmbeddedResource Include="Features/atlas/CacheSources.json" LogicalName="Atlas.CacheSources.json" />
     <EmbeddedResource Include="Features/atlas/LunarCatalogues.json" LogicalName="LunarAtlas.Catalogues.json" />
-    <EmbeddedResource Condition="'$(VulkanTerrainRoot)' == ''" Include="Features/atlas/LunarGpuShadow.hlsl" LogicalName="LunarAtlas.GpuShadow.hlsl" />
-    <EmbeddedResource Condition="'$(VulkanTerrainRoot)' == ''" Include="Features/atlas/LunarGpuPhoto.hlsl" LogicalName="LunarAtlas.GpuPhoto.hlsl" />
   </ItemGroup>
   <Target Name="BuildSharedMaps" BeforeTargets="PrepareForBuild" Inputs="@(MapInput)"
           Outputs="$(IntermediateOutputPath)shared-maps/models.bin;$(IntermediateOutputPath)shared-maps/catalogue.json">
@@ -44,10 +43,4 @@
   </Target>
   <Import Project="../../build/Nina.targets" />
   <Import Project="../../build/Plugin.targets" />
-  <PropertyGroup Condition="'$(VulkanTerrainRoot)' != ''">
-    <DefineConstants>$(DefineConstants);VULKAN_TERRAIN</DefineConstants>
-  </PropertyGroup>
-  <ItemGroup Condition="'$(VulkanTerrainRoot)' != ''">
-    <Compile Remove="Features/atlas/LunarD3D11.cs" />
-  </ItemGroup>
 </Project>

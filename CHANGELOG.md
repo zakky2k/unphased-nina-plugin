@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Atlas uses Vulkan on Windows for supported lunar photographs, lighting
+  and terrain shadows. If the device becomes unavailable, Atlas uses the
+  CPU and keeps your acceleration preferences.
+
 - The Windows installer includes the native renderer. Optional Atlas image
   sets are distributed separately.
 - Added links to the source repository and versioned downloads.

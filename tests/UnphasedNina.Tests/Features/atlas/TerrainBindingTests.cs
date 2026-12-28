@@ -157,16 +157,15 @@ public sealed class TerrainBindingTests {
         var grid = new float[size * size];
         for (int y = 0; y < size; y++)
             for (int x = 68; x <= 72; x++) grid[y * size + x] = 3;
-        var (adapter, upload, render, device) = LunarGpuShadowDevice.OpenPlanet((ulong)grid.Length * 4);
-        using var session = device;
-        VerifyAdapter(adapter);
-        upload(0, grid, size, size);
+        using var session = VulkanTerrain.OpenPlanet((ulong)grid.Length * 4);
+        VerifyAdapter(session.Adapter);
+        session.UploadOverview(grid, size, size, 0);
         const float span = .04f, d = 220;
         var geometry = new TerrainShadowGeometry(Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ,
             LunarProjection.Direction(0, 86), -.02f, -.02f, span / 193, span / 191, d,
             1 / MathF.Sqrt(d*d-1), MathF.PI / (90 * size), 3, 193, 191, size, size);
         var settings = new PlanetShadowSettings(.00305f, 0, false, -.035f, 3396.19f, true, -1, -1, 1, 1);
-        var result = render(new(geometry, settings, null));
+        var result = session.Render(new(geometry, settings, null));
         Assert.That(result.Length, Is.EqualTo(193*191));
         Assert.That(result[95*193+95] >> 24, Is.GreaterThan(245u));
         Assert.That(result[95*193+130], Is.Zero);
@@ -197,7 +196,6 @@ public sealed class TerrainBindingTests {
         Assert.That(centre[1], Is.GreaterThan(1f));
     }
 
-#if VULKAN_TERRAIN
     [Test, Explicit("Requires a Vulkan terrain adapter.")]
     public void InterruptedBandUploadLeavesTheSlotAvailableForRetry() {
         const int width = 32, height = 520;
@@ -259,7 +257,6 @@ public sealed class TerrainBindingTests {
             Assert.That(packed.RenderSlopes(frame, crop, 65, 65), Is.EqualTo(raw.RenderSlopes(frame, crop, 65, 65)));
         }
     }
-#endif
 
     private sealed class TemporaryGrids : IDisposable {
         private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory();
