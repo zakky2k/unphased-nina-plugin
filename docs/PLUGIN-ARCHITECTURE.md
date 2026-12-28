@@ -127,7 +127,12 @@ host calls and emits drawing commands that the surface renders.
 Core builds `Unphased.Orrery.dll` from `src/UnphasedCore/Orrery/Renderer/OrreryNative.csproj`.
 Its explicit source list includes `ISurface`, `NativeSurface` and `WebGpu`.
 The production build defines `NATIVE_ONLY`, `PLUGIN_DOCK` and `WEBGPU`.
-The renderer hosts V8, composes frames with SkiaSharp and presents them to WPF.
+The renderer hosts V8, composes frames with the CPU rasteriser from
+SkiaSharp.NativeAssets.NanoServer and presents them to WPF. Core compiles
+wgpu-native with Vulkan and WGSL only. The package and release checks run
+`build/verify_graphics.py` against the ZIP to check both runtime copies,
+the native Skia digest and DLL references. The Windows Vulkan loader,
+system text rendering and the host WPF runtime remain external.
 
 ### Isolated assembly loading
 

@@ -6,7 +6,7 @@ This plugin ships other people's code alongside its own. The plugin's own source
 The matching plugin source snapshot is attached to each version at
 https://github.com/zakky2k/unphased-nina-plugin/releases.
 
-Atlas uses a top-level copy of wgpu-native 29.0.1.1 from wgpu-py 0.33.0.
+Atlas uses a top-level copy of wgpu-native 29.0.1.1 built from source with Vulkan and WGSL.
 Terrain-NOTICES.txt includes the licences for this runtime and identifies
 the MPL-2.0 terrain bridge. The Orrery ships its own copy under renderer/.
 
@@ -59,14 +59,14 @@ licence. The
 redistributed third-party components are:
 
 - wgpu_native-release.dll — wgpu-native 29.0.1.1 (commit
-  6aed50955d934ac36049ba8d002034841633ae02), MIT licence, redistributed via the wgpu-py 0.33.0
+  6aed50955d934ac36049ba8d002034841633ae02), MIT licence, built from source using headers from the wgpu-py 0.33.0
   wheel (MIT). Full text in the package's renderer/NOTICES.txt (generated at build time) and in
   build/vendor/wgpu-native-LICENSE.txt in the source repository.
 - ClearScript 7.5.1.1 (ClearScript.Core.dll, ClearScript.V8.dll, ClearScript.V8.ICUData.dll,
   ClearScriptV8.win-x64.dll) — MIT licence.
 - V8 — bundled inside ClearScriptV8.win-x64.dll; BSD-3-class licences (LICENSE, LICENSE.v8,
   LICENSE.strongtalk, LICENSE.fdlibm), shipped in renderer/NOTICES.txt.
-- SkiaSharp 3.119.1 (SkiaSharp.dll, libSkiaSharp.dll) — MIT licence, including its native asset
+- SkiaSharp 3.119.1 (SkiaSharp.dll, libSkiaSharp.dll) — MIT licence, including its NanoServer native asset
   third-party notices.
 - Newtonsoft.Json.dll — Newtonsoft.Json 13.0.3, MIT licence. A transitive dependency of
   ClearScript.V8 required for engine initialisation. Unphased Nights does not use ClearScript's

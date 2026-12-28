@@ -10,6 +10,8 @@
   and terrain shadows. If the device becomes unavailable, Atlas uses the
   CPU and keeps your acceleration preferences.
 
+- Atlas and the Orrery share the same Vulkan-only runtime build. The Orrery uses CPU rasterisation for overlays.
+
 - The Windows installer includes the native renderer. Optional Atlas image
   sets are distributed separately.
 - Added links to the source repository and versioned downloads.

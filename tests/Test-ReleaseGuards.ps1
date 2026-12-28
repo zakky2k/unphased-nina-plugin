@@ -4,6 +4,8 @@
 param([string]$Checkout = (Split-Path $PSScriptRoot))
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
+& python -B "$PSScriptRoot/test_graphics.py"
+if ($LASTEXITCODE) { throw 'Graphics guard tests failed' }
 $assets = "$Checkout/artifacts/release"
 $record = Get-Item "$assets/*.provenance.json"
 $work = New-Item -ItemType Directory "$Checkout/artifacts/qualification/$([guid]::NewGuid())"

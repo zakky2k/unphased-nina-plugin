@@ -112,6 +112,8 @@ try {
         if ($AtlasCacheSetPath -or $MarsCacheZipPath) { Test-AtlasPackageCache $archive }
         if ($MarsCacheZipPath) { Get-VerifiedMarsCacheEntries $archive | Out-Null }
     } finally { $archive.Dispose() }
+    & python -B "$PSScriptRoot/verify_graphics.py" $zip $CoreSourceRoot
+    if ($LASTEXITCODE) { throw "Plugin graphics dependency check failed." }
     & "$PSScriptRoot/vendor/CreateManifest.ps1" -file $assembly -installerUrl $InstallerUrl -beta:($Channel -eq 'Beta') | Out-Null
     $manifest = Get-Content -LiteralPath 'manifest.json' -Raw | ConvertFrom-Json
     $manifest.Tags = @($manifest.Tags | Where-Object { ![string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim() })
