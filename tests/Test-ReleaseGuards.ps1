@@ -65,8 +65,11 @@ try {
     try {
         $stream = $zip.GetEntry('UnphasedTerrain.dll').Open()
         try {
+            # Keep the MZ signature so the independent binary identity check
+            # runs after the archive's graphics dependency scan.
+            $stream.Position = 2
             $value = $stream.ReadByte()
-            $stream.Position = 0
+            $stream.Position = 2
             $stream.WriteByte($value -bxor 1)
         } finally { $stream.Dispose() }
     } finally { $zip.Dispose() }
