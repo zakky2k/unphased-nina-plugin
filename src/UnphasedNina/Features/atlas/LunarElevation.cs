@@ -142,6 +142,28 @@ namespace Zakfo.Unphased.Features.atlas {
 
             internal float SampleKm(float u, float v, ReliefKernel kernel) => Sample(u, v, kernel);
 
+            internal double RaySampleKm(float longitude, float latitude, ReliefKernel kernel) {
+#if VULKAN_TERRAIN
+                // Keep sub-cell offsets until after the grid origin has been subtracted.
+                // Rounding absolute texture coordinates to float can flip a half-shadow.
+                if (heights.Length > 0 && polar == null && archiveTerrain == null && kernel == ReliefKernel.Legacy) {
+                    // Atan2 returns ±MathF.PI on the seam. Both signs denote the
+                    // same point midway between the first and last column.
+                    double col = Math.Abs(longitude) == MathF.PI ? -.5 : (.5 + longitude / Math.Tau) * Width - .5;
+                    double row = Math.Clamp((.5 - latitude / Math.PI) * Height - .5, 0, Height - 1);
+                    int left = (int)Math.Floor(col), top = (int)row;
+                    double x = col - left;
+                    if (left < 0) left += Width;
+                    int right = left + 1 == Width ? 0 : left + 1;
+                    int above = top * Width, below = Math.Min(top + 1, Height - 1) * Width;
+                    return double.Lerp(
+                        double.Lerp(heights[above + left], heights[above + right], x),
+                        double.Lerp(heights[below + left], heights[below + right], x), row - top);
+                }
+#endif
+                return Sample(.5f + longitude / MathF.Tau, .5f - latitude / MathF.PI, kernel);
+            }
+
             private float Sample(float u, float v, ReliefKernel kernel) {
                 float baseKm = BaseSample(u, v, kernel);
                 float latitude = (0.5f - v) * 180f;

@@ -15,6 +15,17 @@ internal static class LunarGpuPhoto {
     private static CancellationTokenSource prepareCancellation;
     private static int sourceRevision;
     private static long retryAfter;
+#if VULKAN_TERRAIN
+    private static long retryPreparation;
+    private static void RetryIfDue() {
+        if (preparation is { IsCompletedSuccessfully: true, Result: null } &&
+                retryPreparation != 0 && Environment.TickCount64 >= retryPreparation) {
+            retryPreparation = 0;
+            prepareCancellation?.Dispose();
+            preparation = null;
+        }
+    }
+#endif
     private static long completedFrames;
     private static long attemptedFrames;
     internal static event Action DriverFailed;
@@ -33,8 +44,17 @@ internal static class LunarGpuPhoto {
     internal static Task Warm() => Warm(int.MaxValue);
 
     internal static Task Warm(int tileLimitMiB) {
-        if (Volatile.Read(ref preparation) is { } current) return current;
+        if (Volatile.Read(ref preparation) is { } current) {
+#if VULKAN_TERRAIN
+            if (Volatile.Read(ref retryPreparation) == 0) return current;
+#else
+            return current;
+#endif
+        }
         lock (Gate) {
+#if VULKAN_TERRAIN
+            RetryIfDue();
+#endif
             return preparation ??= StartPreparation(tileLimitMiB);
         }
     }
@@ -49,6 +69,9 @@ internal static class LunarGpuPhoto {
         lock (Gate) {
             LastFrame = default;
             token.ThrowIfCancellationRequested();
+#if VULKAN_TERRAIN
+            RetryIfDue();
+#endif
             preparation ??= StartPreparation();
             if (!preparation.IsCompletedSuccessfully || preparation.Result == null || Environment.TickCount64 < retryAfter) return null;
             Interlocked.Increment(ref attemptedFrames);
@@ -95,6 +118,9 @@ internal static class LunarGpuPhoto {
             prepareCancellation = null;
             preparation = null;
             retryAfter = 0;
+#if VULKAN_TERRAIN
+            retryPreparation = 0;
+#endif
             MemoryTimer.Change(Timeout.Infinite, Timeout.Infinite);
             LastFrame = default;
         }
@@ -134,24 +160,38 @@ internal static class LunarGpuPhoto {
         if (error is OutOfMemoryException) {
             device.ReleaseTiles();
             retryAfter = Environment.TickCount64 + 5000;
-        } else if (error is COMException || LunarD3D11.IsDriverFailure(error.HResult)) {
+#if VULKAN_TERRAIN
+        } else if (error is InvalidOperationException or COMException) {
+            device.Dispose();
+            preparation = null;
+            prepareCancellation?.Dispose();
+            prepareCancellation = null;
+            retryAfter = Environment.TickCount64 + 5000;
+            ReportDriverFailure(error);
+#else
+        } else if (error is COMException || LunarGpuErrors.IsDriverFailure(error.HResult)) {
             device.Dispose();
             preparation = Task.FromResult<LunarGpuPhotoDevice>(null);
             MemoryTimer.Change(Timeout.Infinite, Timeout.Infinite);
             ReportDriverFailure(error);
+#endif
         }
     }
 
     internal static void ReportDriverFailure(Exception error) {
-        if (LunarD3D11.IsDriverFailure(error.HResult)) DriverFailed?.Invoke();
+        if (LunarGpuErrors.IsDriverFailure(error.HResult)) DriverFailed?.Invoke();
     }
 
     private static LunarGpuPhotoDevice Prepare(CancellationToken token, int tileLimitMiB) {
         try {
             if (token.IsCancellationRequested) return null;
+#if VULKAN_TERRAIN
+            var device = new LunarGpuPhotoDevice(tileLimitMiB);
+#else
             using var stream = typeof(LunarGpuPhoto).Assembly.GetManifestResourceStream("LunarAtlas.GpuPhoto.hlsl");
             using var shader = new StreamReader(stream);
             var device = new LunarGpuPhotoDevice(shader.ReadToEnd(), tileLimitMiB: tileLimitMiB);
+#endif
             if (token.IsCancellationRequested) {
                 device.Dispose();
                 return null;
@@ -159,6 +199,13 @@ internal static class LunarGpuPhoto {
             LunarRasterDiagnostics.Info("Unphased lunar GPU photos ready on " + device.Adapter);
             return device;
         } catch (NotSupportedException ex) {
+#if VULKAN_TERRAIN
+            if (ex is VulkanTerrain.AdapterUnavailableException) {
+                lock (Gate) {
+                    if (!token.IsCancellationRequested) retryPreparation = Environment.TickCount64 + 30000;
+                }
+            }
+#endif
             LunarRasterDiagnostics.Info("Unphased using CPU lunar photos. " + ex.Message);
             return null;
         } catch (Exception ex) when (CanFallback(ex)) {

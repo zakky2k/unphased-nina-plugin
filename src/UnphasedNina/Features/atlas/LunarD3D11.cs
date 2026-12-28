@@ -73,7 +73,7 @@ internal static unsafe class LunarD3D11 {
                 nint created = 0, immediate = 0, residency = 0;
                 try {
                     int hr = D3D11CreateDevice(adapter.Pointer, 0, 0, 0, null, 0, 7, out created, out uint level, out immediate);
-                    if (IsDriverFailure(hr)) deviceFailure = hr;
+                    if (LunarGpuErrors.IsDriverFailure(hr)) deviceFailure = hr;
                     if (hr < 0 || level < 0xb000) continue;
                     bool requiresDiscrete = requireDedicated && !benchmarkSharedMemory;
                     if (requiresDiscrete && !IsDiscrete(created)) continue;
@@ -84,7 +84,7 @@ internal static unsafe class LunarD3D11 {
                     (device, context, memoryAdapter, dedicatedBytes) = (created, immediate, residency, limit);
                     created = immediate = residency = 0;
                     return adapter.Name;
-                } catch (Exception ex) when (IsDriverFailure(ex.HResult)) {
+                } catch (Exception ex) when (LunarGpuErrors.IsDriverFailure(ex.HResult)) {
                     deviceFailure = ex.HResult;
                 } finally {
                     Release(residency);
@@ -106,7 +106,7 @@ internal static unsafe class LunarD3D11 {
         const uint options2 = 14;  // D3D11_FEATURE_D3D11_OPTIONS2
         int hr = ((delegate* unmanaged[Stdcall]<nint, uint, DeviceOptions2*, uint, int>)Slot(device, 33))(
             device, options2, &options, (uint)sizeof(DeviceOptions2));
-        if (IsDriverFailure(hr)) Check(hr);
+        if (LunarGpuErrors.IsDriverFailure(hr)) Check(hr);
         return hr >= 0 && options.Uma == 0;
     }
 
@@ -114,12 +114,10 @@ internal static unsafe class LunarD3D11 {
         VideoMemory info = default;
         // IDXGIAdapter3, node zero and the local (dedicated) memory segment.
         int hr = ((delegate* unmanaged[Stdcall]<nint, uint, uint, VideoMemory*, int>)Slot(adapter, 14))(adapter, 0, 0, &info);
-        if (IsDriverFailure(hr)) Check(hr);
+        if (LunarGpuErrors.IsDriverFailure(hr)) Check(hr);
         memory = info;
         return hr >= 0;
     }
-
-    internal static bool IsDriverFailure(int hr) => (uint)hr is 0x887a0005 or 0x887a0006 or 0x887a0007 or 0x887a0020;
 
     internal static nint Texture(nint device, int width, int height, uint format,
         uint bind, uint usage = 0, uint cpu = 0, int slices = 1, void* data = null, int pitch = 0) {

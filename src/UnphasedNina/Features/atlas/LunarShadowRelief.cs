@@ -118,7 +118,7 @@ namespace Zakfo.Unphased.Features.atlas {
             bool includeSlope = true, bool grazingSunlight = false, ReliefKernel relief = ReliefKernel.Legacy,
             bool dephaseRelief = false, int smoothShadows = 0, MarchSettings march = null, MarchCounters counters = null,
             bool daySideDetail = false, bool includeTerrain = true, GlobeShadowMask previewMask = null, double recipeZoom = 1,
-            byte[] suppliedAlpha = null, int[] repair = null) {
+            byte[] suppliedAlpha = null, int[] repair = null, bool parallelOverview = false) {
             token.ThrowIfCancellationRequested();
             bool sphericalTerrain = LunarLayerRecipe.Active?.UsesSphericalTerrain == true;
             if (sphericalTerrain) {
@@ -158,7 +158,16 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (suppliedAlpha.Length != width * height || repair == null || !refineEdges)
                     throw new ArgumentException("Invalid hybrid shadow plane.");
                 for (int i = 0; i < suppliedAlpha.Length; i++) pixels[4 * i + 3] = suppliedAlpha[i];
-                foreach (int i in repair) {
+                // Only the immutable overview sampler may share a correction pass across workers.
+                if (parallelOverview && repair.Length >= 128 && counters == null && !grid.OverviewSamples.IsEmpty) {
+                    var options = new ParallelOptions { CancellationToken = token, MaxDegreeOfParallelism = 8 };
+                    Parallel.For(0, repair.Length, options, index => Repair(repair[index]));
+                } else {
+                    foreach (int index in repair) Repair(index);
+                }
+                return Finish();
+
+                void Repair(int i) {
                     token.ThrowIfCancellationRequested();
                     int x = i % width, y = i / width;
                     byte a = Centre(x, y);
@@ -167,7 +176,6 @@ namespace Zakfo.Unphased.Features.atlas {
                          Math.Abs(a - Centre(x, y - 1)) >= LunarTerrainPolicy.EdgeContrast || Math.Abs(a - Centre(x, y + 1)) >= LunarTerrainPolicy.EdgeContrast);
                     pixels[4 * i + 3] = edge ? Supersample(x, y) : a;
                 }
-                return Finish();
             }
             for (int y = 0; y < height; y++) {
                 token.ThrowIfCancellationRequested();
@@ -274,7 +282,7 @@ namespace Zakfo.Unphased.Features.atlas {
             float longitude = MathF.Atan2(normal.Y, normal.X);
             float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
             float u = .5f + longitude / MathF.Tau, v = .5f - latitude / MathF.PI;
-            float occlusion = CastOcclusion(grid, normal, sun, incidence, grid.SampleKm(u, v, relief), step, relief,
+            float occlusion = CastOcclusion(grid, normal, sun, incidence, grid.RaySampleKm(longitude, latitude, relief), step, relief,
                 refineHorizon, nearField: nearField, dephase: dephase, nearFloorPixel: nearFloorPixel,
                 nearReachKm: nearReachKm, counters: counters);
             // Photo lights its slopes directly, so its shared mask only adds cast shadows.
@@ -290,13 +298,13 @@ namespace Zakfo.Unphased.Features.atlas {
             float longitude = MathF.Atan2(normal.Y, normal.X);
             float latitude = MathF.Asin(Math.Clamp(normal.Z, -1, 1));
             float u = .5f + longitude / MathF.Tau, v = .5f - latitude / MathF.PI;
-            float localKm = grid.SampleKm(u, v, relief);
+            double localKm = grid.RaySampleKm(longitude, latitude, relief);
             float tanElevation = incidence / MathF.Sqrt(1 - incidence * incidence);
             float upperTan = tanElevation + SolarRadiusTangent;
             if (physicalTwilight) upperTan /= 1 - tanElevation * SolarRadiusTangent;
             // Elevations are stored above the datum. If the upper edge of the Sun's ray
             // intersects that solid sphere, all of the solar disc is hidden.
-            if (upperTan < 0 && ElevationDatumKm + localKm < ElevationDatumKm * MathF.Sqrt(1 + upperTan * upperTan))
+            if (upperTan < 0 && ElevationDatumKm + (float)localKm < ElevationDatumKm * MathF.Sqrt(1 + upperTan * upperTan))
                 return 1;
             float localIncidence = TerrainIncidence(grid, normal, sun, longitude, latitude, u, v, relief);
             if (incidence <= 0 && localIncidence <= 0) return 1;
@@ -419,11 +427,11 @@ namespace Zakfo.Unphased.Features.atlas {
         // Internal so a test can march one ray against one ridge and see what a stride change is worth;
         // everything above it is the mask that gets drawn.
         internal static float CastOcclusion(LunarElevation.HeightGrid grid, Vector3 normal, Vector3 sun,
-            float incidence, float localKm, float step, ReliefKernel relief, bool refineHorizon,
+            float incidence, double localKm, float step, ReliefKernel relief, bool refineHorizon,
             bool signedHorizon = false, bool nearField = false, bool dephase = false, float nearFloorPixel = 0,
             float nearReachKm = NearFieldArcKm, MarchCounters counters = null) {
             if (counters != null) counters.Rays++;
-            float heightRoom = (grid.HighestKm - localKm) / ElevationDatumKm;
+            float heightRoom = (grid.HighestKm - (float)localKm) / ElevationDatumKm;
             float cosine = MathF.Sqrt(Math.Max(0, 1 - incidence * incidence));
             if (cosine < 1e-6f) return 0;
             float tanElevation = incidence / cosine;
@@ -483,13 +491,12 @@ namespace Zakfo.Unphased.Features.atlas {
                 if (counters != null) counters.Probes++;
                 var (sin, cos) = MathF.SinCos(arc);
                 var sample = normal * cos + sunward * sin;
-                float u = .5f + MathF.Atan2(sample.Y, sample.X) / MathF.Tau;
-                float v = .5f - MathF.Asin(Math.Clamp(sample.Z, -1, 1)) / MathF.PI;
-                float sampleKm = grid.SampleKm(u, v, relief);
-                float radius = ElevationDatumKm + sampleKm;
+                double sampleKm = grid.RaySampleKm(MathF.Atan2(sample.Y, sample.X),
+                    MathF.Asin(Math.Clamp(sample.Z, -1, 1)), relief);
+                float radius = ElevationDatumKm + (float)sampleKm;
                 float horizontal = radius * sin;
                 float sinHalfArc = MathF.Sin(arc * .5f);
-                float margin = sampleKm - localKm - 2 * radius * sinHalfArc * sinHalfArc - horizontal * tanElevation;
+                float margin = (float)(sampleKm - localKm) - 2 * radius * sinHalfArc * sinHalfArc - horizontal * tanElevation;
                 return margin / (horizontal * SolarRadiusTangent);
             }
         }

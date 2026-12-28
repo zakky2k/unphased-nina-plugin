@@ -501,6 +501,10 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             WithSettingsFile("{}", _ => {
                 using (var settings = new PluginSettings(profiles)) {
                     settings.Initialize();
+                    LunarGpuPhoto.ReportDriverFailure(new InvalidOperationException("Temporary dispatch failure"));
+                    LunarGpuRelief.ReportDriverFailure(new InvalidOperationException("Temporary dispatch failure"));
+                    Assert.That(settings.AtlasGpuPhoto, Is.True);
+                    Assert.That(settings.AtlasGpuRelief, Is.True);
                     LunarGpuPhoto.ReportDriverFailure(new OutOfMemoryException());
                     Assert.That(settings.AtlasGpuPhoto, Is.True);
                     LunarGpuPhoto.ReportDriverFailure(new COMException("Device removed", unchecked((int)0x887a0005)));

@@ -35,8 +35,8 @@
     <EmbeddedResource Include="Features/atlas/LunarWacRecipes.json" LogicalName="LunarAtlas.WacRecipes.json" />
     <EmbeddedResource Include="Features/atlas/CacheSources.json" LogicalName="Atlas.CacheSources.json" />
     <EmbeddedResource Include="Features/atlas/LunarCatalogues.json" LogicalName="LunarAtlas.Catalogues.json" />
-    <EmbeddedResource Include="Features/atlas/LunarGpuShadow.hlsl" LogicalName="LunarAtlas.GpuShadow.hlsl" />
-    <EmbeddedResource Include="Features/atlas/LunarGpuPhoto.hlsl" LogicalName="LunarAtlas.GpuPhoto.hlsl" />
+    <EmbeddedResource Condition="'$(VulkanTerrainRoot)' == ''" Include="Features/atlas/LunarGpuShadow.hlsl" LogicalName="LunarAtlas.GpuShadow.hlsl" />
+    <EmbeddedResource Condition="'$(VulkanTerrainRoot)' == ''" Include="Features/atlas/LunarGpuPhoto.hlsl" LogicalName="LunarAtlas.GpuPhoto.hlsl" />
   </ItemGroup>
   <Target Name="BuildSharedMaps" BeforeTargets="PrepareForBuild" Inputs="@(MapInput)"
           Outputs="$(IntermediateOutputPath)shared-maps/models.bin;$(IntermediateOutputPath)shared-maps/catalogue.json">
@@ -47,4 +47,7 @@
   <PropertyGroup Condition="'$(VulkanTerrainRoot)' != ''">
     <DefineConstants>$(DefineConstants);VULKAN_TERRAIN</DefineConstants>
   </PropertyGroup>
+  <ItemGroup Condition="'$(VulkanTerrainRoot)' != ''">
+    <Compile Remove="Features/atlas/LunarD3D11.cs" />
+  </ItemGroup>
 </Project>

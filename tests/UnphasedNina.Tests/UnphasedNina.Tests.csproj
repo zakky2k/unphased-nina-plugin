@@ -24,4 +24,7 @@
     <Content Include="../../assets/lunar-elevation-1024.zlib" Link="Fixtures/lunar-elevation-1024.zlib" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="../../build/Nina.targets" />
+  <PropertyGroup Condition="'$(VulkanTerrainRoot)' != ''">
+    <DefineConstants>$(DefineConstants);VULKAN_TERRAIN</DefineConstants>
+  </PropertyGroup>
 </Project>

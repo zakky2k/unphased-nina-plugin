@@ -62,18 +62,34 @@ kernels ship embedded (`LunarGpuShadow.hlsl`, `LunarGpuPhoto.hlsl`).
 
 ### Isolated terrain qualification
 
-Setting `VulkanTerrainRoot` selects Core Vulkan for planetary shadow sessions
-and lunar shadow and slope dispatch in the Windows plugin and its standalone
-Viewer entry point. The Viewer reports `terrainAdapter` separately because
-photo rendering can use another adapter. Photo acceleration still uses DX11.
-Default builds retain the existing DX11 terrain path.
+Setting `VulkanTerrainRoot` selects Core Vulkan for Windows planetary
+shadows, lunar shadows, slope lighting and lunar photographs in the plugin
+and standalone Viewer. The plugin maintains tile residency and history.
+Core discovers visible tiles and samples and blends the uploaded imagery.
+The Viewer reports photo and terrain adapters separately, with independent
+CPU fallback. Stage the matching ABI 4 bridge, runtime and notices together.
+These builds exclude the lunar D3D11 binding and HLSL resources. Default
+builds retain DX11. The candidate packaging check compares the staged file
+list and archive hashes with the stage and native build inputs. Distribution
+still requires the release verifier and a pinned Core package.
 
 For float lunar overviews without caps the candidate re-evaluates alpha
-127 and 128 with the CPU sampler. The existing correction budget limits this
-work to 1% of the frame and 4,096 pixels. Larger repairs return the frame to
-CPU without retiring the session. Packed terrain has no such correction.
+127 and 128 with the CPU sampler. Legacy overview rays preserve sub-cell
+offsets through bilinear interpolation and height differencing. The existing
+correction budget limits this work to 1% of the frame and 4,096 pixels.
+Larger repairs return the frame to
+CPU without retiring the session. Repairs of at least 128 pixels use
+up to eight CPU workers. Packed terrain has no such correction. Core can
+losslessly compress oversized packed grids with complete 8 × 8 blocks.
+The plugin reads one row of archive tiles at a time into a reusable buffer
+when Core requests compressed heights. Every tile is still checked for the
+expected size and complete payload. The Viewer reports uploaded terrain
+bytes after compression, independently of process working memory.
 A failed Vulkan dispatch retires the device and permits retry after five
-seconds. The explicit TerrainBindingTests require a disposable Kaguya cache
+seconds. Transient adapter unavailability allows retry after 30 seconds.
+Only explicit Windows device or driver failure codes disable the affected
+saved acceleration option in the plugin.
+The explicit TerrainBindingTests require a disposable Kaguya cache
 at `UNPHASED_KAGUYA_TEST_CACHE` with the four TC Ortho products meeting at
 0° N, 3° E. Set `UNPHASED_EXPECT_TERRAIN` to the expected adapter substring.
 

@@ -158,7 +158,7 @@ internal static class LunarGpuRelief {
     }
 
     internal static void ReportDriverFailure(Exception error) {
-        if (LunarD3D11.IsDriverFailure(error.HResult)) DriverFailed?.Invoke();
+        if (LunarGpuErrors.IsDriverFailure(error.HResult)) DriverFailed?.Invoke();
     }
 
     private static LoadResult Prepare(InputSet set, CancellationToken token) {
@@ -176,6 +176,10 @@ internal static class LunarGpuRelief {
             return default;
         } catch (NotSupportedException ex) {
             LunarRasterDiagnostics.Info("Unphased using CPU lunar relief. " + ex.Message);
+#if VULKAN_TERRAIN
+            if (ex is VulkanTerrain.AdapterUnavailableException)
+                return new(null, Environment.TickCount64 + 30000, "adapter-unavailable");
+#endif
             return new(null, FailureReason: "adapter-unavailable");
         } catch (Exception ex) when (CanFallback(ex)) {
             LunarRasterDiagnostics.Error("Unphased could not prepare GPU lunar shadows. Using CPU.", ex);
@@ -235,6 +239,9 @@ internal sealed class LunarGpuReliefSession : IDisposable {
                 peak = Math.Max(peak, Upload(1, northPath, north, token));
                 peak = Math.Max(peak, Upload(2, southPath, south, token));
             }
+#if VULKAN_TERRAIN
+            TerrainBytes = device.ResidentLunarBytes;
+#endif
             twilight = LunarShadowRelief.TwilightIncidence(peak);
         } catch {
             device.Dispose();
@@ -256,7 +263,7 @@ internal sealed class LunarGpuReliefSession : IDisposable {
             }
             return LunarShadowRelief.Render(frame, bounds, width, height, token, refineEdges: true,
                 grid: referenceGrid, includeSlope: false, grazingSunlight: true, daySideDetail: true,
-                suppliedAlpha: alpha, repair: repair.ToArray());
+                suppliedAlpha: alpha, repair: repair.ToArray(), parallelOverview: true);
         }
 #endif
         var pixels = RenderRaster(frame, bounds, width, height, slopes: false);
@@ -286,16 +293,15 @@ internal sealed class LunarGpuReliefSession : IDisposable {
     private float Upload(int index, string path, LunarAtlasAssets.NasaAsset asset, CancellationToken token) {
         token.ThrowIfCancellationRequested();
         const int side = 512;
-        var result = new byte[checked(asset.Width * asset.Height * 2)];
         var tile = new byte[side * side * 2];
         using var zip = LunarPhotoArchive.Open(path, asset.ConvertedBytes * 2,
             ((asset.Width + side - 1) / side) * ((asset.Height + side - 1) / side) + 2);
         byte[] maximum = LunarPhotoArchive.ReadEntry(zip, "maximum", sizeof(int));
         if (maximum.Length != sizeof(int) || BitConverter.ToUInt32(maximum) > ushort.MaxValue)
             throw new InvalidDataException("Unexpected elevation maximum.");
-        for (int y = 0; y < asset.Height; y += side) {
+        void ReadRows(int y, Memory<byte> band) {
             token.ThrowIfCancellationRequested();
-            int rows = Math.Min(side, asset.Height - y);
+            int rows = band.Length / (asset.Width * 2);
             for (int x = 0; x < asset.Width; x += side) {
                 int bytes = Math.Min(side, asset.Width - x) * 2;
                 var match = zip.GetEntry(FormattableString.Invariant($"{x / side}-{y / side}"))
@@ -305,10 +311,25 @@ internal sealed class LunarGpuReliefSession : IDisposable {
                 input.ReadExactly(tile.AsSpan(0, rows * bytes));
                 if (input.ReadByte() != -1) throw new InvalidDataException("Unexpected elevation payload.");
                 for (int row = 0; row < rows; row++)
-                    tile.AsSpan(row * bytes, bytes).CopyTo(result.AsSpan(((y + row) * asset.Width + x) * 2, bytes));
+                    tile.AsSpan(row * bytes, bytes).CopyTo(band.Span.Slice((row * asset.Width + x) * 2, bytes));
             }
         }
+#if VULKAN_TERRAIN
+        if (device.UsesCompressedHeights) {
+            device.UploadCompressedRows(index, asset.Width, asset.Height, ReadRows, token);
+            return BitConverter.ToUInt32(maximum) * .0005f;
+        }
+#endif
+        var result = new byte[checked(asset.Width * asset.Height * 2)];
+        for (int y = 0; y < asset.Height; y += side) {
+            int rows = Math.Min(side, asset.Height - y);
+            ReadRows(y, result.AsMemory(y * asset.Width * 2, rows * asset.Width * 2));
+        }
+#if VULKAN_TERRAIN
+        device.Upload(index, result, asset.Width, asset.Height, token);
+#else
         device.Upload(index, result, asset.Width, asset.Height);
+#endif
         return BitConverter.ToUInt32(maximum) * .0005f;
     }
 

@@ -8,6 +8,7 @@ param(
     [string]$AtlasCacheSetPath,
     [string]$SourceSnapshotUrl,
     [string]$MarsCacheZipPath,
+    [string]$VulkanTerrainRoot,
     [ValidateSet('Release','Beta')][string]$Channel = 'Release'
 )
 $ErrorActionPreference = 'Stop'
@@ -18,6 +19,7 @@ if ($AtlasCacheSetPath -or $MarsCacheZipPath) {
 }
 . "$CoreSourceRoot/build/Orrery-Package.ps1"
 $Stage = (Resolve-Path -LiteralPath $Stage).Path
+if ($VulkanTerrainRoot) { $VulkanTerrainRoot = (Resolve-Path -LiteralPath $VulkanTerrainRoot).Path }
 if ($AtlasCacheSetPath) { $AtlasCacheSetPath = (Resolve-Path -LiteralPath $AtlasCacheSetPath).Path }
 if ($MarsCacheZipPath) { $MarsCacheZipPath = (Resolve-Path -LiteralPath $MarsCacheZipPath).Path }
 $assembly = Join-Path $Stage $AssemblyName
@@ -47,6 +49,17 @@ try {
         Where-Object { $_ -match '^(orrery/|renderer/)|WebView2|^WinRT\.Runtime\.dll$|^Microsoft\.Windows\.SDK\.NET\.dll$' })
     if (Compare-Object -ReferenceObject $OrreryPackageFiles -DifferenceObject $renderer -CaseSensitive) {
         throw 'Missing or unexpected native Orrery files. Restage the plugin before packaging.'
+    }
+    if ($VulkanTerrainRoot) {
+        # The isolated renderer uses project references. This check is additional
+        # to the release verifier, which still requires the pinned Core package.
+        $terrain = @('UnphasedTerrain.dll', 'wgpu_native-release.dll', 'Terrain-NOTICES.txt')
+        $expected = @($AssemblyName, "$name.pdb", 'UnphasedCore.dll', 'astronomy.dll',
+            'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt') + $OrreryPackageFiles + $terrain
+        $actual = @($files | ForEach-Object { [IO.Path]::GetRelativePath($Stage, $_.FullName).Replace('\', '/') })
+        if ($actual.Count -ne $expected.Count -or (Compare-Object $expected $actual -CaseSensitive)) {
+            throw 'Unexpected files in the Vulkan plugin stage.'
+        }
     }
     $stream = [IO.File]::Create($zip)
     $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
@@ -86,10 +99,34 @@ try {
         if ($AtlasCacheSetPath) { Add-AtlasPackageCache -Archive $archive -CacheSet $AtlasCacheSetPath }
         if ($MarsCacheZipPath) { Add-MarsPackageCache -Archive $archive -CacheZip $MarsCacheZipPath }
     } finally { $archive.Dispose() }
-    if ($AtlasCacheSetPath -or $MarsCacheZipPath) {
+    if ($VulkanTerrainRoot -or $AtlasCacheSetPath -or $MarsCacheZipPath) {
         $archive = [IO.Compression.ZipFile]::OpenRead($zip)
         try {
-            Test-AtlasPackageCache $archive
+            if ($VulkanTerrainRoot) {
+                $names = @($archive.Entries.FullName | Where-Object {
+                    !($AtlasCacheSetPath -and $_.StartsWith('atlas-cache/', [StringComparison]::Ordinal)) -and
+                    !($MarsCacheZipPath -and $_.StartsWith('mars-atlas/', [StringComparison]::Ordinal))
+                })
+                $inventory = if ($SourceSnapshotUrl) { $expected + 'SOURCE.txt' } else { $expected }
+                if ($names.Count -ne $inventory.Count -or (Compare-Object $inventory $names -CaseSensitive)) {
+                    throw 'Unexpected files in the Vulkan plugin archive.'
+                }
+                foreach ($entry in $expected) {
+                    $inputRoot = if ($entry -cin $terrain) { $VulkanTerrainRoot } else { $Stage }
+                    $original = Get-Item -LiteralPath (Join-Path $inputRoot $entry)
+                    $item = $archive.GetEntry($entry)
+                    if (!$item -or !$original.Length -or $item.Length -ne $original.Length) {
+                        throw "Missing or mismatched plugin file: $entry"
+                    }
+                    $stream = $item.Open()
+                    try { $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+                    finally { $stream.Dispose() }
+                    if ($hash -ne (Get-FileHash -LiteralPath $original.FullName -Algorithm SHA256).Hash) {
+                        throw "Plugin archive hash differs from input: $entry"
+                    }
+                }
+            }
+            if ($AtlasCacheSetPath -or $MarsCacheZipPath) { Test-AtlasPackageCache $archive }
             if ($MarsCacheZipPath) { Get-VerifiedMarsCacheEntries $archive | Out-Null }
         } finally { $archive.Dispose() }
     }

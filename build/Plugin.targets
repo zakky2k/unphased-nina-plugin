@@ -25,6 +25,11 @@
     <!-- astronomy.dll is redistributed, so the archive has to carry whose licence it is under. -->
     <PluginPackageFile Include="$(PluginRoot)/THIRD-PARTY-NOTICES.txt" Destination="THIRD-PARTY-NOTICES.txt" />
   </ItemGroup>
+  <ItemGroup Condition="'$(VulkanTerrainRoot)' != ''">
+    <PluginPackageFile Include="$(TargetDir)UnphasedTerrain.dll" Destination="UnphasedTerrain.dll" />
+    <PluginPackageFile Include="$(TargetDir)wgpu_native-release.dll" Destination="wgpu_native-release.dll" />
+    <PluginPackageFile Include="$(TargetDir)Terrain-NOTICES.txt" Destination="Terrain-NOTICES.txt" />
+  </ItemGroup>
   <Target Name="StagePlugin" DependsOnTargets="Build">
     <Error Condition="'$(NinaValidationDirectory)' != ''" Text="Nightly validation builds are for testing only. Omit NinaValidationDirectory to stage the standard plugin." />
     <MakeDir Directories="$(PluginArtifactDirectory)" />
@@ -40,6 +45,6 @@
     <Error Condition="'$(Configuration)' != 'Release'" Text="PackagePlugin requires Configuration=Release." />
   </Target>
   <Target Name="PackagePlugin" DependsOnTargets="RequireReleaseConfiguration;StagePlugin">
-    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)Package-Plugin.ps1&quot; -CoreSourceRoot &quot;$(UnphasedCoreCheckoutRoot)&quot; -Stage &quot;$(PluginStageDirectory)&quot; -AssemblyName &quot;$(TargetFileName)&quot; -OutputDirectory &quot;$(PluginArtifactDirectory)/release&quot; -InstallerUrl &quot;$(PluginInstallerUrl)&quot; -Channel &quot;$(PluginChannel)&quot; -AtlasCacheSetPath &quot;$(AtlasCacheSetPath)&quot; -SourceSnapshotUrl &quot;$(PluginSourceSnapshotUrl)&quot; -MarsCacheZipPath &quot;$(MarsCacheZipPath)&quot;" />
+    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)Package-Plugin.ps1&quot; -CoreSourceRoot &quot;$(UnphasedCoreCheckoutRoot)&quot; -Stage &quot;$(PluginStageDirectory)&quot; -AssemblyName &quot;$(TargetFileName)&quot; -OutputDirectory &quot;$(PluginArtifactDirectory)/release&quot; -InstallerUrl &quot;$(PluginInstallerUrl)&quot; -Channel &quot;$(PluginChannel)&quot; -AtlasCacheSetPath &quot;$(AtlasCacheSetPath)&quot; -SourceSnapshotUrl &quot;$(PluginSourceSnapshotUrl)&quot; -MarsCacheZipPath &quot;$(MarsCacheZipPath)&quot; -VulkanTerrainRoot &quot;$(VulkanTerrainRoot)&quot;" />
   </Target>
 </Project>

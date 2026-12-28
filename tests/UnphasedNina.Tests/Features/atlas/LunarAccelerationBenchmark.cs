@@ -86,6 +86,12 @@ public sealed class LunarAccelerationBenchmark : LunarBenchmarkFixture {
             (null, "Automatic"), (0x10de, "NVIDIA"), (0x1002, "AMD"), (0x8086, "Intel")
         }) {
             try {
+#if VULKAN_TERRAIN
+                using var session = new VulkanTerrain.PhotoSession(vendor);
+                var memory = session.Memory();
+                Assert.That(memory.Budget, Is.Positive);
+                TestContext.Progress.WriteLine($"{label}: {session.Adapter}, {memory.Budget} bytes budget.");
+#else
                 string adapter = LunarD3D11.CreateDevice(out nint device, out nint context, out nint budget,
                     out ulong dedicated, vendor);
                 try {
@@ -97,12 +103,17 @@ public sealed class LunarAccelerationBenchmark : LunarBenchmarkFixture {
                     LunarD3D11.Release(device);
                     LunarD3D11.Release(budget);
                 }
+#endif
             } catch (NotSupportedException) when (vendor.HasValue) {
                 TestContext.Progress.WriteLine($"{label}: no eligible dedicated device, CPU fallback.");
             }
         }
+#if VULKAN_TERRAIN
+        Assert.Throws<NotSupportedException>(() => new VulkanTerrain.PhotoSession(uint.MaxValue).Dispose());
+#else
         Assert.That(() => LunarD3D11.CreateDevice(out _, out _, out _, out _, vendor: uint.MaxValue),
             Throws.TypeOf<NotSupportedException>());
+#endif
     }
 
     [TestCase(0x10deU, Explicit = true)]
@@ -121,10 +132,15 @@ public sealed class LunarAccelerationBenchmark : LunarBenchmarkFixture {
     }
 
     private static void RenderPhotoShaderOnSelectedHardware(uint vendor, bool requireDedicated) {
-        using var shader = new StreamReader(typeof(LunarGpuPhoto).Assembly.GetManifestResourceStream("LunarAtlas.GpuPhoto.hlsl"));
+
         LunarGpuPhotoDevice device;
         try {
+#if VULKAN_TERRAIN
+            device = new(vendor: vendor);
+#else
+            using var shader = new StreamReader(typeof(LunarGpuPhoto).Assembly.GetManifestResourceStream("LunarAtlas.GpuPhoto.hlsl"));
             device = new(shader.ReadToEnd(), vendor, requireDedicated: requireDedicated);
+#endif
         } catch (NotSupportedException ex) {
             Assert.Ignore(ex.Message);
             return;

@@ -37,11 +37,16 @@ public abstract class LunarBenchmarkFixture {
         // Standalone runs can include machines that use the CPU fallback in Atlas.
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("UNPHASED_LUNAR_PERF_METRICS"))) return;
         try {
+#if VULKAN_TERRAIN
+            using var session = new Zakfo.Unphased.Core.VulkanTerrain.PhotoSession();
+            TestContext.Progress.WriteLine($"Atlas adapter {session.Adapter}.");
+#else
             string adapter = LunarD3D11.CreateDevice(out nint device, out nint context, out nint budget, out _);
             LunarD3D11.Release(context);
             LunarD3D11.Release(device);
             LunarD3D11.Release(budget);
             TestContext.Progress.WriteLine($"Atlas Direct3D adapter {adapter}.");
+#endif
         } catch (NotSupportedException ex) {
             Assert.Ignore(ex.Message);
         }
