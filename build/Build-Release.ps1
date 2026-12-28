@@ -34,7 +34,7 @@ function Assert-SourceBytes([string]$Checkout, [string]$Project) {
     }
 }
 
-function Assert-PluginSourceLink([string]$Installer, [string]$Assembly, [string]$Revision) {
+function Assert-PluginSourceLink([string]$Installer, [string]$Assembly, [string]$Revision, [string]$CoreRevision) {
     $zip = [IO.Compression.ZipFile]::OpenRead($Installer)
     try {
         $buffer = [IO.MemoryStream]::new()
@@ -52,8 +52,10 @@ function Assert-PluginSourceLink([string]$Installer, [string]$Assembly, [string]
                 }
             })
             $expected = "https://raw.githubusercontent.com/zakky2k/unphased-nina-plugin/$Revision/*"
-            if ($links.Count -ne 1 -or $links[0].documents.Count -ne 1 -or $links[0].documents['/_/*'] -cne $expected) {
-                throw 'Packaged symbols must link to the exact plugin source commit. Check the Git origin.'
+            $shared = "https://raw.githubusercontent.com/zakky2k/unphased-core/$CoreRevision/*"
+            if ($links.Count -ne 1 -or $links[0].documents.Count -ne 2 -or
+                $links[0].documents['/_/*'] -cne $expected -or $links[0].documents['/_1/*'] -cne $shared) {
+                throw 'Packaged symbols must link to the exact plugin and shared Core commits. Check the Git origin.'
             }
         } finally { $provider.Dispose() }
     } finally { $zip.Dispose() }
@@ -73,6 +75,8 @@ foreach ($override in $env:UnphasedCoreCheckoutRoot, $env:UnphasedCoreFeedSource
     }
 }
 Assert-SourceBytes $core 'src/UnphasedCore'
+Assert-SourceBytes $core 'src/AtlasShared'
+$coreRevision = ([xml](Get-Content "$root/UnphasedCore.pin" -Raw)).Project.PropertyGroup.UnphasedCoreCommit
 $localTag = git -C $root tag --list $Tag
 if ($LASTEXITCODE) { throw 'Could not check the local release tag.' }
 if ($localTag) {
@@ -110,7 +114,7 @@ $output = Join-Path $root 'artifacts/release'
 [IO.File]::WriteAllText((Join-Path $output $notesName), (Get-ReleaseNotes $settings))
 Export-ReleaseSource -Root $root -Commit $sourceCommit -Prefix $sourceName -OutputPath (Join-Path $output "$sourceName.zip")
 & "$PSScriptRoot/Verify-ReleaseArtifacts.ps1" -Directory $output -Tag $Tag -Repository $Repository -AssemblyName $assemblyName -SourceCommit $sourceCommit -Channel $Channel -DownloadBase $DownloadBase
-Assert-PluginSourceLink (Join-Path $output "$basename.zip") $assemblyName $sourceCommit
+Assert-PluginSourceLink (Join-Path $output "$basename.zip") $assemblyName $sourceCommit $coreRevision
 Write-Host "Validated release $Tag ($Channel). Assets: $output"
 
 } finally { $env:UnphasedCoreMode = $previousMode }

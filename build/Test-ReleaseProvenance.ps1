@@ -85,24 +85,35 @@ function Test-Symbols($Dll, $Pdb, $Root, $Repo, $Commit) {
                 }
             })
             $url = "https://raw.githubusercontent.com/zakky2k/$Repo/$Commit/*"
-            if ($links.Count -ne 1 -or $links[0].documents.Count -ne 1 -or $links[0].documents['/_/*'] -cne $url) {
+            $hasShared = $Repo -ceq 'unphased-nina-plugin'
+            $sharedUrl = "https://raw.githubusercontent.com/zakky2k/unphased-core/$($pin.UnphasedCoreCommit)/*"
+            if ($links.Count -ne 1 -or $links[0].documents.Count -ne (1 + [int]$hasShared) -or
+                $links[0].documents['/_/*'] -cne $url -or
+                ($hasShared -and $links[0].documents['/_1/*'] -cne $sharedUrl)) {
                 throw "Unexpected SourceLink mapping for $Dll."
             }
-            $count = 0
+            $count = $sharedCount = 0
             foreach ($handle in $reader.Documents) {
                 $doc = $reader.GetDocument($handle)
                 $path = $reader.GetString($doc.Name)
-                if (!$path.StartsWith('/_/') -or $path -match '[:\\]|/\.\./') { throw "Nonportable document in $Dll." }
-                if ($path -match '/obj/') { continue }
+                $shared = $hasShared -and $path.StartsWith('/_1/src/AtlasShared/', [StringComparison]::Ordinal)
+                if ((!$shared -and !$path.StartsWith('/_/')) -or $path -match '[:\\]|/\.\./') { throw "Nonportable document in $Dll." }
+                if (!$shared -and $path -match '/obj/') { continue }
+                if ($shared) {
+                    $document = Join-Path $core $path.Substring(4)
+                    $sharedCount++
+                } else {
+                    $document = Join-Path $Root $path.Substring(3)
+                }
                 $hash = [Convert]::ToHexString($reader.GetBlobBytes($doc.Hash))
-                if ((Get-FileHash -LiteralPath (Join-Path $Root $path.Substring(3))).Hash -ne $hash) {
+                if ((Get-FileHash -LiteralPath $document).Hash -ne $hash) {
                     throw "Source checksum mismatch for $path."
                 }
                 $count++
             }
-            if (!$count) { throw "No authored documents for $Dll." }
+            if ($count -eq $sharedCount -or ($hasShared -and !$sharedCount)) { throw "Missing authored documents for $Dll." }
             [ordered]@{ Assembly = (Split-Path $Dll -Leaf); PdbSHA256 = (Get-FileHash $Pdb).Hash
-                SourceLink = $url; VerifiedDocuments = $count }
+                SourceLink = $url; VerifiedDocuments = $count; SharedCoreDocuments = $sharedCount }
         } finally { $provider.Dispose() }
     } finally { $assembly.Dispose() }
 }

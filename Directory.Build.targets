@@ -9,6 +9,11 @@
           Condition="'$(DeterministicSourcePaths)' == 'true'">
     <ItemGroup>
       <SourceRoot Include="$(MSBuildThisFileDirectory)" Exclude="@(SourceRoot)" />
+      <!-- The dock compiles the pinned shared Atlas sources into the plugin.
+           Give the sibling checkout its own portable root and immutable URL. -->
+      <SourceRoot Condition="'$(MSBuildProjectName)' == 'UnphasedNina' and '$(UnphasedCoreCommit)' != ''"
+                  Include="$([MSBuild]::NormalizeDirectory('$(UnphasedCoreCheckoutRoot)'))"
+                  SourceLinkUrl="https://raw.githubusercontent.com/zakky2k/unphased-core/$(UnphasedCoreCommit)/*" />
     </ItemGroup>
   </Target>
 </Project>
