@@ -114,9 +114,11 @@ from a disposable copy. Restore the entire previous package on rollback.
 
 Use Windows x64, PowerShell 7.3 or newer, Git, the [required .NET SDK and
 runtime](../README.md#build-from-source) and Python 3 with pip. Core obtains
-and checks the pinned Zig and wgpu wheels. For offline native inputs, set
-`ATLAS_ORRERY_WHEELS` to the directory containing the exact wheels listed
-in Core's `build/Restore-VulkanInputs.ps1`.
+and checks the pinned native inputs. For an offline build, point
+`ATLAS_ORRERY_WHEELS` to a directory containing the Zig and wgpu wheels,
+`Vulkan-Headers-1.3.296.zip` and the Vulkan-only `wgpu_native-release.dll`.
+All four SHA-256 digests must match the pinned Core checkout. See
+`build/Restore-VulkanInputs.ps1` and `build/Restore-VulkanRuntime.ps1` in Core.
 
 Start in an empty directory with a fresh shell and fresh sibling clones.
 Use the reviewed main commit. The commands read the version from the
