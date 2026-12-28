@@ -35,8 +35,23 @@ internal static class LunarGpuPhoto {
 
     internal static void InvalidateSourceFiles() => Interlocked.Increment(ref sourceRevision);
 
-    internal static string Adapter => Volatile.Read(ref preparation) is { IsCompletedSuccessfully: true } prepared
-        ? prepared.Result?.Adapter : null;
+    // A replacement session can have exactly the same adapter name as the one that failed.
+    // Keep the last deadline in the cache key even when no request arrived during cooldown.
+    internal readonly record struct Availability(string Adapter, long RetryAfter) {
+        internal static Availability At(string adapter, long deadline, long now) =>
+            new(now >= deadline ? adapter : null, deadline);
+    }
+
+    internal static Availability Readiness {
+        get {
+            long deadline = Volatile.Read(ref retryAfter);
+            var device = Volatile.Read(ref preparation);
+            string adapter = device is { IsCompletedSuccessfully: true } ? device.Result?.Adapter : null;
+            return Availability.At(adapter, deadline, Environment.TickCount64);
+        }
+    }
+
+    internal static string Adapter => Readiness.Adapter;
 
     internal static Task Warm() => Warm(int.MaxValue);
 
@@ -164,16 +179,16 @@ internal static class LunarGpuPhoto {
             }
             LunarRasterDiagnostics.Info("Unphased lunar GPU photos ready on " + device.Adapter);
             return device;
-        } catch (NotSupportedException ex) {
-            if (ex is VulkanTerrain.AdapterUnavailableException) {
+        } catch (Exception ex) when (CanFallback(ex)) {
+            if (ex is VulkanTerrain.AdapterUnavailableException or InvalidOperationException or OutOfMemoryException) {
                 lock (Gate) {
                     if (!token.IsCancellationRequested) retryPreparation = Environment.TickCount64 + 30000;
                 }
             }
-            LunarRasterDiagnostics.Info("Unphased using CPU lunar photos. " + ex.Message);
-            return null;
-        } catch (Exception ex) when (CanFallback(ex)) {
-            LunarRasterDiagnostics.Error("Unphased could not prepare GPU lunar photos. Using CPU.", ex);
+            if (ex is NotSupportedException)
+                LunarRasterDiagnostics.Info("Unphased using CPU lunar photos. " + ex.Message);
+            else
+                LunarRasterDiagnostics.Error("Unphased could not prepare GPU lunar photos. Using CPU.", ex);
             return null;
         }
     }

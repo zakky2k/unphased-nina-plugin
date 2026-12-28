@@ -83,10 +83,16 @@ expected size and complete payload. The Viewer reports uploaded terrain
 bytes after compression, independently of process working memory.
 
 Lunar dispatch failures retire the affected session and allow retry after
-five seconds. Transient adapter unavailability allows retry after 30 seconds.
-CPU fallback and device recovery preserve the saved photo and relief
-preferences. A failed planetary session uses CPU shadows until the
-renderer is recreated.
+five seconds. A photo device in cooldown reports no ready adapter. The
+Viewer keys cached photos by readiness and the last retry deadline, so a
+restored device can render the same view even when its adapter name stays
+the same. A photo rejected for insufficient tile memory can retry once the
+reported budget covers the request. Deliberate CPU frames remain reusable.
+The Viewer drops results from a retired relief session from its reuse cache.
+Transient adapter unavailability or temporary photo setup errors allow
+retry after 30 seconds. CPU fallback and device recovery preserve the saved
+photo and relief preferences. A failed planetary session uses CPU shadows
+until the renderer is recreated.
 
 The explicit TerrainBindingTests require a disposable Kaguya cache
 at `UNPHASED_KAGUYA_TEST_CACHE` with the four TC Ortho products meeting at

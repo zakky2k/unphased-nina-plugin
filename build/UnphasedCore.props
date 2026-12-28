@@ -48,6 +48,13 @@
     <UnphasedCoreCheckoutRoot Condition="'$(UnphasedCoreCheckoutRoot)' == ''">$(UnphasedCoreFeedSourceRoot)</UnphasedCoreCheckoutRoot>
   </PropertyGroup>
 
+  <!-- Managed code, native bridge and generated assets must have the same source identity. -->
+  <Target Name="VerifyReleaseCoreCheckout" BeforeTargets="Restore;PrepareForBuild;BuildVulkanTerrain;Pack"
+          Condition="'$(UnphasedCoreMode)' == 'Release'">
+    <Error Condition="$([MSBuild]::NormalizeDirectory('$(UnphasedCoreCheckoutRoot)')) != $([MSBuild]::NormalizeDirectory('$(UnphasedCoreFeedSourceRoot)'))"
+           Text="Release builds require the same Core checkout for native inputs and the managed package." />
+  </Target>
+
   <!-- Release mode rejects mutable development overrides (owner requirement). -->
   <Target Name="UnphasedCoreRejectMutableOverride" BeforeTargets="Restore;Build;Pack"
           Condition="'$(UnphasedCoreMode)' == 'Release' AND '$(UnphasedCoreSourceRoot)' != ''">

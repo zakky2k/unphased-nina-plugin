@@ -66,7 +66,13 @@ if ($LASTEXITCODE) { throw 'Could not determine the release source commit.' }
 $changes = git -C $root status --porcelain
 if ($LASTEXITCODE -or $changes) { throw 'Build the release from a clean, committed checkout.' }
 Assert-SourceBytes $root 'src/UnphasedNina'
-Assert-SourceBytes (Join-Path $root '../unphased-core') 'src/UnphasedCore'
+$core = (Resolve-Path -LiteralPath (Join-Path $root '../unphased-core')).Path
+foreach ($override in $env:UnphasedCoreCheckoutRoot, $env:UnphasedCoreFeedSourceRoot) {
+    if ($override -and (Resolve-Path -LiteralPath $override).Path -ne $core) {
+        throw 'Release builds require the pinned sibling Core checkout.'
+    }
+}
+Assert-SourceBytes $core 'src/UnphasedCore'
 $localTag = git -C $root tag --list $Tag
 if ($LASTEXITCODE) { throw 'Could not check the local release tag.' }
 if ($localTag) {
