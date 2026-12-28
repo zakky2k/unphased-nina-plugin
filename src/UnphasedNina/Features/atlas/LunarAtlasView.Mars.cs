@@ -164,6 +164,8 @@ public partial class LunarAtlasView {
             if (nextMercury && rasterId != nextRaster) ReleaseMercury();
             rasterId = nextRaster;
             mercury = nextMercury;
+            FeatureSearch.Visibility = mercury ? Visibility.Collapsed : Visibility.Visible;
+            ResetFeatures();
             dock.SelectAtlasBody(mars, mercury, rasterId);
             dock.SetAtlasConsoleTarget("Click atlas to select");
             Toolbar.Visibility = Map.Visibility = VectorFallback.Visibility =
@@ -228,6 +230,7 @@ public partial class LunarAtlasView {
     }
 
     private void LoadMarsControls() {
+        ResetFeatures();
         var cache = marsRenderer.Cache;
         SyncMarsLighting();
         if (marsCacheId != cache?.Id) {
@@ -383,15 +386,8 @@ public partial class LunarAtlasView {
         displayed = null;
         var observed = Observe(marsRenderer == null ? "mars-open" : "mars", true);
         try {
-            if (site == null && !camera.HasValue) {
-                observed?.Action.End("failed", "missing-site");
-                ClearDetail();
-                projection = null;
-                Map.SetFrame(null, false, false);
-                dock.SetAtlasConsole("", "", "", "", "");
-                Status.Text = "Set an observing location in N.I.N.A. for View from Earth, or choose Globe view to explore without a site.";
-                return;
-            }
+            // Open the installed catalogue even without a site. Choosing a search
+            // result can take the user directly into the site-independent globe.
             var renderer = marsRenderer;
             if (renderer == null) {
                 Status.Text = "Opening Mars…";
@@ -403,6 +399,15 @@ public partial class LunarAtlasView {
                     LoadMarsControls();
                     if (pending == job) RequestMars();
                 });
+                return;
+            }
+            if (site == null && !camera.HasValue) {
+                observed?.Action.End("failed", "missing-site");
+                ClearDetail();
+                projection = null;
+                Map.SetFrame(null, false, false);
+                dock.SetAtlasConsole("", "", "", "", "");
+                Status.Text = "Set an observing location in N.I.N.A. for View from Earth, or choose Globe view to explore without a site.";
                 return;
             }
             var display = CaptureDisplay();

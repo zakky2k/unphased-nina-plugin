@@ -108,6 +108,8 @@ namespace Zakfo.Unphased.Features.atlas {
             NameScope.SetNameScope(OptionsGroup, optionsScope);
             optionsScope.RegisterName(nameof(OptionRows), OptionRows);
             optionsScope.RegisterName(nameof(FeatureDetail), FeatureDetail);
+            optionsScope.RegisterName(nameof(FeatureSearch), FeatureSearch);
+            optionsScope.RegisterName(nameof(FeatureQuery), FeatureQuery);
             optionsScope.RegisterName(nameof(MarsNight), MarsNight);
             optionsScope.RegisterName(nameof(ShadowLevel), ShadowLevel);
             optionsScope.RegisterName(nameof(ImageContrast), ImageContrast);

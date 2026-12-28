@@ -299,6 +299,88 @@ public partial class PlannerPanelWiringTests {
         } finally { DeleteDockFixture(temp); }
     }
 
+    [Test]
+    public void FeatureSearchUsesInstalledMarsSitesWithoutObservingLocation() {
+        var temp = Directory.CreateTempSubdirectory("mars-search-");
+        try {
+            var (zip, _) = Zakfo.Unphased.Tests.Features.atlas.MarsCacheTests.Package(temp.FullName, "mars-viking");
+            string folder = Path.Combine(temp.FullName, "mars-atlas");
+            AtlasCachePackage.Install(zip, Path.Combine(temp.FullName, "lunar-atlas"), folder);
+            PluginSettings.Shared?.Dispose();
+            var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+            using var settings = panel.AtlasSettings;
+            var atlas = Only<LunarAtlasView>(Panel(panel));
+            atlas.MarsFolder = folder;
+            panel.ShowAtlasCommand.Execute(null);
+            atlas.OptionsGroup.IsExpanded = true;
+            host.UpdateLayout();
+            host.Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
+            atlas.SwitchBody(true);
+            WaitForAtlas(() => atlas.MarsTiles.Items.Count > 0, atlas);
+            atlas.BrowseFeatures.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.That(atlas.FeatureResults.Items.Count, Is.EqualTo(1));
+            Assert.That(((AtlasSearchTarget)atlas.FeatureResults.SelectedItem).Name, Is.EqualTo("Test site"));
+            atlas.FeatureResults.UpdateLayout();
+            var item = (ListBoxItem)atlas.FeatureResults.ItemContainerGenerator.ContainerFromIndex(0);
+            item.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) {
+                RoutedEvent = UIElement.PreviewMouseLeftButtonUpEvent
+            });
+            Assert.That(panel.AtlasZoom, Is.EqualTo(192));
+            Assert.That(atlas.Map.Selected?.Latitude, Is.EqualTo(18));
+            atlas.SwitchBody(false);
+        } finally {
+            host.Content = null;
+            DeleteDockFixture(temp);
+        }
+    }
+
+    [Test]
+    public void FeatureSearchNavigatesTheGlobeAndClearsWhenChangingBodies() {
+        PluginSettings.Shared?.Dispose();
+        var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+        using var settings = panel.AtlasSettings;
+        var root = Panel(panel);
+        root.Width = 480;
+        panel.ShowAtlasCommand.Execute(null);
+        host.UpdateLayout();
+        var atlas = Only<LunarAtlasView>(root);
+        atlas.MarsFolder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        atlas.OptionsGroup.IsExpanded = true;
+        host.UpdateLayout();
+        host.Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
+        Assert.That(atlas.FeatureQuery.IsVisible, Is.True);
+        Assert.That(atlas.FeaturePopup.IsLoaded, Is.True);
+        void Open() {
+            atlas.BrowseFeatures.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.That(atlas.FeaturePopup.IsOpen, Is.True);
+        }
+        void Press(Key key) => atlas.FeatureQuery.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
+            PresentationSource.FromVisual(root), 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        Open();
+        Assert.That(atlas.FeatureResults.Items.Count, Is.EqualTo(10));
+        Press(Key.Down);
+        Assert.That(atlas.FeatureResults.SelectedIndex, Is.EqualTo(1));
+        atlas.FeatureQuery.Text = "zzzzzz";
+        Assert.That(atlas.FeatureResults.Items, Is.Empty);
+        atlas.FeatureQuery.Text = "imbrium";
+        Press(Key.Enter);
+        Assert.That(panel.AtlasZoom, Is.InRange(2.77, 2.80));
+        Assert.That(atlas.FeatureQuery.Text, Is.EqualTo("Mare Imbrium"));
+        Assert.That(atlas.FeaturePopup.IsOpen, Is.False);
+        Open();
+        atlas.FeatureQuery.Text = "apollo 11";
+        Press(Key.Enter);
+        Assert.That(panel.AtlasZoom, Is.EqualTo(panel.BoundAtlasZoom(double.MaxValue)));
+        Assert.That(atlas.Map.Selected?.Longitude, Is.EqualTo(23.4731).Within(.0001));
+        atlas.SwitchBody(true);
+        Assert.That(atlas.FeatureQuery.Text, Is.Empty);
+        Open();
+        Assert.That(atlas.FeatureResults.Items, Is.Empty);
+        Press(Key.Escape);
+        atlas.SwitchBody(false, true);
+        Assert.That(atlas.FeatureSearch.Visibility, Is.EqualTo(Visibility.Collapsed));
+    }
+
     [TestCase(480)]
     [TestCase(1100)]
     public void AtlasHeaderMenuOpensFromPlannerAndAtlas(int width) {

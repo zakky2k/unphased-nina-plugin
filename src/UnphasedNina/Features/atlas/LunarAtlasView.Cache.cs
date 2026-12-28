@@ -166,6 +166,7 @@ public partial class LunarAtlasView {
         dock?.Observation?.CacheChanged();
         SelectEvidence();
         changingCache = true;
+        ResetFeatures();
         ImageCache.IsEnabled = false;
         ReleaseMercury();
         ReleaseMars();

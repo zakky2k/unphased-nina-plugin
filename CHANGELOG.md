@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## Unphased Nights 1.11.3.0 candidate
+
+- Search for lunar and Martian features in Atlas Display Options. Choose a
+  highlight or type a name to centre the globe, even with labels hidden.
+  The view fits the estimated feature diameter or zooms in fully for sites.
 
 - Atlas uses Vulkan on Windows for supported lunar photographs, lighting
   and terrain shadows. If the device becomes unavailable, Atlas uses the

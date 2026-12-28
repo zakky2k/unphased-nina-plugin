@@ -118,6 +118,51 @@
                                     Click="OnOverlayOptions" AutomationProperties.Name="Overlays"
                                     ToolTip="Show available, installed and active lunar overlays."><TextBlock Text="Overlays ▾" Margin="5,0"/></Button>
                         </Border>
+                        <Grid x:Name="FeatureSearch" MaxWidth="190" Width="{Binding ActualWidth, ElementName=OptionRows}" Height="26" Margin="0,0,8,4">
+                            <TextBox x:Name="FeatureQuery" Padding="5,0,25,0" VerticalContentAlignment="Center"
+                                     AutomationProperties.Name="Search features" ToolTip="Find a named feature on this globe"
+                                     GotKeyboardFocus="OpenFeatures" PreviewMouseLeftButtonDown="OpenFeatures"
+                                     LostKeyboardFocus="CloseFeatures" TextChanged="FilterFeatures" PreviewKeyDown="FeatureKey"/>
+                            <TextBlock Text="Search features…" Margin="6,0,24,0" IsHitTestVisible="False" VerticalAlignment="Center" Opacity=".75">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=FeatureQuery}" Value="">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Button x:Name="BrowseFeatures" Content="▾" Width="24" HorizontalAlignment="Right" Focusable="False"
+                                    AutomationProperties.Name="Browse features" Click="ToggleFeatures"/>
+                            <Popup x:Name="FeaturePopup" Placement="Bottom" PlacementTarget="{Binding ElementName=FeatureSearch}"
+                                   StaysOpen="False" AllowsTransparency="True">
+                                <Border Background="{DynamicResource ButtonBackgroundBrush}" BorderBrush="{DynamicResource PluginText}"
+                                        BorderThickness="1" MinWidth="190" MaxWidth="330" Padding="3">
+                                    <StackPanel>
+                                        <TextBlock x:Name="FeatureMessage" Margin="5" Foreground="{DynamicResource PluginText}"/>
+                                        <ListBox x:Name="FeatureResults" MaxHeight="260" Focusable="False"
+                                                 AutomationProperties.Name="Matching features" Background="Transparent"
+                                                 BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                            <ListBox.ItemContainerStyle>
+                                                <Style TargetType="ListBoxItem">
+                                                    <Setter Property="Focusable" Value="False"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource PluginText}"/>
+                                                    <EventSetter Event="PreviewMouseLeftButtonUp" Handler="ChooseFeature"/>
+                                                </Style>
+                                            </ListBox.ItemContainerStyle>
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock TextWrapping="Wrap" Margin="3,2"><Run Text="{Binding Name, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Kind, Mode=OneWay}"/></TextBlock>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                    </StackPanel>
+                                </Border>
+                            </Popup>
+                        </Grid>
                         <StackPanel x:Name="MarsTools" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,10,4" Visibility="Collapsed">
                             <TextBlock Text="Mars time" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Click="OnMarsSol" Tag="-1" ToolTip="Step back one Martian day (24 h 39 min 35 s)." Margin="0,0,4,0" Padding="6,2">− sol</Button>
