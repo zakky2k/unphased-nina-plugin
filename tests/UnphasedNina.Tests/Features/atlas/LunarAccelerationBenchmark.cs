@@ -281,7 +281,7 @@ public sealed class LunarAccelerationBenchmark : LunarBenchmarkFixture {
         }
     }
 
-    private static void AssertPhotoAgreement(BitmapSource cpu, BitmapSource gpu, int width, int height,
+    internal static void AssertPhotoAgreement(BitmapSource cpu, BitmapSource gpu, int width, int height,
         out double mean, out double percentageAtLeast16) {
         byte[] reference = new byte[width * height * 4], actual = new byte[reference.Length];
         cpu.CopyPixels(reference, width * 4, 0);

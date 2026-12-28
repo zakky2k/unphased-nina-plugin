@@ -60,6 +60,23 @@ successful CPU fallback is never evidence of GPU qualification. Frame
 evidence records the observed backend and reason per reported stage. The GPU
 kernels ship embedded (`LunarGpuShadow.hlsl`, `LunarGpuPhoto.hlsl`).
 
+### Isolated terrain qualification
+
+Setting `VulkanTerrainRoot` selects Core Vulkan for planetary shadow sessions
+and lunar shadow and slope dispatch in the Windows plugin and its standalone
+Viewer entry point. The Viewer reports `terrainAdapter` separately because
+photo rendering can use another adapter. Photo acceleration still uses DX11.
+Default builds retain the existing DX11 terrain path.
+
+For float lunar overviews without caps the candidate re-evaluates alpha
+127 and 128 with the CPU sampler. The existing correction budget limits this
+work to 1% of the frame and 4,096 pixels. Larger repairs return the frame to
+CPU without retiring the session. Packed terrain has no such correction.
+A failed Vulkan dispatch retires the device and permits retry after five
+seconds. The explicit TerrainBindingTests require a disposable Kaguya cache
+at `UNPHASED_KAGUYA_TEST_CACHE` with the four TC Ortho products meeting at
+0° N, 3° E. Set `UNPHASED_EXPECT_TERRAIN` to the expected adapter substring.
+
 ## Native orrery architecture
 
 ### Shared scene and execution engine

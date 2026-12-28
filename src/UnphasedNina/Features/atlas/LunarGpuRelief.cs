@@ -60,7 +60,7 @@ internal static class LunarGpuRelief {
     internal static BitmapSource TryRender(LunarProjection frame, Rect bounds, int width, int height, CancellationToken token,
         LunarAtlasAssets.NasaAsset recipeElevation = null, ulong? availableLimit = null) {
         var bitmap = TryCompute(frame, bounds, width, height, token, recipeElevation,
-            session => session.Render(frame, bounds, width, height), availableLimit);
+            session => session.Render(frame, bounds, width, height, token), availableLimit);
         if (bitmap != null) Interlocked.Increment(ref completedShadows);
         return bitmap;
     }
@@ -101,7 +101,12 @@ internal static class LunarGpuRelief {
             } catch (Exception ex) when (CanFallback(ex)) {
                 LunarRasterDiagnostics.Error("Unphased reverted to CPU lunar shadows.", ex);
                 Retire();
+#if VULKAN_TERRAIN
+                // A failed device is retired. Let a subsequent frame create a fresh session.
+                loading = Task.FromResult(LoadResult.FromFailure(ex) with { RetryAfter = Environment.TickCount64 + 5000 });
+#else
                 loading = Task.FromResult(LoadResult.FromFailure(ex));
+#endif
                 ReportDriverFailure(ex);
                 return null;
             }
@@ -187,7 +192,12 @@ internal static class LunarGpuRelief {
 }
 
 internal sealed class LunarGpuReliefSession : IDisposable {
+#if VULKAN_TERRAIN
+    private readonly VulkanTerrain device;
+    private readonly LunarElevation.HeightGrid referenceGrid;
+#else
     private readonly LunarGpuShadowDevice device;
+#endif
     private readonly int demWidth, demHeight, capSize;
     private readonly float cellKm, peak, capPitch, twilight;
     internal float TwilightIncidence => twilight;
@@ -202,17 +212,24 @@ internal sealed class LunarGpuReliefSession : IDisposable {
         cellKm = (float)LunarAtlasGeometry.RadiusKm * MathF.Tau / demWidth;
         capSize = north?.Width ?? 0;
         capPitch = polarMetres / 1000f;
-        using var shader = new StreamReader(typeof(LunarGpuReliefSession).Assembly.GetManifestResourceStream("LunarAtlas.GpuShadow.hlsl"));
         bool floatOverview = !elevation.Tiled;
         TerrainBytes = (floatOverview ? sizeof(float) : 2UL) * (ulong)demWidth * (ulong)demHeight
             + 4UL * (ulong)capSize * (ulong)capSize;
+#if VULKAN_TERRAIN
+        device = VulkanTerrain.OpenMoon(TerrainBytes, floatOverview, availableLimit);
+#else
+        using var shader = new StreamReader(typeof(LunarGpuReliefSession).Assembly.GetManifestResourceStream("LunarAtlas.GpuShadow.hlsl"));
         device = new LunarGpuShadowDevice(shader.ReadToEnd(), TerrainBytes, floatOverview, availableLimit: availableLimit);
+#endif
         try {
             if (floatOverview) {
                 var overview = LunarElevation.ReadRecipeOverview(elevation);
                 token.ThrowIfCancellationRequested();
                 device.UploadOverview(overview.OverviewSamples, demWidth, demHeight);
                 peak = overview.HighestKm;
+#if VULKAN_TERRAIN
+                if (capSize == 0) referenceGrid = overview;
+#endif
             } else peak = Upload(0, path, elevation, token);
             if (capSize > 0) {
                 peak = Math.Max(peak, Upload(1, northPath, north, token));
@@ -225,7 +242,23 @@ internal sealed class LunarGpuReliefSession : IDisposable {
         }
     }
 
-    internal BitmapSource Render(LunarProjection frame, Rect bounds, int width, int height) {
+    internal BitmapSource Render(LunarProjection frame, Rect bounds, int width, int height, CancellationToken token = default) {
+#if VULKAN_TERRAIN
+        if (referenceGrid != null) {
+            var alpha = device.RenderMasks(Request(frame, bounds, width, height));
+            // Resolve either side of the binary boundary with the same DEM and CPU sampler.
+            // A broad penumbra can exceed the repair budget. Decline this frame, keep the device.
+            var repair = new List<int>();
+            for (int i = 0; i < alpha.Length; i++) {
+                if (alpha[i] is not (127 or 128)) continue;
+                if (!LunarTerrainPolicy.AcceptCorrections(repair.Count + 1, alpha.Length)) return null;
+                repair.Add(i);
+            }
+            return LunarShadowRelief.Render(frame, bounds, width, height, token, refineEdges: true,
+                grid: referenceGrid, includeSlope: false, grazingSunlight: true, daySideDetail: true,
+                suppliedAlpha: alpha, repair: repair.ToArray());
+        }
+#endif
         var pixels = RenderRaster(frame, bounds, width, height, slopes: false);
         var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
         bitmap.Freeze();
@@ -235,7 +268,10 @@ internal sealed class LunarGpuReliefSession : IDisposable {
     internal uint[] RenderSlopes(LunarProjection frame, Rect bounds, int width, int height) =>
         RenderRaster(frame, bounds, width, height, slopes: true);
 
-    private uint[] RenderRaster(LunarProjection frame, Rect bounds, int width, int height, bool slopes) {
+    private uint[] RenderRaster(LunarProjection frame, Rect bounds, int width, int height, bool slopes) =>
+        device.Render(Request(frame, bounds, width, height), slopes);
+
+    private TerrainShadowRequest Request(LunarProjection frame, Rect bounds, int width, int height) {
         float distance = (float)(frame.Geometry.ObserverDistanceKm / LunarAtlasGeometry.RadiusKm);
         float dx = (float)(bounds.Width / width), dy = (float)(bounds.Height / height);
         float step = LunarShadowRelief.RayStep(cellKm, false);
@@ -244,7 +280,7 @@ internal sealed class LunarGpuReliefSession : IDisposable {
             step, peak, width, height, demWidth, demHeight);
         var settings = new LunarShadowSettings((float)LunarAtlasGeometry.RadiusKm - 10, (float)LunarAtlasGeometry.RadiusKm,
             5, Math.Max(dx, dy) <= step * .5f, capSize, capPitch, twilight);
-        return device.Render(new(geometry, null, settings), slopes);
+        return new(geometry, null, settings);
     }
 
     private float Upload(int index, string path, LunarAtlasAssets.NasaAsset asset, CancellationToken token) {

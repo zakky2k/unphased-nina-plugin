@@ -18,10 +18,16 @@ internal unsafe sealed class LunarGpuShadowDevice : IDisposable {
     // Only the descriptor and height units change for other spherical bodies.
     internal static (string, Action<int, float[], int, int>, Func<TerrainShadowRequest, uint[]>, IDisposable)
         OpenPlanet(ulong bytes) {
+#if VULKAN_TERRAIN
+        var terrain = VulkanTerrain.OpenPlanet(bytes);
+        return (terrain.Adapter, (slot, data, w, h) => terrain.UploadOverview(data, w, h, slot),
+            scene => terrain.Render(scene), terrain);
+#else
         using var source = new StreamReader(typeof(LunarGpuShadowDevice).Assembly.GetManifestResourceStream("LunarAtlas.GpuShadow.hlsl"));
         var gpu = new LunarGpuShadowDevice(source.ReadToEnd(), bytes, floatOverview: true, maskOnly: true);
         return (gpu.Adapter, (slot, data, w, h) => gpu.UploadOverview(data, w, h, slot),
             scene => gpu.Render(scene), gpu);
+#endif
     }
 
     internal LunarGpuShadowDevice(string code, ulong terrainBytes, bool floatOverview = false, bool maskOnly = false,

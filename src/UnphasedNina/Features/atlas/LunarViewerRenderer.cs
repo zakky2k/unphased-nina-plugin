@@ -221,6 +221,9 @@ internal sealed class LunarViewerRenderer {
             slopeBackend = imagery.Lit == null ? null : usedGpuSlopes ? "GPU" : "CPU",
             adapter = imagery.UsedGpu ? LunarGpuPhoto.Adapter :
                 shadowResult.Hybrid?.Adapter ?? (usedGpuShadow || usedGpuSlopes ? LunarGpuRelief.Adapter : null),
+#if VULKAN_TERRAIN
+            terrainAdapter = usedGpuShadow || usedGpuSlopes ? LunarGpuRelief.Adapter : null,
+#endif
             hybridShadow = shadowResult.Hybrid,
             photoFallback = outcome.Fallback,
             renderStages = new {

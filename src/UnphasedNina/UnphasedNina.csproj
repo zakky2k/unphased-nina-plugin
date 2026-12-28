@@ -44,4 +44,7 @@
   </Target>
   <Import Project="../../build/Nina.targets" />
   <Import Project="../../build/Plugin.targets" />
+  <PropertyGroup Condition="'$(VulkanTerrainRoot)' != ''">
+    <DefineConstants>$(DefineConstants);VULKAN_TERRAIN</DefineConstants>
+  </PropertyGroup>
 </Project>
