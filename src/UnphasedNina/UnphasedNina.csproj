@@ -11,6 +11,7 @@
        below is retained (direct consumption) and version-aligned by the mechanism. -->
   <Import Project="../../build/UnphasedCore.props" />
   <Import Project="$(UnphasedCoreCheckoutRoot)/build/VulkanTerrain.targets" />
+  <Import Project="$(UnphasedCoreCheckoutRoot)/build/AtlasShared.props" />
   <PropertyGroup>
     <RootNamespace>Zakfo.Unphased</RootNamespace>
     <AssemblyName>UnphasedNina</AssemblyName>
@@ -33,9 +34,7 @@
     <EmbeddedResource Include="../../assets/photorealistic-glyphs.jpg" LogicalName="PhotorealisticGlyphs.jpg" />
     <EmbeddedResource Include="../../assets/photorealistic-glyphs-alpha.zlib" LogicalName="PhotorealisticGlyphs.Alpha.zlib" />
     <EmbeddedResource Include="../../assets/lunar-map.tsv.gz" LogicalName="LunarAtlas.Map.gz" />
-    <EmbeddedResource Include="Features/atlas/LunarWacRecipes.json" LogicalName="LunarAtlas.WacRecipes.json" />
     <EmbeddedResource Include="Features/atlas/CacheSources.json" LogicalName="Atlas.CacheSources.json" />
-    <EmbeddedResource Include="Features/atlas/LunarCatalogues.json" LogicalName="LunarAtlas.Catalogues.json" />
   </ItemGroup>
   <Target Name="BuildSharedMaps" BeforeTargets="PrepareForBuild" Inputs="@(MapInput)"
           Outputs="$(IntermediateOutputPath)shared-maps/models.bin;$(IntermediateOutputPath)shared-maps/catalogue.json">

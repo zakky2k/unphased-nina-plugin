@@ -688,26 +688,8 @@ namespace Zakfo.Unphased.Features.planner {
         /// the elliptical terminator. The renderer rotates this geometry to
         /// the angle of the bright limb relative to the observer's horizon.
         /// </summary>
-        public static Geometry MoonPhaseGeometry(double cx, double cy, double r, double illum, bool litOnRight) {
-            double f = Math.Clamp(illum, 0.0, 1.0);
-            if (f >= 0.999) return new EllipseGeometry(new Point(cx, cy), r, r);
-            double halfWidth = r * Math.Abs(1 - 2 * f);
-            var top = new Point(cx, cy - r);
-            var bottom = new Point(cx, cy + r);
-            var geo = new StreamGeometry();
-            using (var ctx = geo.Open()) {
-                ctx.BeginFigure(top, true, true);
-                ctx.ArcTo(bottom, new Size(r, r), 0, false, Sweep(litOnRight), true, false);
-                bool gibbous = f > 0.5;
-                ctx.ArcTo(top, new Size(halfWidth, r), 0, false, Sweep(gibbous ? litOnRight : !litOnRight), true, false);
-            }
-            geo.Freeze();
-            return geo;
-        }
-
-        /// <summary>Clockwise in WPF's y-down space, which is what the screen shows.</summary>
-        private static SweepDirection Sweep(bool clockwise) =>
-            clockwise ? SweepDirection.Clockwise : SweepDirection.Counterclockwise;
+        public static Geometry MoonPhaseGeometry(double cx, double cy, double r, double illum, bool litOnRight) =>
+            PlanetArtwork.MoonPhaseGeometry(cx, cy, r, illum, litOnRight);
 
         /// <summary>Name the two curves; a bare arc is otherwise ambiguous.</summary>
         private void DrawLegend(DrawingContext dc) {

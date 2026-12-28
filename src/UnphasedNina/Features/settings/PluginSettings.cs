@@ -521,7 +521,7 @@ namespace Zakfo.Unphased.Features.settings {
         // Eight label sizes, 0 to 7. The two smallest were added under the ladder the map has
         // always used, so the old stop 0 is now stop 2 and old 5 is 7: 11 unit names crowded a
         // deep-zoom view, and there was nothing smaller to ask for.
-        public const int MaxAtlasLabelSize = 7;
+        public const int MaxAtlasLabelSize = Zakfo.Unphased.Features.atlas.LunarVectorMap.MaxLabelSize;
 
         public int AtlasLabelSize {
             get => atlasLabelSize;

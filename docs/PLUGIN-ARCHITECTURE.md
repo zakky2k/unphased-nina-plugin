@@ -267,3 +267,13 @@ Changes to the shared contract require coordinated consumer verification.
 - [../src/AGENTS.md](../src/AGENTS.md) — implementation contracts for `src/`.
 - [RELEASING.md](RELEASING.md) — maintainer release procedure.
 - [../CHANGELOG.md](../CHANGELOG.md) — release history.
+
+## Shared Atlas sources
+
+The pinned Core checkout supplies the Windows renderer, catalogue and
+cache converters through `build/AtlasShared.props`. These sources compile
+into the plugin so existing internal types, namespaces and capability
+metadata stay available. The plugin owns the N.I.N.A. logger, astrometry
+adapters, interaction and dock controls. Edit shared rendering in Core
+and validate the plugin against that exact revision. No standalone
+executable is loaded by the plugin.

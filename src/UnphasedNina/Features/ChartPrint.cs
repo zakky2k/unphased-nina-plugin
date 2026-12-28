@@ -12,37 +12,10 @@ using NINA.Core.Utility;
 using Zakfo.Unphased.Core;
 
 namespace Zakfo.Unphased.Features {
-    internal sealed record PrintLegendItem(string Label, Action<DrawingContext, Point> DrawMark) {
-        internal static PrintLegendItem Line(string label, Brush ink, DashStyle dash = null, Brush background = null) =>
-            new(label, (dc, p) => {
-                if (background != null)
-                    dc.DrawRoundedRectangle(background, null, new Rect(p.X - 14, p.Y - 6, 28, 12), 2, 2);
-                dc.DrawLine(new Pen(ink, 1.6) { DashStyle = dash ?? DashStyles.Solid },
-                    new Point(p.X - 12, p.Y), new Point(p.X + 12, p.Y));
-            });
-
-        internal static PrintLegendItem Patch(string label, Brush ink, Brush background = null) =>
-            new(label, (dc, p) => {
-                var sample = new Rect(p.X - 9, p.Y - 5, 18, 10);
-                dc.DrawRectangle(background, null, sample);
-                dc.DrawRectangle(ink, new Pen(Brushes.Gray, .7), sample);
-            });
-
-        internal static PrintLegendItem Symbol(string label, string symbol) =>
-            new(label, (dc, p) => {
-                var text = ChartPrint.Text(symbol, 14);
-                dc.DrawText(text, new Point(p.X - text.Width / 2, p.Y - text.Height / 2));
-            });
-    }
-
     internal sealed record ChartPrintPage(string Title, IReadOnlyList<string> Details,
         IReadOnlyList<PrintLegendItem> Legend, Action<DrawingContext, Rect> DrawChart);
 
-    internal static class ChartPrint {
-        private static readonly Typeface Body = new("Segoe UI");
-        private static readonly Typeface Heading = new(new FontFamily("Segoe UI"), FontStyles.Normal,
-            FontWeights.SemiBold, FontStretches.Normal);
-
+    internal static partial class ChartPrint {
         internal static string SiteText(Site site) =>
             $"Observatory  {Math.Abs(site.Lat):0.000}° {(site.Lat < 0 ? "S" : "N")}  " +
             $"{Math.Abs(site.Lon):0.000}° {(site.Lon < 0 ? "W" : "E")}  ·  {site.Elev:0} m";
@@ -147,10 +120,6 @@ namespace Zakfo.Unphased.Features {
             dc.Pop();
             return content;
         }
-
-        internal static FormattedText Text(string text, double size, bool heading = false) =>
-            new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-                heading ? Heading : Body, size, Brushes.Black, 1);
 
         internal static Rect Fit(Size source, Rect within) {
             double scale = Math.Min(within.Width / source.Width, within.Height / source.Height);
