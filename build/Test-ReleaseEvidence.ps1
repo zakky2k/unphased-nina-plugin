@@ -28,7 +28,7 @@ foreach ($record in $candidate,$tagged) {
         $record.CacheSourceSHA256 -cne $tagged.CacheSourceSHA256 -or
         ($record.CacheProfile -ceq 'Medium' -and $record.CacheSourceSHA256 -cne (Get-MediumManifest).sha256) -or
         ($record.CacheProfile -ceq 'Base' -and $null -ne $record.CacheSourceSHA256) -or
-        $record.AssetsSHA256.Count -ne 4 -or !$record.CorePackageSHA512 -or
+        $record.AssetsSHA256.Count -ne 3 -or !$record.CorePackageSHA512 -or
         $record.CorePackageSHA512 -cne $tagged.CorePackageSHA512 -or
         $record.PluginCommit -cne $Revision -or $record.CoreCommit -cne $pin.UnphasedCoreCommit -or
         $record.CoreVersion -cne $pin.UnphasedCoreVersion -or $record.Channel -cne $Channel -or $record.Tag -cne $Tag) {

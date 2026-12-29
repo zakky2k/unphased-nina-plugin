@@ -19,7 +19,7 @@ if ($LASTEXITCODE -or $tagCommit -cne $sourceCommit) { throw 'Check out the veri
 $verify = @{ Directory = $Directory; Tag = $Tag; Repository = $settings.Repository; SourceCommit = $sourceCommit; Channel = $Channel }
 & "$PSScriptRoot/Verify-ReleaseArtifacts.ps1" @verify
 $notesPath = Join-Path $Directory "UnphasedNina.$($settings.Version)-notes.md"
-if ([IO.File]::ReadAllText($notesPath) -cne (Get-ReleaseNotes $settings)) {
+if ([IO.File]::ReadAllText($notesPath) -cne (Get-ReleaseNotes $settings $sourceCommit)) {
     throw 'Release notes differ from the reviewed source.'
 }
 [ordered]@{
@@ -29,5 +29,5 @@ if ([IO.File]::ReadAllText($notesPath) -cne (Get-ReleaseNotes $settings)) {
     Revision = $sourceCommit
     Prerelease = $Channel -eq 'Beta'
     Files = @(Get-ReleaseAssetNames $settings.Version)
-    Body = Get-ReleaseNotes $settings
+    Body = Get-ReleaseNotes $settings $sourceCommit
 } | ConvertTo-Json

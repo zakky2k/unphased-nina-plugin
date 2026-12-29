@@ -86,7 +86,7 @@ FOR EITHER RUN
        render terrain shadows at 100% and 650% without a GPU or a user profile.
        Exercise rejection cases, summary tests and offline publication tests.
     Report both NUnit suites even if a stage failed.
-    Retain the four-file bundle and provenance once, plus symbols and a test report.
+    Retain the three-file bundle and provenance once, plus symbols and a test report.
     For a manual candidate, stop here. No release is created.
 
 FOR A TAG
@@ -100,7 +100,7 @@ ONLY FOR A SUCCESSFUL NEW TAG ON THE PUBLIC SOURCE REPOSITORY
     Require the exact acknowledged SHA before using the publication token.
     Fetch the two publisher scripts at that SHA and verify their pinned hashes.
     Recheck the approved digest, refs, runs and assets to detect any change.
-    Create a draft on the existing tag. Upload the four verified files.
+    Create a draft on the existing tag. Upload the three verified files.
     Download them again and check hashes, draft metadata and inventory.
     Recheck refs and evidence, then publish with the reviewed channel and latest flag.
     On failure, stop and inspect the run and any existing draft before recovery.
@@ -210,19 +210,23 @@ Use the full check above on a clean committed checkout. It runs the
 dependency and packaging scripts in order. Never supply a GitHub token to
 offline tests. A local run creates neither a hosted candidate nor a release.
 
-Inspect the four files under `artifacts/release/` and compare each SHA-256
+Inspect the three files under `artifacts/release/` and compare each SHA-256
 with `UnphasedNina.<version>.provenance.json`. Keep the provenance and
 matching symbols with the review record. The JSON is unsigned, so confirm
 its origin from the actual workflow run.
 
 | Published file | Verify |
 | --- | --- |
-| `UnphasedNina.<version>.zip` | Installed plugin, runtime files, notices and `SOURCE.txt` pointing to the matching source download |
-| `UnphasedNina.<version>-source.zip` | Exact exports of the plugin and pinned Core, including native source, build scripts and licences |
+| `UnphasedNina.<version>.zip` | Installed plugin, runtime files, notices and `SOURCE.txt` linking to both public source commits |
 | `UnphasedNina.<version>.manifest.json` | Schema, GUID, version, minimum host, channel, repository, versioned URLs and installer SHA-256 |
 | `UnphasedNina.<version>-notes.md` | Reviewed text, tested host claims and matching source link |
 
-Extract the source ZIP into an empty directory. From its `unphased-nina-plugin`
+Open the plugin and Core links in `SOURCE.txt` and the generated notes without
+signing in. Both must identify full, immutable commit IDs. Clone the two public
+repositories as siblings, check out those revisions and verify the plugin
+commit's `UnphasedCore.pin` names that exact Core commit. The hosted check
+requires anonymous access to both source trees and reads the public pin.
+Local packaging verifies the committed identities offline. From the plugin
 folder run `dotnet build UnphasedNina.slnx -c Release` and
 `dotnet test UnphasedNina.slnx -c Release --no-build`. Run the Core tests
 separately in its sibling checkout. A contributor must be able to build
@@ -231,11 +235,9 @@ and test with public inputs alone. Packaging requires Git history.
 ## Deterministic inputs
 
 Use .NET SDK 10.0.404 in both repositories. The shared Atlas SourceLink path
-is `/_core/` at the pinned revision. Source exports disable automatic CRLF
-conversion, use stored ZIP entries and fix each timestamp to 2000-01-01 UTC.
-The separate installer keeps its existing compression. One local pass is sufficient for routine changes. Repeat clean builds when
+is `/_core/` at the pinned revision. Use LF checkouts for reproducible source checksums. One local pass is sufficient for routine changes. Repeat clean builds when
 investigating reproducibility or changing toolchains, archive formats or
-native build inputs. The hosted tag rebuild still has to match all four
+native build inputs. The hosted tag rebuild still has to match all three
 candidate assets, including the exact installer.
 
 ## Qualification levels
@@ -281,7 +283,7 @@ compatibility or distribution rights.
   renderer. Verify clean anonymous builds. Check the shipped DLL revisions,
   matching PDB identities and SourceLink mappings. Retrieve the authored
   documents anonymously at both commits and compare their checksums with
-  the PDBs. A source ZIP alone is insufficient.
+  the PDBs. Keep both exact public revisions accessible for the lifetime of the release.
 - **Dependencies.** Compare the installer with the previous release, the
   production lock, Core's `build/Orrery-Package.ps1` and the assemblies in
   each supported host. Remove unnecessary duplicates. For any retained
@@ -331,7 +333,7 @@ both SHA-256 pins in the workflow using the LF bytes stored in Git.
    attempt, commit and successful result in [the run](../CONTRIBUTING.md#read-a-github-actions-run).
 2. Download `symbols-<run ID>-<attempt>` and `publication-<run ID>-<attempt>`.
    Verify the artifact IDs and transport digests against the run. The latter
-   contains `publication.zip` and the provenance JSON. Compare the four file
+   contains `publication.zip` and the provenance JSON. Compare the three file
    hashes with provenance and verify both external PDB hashes against its
    symbols list. The plugin PDB is inside the installer. Transport ZIP timestamps can differ.
 3. Complete the [package review](#review-the-package) and
@@ -387,7 +389,7 @@ candidate commit, including the target of an annotated tag.
 
 Inspect the tag run before approving the environment. Confirm both runs are
 the reviewed attempts on the correct repository and workflow. Compare the source
-commits, channel, Core package hash, four asset hashes and release notes.
+commits, channel, Core package hash, three asset hashes and release notes.
 Review the job summary, evidence digest and pending deployment. If the
 installer differs from the tested bytes, withhold approval and investigate.
 
@@ -404,7 +406,7 @@ environment acknowledgement after publication or cancellation.
 
 ### Verification and recovery
 
-Without signing in, download all four published assets. Compare their hashes
+Without signing in, download all three published assets. Compare their hashes
 with the tag record. Verify the release flags, latest designation, manifest
 links, artwork, source, tag and SourceLink again. Keep previous downloads
 available at their original URLs. Keep the manifest used for submission.

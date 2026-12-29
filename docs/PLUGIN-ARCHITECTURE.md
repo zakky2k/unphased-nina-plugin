@@ -232,7 +232,8 @@ by Core’s `build/Build-NativeOrrery.ps1` and composed by `build/Orrery-Package
 lunar member hashes in `build/Lunar-Medium.json` define the permitted additions
 to the base inventory. The Base profile excludes these files. Only local
 custom packaging can use an arbitrary prepared cache. Release checks verify
-the final inventory, the source package and the shipped DLLs against matching
+the final inventory and both public source revisions in the installer and notes.
+They check the shipped DLLs against matching
 portable symbols, including the Core PDB from the pinned symbol package.
 Release procedure:
 [RELEASING.md](RELEASING.md).

@@ -20,8 +20,10 @@ $settings = Get-ReleaseSettings -Tag $Tag -Repository $Repository -Channel $Chan
 $archiveName = "$AssemblyName.$($settings.Version).zip"
 $archivePath = Join-Path $Directory $archiveName
 $manifestPath = Join-Path $Directory "$AssemblyName.$($settings.Version).manifest.json"
-$sourceName = "$AssemblyName.$($settings.Version)-source"
-$sourcePath = Join-Path $Directory "$sourceName.zip"
+$sources = Get-ReleaseSources $SourceCommit
+if (@(Get-ChildItem -LiteralPath $Directory -Filter '*-source.zip').Count) {
+    throw 'Unexpected source archive in release output.'
+}
 $json = Get-Content -LiteralPath $manifestPath -Raw
 if (!(Test-Json -Json $json -SchemaFile "$PSScriptRoot/vendor/manifest.schema.json")) { throw 'Invalid manifest.' }
 $manifest = $json | ConvertFrom-Json
@@ -35,7 +37,6 @@ if ($Channel -eq 'Beta') {
 $version = "$($manifest.Version.Major).$($manifest.Version.Minor).$($manifest.Version.Patch).$($manifest.Version.Build)"
 if ($version -ne $settings.Version) { throw 'Manifest version differs from tag.' }
 $expectedUrl = "$($settings.DownloadBase)/$archiveName"
-$sourceUrl = "$($settings.DownloadBase)/$sourceName.zip"
 if ($manifest.Repository -cne $settings.SourceRepositoryUrl) { throw 'Unexpected plugin source repository.' }
 if ($manifest.Homepage -ne $settings.Homepage -or
     $manifest.ChangelogURL -ne "$($settings.DownloadBase)/$AssemblyName.$($settings.Version)-notes.md" -or
@@ -63,7 +64,7 @@ try {
     # Rebuild from the exact clean Core checkout. Do not trust a staged DLL
     # or load a native library supplied by the installer under inspection.
     $revision = git -C $CoreSourceRoot rev-parse --verify HEAD
-    if ($LASTEXITCODE -or $revision -cne $corePin.Project.PropertyGroup.UnphasedCoreCommit) {
+    if ($LASTEXITCODE -or $revision -cne $sources.CoreCommit -or $revision -cne $corePin.Project.PropertyGroup.UnphasedCoreCommit) {
         throw 'Terrain source differs from the pinned Core commit.'
     }
     $changes = git -C $CoreSourceRoot status --porcelain --untracked-files=all
@@ -95,8 +96,8 @@ try {
     }
     $reader = [IO.StreamReader]::new($archive.GetEntry('SOURCE.txt').Open())
     try {
-        if ($sourceUrl -cnotin @($reader.ReadToEnd() -split '\r?\n')) {
-            throw 'The installer source notice does not link to the matching versioned source ZIP.'
+        if ($reader.ReadToEnd() -cne (Get-SourceNotice $sources)) {
+            throw 'The installer must identify both exact public source revisions.'
         }
     } finally { $reader.Dispose() }
 
@@ -121,11 +122,4 @@ try {
         }
     } finally { [IO.File]::Delete($dll) }
 } finally { $archive.Dispose() }
-$expectedSource = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName() + '.zip')
-try {
-    Export-ReleaseSource -Root (Split-Path $PSScriptRoot) -Commit $SourceCommit -Prefix $sourceName -OutputPath $expectedSource
-    if ((Get-FileHash -LiteralPath $sourcePath).Hash -ne (Get-FileHash -LiteralPath $expectedSource).Hash) {
-        throw 'The source snapshot differs from the commit used for the installer.'
-    }
-} finally { [IO.File]::Delete($expectedSource) }
-Write-Host 'Verified the installer, NINA manifest, plugin identity and matching source snapshot.'
+Write-Host 'Verified the installer, NINA manifest, plugin identity and both source revisions.'

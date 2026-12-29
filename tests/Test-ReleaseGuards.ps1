@@ -21,15 +21,7 @@ function Expect-Failure([scriptblock]$Command, [string]$Reason) {
     throw "Expected rejection ($Reason)."
 }
 try {
-    $snapshot = [IO.Compression.ZipFile]::OpenRead((Get-Item "$assets/*-source.zip").FullName)
-    try {
-        foreach ($entry in $snapshot.Entries) {
-            if ($entry.LastWriteTime.DateTime -ne [datetime]::new(2000,1,1) -or
-                $entry.CompressedLength -ne $entry.Length) {
-                throw "Source archive contains variable metadata or compression for $($entry.FullName)."
-            }
-        }
-    } finally { $snapshot.Dispose() }
+    if (@(Get-ChildItem "$assets/*-source.zip").Count) { throw 'Unexpected source ZIP.' }
     $candidate = Get-Content $record.FullName -Raw | ConvertFrom-Json -AsHashtable
     $tagged = Get-Content $record.FullName -Raw | ConvertFrom-Json -AsHashtable
     $argsForCheck = @{
@@ -39,9 +31,9 @@ try {
         Channel = $candidate.Channel
         CandidateRecord = "$work/candidate.json"
     }
-    if ($candidate.AssetsSHA256.Count -ne 4) { throw 'Expected four release assets.' }
+    if ($candidate.AssetsSHA256.Count -ne 3) { throw 'Expected three release assets.' }
     foreach ($asset in $candidate.AssetsSHA256.Keys) {
-        if ($asset -cnotmatch '^UnphasedNina\.\d+\.\d+\.\d+\.\d+(-notes\.md|-source\.zip|\.zip|\.manifest\.json)$') {
+        if ($asset -cnotmatch '^UnphasedNina\.\d+\.\d+\.\d+\.\d+(-notes\.md|\.zip|\.manifest\.json)$') {
             throw 'Unexpected release asset name.'
         }
         Copy-Item -LiteralPath "$assets/$asset" -Destination $work.FullName
@@ -58,6 +50,10 @@ try {
     $manifest = Get-Content $manifestFile.FullName -Raw | ConvertFrom-Json
     $source = 'https://github.com/zakky2k/unphased-nina-plugin'
     . "$root/build/Release-Settings.ps1"
+    $sources = Get-ReleaseSources $candidate.PluginCommit
+    if ($sources.CoreCommit -cne $candidate.CoreCommit) { throw 'Mismatched Core source revision.' }
+    Expect-Failure { Get-ReleaseSources 'main' } 'full plugin commit'
+    Expect-Failure { Get-ReleaseSources ('0' * 40) } 'Unexpected plugin source commit'
     $coreUrl = "https://raw.githubusercontent.com/zakky2k/unphased-core/$($candidate.CoreCommit)/*"
     Expect-Failure { Get-SharedSourcePrefix @{ '/_2/*' = $coreUrl } $candidate.CoreCommit } 'pinned shared Core'
     $roots = @{ '/_core/*' = $coreUrl }

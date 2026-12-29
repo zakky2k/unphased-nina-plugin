@@ -3,10 +3,29 @@ $UnphasedPublicReleaseRepository = 'zakky2k/unphased-nina-plugin'
 
 function Get-ReleaseAssetNames([string]$Version) {
     $base = "UnphasedNina.$Version"
-    "$base.zip", "$base-source.zip", "$base.manifest.json", "$base-notes.md"
+    "$base.zip", "$base.manifest.json", "$base-notes.md"
 }
 
-function Get-ReleaseNotes($Settings) {
+function Get-ReleaseSources([string]$Commit) {
+    if ($Commit -cnotmatch '\A[0-9a-f]{40}\z') { throw 'Expected a full plugin commit.' }
+    $repo = Split-Path $PSScriptRoot
+    if ((git -C $repo rev-parse --verify HEAD) -cne $Commit) { throw 'Unexpected plugin source commit.' }
+    [xml]$pin = git -C $repo show "${Commit}:UnphasedCore.pin" | Out-String
+    if ($LASTEXITCODE) { throw 'Cannot read committed pin.' }
+    $core = $pin.Project.PropertyGroup.UnphasedCoreCommit
+    if ($core -cnotmatch '\A[0-9a-f]{40}\z') { throw 'Expected a full Core commit.' }
+    [pscustomobject]@{
+        Plugin = "https://github.com/zakky2k/unphased-nina-plugin/tree/$Commit"
+        Core = "https://github.com/zakky2k/unphased-core/tree/$core"
+        CoreCommit = $core
+    }
+}
+
+function Get-SourceNotice($Sources) {
+    "Unphased Nights source code (MPL-2.0)`nPlugin $($Sources.Plugin)`nCore $($Sources.Core)`n"
+}
+
+function Get-ReleaseNotes($Settings, [string]$Commit) {
     $version = $Settings.Version
     $path = "$PSScriptRoot/../docs/releases/$version.md"
     $text = ([IO.File]::ReadAllText($path)).Replace("`r`n", "`n").Trim()
@@ -14,8 +33,8 @@ function Get-ReleaseNotes($Settings) {
         $text -match '(?im)\b(TODO|TBD|FIXME|private|internal only)\b|[A-Z]:[\\/]|file:|<!--|\r') {
         throw 'Write reviewed public notes for the exact release version.'
     }
-    $link = "$($Settings.DownloadBase)/UnphasedNina.$version-source.zip"
-    return "$text`n`n[Download the matching source code (MPL-2.0)]($link)`n"
+    $sources = Get-ReleaseSources $Commit
+    return "$text`n`nSource code (MPL-2.0) · [Plugin]($($sources.Plugin)) · [Core]($($sources.Core))`n"
 }
 
 function Get-ReleaseSettings {
@@ -48,42 +67,6 @@ function Get-ReleaseSettings {
         DownloadBase = $DownloadBase
         FeaturedImage = "https://raw.githubusercontent.com/$Repository/main/assets/unphased-256.png"
     }
-}
-
-function Export-ReleaseSource([string]$Root, [string]$Commit, [string]$Prefix, [string]$OutputPath) {
-    # Two sibling source trees allow an offline source snapshot to use Development mode.
-    # Only committed content from the plugin revision and its exact Core pin is exported.
-    $core = Join-Path $Root '../unphased-core'
-    [xml]$pin = git -C $Root show "${Commit}:UnphasedCore.pin" | Out-String
-    if ($LASTEXITCODE) { throw 'Cannot read committed pin.' }
-    $sha = $pin.Project.PropertyGroup.UnphasedCoreCommit
-    if ($sha -notmatch '^[0-9a-f]{40}$') { throw 'Invalid Core revision.' }
-    $trees = @(
-        @{ Repo=$Root; Revision=$Commit; Name='unphased-nina-plugin' },
-        @{ Repo=$core; Revision=$sha; Name='unphased-core' }
-    )
-    $out = [IO.Compression.ZipFile]::Open($OutputPath, 'Create')
-    try {
-        foreach ($tree in $trees) {
-            $tmp = [IO.Path]::GetTempFileName()
-            try {
-                git -C $tree.Repo -c core.autocrlf=false archive --format=zip "--output=$tmp" $tree.Revision
-                if ($LASTEXITCODE) { throw "Cannot export $($tree.Name)." }
-                $inputZip = [IO.Compression.ZipFile]::OpenRead($tmp)
-                try {
-                    foreach ($entry in $inputZip.Entries) {
-                        if (!$entry.Name) { continue }
-                        # Source snapshots must not depend on host time zone or deflater version.
-                        $copy = $out.CreateEntry("$Prefix/$($tree.Name)/$($entry.FullName)", [IO.Compression.CompressionLevel]::NoCompression)
-                        $copy.LastWriteTime = [DateTimeOffset]::new(2000,1,1,0,0,0,[TimeSpan]::Zero)
-                        $source = $entry.Open()
-                        $target = $copy.Open()
-                        try { $source.CopyTo($target) } finally { $target.Dispose(); $source.Dispose() }
-                    }
-                } finally { $inputZip.Dispose() }
-            } finally { [IO.File]::Delete($tmp) }
-        }
-    } finally { $out.Dispose() }
 }
 
 # Require the fixed shared root and reject aliases for the same revision.

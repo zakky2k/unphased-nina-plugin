@@ -7,7 +7,7 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [string]$InstallerUrl,
     [string]$AtlasCacheSetPath,
-    [string]$SourceSnapshotUrl,
+    [string]$SourceCommit,
     [string]$MarsCacheZipPath,
     [ValidateSet('Release','Beta')][string]$Channel = 'Release'
 )
@@ -35,8 +35,8 @@ if ([string]::IsNullOrWhiteSpace($InstallerUrl)) {
 }
 $uri = [uri]$InstallerUrl
 if (!$uri.IsAbsoluteUri -or $uri.Scheme -ne 'https') { throw 'InstallerUrl must be an absolute HTTPS URL.' }
-if ($SourceSnapshotUrl -and (![uri]::IsWellFormedUriString($SourceSnapshotUrl, 'Absolute') -or
-    ([uri]$SourceSnapshotUrl).Scheme -ne 'https')) { throw 'SourceSnapshotUrl must be an absolute HTTPS URL.' }
+. "$PSScriptRoot/Release-Settings.ps1"
+if ($SourceCommit) { $sources = Get-ReleaseSources $SourceCommit }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $OutputDirectory = (Resolve-Path -LiteralPath $OutputDirectory).Path
 $workDirectory = Join-Path $OutputDirectory ([guid]::NewGuid().ToString('N'))
@@ -75,13 +75,12 @@ try {
             } finally { $inputFile.Dispose() }
             if ($entry -cin $OrreryPackageFiles) { $orreryBytes += $stream.Position - $start }
         }
-        if ($SourceSnapshotUrl) {
+        if ($SourceCommit) {
             $sourceEntry = $archive.CreateEntry('SOURCE.txt')
             $sourceEntry.LastWriteTime = $fixedTime
             $notice = [IO.StreamWriter]::new($sourceEntry.Open())
             try {
-                $notice.WriteLine('The source code corresponding to this Unphased Nights release is available under the Mozilla Public License 2.0.')
-                $notice.WriteLine($SourceSnapshotUrl)
+                $notice.Write((Get-SourceNotice $sources))
             } finally { $notice.Dispose() }
         }
         # Account for the prepared cache separately from the compressed plugin.
@@ -103,7 +102,7 @@ try {
             !(($AtlasCacheSetPath -or $CacheProfile -eq 'Medium') -and $_.StartsWith('atlas-cache/', [StringComparison]::Ordinal)) -and
             !($MarsCacheZipPath -and $_.StartsWith('mars-atlas/', [StringComparison]::Ordinal))
         })
-        $inventory = if ($SourceSnapshotUrl) { $expected + 'SOURCE.txt' } else { $expected }
+        $inventory = if ($SourceCommit) { $expected + 'SOURCE.txt' } else { $expected }
         if ($CacheProfile -ne 'Custom') {
             $null = Test-ReleaseInventory $archive $inventory $CacheProfile
         } elseif ($names.Count -ne $inventory.Count -or (Compare-Object $inventory $names -CaseSensitive)) {

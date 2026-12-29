@@ -456,7 +456,7 @@
                               ToolTip="Show the quick introduction in the Unphased Nights panel."
                               IsChecked="{Binding Settings.ShowStartupMessages, Mode=TwoWay}"/>
                     <TextBlock TextWrapping="Wrap" Margin="0,6,0,0">
-                        Written and maintained by zakky2k. The matching source snapshot and notes for each version are available on the
+                        Written and maintained by zakky2k. See SOURCE.txt for the exact plugin and Core revisions or open the release notes on the
                         <Hyperlink Foreground="{DynamicResource PluginText}" RequestNavigate="OpenSource" NavigateUri="https://github.com/zakky2k/unphased-nina-plugin/releases">GitHub releases page</Hyperlink>.
                     </TextBlock>
                     <TextBox Style="{StaticResource SelectableTextStyle}" Text="N.I.N.A. compatibility" FontWeight="Bold" Margin="0,10,0,0" />

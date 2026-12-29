@@ -31,7 +31,7 @@ def names(tag):
             and max(map(int, tag[1:].split("."))) <= 65534, "version")
     base = "UnphasedNina." + tag[1:]
     return tuple(base + suffix for suffix in
-                 (".zip", "-source.zip", ".manifest.json", "-notes.md"))
+                 (".zip", ".manifest.json", "-notes.md"))
 
 
 def bundle(directory, output):
@@ -40,6 +40,7 @@ def bundle(directory, output):
     proof = json.loads(record.read_text(encoding="utf-8-sig"))
     files = names(proof["Tag"])
     require(set(files) == set(proof["AssetsSHA256"]), "asset inventory")
+    require(not any(directory.glob("*-source.zip")), "obsolete source archive")
     with ZipFile(output, "x", ZIP_STORED) as archive:
         for name in files:
             path = directory / name
@@ -47,6 +48,8 @@ def bundle(directory, output):
             data = path.read_bytes()
             require(digest(data) == proof["AssetsSHA256"][name], "asset digest")
             archive.writestr(name, data)
+    inspect_bundle(output.read_bytes(), proof["Tag"], proof["AssetsSHA256"], proof["Channel"],
+                   proof["PluginCommit"], proof["CoreCommit"])
 
 
 @dataclass(frozen=True)
@@ -88,7 +91,21 @@ class Review:
     notes: str
 
 
-def inspect_bundle(data, tag, hashes, channel):
+def check_sources(installer, text, plugin, core):
+    require(all(re.fullmatch("[0-9a-f]{40}", sha) for sha in (plugin, core)), "source commits")
+    plugin_url = f"https://github.com/{REPOSITORY}/tree/{plugin}"
+    core_url = f"https://github.com/zakky2k/unphased-core/tree/{core}"
+    footer = f"Source code (MPL-2.0) · [Plugin]({plugin_url}) · [Core]({core_url})\n"
+    require(text.endswith("\n\n" + footer) and "-source.zip" not in text, "source links in notes")
+    expected = f"Unphased Nights source code (MPL-2.0)\nPlugin {plugin_url}\nCore {core_url}\n"
+    with ZipFile(BytesIO(installer)) as archive:
+        entries = [item for item in archive.infolist() if item.filename.casefold() == "source.txt"]
+        require(len(entries) == 1 and entries[0].filename == "SOURCE.txt"
+                and entries[0].file_size == len(expected.encode())
+                and archive.read(entries[0]) == expected.encode(), "installer source links")
+
+
+def inspect_bundle(data, tag, hashes, channel, plugin, core):
     files = names(tag)
     require(set(files) == set(hashes), "asset inventory")
     with ZipFile(BytesIO(data)) as archive:
@@ -98,7 +115,7 @@ def inspect_bundle(data, tag, hashes, channel):
                 "unexpected compression")
         assets = {name: archive.read(name) for name in files}
     require({k: digest(v) for k, v in assets.items()} == hashes, "digest")
-    installer, source, manifest, notes = files
+    installer, manifest, notes = files
     url = "https://github.com/" + REPOSITORY
     base = f"{url}/releases/download/{tag}/"
     m = json.loads(assets[manifest])
@@ -112,9 +129,8 @@ def inspect_bundle(data, tag, hashes, channel):
     require((channel == "Beta" and m.get("Channel") == "Beta")
             or (channel == "Release" and "Channel" not in m), "channel")
     text = assets[notes].decode("utf-8")
-    require(text.startswith(f"# Unphased Nights {tag[1:]}\n\n")
-            and text.endswith(f"[Download the matching source code (MPL-2.0)]({base}{source})\n"),
-            "notes")
+    require(text.startswith(f"# Unphased Nights {tag[1:]}\n\n"), "notes")
+    check_sources(assets[installer], text, plugin, core)
     return assets
 
 
@@ -135,7 +151,7 @@ def review(candidates, tagged, source, target, tag_object, data, pin, latest=Fal
     require((target["CoreCommit"], target["CoreVersion"]) == pin
             and target["CorePackageSHA512"], "Core pin")
     require(type(latest) is bool and (not latest or channel == "Release"), "latest")
-    assets = inspect_bundle(data, tag, target["AssetsSHA256"], channel)
+    assets = inspect_bundle(data, tag, target["AssetsSHA256"], channel, tagged.commit, pin[0])
     return Review(candidate, tagged, tag_object, tag, channel, *pin, target["CorePackageSHA512"],
                   tuple(sorted(target["AssetsSHA256"].items())), digest(data), latest,
                   assets[names(tag)[-1]].decode("utf-8"))
@@ -144,7 +160,7 @@ def review(candidates, tagged, source, target, tag_object, data, pin, latest=Fal
 def publish(plan, data, transport):
     """Under exclusive publication lock. No retries, replacement or tag operations."""
     require(digest(data) == plan.bundle_digest, "bundle digest")
-    assets = inspect_bundle(data, plan.tag, dict(plan.hashes), plan.channel)
+    assets = inspect_bundle(data, plan.tag, dict(plan.hashes), plan.channel, plan.tagged.commit, plan.core)
     require(assets[names(plan.tag)[-1]].decode("utf-8") == plan.notes, "notes mismatch")
     require(plan.channel == "Release" or not plan.latest, "latest")
     expected = dict(tag_name=plan.tag, name="Unphased Nights " + plan.tag,

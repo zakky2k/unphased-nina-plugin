@@ -1,6 +1,6 @@
 <Project>
   <!-- Use the SDK's shared compiler and SourceLink mapping in Release.
-       Source archives lack Git metadata, so supply the same root there. -->
+       Supply the same root when Git metadata is unavailable. -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <Deterministic>true</Deterministic>
     <DeterministicSourcePaths>true</DeterministicSourcePaths>

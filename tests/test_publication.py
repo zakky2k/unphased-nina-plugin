@@ -74,12 +74,18 @@ class PublicationTests(unittest.TestCase):
 
     def fixture(self, channel):
         tag = "v1.2.3.4"
-        installer, source, manifest, notes = policy.names(tag)
+        installer, manifest, notes = policy.names(tag)
         home = "https://github.com/" + policy.REPOSITORY
         url = f"{home}/releases/download/{tag}/"
-        self.files = {installer: b"binary", source: b"source",
+        plugin_url = home + "/tree/" + "a"*40
+        core_url = "https://github.com/zakky2k/unphased-core/tree/" + "b"*40
+        self.notice = f"Unphased Nights source code (MPL-2.0)\nPlugin {plugin_url}\nCore {core_url}\n"
+        stream = BytesIO()
+        with ZipFile(stream, "w") as archive:
+            archive.writestr("SOURCE.txt", self.notice)
+        self.files = {installer: stream.getvalue(),
                       notes: ("# Unphased Nights 1.2.3.4\n\nExample\n\n"
-                              f"[Download the matching source code (MPL-2.0)]({url}{source})\n").encode()}
+                              f"Source code (MPL-2.0) · [Plugin]({plugin_url}) · [Core]({core_url})\n").encode()}
         m = dict(Repository=home, Homepage=home, ChangelogURL=url + notes,
                  Version=dict(Major="1", Minor="2", Patch="3", Build="4"),
                  Installer=dict(URL=url + installer, ChecksumType="SHA256",
@@ -328,10 +334,36 @@ class PublicationTests(unittest.TestCase):
             policy.publish(self.plan, self.data + b"bad", self.api)
         self.assertEqual(self.api.calls, [])
 
+    def test_source_links(self):
+        installer, _, notes = policy.names(self.plan.tag)
+        text = self.files[notes].decode()
+        for original, wrong in (("a"*40, "main"), ("b"*40, "c"*40),
+                                ("zakky2k/", "fork/"), ("unphased-core", "other")):
+            with self.subTest(value=wrong):
+                with self.assertRaisesRegex(ValueError, "source links in notes"):
+                    policy.check_sources(self.files[installer], text.replace(original, wrong),
+                                         self.candidate.commit, self.pin[0])
+                stream = BytesIO()
+                with ZipFile(stream, "w") as archive:
+                    archive.writestr("SOURCE.txt", self.notice.replace(original, wrong))
+                with self.assertRaisesRegex(ValueError, "installer source links"):
+                    policy.check_sources(stream.getvalue(), text, self.candidate.commit, self.pin[0])
+        stream = BytesIO()
+        with ZipFile(stream, "w") as archive:
+            archive.writestr("other", "missing")
+        with self.assertRaisesRegex(ValueError, "installer source links"):
+            policy.check_sources(stream.getvalue(), text, self.candidate.commit, self.pin[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "test.provenance.json").write_text(json.dumps(self.source))
+            (root / "UnphasedNina.1.2.3.4-source.zip").write_bytes(b"old")
+            with self.assertRaisesRegex(ValueError, "obsolete source archive"):
+                policy.bundle(root, root / "payload.zip")
+
     def test_manifest_review(self):
         for channel in ("Beta", "Release"):
             self.fixture(channel)
-            name = policy.names(self.plan.tag)[2]
+            name = policy.names(self.plan.tag)[1]
             for change in (dict(Homepage="https://invalid.example"), dict(Channel="Release"),
                            dict(ChangelogURL="stale")):
                 data = BytesIO()

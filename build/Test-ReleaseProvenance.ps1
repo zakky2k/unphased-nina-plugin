@@ -89,7 +89,7 @@ $identities = @(
 Copy-Item -LiteralPath "$renderer/Unphased.Orrery.pdb" -Destination $symbolDir.FullName
 $assets = [ordered]@{}
 $settings = Get-ReleaseSettings -Tag $Tag -Channel $Channel
-if ([IO.File]::ReadAllText("$Directory/$base-notes.md") -cne (Get-ReleaseNotes $settings)) {
+if ([IO.File]::ReadAllText("$Directory/$base-notes.md") -cne (Get-ReleaseNotes $settings $Revision)) {
     throw 'Release notes differ from the tagged source.'
 }
 foreach ($name in Get-ReleaseAssetNames $settings.Version) {

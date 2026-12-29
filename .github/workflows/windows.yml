@@ -65,6 +65,10 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
           git clone --no-checkout https://github.com/zakky2k/unphased-core.git unphased-core
           git -C unphased-core switch --detach $pin
+      - name: Verify anonymous access to both exact public source revisions
+        shell: pwsh
+        working-directory: unphased-nina-plugin
+        run: ./build/Test-PublicSources.ps1 -Revision $env:GITHUB_SHA
       - name: Check preinstalled SDK and desktop runtime
         id: sdk
         shell: pwsh
@@ -185,7 +189,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-      - name: Retain the four release files and provenance separately
+      - name: Retain the three release files and provenance
         id: evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -260,7 +264,7 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/contents/build/$script?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > "$script"
           done
           sha256sum --check <<'HASHES'
-          29b4fe0f61651821a5fa93b12d06ebdb3dfdaa2b9588972430939d74feb9ebd9  publication.py
+          3028e44608ca0a91dd9313357832550ea5abab0f317bdf34550c2bbac4a404b4  publication.py
           da83f2b280e375a451c5de9a6fbc1809d30593f24031d6311351285c379ee323  github_release.py
           HASHES
           python3 -B github_release.py publish

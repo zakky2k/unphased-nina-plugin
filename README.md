@@ -257,7 +257,7 @@ git -C ../unphased-core switch --detach $pin.Project.PropertyGroup.UnphasedCoreC
 ```
 
 Keep the unphased-core and unphased-nina-plugin folders
-side by side, as in the source ZIP. Run both commands from unphased-nina-plugin.
+side by side at the revisions linked in the release notes. Run both commands from unphased-nina-plugin.
 These commands build Core from source. For the pinned package route use Git checkouts,
 check out the exact Core revision in UnphasedCore.pin and add
 `-p:UnphasedCoreMode=Release -c Release` to both commands. The first restore

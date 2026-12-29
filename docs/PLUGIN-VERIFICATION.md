@@ -14,7 +14,7 @@ Check the [release procedure](RELEASING.md#review-the-package) against the selec
 Confirm that the target framework is .NET 8 and that the assembly and
 manifest agree on the minimum N.I.N.A. version. Verify the
 installer checksum against the manifest and the source notice against the
-versioned source snapshot.
+plugin commit and its committed Core pin. Open both links without signing in.
 
 Check the plugin, native renderer, private dependencies, symbols and
 licence notices. The host supplies N.I.N.A. assemblies. The default package includes Medium lunar imagery and elevation. Additional image sets are separate downloads. See [third-party notices](../THIRD-PARTY-NOTICES.txt) for data

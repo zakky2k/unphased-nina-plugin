@@ -88,7 +88,6 @@ $project = Join-Path $root 'src/UnphasedNina/UnphasedNina.csproj'
 $assemblyName = (& dotnet msbuild $project -getProperty:AssemblyName).Trim()
 if ($LASTEXITCODE -or [string]::IsNullOrWhiteSpace($assemblyName)) { throw 'Could not read AssemblyName.' }
 $basename = "$assemblyName.$($settings.Version)"
-$sourceName = "$basename-source"
 $notesName = "$basename-notes.md"
 # The SDK resolves source links from the checkout origin. The manifest's
 # Repository identifies plugin source. Homepage identifies the distribution site.
@@ -120,15 +119,14 @@ if ((Get-Content $state -Raw).Trim() -cne "$identity/Tests") { throw 'Passing re
 Set-Content $state "$identity/Packaging"
 Invoke-Dotnet (@('msbuild', $project, '-t:PackagePlugin', '-p:Configuration=Release',
     "-p:PluginInstallerUrl=$($settings.DownloadBase)/$basename.zip",
-    "-p:PluginSourceSnapshotUrl=$($settings.DownloadBase)/$sourceName.zip",
+    "-p:PluginSourceCommit=$sourceCommit",
     "-p:PluginChannel=$Channel", "-p:ReleaseCacheProfile=$CacheProfile") + $metadata)
 $currentCommit = git -C $root rev-parse --verify HEAD
 if ($LASTEXITCODE -or $currentCommit -ne $sourceCommit) { throw 'HEAD changed during the build.' }
 $changes = git -C $root status --porcelain
 if ($LASTEXITCODE -or $changes) { throw 'The checkout changed during the build.' }
 $output = Join-Path $root 'artifacts/release'
-[IO.File]::WriteAllText((Join-Path $output $notesName), (Get-ReleaseNotes $settings))
-Export-ReleaseSource -Root $root -Commit $sourceCommit -Prefix $sourceName -OutputPath (Join-Path $output "$sourceName.zip")
+[IO.File]::WriteAllText((Join-Path $output $notesName), (Get-ReleaseNotes $settings $sourceCommit))
 & "$PSScriptRoot/Verify-ReleaseArtifacts.ps1" -CacheProfile $CacheProfile -Directory $output -Tag $Tag -Repository $Repository -AssemblyName $assemblyName -SourceCommit $sourceCommit -Channel $Channel -DownloadBase $DownloadBase
 Assert-PluginSourceLink (Join-Path $output "$basename.zip") $assemblyName $sourceCommit $coreRevision
 Write-Host "Validated release $Tag ($Channel). Assets: $output"
