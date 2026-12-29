@@ -3,6 +3,8 @@
     <PluginRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</PluginRoot>
     <PluginArtifactDirectory>$(PluginRoot)/artifacts</PluginArtifactDirectory>
     <PluginStageDirectory>$(PluginArtifactDirectory)/stage/$(Configuration)</PluginStageDirectory>
+    <ReleaseCacheProfile Condition="'$(ReleaseCacheProfile)' == '' and ('$(AtlasCacheSetPath)' != '' or '$(MarsCacheZipPath)' != '')">Custom</ReleaseCacheProfile>
+    <ReleaseCacheProfile Condition="'$(ReleaseCacheProfile)' == ''">Medium</ReleaseCacheProfile>
     <PluginChannel Condition="'$(PluginChannel)' == ''">Release</PluginChannel>
   </PropertyGroup>
   <Import Project="$(PluginRoot)/local.props" Condition="Exists('$(PluginRoot)/local.props')" />
@@ -43,6 +45,6 @@
     <Error Condition="'$(Configuration)' != 'Release'" Text="PackagePlugin requires Configuration=Release." />
   </Target>
   <Target Name="PackagePlugin" DependsOnTargets="RequireReleaseConfiguration;StagePlugin">
-    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)Package-Plugin.ps1&quot; -CoreSourceRoot &quot;$(UnphasedCoreCheckoutRoot)&quot; -Stage &quot;$(PluginStageDirectory)&quot; -AssemblyName &quot;$(TargetFileName)&quot; -OutputDirectory &quot;$(PluginArtifactDirectory)/release&quot; -InstallerUrl &quot;$(PluginInstallerUrl)&quot; -Channel &quot;$(PluginChannel)&quot; -AtlasCacheSetPath &quot;$(AtlasCacheSetPath)&quot; -SourceSnapshotUrl &quot;$(PluginSourceSnapshotUrl)&quot; -MarsCacheZipPath &quot;$(MarsCacheZipPath)&quot;" />
+    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)Package-Plugin.ps1&quot; -CoreSourceRoot &quot;$(UnphasedCoreCheckoutRoot)&quot; -Stage &quot;$(PluginStageDirectory)&quot; -AssemblyName &quot;$(TargetFileName)&quot; -OutputDirectory &quot;$(PluginArtifactDirectory)/release&quot; -InstallerUrl &quot;$(PluginInstallerUrl)&quot; -Channel &quot;$(PluginChannel)&quot; -CacheProfile &quot;$(ReleaseCacheProfile)&quot; -AtlasCacheSetPath &quot;$(AtlasCacheSetPath)&quot; -SourceSnapshotUrl &quot;$(PluginSourceSnapshotUrl)&quot; -MarsCacheZipPath &quot;$(MarsCacheZipPath)&quot;" />
   </Target>
 </Project>

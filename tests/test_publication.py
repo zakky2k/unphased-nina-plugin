@@ -93,6 +93,7 @@ class PublicationTests(unittest.TestCase):
         self.tagged = replace(self.candidate, event="push", ref="refs/tags/" + tag,
                               run=2, artifact=22, artifact_digest="e" * 64)
         self.source = dict(Tag=tag, Channel=channel, CoreCommit=self.pin[0], CoreVersion=self.pin[1],
+                           CacheProfile="Medium", CacheSourceSHA256="a"*64, BuildInputsSHA256={},
                            CorePackageSHA512="example", PluginCommit=self.candidate.commit,
                            AssetsSHA256={k: policy.digest(v) for k, v in self.files.items()},
                            Event=self.candidate.event, Ref=self.candidate.ref, Run="1", Attempt="1")
@@ -267,7 +268,10 @@ class PublicationTests(unittest.TestCase):
                 self.review(candidates=[replace(self.candidate, **{field: value})])
         for change in (dict(candidates=[]), dict(candidates=[self.candidate]*2),
                        dict(tagged=replace(self.tagged, passed=False)), dict(latest=True),
-                       dict(pin=("0"*40, "1.0.0")), dict(source=dict(self.source, CorePackageSHA512="bad"))):
+                       dict(pin=("0"*40, "1.0.0")), dict(source=dict(self.source, CacheProfile="Base")),
+                       dict(source=dict(self.source, CacheSourceSHA256="b"*64)),
+                       dict(source=dict(self.source, BuildInputsSHA256={"extra":"bad"})),
+                       dict(source=dict(self.source, CorePackageSHA512="bad"))):
             with self.assertRaises(ValueError):
                 self.review(**change)
 

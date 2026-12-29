@@ -55,7 +55,7 @@
     <Authors>zakky2k</Authors>
     <!-- N.I.N.A. displays the manifest's Descriptions.ShortDescription under the plugin name
          and in its store listing. The schema allows up to 256 characters. -->
-    <Description>Compare dark hours and moonlight across nights. Preview the Moon and planets relative to your horizon. Explore 14 worlds offline in Atlas, or follow moons and spacecraft in the native Orrery.</Description>
+    <Description>Find the right time for your target, even when your target is the Moon. Preview the Moon and planets relative to your horizon. Explore 14 worlds offline in Atlas, or follow moons and spacecraft in the native Orrery.</Description>
     <!-- The long description: the plugin's write-up, in markdown, and the only description prose that
          is not on our Options page. N.I.N.A. draws this one string twice - on the plugin's settings tab
          under a Description heading of its own, always below everything our own template draws, and in
@@ -115,7 +115,7 @@ The Orrery runs offline in the Imaging dock without an embedded browser. It uses
 - Preview the illuminated disc even when the object is below your horizon.
 - Check the disc's orientation and the object's altitude before observing.
 
-The Moon includes the Medium map and Mars includes Viking imagery. The other 12 bodies use bundled illustrations or mosaics. Venus shows clouds and Titan shows simulated haze. Use Import in the Atlas body menu to add optional image caches. Installed caches take precedence over bundled maps.
+The default package includes the Medium lunar map. Import a Mars image cache for Viking imagery. The other 12 bodies use bundled illustrations or mosaics. Venus shows clouds and Titan shows simulated haze. Use Import in the Atlas body menu to add optional image caches. Installed caches take precedence over bundled maps.
 
 See the [image cache sources and reuse terms](https://github.com/zakky2k/unphased-plugin-caches/blob/golden-samples-v1.0.0.0/golden-samples-v1.0.0.0/SOURCES.md) or open About in the plugin options for map credits.
 

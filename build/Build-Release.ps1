@@ -1,10 +1,9 @@
 [CmdletBinding()]
 param(
+    [ValidateSet('Medium','Base')][string]$CacheProfile = 'Medium',
     [Parameter(Mandatory)][string]$Tag,
     [string]$Repository,
     [string]$DownloadBase,
-    [string]$AtlasCacheSetPath = $env:UNPHASED_ATLAS_CACHE_SET,
-    [string]$MarsCacheZipPath,
     [ValidateSet('Release','Beta')][string]$Channel = 'Release'
 )
 $ErrorActionPreference = 'Stop'
@@ -104,8 +103,7 @@ Invoke-Dotnet @('test', $solution, '-c', 'Release', '--no-build', '--no-restore'
 Invoke-Dotnet (@('msbuild', $project, '-t:PackagePlugin', '-p:Configuration=Release',
     "-p:PluginInstallerUrl=$($settings.DownloadBase)/$basename.zip",
     "-p:PluginSourceSnapshotUrl=$($settings.DownloadBase)/$sourceName.zip",
-    "-p:PluginChannel=$Channel", "-p:AtlasCacheSetPath=$AtlasCacheSetPath",
-    "-p:MarsCacheZipPath=$MarsCacheZipPath") + $metadata)
+    "-p:PluginChannel=$Channel", "-p:ReleaseCacheProfile=$CacheProfile") + $metadata)
 $currentCommit = git -C $root rev-parse --verify HEAD
 if ($LASTEXITCODE -or $currentCommit -ne $sourceCommit) { throw 'HEAD changed during the build.' }
 $changes = git -C $root status --porcelain
@@ -113,7 +111,7 @@ if ($LASTEXITCODE -or $changes) { throw 'The checkout changed during the build.'
 $output = Join-Path $root 'artifacts/release'
 [IO.File]::WriteAllText((Join-Path $output $notesName), (Get-ReleaseNotes $settings))
 Export-ReleaseSource -Root $root -Commit $sourceCommit -Prefix $sourceName -OutputPath (Join-Path $output "$sourceName.zip")
-& "$PSScriptRoot/Verify-ReleaseArtifacts.ps1" -Directory $output -Tag $Tag -Repository $Repository -AssemblyName $assemblyName -SourceCommit $sourceCommit -Channel $Channel -DownloadBase $DownloadBase
+& "$PSScriptRoot/Verify-ReleaseArtifacts.ps1" -CacheProfile $CacheProfile -Directory $output -Tag $Tag -Repository $Repository -AssemblyName $assemblyName -SourceCommit $sourceCommit -Channel $Channel -DownloadBase $DownloadBase
 Assert-PluginSourceLink (Join-Path $output "$basename.zip") $assemblyName $sourceCommit $coreRevision
 Write-Host "Validated release $Tag ($Channel). Assets: $output"
 

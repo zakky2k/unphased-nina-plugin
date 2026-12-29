@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [ValidateSet('Medium','Base')][string]$CacheProfile = 'Medium',
     [string]$CoreSourceRoot = "$PSScriptRoot/../../unphased-core",
     [Parameter(Mandatory)][string]$Directory,
     [Parameter(Mandatory)][string]$Tag,
@@ -11,8 +12,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/Release-Settings.ps1"
-$AtlasPackagePrefix = 'atlas-cache/'
-$MarsPackagePrefix = 'mars-atlas/'
+. "$PSScriptRoot/Release-Cache.ps1"
 . "$CoreSourceRoot/build/Orrery-Package.ps1"
 . "$PSScriptRoot/Terrain-Package.ps1"
 if (!$Repository) { $Repository = $UnphasedPublicReleaseRepository }
@@ -52,17 +52,7 @@ $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $archiv
 try {
     $expectedFiles = @("$AssemblyName.dll", "$AssemblyName.pdb", 'UnphasedCore.dll', 'astronomy.dll', 'LICENSE.txt',
         'THIRD-PARTY-NOTICES.txt', 'SOURCE.txt') + $OrreryPackageFiles + $TerrainPackageFiles
-    $pluginFiles = @($archive.Entries.FullName | Where-Object { !$_.StartsWith($AtlasPackagePrefix, [StringComparison]::Ordinal) -and
-        !$_.StartsWith($MarsPackagePrefix, [StringComparison]::Ordinal) })
-    if ($pluginFiles.Count -ne $expectedFiles.Count -or
-        (Compare-Object -ReferenceObject $expectedFiles -DifferenceObject $pluginFiles -CaseSensitive)) {
-        throw 'Unexpected files in the installer archive.'
-    }
-    if ($pluginFiles.Count -ne $archive.Entries.Count) {
-        if (!$env:UNPHASED_CACHE_HELPER) { throw 'Cannot verify bundled caches without the cache validation helper.' }
-        . $env:UNPHASED_CACHE_HELPER
-        Test-AtlasPackageCache $archive
-    }
+    $null = Test-ReleaseInventory $archive $expectedFiles $CacheProfile
     # Packaged Core assembly identity: the shipped UnphasedCore.dll must match the
     # payload of the verified authoritative local package at the pinned identity. Lock files do not
     # cover extracted-content substitution; this is the artifact-level guard (owner 2026-12-26).
@@ -99,9 +89,6 @@ try {
     $coreMs2.Dispose()
     if ($corePackagedHash -ne $corePayloadHash) {
         throw 'The packaged UnphasedCore.dll differs from the verified local package payload (extracted-cache or source substitution).'
-    }
-    if ($archive.Entries.FullName -clike "$MarsPackagePrefix*") {
-        Get-VerifiedMarsCacheEntries $archive | Out-Null
     }
     $reader = [IO.StreamReader]::new($archive.GetEntry('SOURCE.txt').Open())
     try {

@@ -12,6 +12,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . "$PSScriptRoot/Release-Settings.ps1"
+. "$PSScriptRoot/Release-Cache.ps1"
 $version = (Get-ReleaseSettings -Tag $Tag -Channel $Channel).Version
 $base = "UnphasedNina.$version"
 $candidate = Get-Content -LiteralPath $CandidateRecord -Raw | ConvertFrom-Json -AsHashtable
@@ -23,7 +24,11 @@ if ($candidate.Event -cne 'workflow_dispatch' -or $candidate.Ref -cne 'refs/head
     $candidate.Run -eq $tagged.Run) { throw 'Expected separate candidate and release tag runs.' }
 $pin = ([xml](Get-Content "$PSScriptRoot/../UnphasedCore.pin" -Raw)).Project.PropertyGroup
 foreach ($record in $candidate,$tagged) {
-    if ($record.AssetsSHA256.Count -ne 4 -or !$record.CorePackageSHA512 -or
+    if ($record.CacheProfile -cnotin 'Base','Medium' -or $record.CacheProfile -cne $tagged.CacheProfile -or
+        $record.CacheSourceSHA256 -cne $tagged.CacheSourceSHA256 -or
+        ($record.CacheProfile -ceq 'Medium' -and $record.CacheSourceSHA256 -cne (Get-MediumManifest).sha256) -or
+        ($record.CacheProfile -ceq 'Base' -and $null -ne $record.CacheSourceSHA256) -or
+        $record.AssetsSHA256.Count -ne 4 -or !$record.CorePackageSHA512 -or
         $record.CorePackageSHA512 -cne $tagged.CorePackageSHA512 -or
         $record.PluginCommit -cne $Revision -or $record.CoreCommit -cne $pin.UnphasedCoreCommit -or
         $record.CoreVersion -cne $pin.UnphasedCoreVersion -or $record.Channel -cne $Channel -or $record.Tag -cne $Tag) {

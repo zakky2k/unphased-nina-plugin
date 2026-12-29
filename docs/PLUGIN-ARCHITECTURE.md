@@ -209,9 +209,12 @@ manifest is validated against the vendored N.I.N.A. schema in `build/vendor`
 (kept unmodified; stable manifests omit `Channel`, beta manifests carry
 `Channel: "Beta"`, per the upstream convention). The native renderer is built
 by Core’s `build/Build-NativeOrrery.ps1` and composed by `build/Orrery-Package.ps1`
-(the authoritative package file list). Automated releases ship the base
-plugin without optional Atlas image sets. For local packaging, a saved set
-can be supplied through `-p:AtlasCacheSetPath` or `UNPHASED_ATLAS_CACHE_SET`.
+(the authoritative package file list). Release packaging defaults to Medium. The pinned public ZIP and nine
+lunar member hashes in `build/Lunar-Medium.json` define the permitted additions
+to the base inventory. The Base profile excludes these files. Only local
+custom packaging can use an arbitrary prepared cache. Release checks verify
+the final inventory, the source package and the shipped DLLs against matching
+portable symbols, including the Core PDB from the pinned symbol package.
 Release procedure:
 [RELEASING.md](RELEASING.md).
 

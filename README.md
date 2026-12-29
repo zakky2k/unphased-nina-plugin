@@ -82,9 +82,9 @@ to restore the starting layout. The chevron opens or closes the group.
 
 ## Prebuilt Atlas image caches
 
-Open the Atlas body menu to explore offline. On a clean installation, the Moon and
-Mars have basic globes. Import a compatible image set for detailed Moon or Mars
-imagery. Other bodies open with an Orrery illustration or mosaic.
+Open the Atlas body menu to explore offline. The default installer includes Medium lunar
+imagery and elevation for offline terrain lighting. Import a compatible image set
+for more lunar detail or for Mars photography. Other bodies open with an Orrery illustration or mosaic.
 Venus shows clouds and Titan shows simulated haze.
 
 For more detail or extra layers, open **Higher-resolution Prebuilt Atlas Image Caches** in

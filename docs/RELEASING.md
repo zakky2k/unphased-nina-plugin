@@ -104,6 +104,21 @@ build or comparison blocks publication even if review artifacts are available.
 
 ## Build and verify
 
+The default Medium profile includes 16K lunar photography and 16 ppd elevation.
+The packager downloads the public archive pinned in [Lunar-Medium.json](../build/Lunar-Medium.json)
+to the ignored artifacts directory. For an offline cache input, set
+`UNPHASED_MEDIUM_ARCHIVE` to an absolute path to the exact ZIP. Both routes
+verify the archive digest. Only the nine named members enter the installer,
+with fixed timestamps. The verifier checks each length and SHA-256, rejects
+unexpected paths, and records the cache identity in the provenance file.
+See [third-party notices](../THIRD-PARTY-NOTICES.txt) for credit and usage.
+
+Use `-CacheProfile Base` on Invoke-ReleaseChecks.ps1 for a separate no-map
+control in fresh checkouts. Hosted builds use Medium. Custom caches and
+higher-resolution packs are outside these profiles. Review inventory changes
+and source licensing together before changing the pins. Keep the matching
+Core symbol package in the generated feed through qualification.
+
 The Windows project compiles the terrain bridge from the pinned Core
 checkout. The three top-level terrain files are `UnphasedTerrain.dll`,
 `wgpu_native-release.dll` and `Terrain-NOTICES.txt`. The Orrery has its own

@@ -450,6 +450,8 @@
                                   HorizontalAlignment="Left" MaxWidth="840"
                                   Style="{StaticResource ControlGroupStyle}">
                 <StackPanel>
+                    <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,6,0,0"
+                               Text="Find the right time for your target, even when your target is the Moon."/>
                     <CheckBox Margin="0,6,0,6" Content="Show startup messages" Foreground="{DynamicResource PluginText}"
                               ToolTip="Show the quick introduction in the Unphased Nights panel."
                               IsChecked="{Binding Settings.ShowStartupMessages, Mode=TwoWay}"/>
@@ -476,7 +478,7 @@
                                 The Orrery and Planetary Viewer share maps adapted from <Hyperlink Foreground="{DynamicResource PluginText}" RequestNavigate="OpenSource" NavigateUri="https://www.solarsystemscope.com/textures/">Solar System Scope</Hyperlink> (© Solar System Scope, <Hyperlink Foreground="{DynamicResource PluginText}" RequestNavigate="OpenSource" NavigateUri="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Hyperlink>). Selected textures were resized and re-encoded. Venus shows cloud tops. Titan uses simulated haze.
                             </TextBlock>
                             <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PluginText}">
-                                Mars uses the USGS Viking mosaic from NASA. Maps of Io, Europa, Ganymede and Callisto use <Hyperlink Foreground="{DynamicResource PluginText}" RequestNavigate="OpenSource" NavigateUri="https://maps.jpl.nasa.gov/tmaps/jupiter.html">NASA/JPL/USGS mosaics</Hyperlink>. Enceladus uses the <Hyperlink Foreground="{DynamicResource PluginText}" RequestNavigate="OpenSource" NavigateUri="https://astrogeology.usgs.gov/search/map/enceladus_cassini_global_mosaic_110m">USGS Cassini ISS mosaic</Hyperlink> from NASA/JPL/Space Science Institute.
+                                The optional Mars cache uses the USGS Viking mosaic from NASA. Maps of Io, Europa, Ganymede and Callisto use <Hyperlink Foreground="{DynamicResource PluginText}" RequestNavigate="OpenSource" NavigateUri="https://maps.jpl.nasa.gov/tmaps/jupiter.html">NASA/JPL/USGS mosaics</Hyperlink>. Enceladus uses the <Hyperlink Foreground="{DynamicResource PluginText}" RequestNavigate="OpenSource" NavigateUri="https://astrogeology.usgs.gov/search/map/enceladus_cassini_global_mosaic_110m">USGS Cassini ISS mosaic</Hyperlink> from NASA/JPL/Space Science Institute.
                             </TextBlock>
                             <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource PluginText}">
                                 The Orrery uses Astronomy Engine and NASA/JPL Horizons for positions. See orrery/ASSETS.md in the plugin folder for individual map and spacecraft credits.

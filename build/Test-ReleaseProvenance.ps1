@@ -1,6 +1,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 [CmdletBinding()]
 param(
+    [ValidateSet('Medium','Base')][string]$CacheProfile = 'Medium',
     [Parameter(Mandatory)][string]$Checkout,
     [Parameter(Mandatory)][string]$Directory,
     [Parameter(Mandatory)][string]$Tag,
@@ -16,11 +17,11 @@ $pin = ([xml](Get-Content "$plugin/UnphasedCore.pin" -Raw)).Project.PropertyGrou
 if ((git -C $plugin rev-parse HEAD) -cne $Revision -or (git -C $core rev-parse HEAD) -cne $pin.UnphasedCoreCommit) {
     throw 'Source revisions do not match the release.'
 }
-& "$plugin/build/Verify-ReleaseArtifacts.ps1" -Directory $Directory -Tag $Tag -SourceCommit $Revision -Channel $Channel
+& "$plugin/build/Verify-ReleaseArtifacts.ps1" -CacheProfile $CacheProfile -Directory $Directory -Tag $Tag -SourceCommit $Revision -Channel $Channel
 $base = "UnphasedNina.$($Tag.Substring(1))"
 $stage = "$plugin/artifacts/stage/Release"
 $renderer = "$plugin/artifacts/native-orrery/renderer"
-$symbols = "$core/src/UnphasedCore/bin/Release/net8.0/UnphasedCore.pdb"
+. "$PSScriptRoot/Release-Cache.ps1"
 
 # The production restore uses a different cache from locked qualification.
 # Match its actual dependency graph against the same trusted inputs.
@@ -58,7 +59,8 @@ try {
         if ($hash -ne (Get-FileHash -LiteralPath "$stage/$name").Hash) { throw "Stage mismatch for $name." }
         $payload.Add($name, $hash)
     }
-    if ($payload.Count + 1 -ne $zip.Entries.Count) { throw 'Unexpected base package contents.' }
+    $cache = Test-ReleaseInventory $zip (@($payload.Keys) + 'SOURCE.txt') $CacheProfile
+    foreach ($name in $cache.Keys) { $payload.Add($name, $cache[$name]) }
 } finally { $zip.Dispose() }
 $notices = Get-Content "$renderer/NOTICES.txt" -Raw
 foreach ($component in 'atlas_gpu.dll','SkiaSharp','SkiaSharp.NativeAssets.NanoServer','wgpu-native','wgpu-py','MPL-2.0','MIT') {
@@ -66,58 +68,17 @@ foreach ($component in 'atlas_gpu.dll','SkiaSharp','SkiaSharp.NativeAssets.NanoS
 }
 
 . "$PSScriptRoot/Release-Settings.ps1"
-function Test-Symbols($Dll, $Pdb, $Root, $Repo, $Commit) {
-    $assembly = [System.Reflection.PortableExecutable.PEReader]::new([IO.File]::OpenRead($Dll))
-    try {
-        $provider = [System.Reflection.Metadata.MetadataReaderProvider]::FromPortablePdbStream([IO.File]::OpenRead($Pdb))
-        try {
-            $reader = $provider.GetMetadataReader()
-            $id = [System.Reflection.Metadata.BlobContentId]::new($reader.DebugMetadataHeader.Id)
-            $entries = @($assembly.ReadDebugDirectory() | Where-Object Type -eq CodeView)
-            if ($entries.Count -ne 1) { throw "Missing unique CodeView for $Dll." }
-            $cv = $assembly.ReadCodeViewDebugDirectoryData($entries[0])
-            if ($cv.Guid -ne $id.Guid -or $entries[0].Stamp -ne $id.Stamp -or !$cv.Path.StartsWith('/_/src/')) {
-                throw "Mismatched or nonportable debug identity for $Dll."
-            }
-            $links = @(foreach ($handle in $reader.CustomDebugInformation) {
-                $item = $reader.GetCustomDebugInformation($handle)
-                if ($reader.GetGuid($item.Kind) -eq 'CC110556-A091-4D38-9FEC-25AB9A351A6A') {
-                    [Text.Encoding]::UTF8.GetString($reader.GetBlobBytes($item.Value)) | ConvertFrom-Json -AsHashtable
-                }
-            })
-            $url = "https://raw.githubusercontent.com/zakky2k/$Repo/$Commit/*"
-            $hasShared = $Repo -ceq 'unphased-nina-plugin'
-            if ($links.Count -ne 1 -or $links[0].documents.Count -ne (1 + [int]$hasShared) -or
-                $links[0].documents['/_/*'] -cne $url) {
-                throw "Unexpected SourceLink mapping for $Dll."
-            }
-            if ($hasShared) { $prefix = Get-SharedSourcePrefix $links[0].documents $pin.UnphasedCoreCommit }
-            $count = $sharedCount = 0
-            foreach ($handle in $reader.Documents) {
-                $doc = $reader.GetDocument($handle)
-                $path = $reader.GetString($doc.Name)
-                $shared = $hasShared -and $path.StartsWith(($prefix + "src/AtlasShared/"), [StringComparison]::Ordinal)
-                if ((!$shared -and !$path.StartsWith('/_/')) -or $path -match '[:\\]|/\.\./') { throw "Nonportable document in $Dll." }
-                if (!$shared -and $path -match '/obj/') { continue }
-                if ($shared) {
-                    $document = Join-Path $core $path.Substring($prefix.Length)
-                    $sharedCount++
-                } else {
-                    $document = Join-Path $Root $path.Substring(3)
-                }
-                $hash = [Convert]::ToHexString($reader.GetBlobBytes($doc.Hash))
-                if ((Get-FileHash -LiteralPath $document).Hash -ne $hash) {
-                    throw "Source checksum mismatch for $path."
-                }
-                $count++
-            }
-            if ($count -eq $sharedCount -or ($hasShared -and !$sharedCount)) { throw "Missing authored documents for $Dll." }
-            [ordered]@{ Assembly = (Split-Path $Dll -Leaf); PdbSHA256 = (Get-FileHash $Pdb).Hash
-                SourceLink = $url; VerifiedDocuments = $count; SharedCoreDocuments = $sharedCount }
-        } finally { $provider.Dispose() }
-    } finally { $assembly.Dispose() }
-}
+. "$PSScriptRoot/Release-Symbols.ps1"
 
+# Read the exact symbol package from the pinned feed. Build intermediates are mutable.
+$symbolDir = New-Item -ItemType Directory -Force -Path "$Directory/symbols"
+$symbols = Join-Path $symbolDir.FullName 'UnphasedCore.pdb'
+$package = [IO.Compression.ZipFile]::OpenRead([IO.Path]::ChangeExtension($feed,'snupkg'))
+try {
+    $items = @($package.Entries | Where-Object FullName -CEQ 'lib/net8.0/UnphasedCore.pdb')
+    if ($items.Count -ne 1) { throw 'Expected a unique packaged Core PDB.' }
+    [IO.Compression.ZipFileExtensions]::ExtractToFile($items[0], $symbols, $true)
+} finally { $package.Dispose() }
 $identities = @(
     Test-Symbols "$stage/UnphasedNina.dll" "$stage/UnphasedNina.pdb" $plugin 'unphased-nina-plugin' $Revision
     Test-Symbols "$stage/UnphasedCore.dll" $symbols $core 'unphased-core' $pin.UnphasedCoreCommit
@@ -125,8 +86,7 @@ $identities = @(
 )
 # Preserve the two external PDBs alongside the record for independent review.
 # The plugin PDB is already in the installer.
-$symbolDir = New-Item -ItemType Directory -Force -Path "$Directory/symbols"
-Copy-Item -LiteralPath $symbols,"$renderer/Unphased.Orrery.pdb" -Destination $symbolDir.FullName
+Copy-Item -LiteralPath "$renderer/Unphased.Orrery.pdb" -Destination $symbolDir.FullName
 $assets = [ordered]@{}
 $settings = Get-ReleaseSettings -Tag $Tag -Channel $Channel
 if ([IO.File]::ReadAllText("$Directory/$base-notes.md") -cne (Get-ReleaseNotes $settings)) {
@@ -136,6 +96,8 @@ foreach ($name in Get-ReleaseAssetNames $settings.Version) {
     $assets[$name] = (Get-FileHash -LiteralPath "$Directory/$name").Hash
 }
 [ordered]@{
+    CacheProfile = $CacheProfile
+    CacheSourceSHA256 = if ($CacheProfile -eq 'Medium') { (Get-MediumManifest).sha256 } else { $null }
     Tag = $Tag; Channel = $Channel; PluginCommit = $Revision
     CoreCommit = $pin.UnphasedCoreCommit; CoreVersion = $pin.UnphasedCoreVersion
     CorePackageSHA512 = $coreHash; DependencyCount = $expected.Count

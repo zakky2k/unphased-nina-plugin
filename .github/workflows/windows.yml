@@ -153,7 +153,7 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/contents/build/$script?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > "$script"
           done
           sha256sum --check <<'HASHES'
-          d94a77af7d5ed13c7832ae5dda6f6617a1b33129e106013e6f73ede621fb0166  publication.py
+          03d5f45eaf0f353904cd7145b0b2be55b8387e81de5ed108328d3b885c789760  publication.py
           a9e96f4d712b11637bfd25d8369718f17abe3fc8a6d576904d609b846c61ebcd  github_release.py
           HASHES
           python3 -B github_release.py publish

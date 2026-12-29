@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [ValidateSet('Medium','Base','Custom')][string]$CacheProfile = 'Medium',
     [string]$CoreSourceRoot = "$PSScriptRoot/../../unphased-core",
     [Parameter(Mandatory)][string]$Stage,
     [Parameter(Mandatory)][string]$AssemblyName,
@@ -12,7 +13,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. "$PSScriptRoot/Release-Cache.ps1"
 if ($AtlasCacheSetPath -or $MarsCacheZipPath) {
+    if ($CacheProfile -ne 'Custom') { throw 'Custom inputs conflict with the selected release profile.' }
     if (!$env:UNPHASED_CACHE_HELPER) { throw 'Cache packages require an explicit cache validation helper.' }
     . $env:UNPHASED_CACHE_HELPER
 }
@@ -90,17 +93,20 @@ try {
         if ($orreryBytes -gt 48MB) {
             throw "Native Orrery exceeds the 48 MiB package budget ($orreryBytes bytes)."
         }
+        if ($CacheProfile -eq 'Medium') { Add-MediumCache $archive }
         if ($AtlasCacheSetPath) { Add-AtlasPackageCache -Archive $archive -CacheSet $AtlasCacheSetPath }
         if ($MarsCacheZipPath) { Add-MarsPackageCache -Archive $archive -CacheZip $MarsCacheZipPath }
     } finally { $archive.Dispose() }
     $archive = [IO.Compression.ZipFile]::OpenRead($zip)
     try {
         $names = @($archive.Entries.FullName | Where-Object {
-            !($AtlasCacheSetPath -and $_.StartsWith('atlas-cache/', [StringComparison]::Ordinal)) -and
+            !(($AtlasCacheSetPath -or $CacheProfile -eq 'Medium') -and $_.StartsWith('atlas-cache/', [StringComparison]::Ordinal)) -and
             !($MarsCacheZipPath -and $_.StartsWith('mars-atlas/', [StringComparison]::Ordinal))
         })
         $inventory = if ($SourceSnapshotUrl) { $expected + 'SOURCE.txt' } else { $expected }
-        if ($names.Count -ne $inventory.Count -or (Compare-Object $inventory $names -CaseSensitive)) {
+        if ($CacheProfile -ne 'Custom') {
+            $null = Test-ReleaseInventory $archive $inventory $CacheProfile
+        } elseif ($names.Count -ne $inventory.Count -or (Compare-Object $inventory $names -CaseSensitive)) {
             throw 'Unexpected files in the Vulkan plugin archive.'
         }
         foreach ($entry in $expected) {

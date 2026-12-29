@@ -131,7 +131,7 @@ def review(candidates, tagged, source, target, tag_object, data, pin, latest=Fal
                 for value in (tag_object, tagged.commit, target["CoreCommit"])), "source identity")
     require(all(source[key] == target[key] for key in
                 ("Tag", "Channel", "PluginCommit", "CoreCommit", "CoreVersion",
-                 "CorePackageSHA512", "AssetsSHA256")), "evidence mismatch")
+                 "CorePackageSHA512", "CacheProfile", "CacheSourceSHA256", "BuildInputsSHA256", "AssetsSHA256")), "evidence mismatch")
     require((target["CoreCommit"], target["CoreVersion"]) == pin
             and target["CorePackageSHA512"], "Core pin")
     require(type(latest) is bool and (not latest or channel == "Release"), "latest")

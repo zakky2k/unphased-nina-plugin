@@ -1,6 +1,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 [CmdletBinding()]
 param(
+    [ValidateSet('Medium','Base')][string]$CacheProfile = 'Medium',
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Revision,
     [Parameter(Mandatory)][ValidateSet('Beta','Release')][string]$Channel,
     [string]$Tag,
@@ -42,7 +43,7 @@ Assert-Inputs
 foreach ($path in $work,$output,"$plugin/local.props","$core/local.props","$plugin/.unphased-feed") {
     if (Test-Path -LiteralPath $path) { throw "Use fresh release checkouts. Found $path" }
 }
-if ($env:UNPHASED_ATLAS_CACHE_SET -or $env:UNPHASED_CACHE_HELPER) { throw 'Base release checks require no cache overrides.' }
+if ($env:UNPHASED_ATLAS_CACHE_SET -or $env:UNPHASED_CACHE_HELPER) { throw 'Release checks reject custom cache overrides.' }
 New-Item -ItemType Directory -Path $work | Out-Null
 $previous = $env:NUGET_PACKAGES
 Push-Location $core
@@ -54,9 +55,9 @@ try {
     }
     Set-Location $plugin
     pwsh -NoProfile -File build/Qualify-ReleaseDependencies.ps1 -CachePath "$work/locked"
-    pwsh -NoProfile -File build/Build-Release.ps1 -Tag $expectedTag -Channel $Channel
+    pwsh -NoProfile -File build/Build-Release.ps1 -CacheProfile $CacheProfile -Tag $expectedTag -Channel $Channel
     Assert-Inputs
-    & "$PSScriptRoot/Test-ReleaseProvenance.ps1" -Checkout $plugin -Directory $output -Tag $expectedTag -Channel $Channel -Revision $Revision
+    & "$PSScriptRoot/Test-ReleaseProvenance.ps1" -CacheProfile $CacheProfile -Checkout $plugin -Directory $output -Tag $expectedTag -Channel $Channel -Revision $Revision
 } finally {
     $env:NUGET_PACKAGES = $previous
     Pop-Location

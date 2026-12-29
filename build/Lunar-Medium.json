@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "profile": "Medium",
+  "source": "https://github.com/zakky2k/unphased-plugin-caches/releases/download/golden-samples-v1.0.0.0/Unphased_Lunar_Compact-MedDetail_LROC-16K_LOLA-16ppd_2026-12-19_v1.0.zip",
+  "sha256": "8ee0a022e521f964af81d9f8ec42ed321b7eb77412010c9290651a7b3f398efe",
+  "credits": "NASA SVS CGI Moon Kit, LROC WAC and LOLA. See THIRD-PARTY-NOTICES.txt for sources and media usage.",
+  "files": {
+    "atlas-cache-encoding.json": {
+      "bytes": 127,
+      "sha256": "2c583e1d62908b89fae51697ea5620a7892c60735560707494fde056fdda6288"
+    },
+    "atlas-cache-set.json": {
+      "bytes": 1628,
+      "sha256": "dd804905eeddcfe1446312e45915927a492a46b217ed5f11e43e7c3f995611e3"
+    },
+    "atlas-layer-recipe.json": {
+      "bytes": 494,
+      "sha256": "65fc2647b3c7246a9a393cb389af20d6ce808a6685fa03b47ef98c3701198d0f"
+    },
+    "atlas-overlays.json": {
+      "bytes": 616246,
+      "sha256": "bc3b173a1a8fd09dcf7623b875df02f353764029bf9d338e26d06ed5f42085fe"
+    },
+    "color-16k.jpg": {
+      "bytes": 27083230,
+      "sha256": "477739f7230d373055aebdc045d80fda9ffae4770b7afa6f2cd56ad798b1bf78"
+    },
+    "elevation-16.zlib": {
+      "bytes": 20452648,
+      "sha256": "c33c814640a59bc51e38322c977cf2c40d97893530f1b88f2475ee94e1a3b305"
+    },
+    "elevation-selected.txt": {
+      "bytes": 19,
+      "sha256": "868cfdadc79fb47467d12b2482b03dad08cd8338ae3a48f3ae1534ffbe1c646c"
+    },
+    "photo-selected.txt": {
+      "bytes": 15,
+      "sha256": "6ccf837d229ee38d69d02b311565c621476d973bc92ab377aede435f0c7d98d5"
+    },
+    "polar-selected.txt": {
+      "bytes": 5,
+      "sha256": "c281dfd877988953376b6040e2613fcf403e301f3b3203b841564afdae33ad33"
+    }
+  }
+}

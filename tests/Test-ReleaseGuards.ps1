@@ -35,6 +35,13 @@ try {
         }
         Copy-Item -LiteralPath "$assets/$asset" -Destination $work.FullName
     }
+    $baseFiles = @(Get-Content "$Checkout/artifacts/package-files.txt" | ForEach-Object { $_.Split('|')[1] }) + 'SOURCE.txt'
+    $installer = "$assets/UnphasedNina.$($candidate.Tag.Substring(1)).zip"
+    & "$PSScriptRoot/Test-CacheGuards.ps1" -Installer $installer -BaseFiles $baseFiles -Profile $candidate.CacheProfile
+    . "$root/build/Release-Symbols.ps1"
+    Expect-Failure {
+        Test-Symbols "$Checkout/artifacts/stage/Release/UnphasedCore.dll" "$assets/symbols/Unphased.Orrery.pdb" $Checkout 'unphased-core' $candidate.CoreCommit
+    } 'Mismatched or nonportable debug identity'
     # Check the emitted assembly metadata independently of the release settings.
     $manifestFile = Get-Item "$work/*.manifest.json"
     $manifest = Get-Content $manifestFile.FullName -Raw | ConvertFrom-Json
@@ -107,7 +114,7 @@ try {
     Expect-Failure { & $check @argsForCheck } 'separate candidate'
     $tagged.Run = '2'
     $tagged | ConvertTo-Json -Depth 6 | Set-Content "$work/$($record.Name)"
-    foreach ($field in 'PluginCommit','CoreCommit','CoreVersion','CorePackageSHA512','Tag','Channel') {
+    foreach ($field in 'PluginCommit','CoreCommit','CoreVersion','CorePackageSHA512','Tag','Channel','CacheProfile','CacheSourceSHA256') {
         $old = $candidate[$field]
         $candidate[$field] = 'incorrect'
         $candidate | ConvertTo-Json -Depth 6 | Set-Content $argsForCheck.CandidateRecord

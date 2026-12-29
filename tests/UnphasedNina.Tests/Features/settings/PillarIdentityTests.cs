@@ -334,7 +334,8 @@ namespace Zakfo.Unphased.Tests.Features.settings {
             var descriptions = new Plugin().Descriptions;
 
             Assert.Multiple(() => {
-                const string tagline = "Compare dark hours and moonlight across nights.";
+                const string tagline = "Find the right time for your target, even when your target is the Moon.";
+                Assert.That(AllWords(OptionsPage()), Does.Contain(tagline));
                 const string orrery = "Explore 14 worlds offline in Atlas, or follow moons and spacecraft in the native Orrery.";
                 Assert.That(descriptions.ShortDescription, Is.EqualTo($"{tagline} {Lede} {orrery}"));
                 Assert.That(descriptions.ShortDescription.Length, Is.LessThanOrEqualTo(256));
