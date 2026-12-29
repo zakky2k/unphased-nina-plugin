@@ -73,11 +73,15 @@ FOR EITHER RUN
     Check out full plugin history without retaining Git credentials.
     Preserve Git file bytes so source checksums match debugger symbols.
     Read the Core pin and clone that public revision to avoid a moving branch.
-    Set up .NET and Python. Test Core, then build and verify the resource manifest.
-    Restore locked dependencies and check the actual Core assembly used.
-    Build and test the plugin, package the native renderer and generate the assets.
-    Check required files, licence texts, manifest, sources, symbols and provenance.
-    Exercise rejection cases and offline publication tests to catch unsafe releases.
+    Set up .NET and Python. Run the six timed stages in order.
+    1. Build and test Core, then build and verify the resource manifest.
+    2. Restore locked dependencies and verify the release-mode build.
+    3. Compare cached and consumed Core assemblies with the pinned package.
+    4. Restore and build the plugin solution with release metadata.
+    5. Run the plugin regression tests against that build.
+    6. Package and verify assets, licences, manifest, sources, symbols and provenance.
+       Exercise rejection cases, summary tests and offline publication tests.
+    Report both NUnit suites even if a stage failed.
     Retain full review evidence and a separate four-file bundle with provenance.
     For a manual candidate, stop here. No release is created.
 
@@ -112,6 +116,13 @@ verify the archive digest. Only the nine named members enter the installer,
 with fixed timestamps. The verifier checks each length and SHA-256, rejects
 unexpected paths, and records the cache identity in the provenance file.
 See [third-party notices](../THIRD-PARTY-NOTICES.txt) for credit and usage.
+
+The job summary separates conditional skips from explicit opt-in cases.
+Expand each group to read the reasons recorded by NUnit. Runner totals exclude
+unselected explicit tests. Missing or inconsistent reports prevent a successful
+qualification. To reproduce the summary after local release checks, run
+`python -B build/test_summary.py artifacts/qualification/results` in the plugin
+checkout. The default local command still runs all six stages in order.
 
 Use `-CacheProfile Base` on Invoke-ReleaseChecks.ps1 for a separate no-map
 control in fresh checkouts. Hosted builds use Medium. Custom caches and

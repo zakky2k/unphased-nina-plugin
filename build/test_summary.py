@@ -1,0 +1,89 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+"""Render native NUnit results without inferring test selection from console output."""
+from collections import Counter
+import html
+import os
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+SUITES = ("Core", "Plugin")
+COLUMNS = ("Passed", "Failed", "Conditional skips", "Explicit opt-in")
+
+
+def read_suite(path):
+    run = ET.parse(path).getroot()
+    counts = Counter()
+    details = []
+    for case in run.iter("test-case"):
+        result = case.attrib["result"]
+        if result == "Skipped":
+            explicit = case.get("label") == "Explicit" or case.get("runstate") == "Explicit"
+            result = "Explicit opt-in" if explicit else "Conditional skips"
+            reason = case.findtext("reason/message") or next(
+                (p.get("value") for p in case.findall("properties/property")
+                 if p.get("name") == "_SKIPREASON"), None)
+            details.append((result, case.attrib["fullname"], reason or "No reason recorded"))
+        if result not in COLUMNS:
+            raise ValueError(f"Unexpected NUnit outcome {result}")
+        counts[result] += 1
+    totals = (counts["Passed"], counts["Failed"],
+              counts["Conditional skips"] + counts["Explicit opt-in"], counts.total())
+    if (run.tag != "test-run" or not counts or
+            totals != tuple(int(run.attrib[k]) for k in ("passed", "failed", "skipped", "total"))):
+        raise ValueError("Incomplete or inconsistent NUnit results")
+    return counts, details, run.get("result") == "Passed" and not counts["Failed"]
+
+
+def row(name, counts):
+    return "| " + " | ".join([name, *(str(counts[k]) for k in COLUMNS)]) + " |"
+
+
+def report(directory, status):
+    lines = ["## NUnit results", "", "| Suite | " + " | ".join(COLUMNS) + " |",
+             "| --- | ---: | ---: | ---: | ---: |"]
+    overall = Counter()
+    details = []
+    complete = True
+    success = status == "success"
+    for suite in SUITES:
+        try:
+            files = list((directory / suite).glob("*.xml"))
+            if len(files) != 1:
+                raise ValueError("Expected one NUnit file")
+            counts, skipped, passed = read_suite(files[0])
+        except (ValueError, KeyError, ET.ParseError, OSError) as exc:
+            print(f"{suite} results unavailable: {exc}", file=sys.stderr)
+            lines.append(f"| {suite} (unavailable) | — | — | — | — |")
+            complete = False
+            continue
+        lines.append(row(suite, counts))
+        overall.update(counts)
+        details.extend(skipped)
+        success &= passed
+    if complete:
+        lines.append(row("**Total**", overall))
+    else:
+        lines.extend(["", "**Incomplete results.** Check the stage logs before comparing totals."])
+    if not success:
+        lines.extend(["", "**Validation failed or stopped.** Counts cover recorded tests only."])
+    lines.extend(["", "Explicit tests require a separate opt-in and are excluded from runner totals.",
+                  "See the Core and plugin test steps for full logs."])
+    for kind in COLUMNS[2:]:
+        items = [(name, reason) for category, name, reason in details if category == kind]
+        if items:
+            lines.extend(["", f"<details><summary>{kind} ({len(items)})</summary>", "<pre>"])
+            for name, reason in items:
+                lines.append(html.escape(" ".join(f"{name} — {reason}".split())[:500]))
+            lines.extend(["</pre>", "</details>"])
+    return "\n".join(lines) + "\n", complete and success
+
+
+if __name__ == "__main__":
+    markdown, ok = report(Path(sys.argv[1]), os.environ.get("CHECKS_STATUS", "success"))
+    if target := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(target, "a", encoding="utf-8") as output:
+            output.write(markdown)
+    else:
+        sys.stdout.buffer.write(markdown.encode("utf-8"))
+    sys.exit(0 if ok else 1)

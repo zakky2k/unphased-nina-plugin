@@ -5,6 +5,8 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Revision,
     [Parameter(Mandatory)][ValidateSet('Beta','Release')][string]$Channel,
     [string]$Tag,
+    [ValidateSet('All','Core','Dependencies','Provenance','Build','Tests','Assets')]
+    [string]$Stage = 'All',
     [string]$Checkout = (Split-Path $PSScriptRoot)
 )
 $ErrorActionPreference = 'Stop'
@@ -39,26 +41,60 @@ function Assert-Inputs {
         }
     }
 }
-Assert-Inputs
-python -B "$plugin/build/verify_compatibility.py"
-foreach ($path in $work,$output,"$plugin/local.props","$core/local.props","$plugin/.unphased-feed") {
-    if (Test-Path -LiteralPath $path) { throw "Use fresh release checkouts. Found $path" }
-}
-if ($env:UNPHASED_ATLAS_CACHE_SET -or $env:UNPHASED_CACHE_HELPER) { throw 'Release checks reject custom cache overrides.' }
-New-Item -ItemType Directory -Path $work | Out-Null
+$stages = 'Core','Dependencies','Provenance','Build','Tests','Assets'
+$receipt = "$work/completed-stage"
+$identity = "$Revision/$($pin.UnphasedCoreCommit)/$Channel/$CacheProfile/$Tag"
 $previous = $env:NUGET_PACKAGES
-Push-Location $core
+Push-Location $plugin
 try {
     $env:NUGET_PACKAGES = "$work/packages"
-    dotnet test tests/UnphasedCore.Tests -c Release
-    foreach ($mode in 'Build','Verify') {
-        pwsh -NoProfile -File tools/Verify-UnphasedResourceBundle.ps1 -Mode $mode -PinPath "$plugin/UnphasedCore.pin" -ManifestPath "$work/resources.json"
+    foreach ($step in $stages) {
+        if ($Stage -ne 'All' -and $Stage -ne $step) { continue }
+        Write-Host "Release checks - $step"
+        Assert-Inputs
+        if ($step -ne 'Core') {
+            $prior = $stages[$stages.IndexOf($step) - 1]
+            if ((Get-Content -LiteralPath $receipt -Raw).Trim() -cne "$identity/$prior") {
+                throw "Expected successful $prior for the same release inputs."
+            }
+        }
+        switch ($step) {
+            Core {
+                python -B "$plugin/build/verify_compatibility.py"
+                foreach ($path in $work,$output,"$plugin/local.props","$core/local.props","$plugin/.unphased-feed") {
+                    if (Test-Path -LiteralPath $path) { throw "Use fresh release checkouts. Found $path" }
+                }
+                if ($env:UNPHASED_ATLAS_CACHE_SET -or $env:UNPHASED_CACHE_HELPER) { throw 'Release checks reject custom cache overrides.' }
+                New-Item -ItemType Directory -Path $work | Out-Null
+                Push-Location $core
+                try {
+                    dotnet test tests/UnphasedCore.Tests -c Release -- "NUnit.TestOutputXml=$work/results/Core"
+                    foreach ($mode in 'Build','Verify') {
+                        pwsh -NoProfile -File tools/Verify-UnphasedResourceBundle.ps1 -Mode $mode -PinPath "$plugin/UnphasedCore.pin" -ManifestPath "$work/resources.json"
+                    }
+                } finally { Pop-Location }
+            }
+            Dependencies {
+                pwsh -NoProfile -File build/Qualify-ReleaseDependencies.ps1 -CachePath "$work/locked"
+            }
+            Provenance {
+                # Retain the standalone guard and verify both sides before solution restore.
+                $cached = "$work/locked/unphased.core/$($pin.UnphasedCoreVersion)/lib/net8.0/UnphasedCore.dll"
+                $consumed = "$plugin/src/UnphasedNina/bin/Release/net8.0-windows/UnphasedCore.dll"
+                foreach ($dll in $cached,$consumed) {
+                    pwsh -NoProfile -File build/Verify-CoreConsumption.ps1 -AssemblyPath $dll
+                }
+            }
+            default {
+                pwsh -NoProfile -File build/Build-Release.ps1 -CacheProfile $CacheProfile -Tag $expectedTag -Channel $Channel -Stage $step
+                if ($step -eq 'Assets') {
+                    Assert-Inputs
+                    & "$PSScriptRoot/Test-ReleaseProvenance.ps1" -CacheProfile $CacheProfile -Checkout $plugin -Directory $output -Tag $expectedTag -Channel $Channel -Revision $Revision
+                }
+            }
+        }
+        Set-Content -LiteralPath $receipt -Value "$identity/$step"
     }
-    Set-Location $plugin
-    pwsh -NoProfile -File build/Qualify-ReleaseDependencies.ps1 -CachePath "$work/locked"
-    pwsh -NoProfile -File build/Build-Release.ps1 -CacheProfile $CacheProfile -Tag $expectedTag -Channel $Channel
-    Assert-Inputs
-    & "$PSScriptRoot/Test-ReleaseProvenance.ps1" -CacheProfile $CacheProfile -Checkout $plugin -Directory $output -Tag $expectedTag -Channel $Channel -Revision $Revision
 } finally {
     $env:NUGET_PACKAGES = $previous
     Pop-Location

@@ -2,6 +2,7 @@
 param(
     [ValidateSet('Medium','Base')][string]$CacheProfile = 'Medium',
     [Parameter(Mandatory)][string]$Tag,
+    [ValidateSet('All','Build','Tests','Assets')][string]$Stage = 'All',
     [string]$Repository,
     [string]$DownloadBase,
     [ValidateSet('Release','Beta')][string]$Channel = 'Release'
@@ -97,9 +98,26 @@ $metadata = @("-p:Version=$($settings.Version)", "-p:SourceRevisionId=$sourceCom
 $previousMode = $env:UnphasedCoreMode
 try {
 $env:UnphasedCoreMode = 'Release'
-Invoke-Dotnet @('restore', $solution)
-Invoke-Dotnet (@('build', $solution, '-c', 'Release', '--no-restore') + $metadata)
-Invoke-Dotnet @('test', $solution, '-c', 'Release', '--no-build', '--no-restore')
+# Standalone builds run all phases. Split builds require matching prior results.
+$state = "$root/artifacts/release-build.stage"
+$identity = "$sourceCommit/$coreRevision/$Tag/$Channel/$CacheProfile"
+if ($Stage -in 'All','Build') {
+    New-Item -ItemType Directory -Force "$root/artifacts" | Out-Null
+    Set-Content $state 'incomplete'
+    Invoke-Dotnet @('restore', $solution)
+    Invoke-Dotnet (@('build', $solution, '-c', 'Release', '--no-restore') + $metadata)
+    Set-Content $state "$identity/Build"
+    if ($Stage -eq 'Build') { return }
+}
+if ($Stage -in 'All','Tests') {
+    if ((Get-Content $state -Raw).Trim() -cne "$identity/Build") { throw 'Matching build required.' }
+    Invoke-Dotnet @('test', $solution, '-c', 'Release', '--no-build', '--no-restore', '--',
+        "NUnit.TestOutputXml=$root/artifacts/qualification/results/Plugin")
+    Set-Content $state "$identity/Tests"
+    if ($Stage -eq 'Tests') { return }
+}
+if ((Get-Content $state -Raw).Trim() -cne "$identity/Tests") { throw 'Passing regression tests required.' }
+Set-Content $state "$identity/Packaging"
 Invoke-Dotnet (@('msbuild', $project, '-t:PackagePlugin', '-p:Configuration=Release',
     "-p:PluginInstallerUrl=$($settings.DownloadBase)/$basename.zip",
     "-p:PluginSourceSnapshotUrl=$($settings.DownloadBase)/$sourceName.zip",

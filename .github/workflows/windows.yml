@@ -72,20 +72,64 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-      - name: Qualify dependencies, build, test and verify release assets
+      - name: Build and test Core and verify resources
         shell: pwsh
         working-directory: unphased-nina-plugin
         run: |
           $params = @{ Revision = $env:GITHUB_SHA; Channel = $env:RELEASE_CHANNEL }
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $params.Tag = $env:GITHUB_REF_NAME }
-          ./build/Invoke-ReleaseChecks.ps1 @params
+          ./build/Invoke-ReleaseChecks.ps1 @params -Stage Core
+      - name: Qualify locked release dependencies
+        shell: pwsh
+        working-directory: unphased-nina-plugin
+        run: |
+          $params = @{ Revision = $env:GITHUB_SHA; Channel = $env:RELEASE_CHANNEL }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $params.Tag = $env:GITHUB_REF_NAME }
+          ./build/Invoke-ReleaseChecks.ps1 @params -Stage Dependencies
+      - name: Verify Core assembly provenance
+        shell: pwsh
+        working-directory: unphased-nina-plugin
+        run: |
+          $params = @{ Revision = $env:GITHUB_SHA; Channel = $env:RELEASE_CHANNEL }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $params.Tag = $env:GITHUB_REF_NAME }
+          ./build/Invoke-ReleaseChecks.ps1 @params -Stage Provenance
+      - name: Build the plugin
+        shell: pwsh
+        working-directory: unphased-nina-plugin
+        run: |
+          $params = @{ Revision = $env:GITHUB_SHA; Channel = $env:RELEASE_CHANNEL }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $params.Tag = $env:GITHUB_REF_NAME }
+          ./build/Invoke-ReleaseChecks.ps1 @params -Stage Build
+      - name: Run plugin regression tests
+        shell: pwsh
+        working-directory: unphased-nina-plugin
+        run: |
+          $params = @{ Revision = $env:GITHUB_SHA; Channel = $env:RELEASE_CHANNEL }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $params.Tag = $env:GITHUB_REF_NAME }
+          ./build/Invoke-ReleaseChecks.ps1 @params -Stage Tests
+      - name: Package and verify release assets
+        shell: pwsh
+        working-directory: unphased-nina-plugin
+        run: |
+          $params = @{ Revision = $env:GITHUB_SHA; Channel = $env:RELEASE_CHANNEL }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $params.Tag = $env:GITHUB_REF_NAME }
+          ./build/Invoke-ReleaseChecks.ps1 @params -Stage Assets
           ./tests/Test-ReleaseGuards.ps1
+          python -B tests/test_ci_summary.py
+          if ($LASTEXITCODE) { throw 'Summary tests failed.' }
           python -B tests/test_publication.py
           if ($LASTEXITCODE) { throw 'Publication tests failed.' }
           New-Item artifacts/publication -ItemType Directory | Out-Null
           python -B build/publication.py artifacts/release artifacts/publication/publication.zip
           if ($LASTEXITCODE) { throw 'Publication bundling failed.' }
           Copy-Item artifacts/release/*.provenance.json artifacts/publication/
+      - name: Summarise NUnit suites
+        if: always()
+        shell: pwsh
+        working-directory: unphased-nina-plugin
+        env:
+          CHECKS_STATUS: ${{ job.status }}
+        run: python -B build/test_summary.py artifacts/qualification/results
       - name: Retain verified outputs for review
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
