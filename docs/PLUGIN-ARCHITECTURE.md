@@ -113,26 +113,25 @@ at `UNPHASED_KAGUYA_TEST_CACHE` with the four TC Ortho products meeting at
 
 ### Shared scene and execution engine
 
-The authoritative shared scene is the JavaScript in `src/UnphasedCore/Orrery/Scene/scene.js`.
-It executes inside `Unphased.Orrery.dll` through a ClearScript V8 engine
-(`V8ScriptEngine` with `AllowReflection = false`), which is runtime
-compilation of the scene against C# host functions — no browser is involved
-in the plugin path. `adapter.js` reproduces the webview message shape
-in-process so the same scene code runs unchanged. The scene receives its
-catalogue and model data (embedded or read from the `orrery/` folder) through
-host calls and emits drawing commands that the surface renders.
+The plugin runs the Orrery scene as compiled C# in `Unphased.Orrery.dll`.
+`OrreryView` supplies the asset folder and Atlas destinations and handles
+messages for the dock. The renderer reads the catalogue, models, textures
+and complete offline playback table from `orrery/`. The Saturn ring
+profile is embedded in the renderer as binary RGBA data. The renderer
+requires no browser, JavaScript engine, external server or reconstruction
+of orbital data.
 
 ### Renderer assembly and surfaces
 
 Core builds `Unphased.Orrery.dll` from `src/UnphasedCore/Orrery/Renderer/OrreryNative.csproj`.
-Its explicit source list includes `ISurface`, `NativeSurface` and `WebGpu`.
-The production build defines `NATIVE_ONLY`, `PLUGIN_DOCK` and `WEBGPU`.
-The renderer hosts V8, composes frames with the CPU rasteriser from
-SkiaSharp.NativeAssets.NanoServer and presents them to WPF. Core compiles
-wgpu-native with Vulkan and WGSL only. The package and release checks run
-`build/verify_graphics.py` against the ZIP to check both runtime copies,
-the native Skia digest and DLL references. The Windows Vulkan loader,
-system text rendering and the host WPF runtime remain external.
+The plugin calls `Entry.Open` for the WPF view, the command delegate and
+the disposable lifetime. SkiaSharp handles images and CPU composition.
+The package includes the NanoServer native build of SkiaSharp.
+Core compiles wgpu-native with Vulkan and WGSL support. The installer and
+release checks run `build/verify_graphics.py` against the ZIP to check the
+renderer dependency manifest, both runtime copies, the native Skia digest
+and DLL references. The Windows Vulkan loader, system text rendering and
+the host WPF runtime remain external.
 
 ### Isolated assembly loading
 
@@ -146,64 +145,30 @@ plugin and the host.
 
 ### WebGPU bridge and backend selection
 
-Core’s `src/UnphasedCore/Orrery/Renderer/Native` carries the native acceleration layer: `bridge.c` compiles
-to the `atlas_gpu.dll` bridge, `WebGpu.cs` (a partial `Gpu` class) invokes it
-through P/Invoke (`openGpu`, `uploadGpu`, `meshGpu`, `beginGpu`, `drawGpu`,
-`readGpu`), and the `globe.wgsl`/`ship.wgsl` shaders run through
-`wgpu_native-release.dll`. `WebGpu.Register` exposes the bridge to the
-shared scene's V8 engine. The native renderer requests Vulkan and honours the low-power
-preference independently of shared-scene execution: the
-scene always runs in V8, and the GPU layer is an optional acceleration
-around it. When acceleration is unavailable the Skia CPU composition path
-carries the frame; the same fallback principle as the atlas dock applies —
-a successful CPU fallback is not GPU qualification.
+Core builds `renderer/atlas_gpu.dll` from
+`src/UnphasedCore/Orrery/Renderer/Native/bridge.c`. The C# renderer calls
+the native bridge through P/Invoke. The globe and spacecraft shaders
+(`globe.wgsl` and `ship.wgsl`) use Vulkan through the private
+`renderer/wgpu_native-release.dll`. The Atlas terrain bridge keeps a
+separate copy at the plugin root. Each renderer can initialise its own
+resources and recover independently. The Orrery retains a CPU rendering
+path when acceleration is unavailable. Successful CPU output alone
+cannot establish that Vulkan ran.
 
 ### Shared ownership versus plugin-specific code
 
-Authoritative shared source is the scene (`scene.js` and
-`saturn-ring-profile.js`), the renderer and bridge implementations (the
-Core renderer sources compiled into `Unphased.Orrery.dll` and
-`atlas_gpu.dll`), `UnphasedCore`, the shared resource inputs and their
-generation tooling. Compiled assemblies, native binaries and composed
-resource files (`models.bin`, `catalogue.json`, `atlas_gpu.dll`,
-`wgpu_native-release.dll`) are derived artifacts: they are regenerated
-from that authoritative source by the documented build tooling and are
-never independently owned implementations. The plugin-specific
-presentation and host integration are `OrreryView`, `OrreryVM`,
-`DockRuntime` and the WPF dock wiring. Fixes to shared behaviour belong
-in the shared source, and derived artifacts are rebuilt rather than
-patched.
+Core owns the C# scene, the native bridge and shaders, the resource
+inputs, and the tooling that generates the shared map pack. The plugin
+owns `OrreryView`, `OrreryVM`, `DockRuntime` and WPF dock integration.
+Rebuild the assemblies, native binaries and composed resources from
+their authoritative sources.
 
 ## Dependencies
 
-- **ClearScript.V8 7.5.1.1** (plus the win-x64 native package) — pinned in
-  `OrreryNative.csproj`; hosts the shared JavaScript scene in the renderer.
-- **SkiaSharp 3.119.1** — image decoding and frame composition in the
-  renderer.
-- **Newtonsoft.Json 13.0.3** — production code in this repository uses
-  `System.Text.Json` exclusively, and neither the plugin nor the renderer
-  assembly references Newtonsoft.Json at the assembly level. The dependency
-  enters the package transitively: `Microsoft.ClearScript.V8` 7.5.1.1
-  declares it for every target framework, it resolves through the
-  `OrreryNative.csproj` closure, and Core’s `build/Orrery-Package.ps1` lists it
-  in the renderer package. At runtime it is required only by ClearScript's
-  JSON marshalling layer: `V8ScriptEngine` construction binds to
-  `Newtonsoft.Json` unconditionally, and the renderer constructs the
-  engine exactly once, in `NativeSurface` — the single production
-  surface. An isolated package A/B check (renderer startup with and
-  without the bundled copy) demonstrated that removing it fails renderer startup with
-  `FileNotFoundException` on that binding. Because the isolated
-  `DockRuntime` load context resolves the renderer closure only from the
-  `renderer/` folder, the pinned, attributed, shipped copy is the
-  supported arrangement; relying on a host-provided copy would couple
-  renderer startup to host assembly packaging and weaken that isolation.
-  The pinned ClearScript.V8 7.5.1.1 requires this dependency. Retention is
-  therefore provisional, not a permanent architectural decision: a focused
-  removal investigation found no practical removal opportunity within the
-  approved constraints, and the arrangement is recorded for N.I.N.A.
-  maintainer review. The host-assembly validation reference in
-  `build/Nina.targets` (`Private="true"`) is a separate validation-only
-  mechanism; its plugin-level copy does not ship.
+- **SkiaSharp 3.119.1** handles image decoding and frame composition.
+- **System.Text.Json** handles JSON. The plugin distributes no private
+  Newtonsoft.Json assembly. The host validation reference in
+  `build/Nina.targets` and test dependencies are outside the installer.
 - **CosineKitty.AstronomyEngine 2.1.19** and **NINA.Plugin** — pinned in
   `UnphasedNina.csproj`.
 
@@ -217,7 +182,7 @@ Licence attribution for the renderer closure ships in the package
   photorealistic glyph pair and lunar map.
 - **Shared maps.** The build composes the globe and map inputs
   (`MapInput` → Core’s `build/Build-SharedMaps.ps1`) into `shared-maps/models.bin`
-  and `shared-maps/catalogue.json`, which ship beside the scene scripts in
+  and `shared-maps/catalogue.json`, which ship beside the full `states.bin` in
   the package's `orrery/` folder.
 - **Atlas cache resolution.** The plugin reads installed atlas cache files
   directly. It uses the manually deployed `%LOCALAPPDATA%/Unphased/lunar-atlas`

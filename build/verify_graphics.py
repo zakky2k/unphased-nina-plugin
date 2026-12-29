@@ -1,6 +1,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 """Validate the installer itself, including native dependencies inside allowed filenames."""
 import hashlib
+import json
 from pathlib import Path, PurePosixPath
 import re
 import sys
@@ -10,7 +11,25 @@ GRAPHICS = re.compile(rb"(?:d3d[a-z0-9_]{0,32}|dxgi|dxguid|dxcompiler|dxil|direc
                       rb"d2d1|ddraw|dcomp|directwriteforwarder|sharpdx[\w.]*|vortice[\w.]*)\.dll", re.I)
 WGPU = "wgpu_native-release.dll"
 SKIA = "renderer/libSkiaSharp.dll"
+RENDERER = "renderer/Unphased.Orrery.dll"
+DEPS = "renderer/Unphased.Orrery.deps.json"
+SCRIPT_RUNTIME = re.compile(rb"(?:clearscript|newtonsoft\.json|v8scriptengine)", re.I)
 SKIA_SHA256 = "976cf9987a20cb787e86dd168f35189d87ac2a33ac5f73e6745a133347709947"
+
+
+def check_renderer_dependencies(archive):
+    # Check the resolved graph as well as shipped files. A missing private
+    # dependency can otherwise bind to a different copy in the host process.
+    if RENDERER not in archive.namelist():
+        raise ValueError(f"Missing renderer assembly: {RENDERER}")
+    if DEPS not in archive.namelist():
+        raise ValueError(f"Missing renderer dependency manifest: {DEPS}")
+    graph = json.loads(archive.read(DEPS))
+    libraries = graph.get("libraries") if isinstance(graph, dict) else None
+    if not isinstance(libraries, dict) or not any(k.startswith("Unphased.Orrery/") for k in libraries):
+        raise ValueError(f"Invalid renderer dependency manifest: {DEPS}")
+    if SCRIPT_RUNTIME.search(json.dumps(graph).encode()):
+        raise ValueError(f"Obsolete script dependency in {DEPS}")
 
 
 def inspect(archive, runtime_hash):
@@ -19,6 +38,8 @@ def inspect(archive, runtime_hash):
     for entry in archive.infolist():
         name = entry.filename.replace("\\", "/")
         leaf = PurePosixPath(name).name
+        if leaf.lower().endswith((".js", ".cjs", ".mjs")) or SCRIPT_RUNTIME.search(leaf.encode()):
+            raise ValueError(f"Obsolete renderer dependency: {name}")
         if name.casefold() in seen or GRAPHICS.fullmatch(leaf.encode()):
             raise ValueError(f"Forbidden or duplicate library path: {name}")
         seen.add(name.casefold())
@@ -32,11 +53,15 @@ def inspect(archive, runtime_hash):
             data = b"MZ" + stream.read()
         # PE import and delay-load names are ASCII. Also catch literal UTF-16
         # managed lookups. Strings alone cannot prove the active backend.
-        match = GRAPHICS.search(data.replace(b"\0", b""))
+        strings = data.replace(b"\0", b"")
+        if name == RENDERER and SCRIPT_RUNTIME.search(strings):
+            raise ValueError(f"Obsolete script reference in {name}")
+        match = GRAPHICS.search(strings)
         if match:
             raise ValueError(f"Forbidden graphics reference in {name}: {match[0]!r}")
         if name in required and hashlib.sha256(data).hexdigest() != required.pop(name):
             raise ValueError(f"Unexpected native renderer: {name}")
+    check_renderer_dependencies(archive)
     if required:
         raise ValueError(f"Missing native dependencies: {sorted(required)}")
 

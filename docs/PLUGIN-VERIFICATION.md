@@ -58,10 +58,15 @@ Unphased Nights provides its own dock in N.I.N.A.'s Imaging tab. Night Planner c
 
 ## Native Orrery candidate checks
 
-Check the plugin folder separately from the host files. Expect
-`renderer/Unphased.Orrery.dll`, `renderer/atlas_gpu.dll`,
-`renderer/wgpu_native-release.dll` and both WGSL files. Reject the old
-WebView2 loader, bindings or `orrery/viewport.html`.
+Check the plugin folder separately from the host files. Verify a fresh
+installation and an upgrade. Expect `renderer/Unphased.Orrery.dll`,
+its dependency manifest, both SkiaSharp libraries, `renderer/atlas_gpu.dll`,
+both WGSL shaders, the root and renderer copies of `wgpu_native-release.dll`,
+and `orrery/states.bin`. Confirm that the renderer opens offline without
+scene scripts, a browser or a JavaScript engine. Reject leftover WebView2,
+ClearScript, V8, private Newtonsoft.Json files and `orrery/viewport.html`.
+Inspect the active renderer paths separately from any copies loaded by
+other plugins or by N.I.N.A.
 
 1. **First frame.** In an offline disposable guest, keep the initial 800 × 600
    window and default dock unchanged. In **Imaging**, select **Orrery** from

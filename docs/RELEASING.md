@@ -193,15 +193,17 @@ compatibility or distribution rights.
   production lock, Core's `build/Orrery-Package.ps1` and the assemblies in
   each supported host. Remove unnecessary duplicates. For any retained
   duplicate, document why it is needed and verify the actual loaded paths,
-  versions and isolation. In particular, test ClearScript V8 startup with
-  the renderer's Newtonsoft.Json dependency and confirm that N.I.N.A. still
-  uses its own copy. Recheck the justification when dependencies change.
+  versions and isolation. Open the Orrery on a clean installation and
+  after an upgrade. Check that the plugin folder contains no stale scene
+  scripts, ClearScript binaries or private Newtonsoft.Json assembly.
+  Verify that the renderer loads its own SkiaSharp files and that the
+  plugin leaves the host's dependencies intact.
 - **Licences and attribution.** Inspect the ZIP itself. Check the MPL-2.0 licence,
   `SOURCE.txt`, asset credits, third-party notices and every referenced
   licence text. Confirm `orrery/ASSETS.md` resolves to
   `orrery/THREE-LICENSE.txt`. Check both `THIRD-PARTY-NOTICES.txt` and
-  `renderer/NOTICES.txt` for `atlas_gpu.dll`, Newtonsoft.Json and the rest of
-  the shipped renderer stack. Reconcile native binaries, scripts, fonts and
+  `renderer/NOTICES.txt` for `atlas_gpu.dll`, SkiaSharp and wgpu-native.
+  Reconcile native binaries, shaders, fonts and
   imagery with their sources and redistribution permissions.
 - **Size and runtime changes.** Compare compressed sizes with the previous
   release and the limits in [Package-Plugin.ps1](../build/Package-Plugin.ps1).

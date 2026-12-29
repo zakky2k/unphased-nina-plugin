@@ -61,7 +61,7 @@ try {
     if ($payload.Count + 1 -ne $zip.Entries.Count) { throw 'Unexpected base package contents.' }
 } finally { $zip.Dispose() }
 $notices = Get-Content "$renderer/NOTICES.txt" -Raw
-foreach ($component in 'SkiaSharp','ClearScript','Newtonsoft.Json','V8','wgpu','MPL-2.0','MIT') {
+foreach ($component in 'atlas_gpu.dll','SkiaSharp','SkiaSharp.NativeAssets.NanoServer','wgpu-native','wgpu-py','MPL-2.0','MIT') {
     if (!$notices.Contains($component)) { throw "Missing renderer notice for $component." }
 }
 

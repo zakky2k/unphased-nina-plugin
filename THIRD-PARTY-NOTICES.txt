@@ -53,25 +53,17 @@ Native renderer (Orrery) components — bundled in renderer/
 -----------------------------------------------------------
 The native Orrery renderer and its bridge ship with the plugin. Their own source — atlas_gpu.dll
 built from src/UnphasedCore/Orrery/Renderer/Native/bridge.c, and Unphased.Orrery.dll built from the
-self-contained renderer project at src/UnphasedCore/Orrery/Renderer together with the shared scene
-sources at src/UnphasedCore/Orrery/Scene — is Unphased Nights code under the project's MPL-2.0
-licence. The
-redistributed third-party components are:
+C# renderer project at src/UnphasedCore/Orrery/Renderer in Unphased Core, is covered by the
+project's MPL-2.0 licence.
+
+The renderer redistributes these third-party components:
 
 - wgpu_native-release.dll — wgpu-native 29.0.1.1 (commit
   6aed50955d934ac36049ba8d002034841633ae02), MIT licence, built from source using headers from the wgpu-py 0.33.0
   wheel (MIT). Full text in the package's renderer/NOTICES.txt (generated at build time) and in
-  build/vendor/wgpu-native-LICENSE.txt in the source repository.
-- ClearScript 7.5.1.1 (ClearScript.Core.dll, ClearScript.V8.dll, ClearScript.V8.ICUData.dll,
-  ClearScriptV8.win-x64.dll) — MIT licence.
-- V8 — bundled inside ClearScriptV8.win-x64.dll; BSD-3-class licences (LICENSE, LICENSE.v8,
-  LICENSE.strongtalk, LICENSE.fdlibm), shipped in renderer/NOTICES.txt.
+  build/vendor/wgpu-native-LICENSE.txt in the Core source repository.
 - SkiaSharp 3.119.1 (SkiaSharp.dll, libSkiaSharp.dll) — MIT licence, including its NanoServer native asset
   third-party notices.
-- Newtonsoft.Json.dll — Newtonsoft.Json 13.0.3, MIT licence. A transitive dependency of
-  ClearScript.V8 required for engine initialisation. Unphased Nights does not use ClearScript's
-  optional Newtonsoft-backed JSON enhancements. Removal of the assembly causes a verified
-  renderer initialisation failure; the pinned attributed copy is therefore retained.
 
 The complete licence texts ship with the package in renderer/NOTICES.txt, generated at build time
 from the exact restored package versions.

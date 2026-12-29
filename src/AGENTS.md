@@ -35,8 +35,8 @@ carries the plugin architecture overview.
 - **Native renderer and host integration.** The N.I.N.A. dock keeps native
   bitmaps and accepts a result only while its request owns the viewport.
   Cache limits and body-specific rendering stay in their adapters.
-- **Orrery boundaries.** The shared JavaScript scene executes inside
-  Unphased.Orrery.dll through ClearScript/V8; the plugin reaches it only
+- **Orrery boundaries.** The C# scene runs in the Core-built
+  Unphased.Orrery.dll. The plugin reaches its entry point only
   through DockRuntime's isolated AssemblyLoadContext. The production GPU
   bridge lives in `unphased-core` under `src/UnphasedCore/Orrery/Renderer/Native`.
   Core's `tools/OrreryVerification` contains verification tools. The plugin selects GPU

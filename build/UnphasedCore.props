@@ -89,8 +89,7 @@
     <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)../tools/Get-UnphasedCorePackage.ps1&quot; -CoreSourceRoot &quot;$(UnphasedCoreFeedSourceRoot)&quot; -FeedDir &quot;$(UnphasedCoreFeed)&quot;" />
   </Target>
 
-  <!-- Native renderer and shared scene source roots resolve in both modes
-       (ported from the validated prototype). -->
+  <!-- Native renderer and shared asset roots resolve in both modes. -->
   <PropertyGroup Condition="'$(UnphasedOrrerySourceRoot)' == ''">
     <UnphasedOrrerySourceRoot Condition="'$(UnphasedCoreSourceRoot)' != ''">$(UnphasedCoreSourceRoot)/src/UnphasedCore/Orrery</UnphasedOrrerySourceRoot>
     <UnphasedOrrerySourceRoot Condition="'$(UnphasedOrrerySourceRoot)' == '' AND '$(UnphasedCoreFeedSourceRoot)' != ''">$(UnphasedCoreFeedSourceRoot)/src/UnphasedCore/Orrery</UnphasedOrrerySourceRoot>
@@ -98,8 +97,10 @@
   </PropertyGroup>
 
   <Target Name="UnphasedCoreVerifyOrreryPaths">
-    <Error Condition="!Exists('$(UnphasedOrrerySourceRoot)/Scene/scene.js')"
-           Text="Shared scene source missing: $(UnphasedOrrerySourceRoot)/Scene/scene.js" />
+    <Error Condition="!Exists('$(UnphasedOrrerySourceRoot)/Renderer/OrreryNative.csproj')"
+           Text="Native renderer project missing: $(UnphasedOrrerySourceRoot)/Renderer/OrreryNative.csproj" />
+    <Error Condition="!Exists('$(UnphasedCoreCheckoutRoot)/tools/orrery/states.bin')"
+           Text="Offline orrery playback data missing: $(UnphasedCoreCheckoutRoot)/tools/orrery/states.bin" />
     <Error Condition="!Exists('$(UnphasedOrrerySourceRoot)/Scene/catalogue.json')"
            Text="Authoritative catalogue missing: $(UnphasedOrrerySourceRoot)/Scene/catalogue.json" />
     <Error Condition="!Exists('$(UnphasedOrrerySourceRoot)/Renderer/NativeSurface.cs')"

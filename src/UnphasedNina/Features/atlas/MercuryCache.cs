@@ -221,7 +221,7 @@ internal sealed class MercuryCache : IDisposable {
     }
 
     internal static int VisualPixel(double latitude, double longitude, int width) {
-        // Orrery globe.js places the prime meridian at horizontal centre.
+        // The Orrery places the prime meridian at horizontal centre.
         var (u, v) = MercuryGrid.Cell(longitude + 180, latitude, width, width / 2);
         return (v * width + u) * 3;
     }

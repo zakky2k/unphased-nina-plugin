@@ -21,7 +21,7 @@
   <ItemGroup>
     <EmbeddedResource Include="../../assets/atlas-menu/*.jpg" LogicalName="AtlasMenu.%(Filename)%(Extension)" />
     <MapInput Include="$(UnphasedCoreCheckoutRoot)/tools/orrery/models.bin;$(UnphasedOrrerySourceRoot)/Scene/catalogue.json;$(UnphasedCoreCheckoutRoot)/assets/atlas/*.jpg;$(UnphasedCoreCheckoutRoot)/assets/plugin-orrery/*.jpg;$(UnphasedCoreCheckoutRoot)/assets/plugin-orrery/*.glb;$(UnphasedCoreCheckoutRoot)/tools/2k_*.jpg;$(UnphasedCoreCheckoutRoot)/build/Build-SharedMaps.ps1" />
-    <OrreryFile Include="$(UnphasedCoreCheckoutRoot)/tools/orrery/ASSETS.md;$(UnphasedCoreCheckoutRoot)/tools/orrery/THREE-LICENSE.txt;$(UnphasedCoreCheckoutRoot)/tools/orrery/earth-blue-marble.jpg;$(UnphasedCoreCheckoutRoot)/tools/orrery/glyphs.png;$(UnphasedOrrerySourceRoot)/Scene/saturn-ring-profile.js;$(UnphasedOrrerySourceRoot)/Scene/scene.js;$(UnphasedCoreCheckoutRoot)/tools/orrery/states.bin" />
+    <OrreryFile Include="$(UnphasedCoreCheckoutRoot)/tools/orrery/ASSETS.md;$(UnphasedCoreCheckoutRoot)/tools/orrery/THREE-LICENSE.txt;$(UnphasedCoreCheckoutRoot)/tools/orrery/earth-blue-marble.jpg;$(UnphasedCoreCheckoutRoot)/tools/orrery/glyphs.png;$(UnphasedCoreCheckoutRoot)/tools/orrery/states.bin" />
     <OrreryFile Include="$(IntermediateOutputPath)shared-maps/models.bin;$(IntermediateOutputPath)shared-maps/catalogue.json" />
     <Content Include="@(OrreryFile)" Link="orrery/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="CosineKitty.AstronomyEngine" Version="2.1.19" />
