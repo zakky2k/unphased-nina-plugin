@@ -21,6 +21,15 @@ function Expect-Failure([scriptblock]$Command, [string]$Reason) {
     throw "Expected rejection ($Reason)."
 }
 try {
+    $snapshot = [IO.Compression.ZipFile]::OpenRead((Get-Item "$assets/*-source.zip").FullName)
+    try {
+        foreach ($entry in $snapshot.Entries) {
+            if ($entry.LastWriteTime.DateTime -ne [datetime]::new(2000,1,1) -or
+                $entry.CompressedLength -ne $entry.Length) {
+                throw "Source archive contains variable metadata or compression for $($entry.FullName)."
+            }
+        }
+    } finally { $snapshot.Dispose() }
     $candidate = Get-Content $record.FullName -Raw | ConvertFrom-Json -AsHashtable
     $tagged = Get-Content $record.FullName -Raw | ConvertFrom-Json -AsHashtable
     $argsForCheck = @{

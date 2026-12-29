@@ -7,8 +7,8 @@
        UnphasedCoreAstronomyEngineVersion: supporting-dependency alignment version; direct
          consumers must match (build/UnphasedCore.props alignment check). -->
 <PropertyGroup>
-    <UnphasedCoreVersion>1.0.0-local.22</UnphasedCoreVersion>
-    <UnphasedCoreCommit>307fa6647fc7eb4ede19b69144beb0be2cbf6527</UnphasedCoreCommit>
+    <UnphasedCoreVersion>1.0.0-local.23</UnphasedCoreVersion>
+    <UnphasedCoreCommit>bfb60d5d464415ab5f137439f4534b8ac9300c2a</UnphasedCoreCommit>
     <UnphasedCoreAstronomyEngineVersion>2.1.19</UnphasedCoreAstronomyEngineVersion>
   </PropertyGroup>
 </Project>
