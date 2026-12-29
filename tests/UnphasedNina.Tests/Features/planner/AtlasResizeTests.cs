@@ -29,7 +29,7 @@ public partial class PlannerPanelWiringTests {
         return panel;
     }
 
-    private LunarAtlasView ResizeFixture(out PlannerDockableVM panel) {
+    private LunarAtlasView ResizeFixture(out PlannerDockableVM panel, int firstMaskTimeoutSeconds = 8) {
         panel = IsolatedAtlasPanel();
         var atlas = Only<LunarAtlasView>(Panel(panel));
         atlas.MarsFolder = Environment.GetEnvironmentVariable("UNPHASED_MARS_DOCK_FIXTURE")
@@ -37,7 +37,7 @@ public partial class PlannerPanelWiringTests {
         panel.ShowAtlasCommand.Execute(null);
         panel.AtlasInstant = new DateTimeOffset(2026, 1, 28, 8, 0, 20, TimeSpan.Zero);
         ResizeAtlas(atlas, 640, 512);
-        WaitForAtlas(() => atlas.Map.ShadowMask != null, atlas);
+        WaitForAtlas(() => atlas.Map.ShadowMask != null, atlas, firstMaskTimeoutSeconds);
         return atlas;
     }
 

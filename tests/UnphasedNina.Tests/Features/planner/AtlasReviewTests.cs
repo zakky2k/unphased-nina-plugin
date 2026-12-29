@@ -60,7 +60,10 @@ public partial class PlannerPanelWiringTests {
         try {
             LunarGpuRelief.Clear();
             long initial = LunarGpuRelief.CompletedRenders.Shadows;
-            var atlas = ResizeFixture(out var panel);
+            // Allow the same cold-start window as the subsequent full-resolution renders.
+            var startup = System.Diagnostics.Stopwatch.StartNew();
+            var atlas = ResizeFixture(out var panel, firstMaskTimeoutSeconds: 90);
+            TestContext.Out.WriteLine($"First shadow mask including fixture setup: {startup.ElapsedMilliseconds} ms");
             using var settings = panel.AtlasSettings;
             settings.AtlasGpuRelief = true;
             SelectDisplayMode(atlas, "Photo");
