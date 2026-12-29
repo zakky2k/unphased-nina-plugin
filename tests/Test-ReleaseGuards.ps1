@@ -64,7 +64,7 @@ try {
     $manifest | ConvertTo-Json -Depth 20 | Set-Content $manifestFile.FullName
     Expect-Failure {
         & "$root/build/Verify-ReleaseArtifacts.ps1" -Directory $work.FullName -Tag $candidate.Tag `
-            -Channel $candidate.Channel -SourceCommit $candidate.PluginCommit
+            -Channel $candidate.Channel -CacheProfile $candidate.CacheProfile -SourceCommit $candidate.PluginCommit
     } 'Unexpected plugin source repository'
     Copy-Item -LiteralPath "$assets/$($manifestFile.Name)" -Destination $work.FullName -Force
 
@@ -87,7 +87,7 @@ try {
     $manifest | ConvertTo-Json -Depth 20 | Set-Content $manifestFile.FullName
     Expect-Failure {
         & "$Checkout/build/Verify-ReleaseArtifacts.ps1" -Directory $work.FullName -Tag $candidate.Tag `
-            -Channel $candidate.Channel -SourceCommit $candidate.PluginCommit
+            -Channel $candidate.Channel -CacheProfile $candidate.CacheProfile -SourceCommit $candidate.PluginCommit
     } 'Plugin archive hash differs from input: UnphasedTerrain.dll'
     foreach ($asset in $installer, $manifestFile) {
         Copy-Item -LiteralPath "$assets/$($asset.Name)" -Destination $work.FullName -Force
