@@ -241,7 +241,7 @@ namespace Zakfo.Unphased.Features.atlas {
             }
             if (e.PropertyName == nameof(PluginSettings.AtlasGpuRelief)) {
                 Dispatcher.InvokeAsync(() => {
-                    if (dock?.AtlasSettings.AtlasGpuRelief == true && displayed is { Photo: true, Globe: null })
+                    if (dock?.AtlasSettings.AtlasGpuRelief == true && displayed is { Photo: true })
                         _ = renders.RunAsync(LunarGpuRelief.WarmDock);
                     RefreshShadowQuality();
                     RequestDetail();
@@ -401,7 +401,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 var frame = await renders.RunAsync(() => {
                     var started = System.Diagnostics.Stopwatch.GetTimestamp();
                     if (earthPhoto && display.GpuPhoto) _ = LunarGpuPhoto.Warm();
-                    if (earthPhoto && display.GpuRelief) LunarGpuRelief.WarmDock();
+                    if (request.Photo && !request.Preview && display.GpuRelief) LunarGpuRelief.WarmDock();
                     var geometry = previewGeometry ?? LunarAtlasGeometry.Calculate(contract.Instant, contract.Site);
                     var projection = new LunarProjection(geometry, contract.HorizonUp, request.Globe);
                     var photo = request.Photo

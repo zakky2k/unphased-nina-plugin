@@ -187,7 +187,10 @@ Licence attribution for the renderer closure ships in the package
 - **Atlas framing and relief.** Mode changes reproject the centre through the active
   lunar camera. A settled globe requests a visible shadow crop after the overview
   through ViewerShadowStages. Rotation reuses the overview. The same cancellation
-  and publication checks apply to both camera types. Saturn ring annotations use
+  and publication checks apply to both camera types. Fixed 64 ppd elevation
+  can use the native tiled upload. Raw and predictive tiles share the CPU
+  reader's height conversion. Blended terrain, archive terrain and polar
+  substitutions stay outside this single-grid route. Saturn ring annotations use
   the published camera and crop in a separate WPF drawing layer.
 - **Atlas cache resolution.** The plugin reads installed atlas cache files
   directly. It uses the manually deployed `%LOCALAPPDATA%/Unphased/lunar-atlas`

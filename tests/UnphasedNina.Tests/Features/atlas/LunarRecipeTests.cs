@@ -28,6 +28,11 @@ public sealed class LunarRecipeTests {
         Assert.That((recipe with { Photos = [] }).CanTryDockPhotoGpu, Is.False);
         Assert.That((recipe with { Photos = [.. recipe.Photos, new("color-8k.jpg", 2, 4)] }).CanTryDockPhotoGpu, Is.False);
         Assert.That((recipe with { BrightnessReference = "color-8k.jpg" }).CanTryDockPhotoGpu, Is.False);
+        var tiled = recipe with { Terrain = [new("elevation-64.tiles", 0, 0)] };
+        Assert.That(LunarGpuRelief.ViewerRecipeElevation(tiled), Is.Null, "Separate standalone protocol");
+        Assert.That(LunarGpuRelief.DockElevation(tiled with { Polar = new(100, 200) }), Is.Null);
+        Assert.That(LunarGpuRelief.DockElevation(tiled with { ArchiveLayers = ["lroc-nac-dtms"] }), Is.Null);
+        Assert.That(LunarGpuRelief.DockElevation(tiled with { Terrain = [.. tiled.Terrain, .. recipe.Terrain] }), Is.Null);
         Assert.That(LunarGpuRelief.DockElevation(recipe with { Terrain = [] }), Is.Null);
         Assert.That(LunarGpuRelief.DockElevation(recipe with { Terrain = [new("elevation-16.zlib", 1, 2)] }), Is.Null);
         Assert.That(LunarGpuRelief.DockElevation(recipe with { ArchiveLayers = ["lroc-nac-dtms"] }), Is.Null);

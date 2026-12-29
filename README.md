@@ -183,6 +183,10 @@ a polar tier is selected, about 189 MiB at 120 m or 688 MiB at 60 m. The caps af
 
 The full-size photos and 64 ppd terrain are converted into local tiles for close zoom.
 The original TIFF is discarded after conversion. Installed maps work offline.
+Photo and Globe Photo can use Vulkan for detailed shadows with a single fixed
+16 or 64 ppd lunar elevation map. The larger map can take several seconds to
+prepare. The CPU handles requests while the GPU is starting, when the available
+memory is insufficient or when the selected layers cannot be accelerated.
 Shadow refinement uses a bounded pixel budget by default. Enable **Full-resolution shadows**
 to refine every viewport pixel after panning or zooming. This can increase CPU time and memory use.
 

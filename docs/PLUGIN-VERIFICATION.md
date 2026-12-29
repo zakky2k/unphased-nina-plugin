@@ -101,6 +101,14 @@ rover paths. Import a partial catalogue and verify its own layers take precedenc
 On Saturn toggle Ring labels, hide rings and return to the body after switching away.
 Check narrow gaps at high zoom and idle responsiveness with labels enabled.
 
+### Fixed terrain acceleration
+
+Set `UNPHASED_LUNAR_PERF_CACHE` to an extracted fixed lunar cache and
+`UNPHASED_REQUIRE_GPU_SHADOWS=1` on a Vulkan test machine. Run the explicit
+`MeasureSettledGlobe` and `CompareDockTerrain` tests separately for 16 and
+64 ppd. Verify the selected elevation, GPU completion after rotation, matching
+CPU reference views, cancellation and recovery after a rejected memory budget.
+
 ## Atlas header and cache import
 
 In the Imaging dock, select the Atlas title beside Night Planner to return to the last body. Use the arrow beside it from either view to select a body or **Import…**. The check marks the current body. The second line shows its cache name or **No cache installed**. Both basic globes remain available without imagery.

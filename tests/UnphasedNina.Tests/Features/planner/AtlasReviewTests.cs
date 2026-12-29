@@ -78,6 +78,8 @@ public partial class PlannerPanelWiringTests {
                 long renders = LunarGpuRelief.CompletedRenders.Shadows - start;
                 TestContext.Out.WriteLine($"Settled 7x GPU allowed {gpu}, GPU shadows {renders}, {mask.PixelWidth}x{mask.PixelHeight}, {timer.ElapsedMilliseconds} ms");
                 if (!gpu) Assert.That(renders, Is.Zero);
+                else if (Environment.GetEnvironmentVariable("UNPHASED_REQUIRE_GPU_SHADOWS") == "1")
+                    Assert.That(renders, Is.Positive, LunarGpuRelief.FailureReason ?? "No GPU shadow dispatch");
             }
         } finally {
             host.Content = null;
