@@ -129,7 +129,15 @@ jobs:
         working-directory: unphased-nina-plugin
         env:
           CHECKS_STATUS: ${{ job.status }}
-        run: python -B build/test_summary.py artifacts/qualification/results
+        run: python -B build/test_summary.py artifacts/qualification/results artifacts/qualification/test-report.md
+      - name: Retain the test report separately
+        if: always() && hashFiles('unphased-nina-plugin/artifacts/qualification/test-report.md') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: unphased-nina-plugin/artifacts/qualification/test-report.md
+          retention-days: 14
+          if-no-files-found: error
       - name: Retain verified outputs for review
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

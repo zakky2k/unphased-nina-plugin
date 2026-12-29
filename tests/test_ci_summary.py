@@ -2,6 +2,8 @@
 from pathlib import Path
 import contextlib
 import io
+import hashlib
+import json
 import sys
 import tempfile
 import unittest
@@ -34,6 +36,15 @@ class SummaryTests(unittest.TestCase):
         run.set("total", str(len(run)))
         ET.ElementTree(run).write(folder / "results.xml")
 
+    def test_failure_diagnostics(self):
+        self.suite("Plugin", failed=22)
+        path = self.root / "Plugin/results.xml"
+        path.write_text(path.read_text().replace("(0)", "(private)"))
+        text, ok = report(self.root, "failure")
+        self.assertFalse(ok)
+        self.assertEqual(text.count("Plugin.Case"), 20)
+        self.assertNotIn("private", text)
+
     def test_reference_counts(self):
         self.suite("Core", 59, explicit=1)
         self.suite("Plugin", 494, conditional=2, explicit=114)
@@ -48,6 +59,19 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("Requires &lt;fixture&gt;", text)
         self.assertIn("Explicit opt-in remaining (113)", text)
         self.assertIn("16K JPEG", text)
+        name = "UnphasedNina.1.2.3.4.zip"
+        (self.root / name).write_bytes(b"fixture")
+        record = dict(Tag="v1.2.3.4", CacheProfile="Medium", PluginCommit="a"*40, CoreCommit="b"*40,
+                      AssetsSHA256={name: hashlib.sha256(b"fixture").hexdigest()})
+        (self.root / "test.provenance.json").write_text(json.dumps(record))
+        text, ok = report(self.root, "success", self.root, "a"*40)
+        self.assertTrue(ok)
+        self.assertIn("unphased-core/commit/" + "b"*40, text)
+        self.assertIn(record["AssetsSHA256"][name], text)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertFalse(report(self.root, "success", self.root, "c"*40)[1])
+            (self.root / name).write_bytes(b"changed")
+            self.assertFalse(report(self.root, "success", self.root)[1])
         (self.root / "package-profile.txt").write_text("Base")
         text, ok = report(self.root, "success")
         self.assertTrue(ok)

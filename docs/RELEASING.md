@@ -121,6 +121,11 @@ with fixed timestamps. The verifier checks each length and SHA-256, rejects
 unexpected paths, and records the cache identity in the provenance file.
 See [third-party notices](../THIRD-PARTY-NOTICES.txt) for credit and usage.
 
+Download the Markdown test report from the run for 14 days. It stays outside
+the publication files. Successful checks link both source revisions and show
+the installer SHA-256 checked against provenance. NUnit timings exclude build
+time. Failed suites list up to 20 failing test names without arguments.
+
 The job summary separates conditional skips from explicit opt-in cases.
 Expand each group to read the reasons recorded by NUnit. Runner totals exclude
 unselected explicit tests. The installer checks select individual explicit
