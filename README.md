@@ -6,7 +6,9 @@
 
 **[Windows plugin releases](https://github.com/zakky2k/unphased-nina-plugin/releases)** · **[Historical Windows plugin downloads](https://github.com/zakky2k/unphased-nights-plugin-release/releases)**
 
-Requires N.I.N.A. 3.2.0.9001 or later on Windows x64. See the notes for your
+Requires N.I.N.A. 3.2.0.9001 or later on Windows x64.
+Qualification targets include Stable 3.2 (3.2.0.9001), Beta 3.2 HF1 RC2 (3.2.1.3002), Nightly 75 (3.3.0.1075).
+See the notes for your
 [release](https://github.com/zakky2k/unphased-nina-plugin/releases) for the host versions tested with that build.
 
 1. Close N.I.N.A. If upgrading manually, move the previous plugin folder outside the plugins directory. Extract the ZIP into an empty folder at

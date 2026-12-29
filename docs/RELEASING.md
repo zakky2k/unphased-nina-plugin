@@ -336,6 +336,28 @@ Use `-StageOnly` for inspection without replacing the installed plugin.
 
 ## Submit to the N.I.N.A. catalogue
 
+The build checks current host claims against `build/Nina.props`, including
+the locked SDK, listing, About, current notes, README and generated manifest.
+Historical reports stay attached to their original versions. Keep the three
+target builds separate from the results for a particular ZIP.
+
+After publication, use the same open review for a revised submission when
+the maintainer requests corrections. Replace the proposed manifest at its new
+version path, preserving previously merged versions. Include the plugin name,
+version and channel in the title. Copy the minimum and qualification targets
+sentences from the notes into the body and include the actual results and
+installer SHA-256. Verify a fresh snapshot of the PR and its manifest at the
+same head revision. Run from the plugin root with the approved assets present.
+
+```powershell
+gh pr view $number --repo isbeorn/nina.plugin.manifests --json title,body,files,headRefOid > artifacts/pr.json
+python -B build/verify_compatibility.py --directory artifacts/release --pr artifacts/pr.json --proposed $manifestAtPrHead
+```
+
+This separate read-only comparison does not require network access during the
+build. Repeat it after edits to the catalogue PR. The check compares the
+submitted manifest byte for byte and does not attest that host tests ran.
+
 1. Follow the [catalogue submission guide](https://github.com/isbeorn/nina.plugin.manifests#readme).
    Use the published manifest unchanged as `manifest.json` under
    `manifests/<first letter>/<plugin name>/<minimum host version>/<plugin version>/`.

@@ -40,6 +40,7 @@ function Assert-Inputs {
     }
 }
 Assert-Inputs
+python -B "$plugin/build/verify_compatibility.py"
 foreach ($path in $work,$output,"$plugin/local.props","$core/local.props","$plugin/.unphased-feed") {
     if (Test-Path -LiteralPath $path) { throw "Use fresh release checkouts. Found $path" }
 }

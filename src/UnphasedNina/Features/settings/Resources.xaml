@@ -450,8 +450,8 @@
                                   HorizontalAlignment="Left" MaxWidth="840"
                                   Style="{StaticResource ControlGroupStyle}">
                 <StackPanel>
-                    <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,6,0,0"
-                               Text="Find the right time for your target, even when your target is the Moon."/>
+                    <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,6,0,0"
+                             Text="Find the right time for your target, even when your target is the Moon."/>
                     <CheckBox Margin="0,6,0,6" Content="Show startup messages" Foreground="{DynamicResource PluginText}"
                               ToolTip="Show the quick introduction in the Unphased Nights panel."
                               IsChecked="{Binding Settings.ShowStartupMessages, Mode=TwoWay}"/>
@@ -463,7 +463,7 @@
                     <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="10,4,0,0"
                         Text="Requires N.I.N.A. 3.2.0.9001 or later on Windows x64. See the release notes for this version." />
                     <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="10,4,0,0"
-                        Text="We tested plugin 1.10.0.0 Beta on stable 3.2.0.9001, Beta 3.2.1.3002 (HF1 RC2) and nightly 3.3.0.1074. We also tested 1.11.0.0 Beta on nightly 3.3.0.1074. An earlier build of 1.11.1.0 passed checks on stable 3.2.0.9001 and nightlies 3.3.0.1074 and 3.3.0.1075." />
+                        Text="Qualification targets include Stable 3.2 (3.2.0.9001), Beta 3.2 HF1 RC2 (3.2.1.3002), Nightly 75 (3.3.0.1075)." />
 
                     <TextBox Style="{StaticResource SelectableTextStyle}" Text="Development status" FontWeight="Bold" Margin="0,10,0,0" />
                     <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="10,4,0,0"

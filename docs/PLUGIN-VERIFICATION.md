@@ -7,15 +7,17 @@ links describe the releases named there.
 
 ## Package
 
+Requires N.I.N.A. 3.2.0.9001 or later on Windows x64.
+Qualification targets include Stable 3.2 (3.2.0.9001), Beta 3.2 HF1 RC2 (3.2.1.3002), Nightly 75 (3.3.0.1075).
+
 Check the [release procedure](RELEASING.md#review-the-package) against the selected ZIP.
 Confirm that the target framework is .NET 8 and that the assembly and
-manifest agree on the minimum N.I.N.A. version (3.2.0.9001). Verify the
+manifest agree on the minimum N.I.N.A. version. Verify the
 installer checksum against the manifest and the source notice against the
 versioned source snapshot.
 
 Check the plugin, native renderer, private dependencies, symbols and
-licence notices. The host supplies N.I.N.A. assemblies. Optional Atlas image sets are separate
-downloads. See [third-party notices](../THIRD-PARTY-NOTICES.txt) for data
+licence notices. The host supplies N.I.N.A. assemblies. The default package includes Medium lunar imagery and elevation. Additional image sets are separate downloads. See [third-party notices](../THIRD-PARTY-NOTICES.txt) for data
 credits and licences. Check installation without those sets before testing imports.
 
 ## Installed host qualification

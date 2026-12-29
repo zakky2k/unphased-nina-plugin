@@ -46,6 +46,8 @@ if ($manifest.Name -eq 'My NINA Plugin' -or $manifest.Author -eq 'Plugin Author'
 if ($manifest.Installer.URL -ne $expectedUrl -or $manifest.Installer.Type -ne 'ARCHIVE' -or $manifest.Installer.ChecksumType -ne 'SHA256') { throw 'Unexpected installer metadata.' }
 if ((Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash -ne $manifest.Installer.Checksum) { throw 'Archive checksum differs from manifest.' }
 
+& python -B "$PSScriptRoot/verify_compatibility.py" --directory $Directory
+if ($LASTEXITCODE) { throw 'Host compatibility mismatch.' }
 & python -B "$PSScriptRoot/verify_graphics.py" $archivePath $CoreSourceRoot
 if ($LASTEXITCODE) { throw "Plugin graphics dependency check failed." }
 $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $archivePath).Path)
