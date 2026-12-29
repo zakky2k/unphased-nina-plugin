@@ -105,9 +105,15 @@ Check narrow gaps at high zoom and idle responsiveness with labels enabled.
 
 Set `UNPHASED_LUNAR_PERF_CACHE` to an extracted fixed lunar cache and
 `UNPHASED_REQUIRE_GPU_SHADOWS=1` on a Vulkan test machine. Run the explicit
-`MeasureSettledGlobe` and `CompareDockTerrain` tests separately for 16 and
-64 ppd. Verify the selected elevation, GPU completion after rotation, matching
-CPU reference views, cancellation and recovery after a rejected memory budget.
+`CheckDockShadowZoom`, `MeasureSettledGlobe` and `CompareDockTerrain` tests for
+each of 16 and 64 ppd. Check initial Photo, moving Globe photo, settled balanced
+and full shadows at 1×, 7× and 24×, and the explicit CPU control. Compare the
+same terrain at both poles and the terminator, including full-disc widths on
+either side of 1,536 and 1,833 pixels. Keep mean alpha error at most 0.30 and
+at most 0.01% of pixels with error of 16 or more. Check cancellation, memory
+rejection, simulated dispatch failure and recovery. Repeat `CheckDockShadowZoom`
+in an isolated process without a Vulkan adapter with
+`UNPHASED_REQUIRE_GPU_SHADOWS=0`. Verify CPU completion and zero GPU shadows.
 
 ## Atlas header and cache import
 

@@ -413,15 +413,25 @@ namespace Zakfo.Unphased.Features.atlas {
                     // A mask in a different camera or with a different Sun belongs to the old frame.
                     // Keep the entire old view on screen while the replacement preview renders.
                     BitmapSource shadow = null;
+                    bool gpuShadow = false;
                     if (showShadows && !(visibleShadow is { } shown && LunarAtlasScene.SharesShadowProjection(shown, projection))) {
-                        if (projection.IsGlobe)
+                        var recipe = LunarLayerRecipe.Active;
+                        var elevation = request.Photo ? LunarGpuRelief.DockElevation(recipe) : null;
+                        bool gpu = ViewerRenderPolicy.Select(display.GpuRelief,
+                            eligible: request.Photo && (recipe == null || elevation != null)).TryGpu();
+                        int pixels = !projection.IsGlobe ? shadowSize :
+                            request.Preview ? LunarAtlasScene.GlobeShadowPreviewSize : GlobeShadowSize;
+                        if (gpu)
+                            shadow = TryGpuOverview(projection, pixels, job.Token, elevation);
+                        gpuShadow = shadow != null;
+                        if (shadow == null && projection.IsGlobe)
                             shadow = LunarAtlasScene.RotatingGlobeShadow(projection, previousGlobeShadow, job.Token);
-                        else if (visibleShadow.HasValue)
-                            shadow = LunarAtlasScene.ShadowOverview(projection, shadowSize, !request.Photo, 1, job.Token);
+                        else if (shadow == null && visibleShadow.HasValue)
+                            shadow = RenderOverview(projection, pixels, !request.Photo, 1, job.Token, false, elevation).Mask;
                     }
                     var readout = contract.Preview ? default : LunarAtlasScene.ConsoleReadouts(contract.Instant, contract.Site, geometry);
                     var outcome = new ViewerRenderOutcome(contract, !request.Photo ? null : photo.UsedGpu ? "GPU" : "CPU",
-                        shadow == null ? null : "CPU", null, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                        shadow == null ? null : gpuShadow ? "GPU" : "CPU", null, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                     return (Projection: projection, Photo: photo, Shadow: shadow, Readout: readout, Outcome: outcome);
                 }, job.Token, observed).ConfigureAwait(false);
                 if (BeforeFramePublication is { } beforePublication)
@@ -444,6 +454,8 @@ namespace Zakfo.Unphased.Features.atlas {
                     SlopeSurface.Source = frame.Photo.Lit;
                     projection = frame.Projection;
                     shadowPreviewCurrent = frame.Shadow != null;
+                    if (frame.Projection.IsGlobe && !request.Preview && frame.Outcome.ShadowBackend == "GPU")
+                        globeShadow = new(frame.Projection, frame.Shadow);
                     if (frame.Shadow != null || shadowProjection is not { } shown || !LunarAtlasScene.SharesShadowProjection(shown, frame.Projection)) {
                         Map.SetShadowMask(frame.Shadow);
                         shadowProjection = frame.Shadow == null ? null : frame.Projection;
@@ -461,7 +473,7 @@ namespace Zakfo.Unphased.Features.atlas {
                     Status.Text = string.Empty;
                     ClearDetail();
                     if (observed != null) Applied(observed, MoonStages(frame.Photo, false, frame.Shadow != null ?
-                        frame.Projection.IsGlobe ? DockStage.Unknown : new("CPU", "shadow-overview") :
+                        new(frame.Outcome.ShadowBackend, "shadow-overview") :
                         Map.ShadowMask != null ? DockStage.Reuse : DockStage.NA), "scene-applied");
                     UpdateViewport();
                     if (ShadowLevel.Value > 0 && !frame.Projection.IsGlobe) {
@@ -1008,15 +1020,14 @@ namespace Zakfo.Unphased.Features.atlas {
                 var display = CaptureDisplay();
                 bool fullResolution = display.FullShadows;
                 var recipe = LunarLayerRecipe.Active;
-                var elevation = display.GpuRelief && request.Detail.HasValue && !includeSlope
+                var elevation = !includeSlope
                     ? LunarGpuRelief.DockElevation(recipe) : null;
                 var path = ViewerRenderPolicy.Select(display.GpuRelief,
-                    eligible: request.Detail.HasValue && !includeSlope && (recipe == null || elevation != null));
+                    eligible: !includeSlope && (recipe == null || elevation != null));
                 bool gpu = path.TryGpu();
                 var result = await renders.RunAsync(() => request.Detail is { } visible
                     ? RenderShadowDetail(frame, visible, fullResolution, gpu, includeSlope, job.Token, request.RecipeZoom, elevation)
-                    : (Mask: LunarAtlasScene.ShadowOverview(frame, request.PreviewSize, includeSlope, request.RecipeZoom, job.Token),
-                        Raster: default(ViewportRaster), Gpu: false),
+                    : RenderOverview(frame, request.PreviewSize, includeSlope, request.RecipeZoom, job.Token, gpu, elevation),
                     job.Token, observed).ConfigureAwait(false);
                 if (BeforeShadowPublication is { } beforePublication)
                     await beforePublication().ConfigureAwait(false);
@@ -1063,6 +1074,21 @@ namespace Zakfo.Unphased.Features.atlas {
             }
         }
 
+        private static BitmapSource TryGpuOverview(LunarProjection frame, int size, CancellationToken token,
+            LunarAtlasAssets.NasaAsset elevation) =>
+            LunarGpuRelief.TryRender(frame, new Rect(-1, -1, 2, 2), size, size, token, elevation, dock: true);
+
+        private static (BitmapSource Mask, ViewportRaster Raster, bool Gpu) RenderOverview(LunarProjection frame,
+            int size, bool includeSlope, double zoom, CancellationToken token, bool gpu, LunarAtlasAssets.NasaAsset elevation) {
+            if (gpu && TryGpuOverview(frame, size, token, elevation) is { } accelerated)
+                return (accelerated, default, true);
+            if (elevation != null)
+                return (LunarShadowRelief.Render(frame, new Rect(-1, -1, 2, 2), size, size, token,
+                    refineEdges: true, includeSlope: false, grazingSunlight: true, daySideDetail: true,
+                    recipeZoom: zoom, fixedTerrain: true), default, false);
+            return (LunarAtlasScene.ShadowOverview(frame, size, includeSlope, zoom, token), default, false);
+        }
+
         private static (BitmapSource Mask, ViewportRaster Raster, bool Gpu) RenderShadowDetail(LunarProjection frame,
             ViewportRaster visible, bool fullResolution, bool gpu, bool includeSlope, CancellationToken token, double recipeZoom,
             LunarAtlasAssets.NasaAsset elevation) {
@@ -1070,14 +1096,14 @@ namespace Zakfo.Unphased.Features.atlas {
             if (gpu && fullResolution && LunarGpuRelief.ReadyTwilightIncidence.HasValue) {
                 var padded = AtlasRenderCoordinator.GpuCrop(visible.Bounds, visible.Width, visible.Height,
                     Math.Max(.14, GpuPadding(LunarGpuPhoto.AvailableMemoryMiB)));
-                if (padded != crop && LunarGpuRelief.TryRender(frame, padded.Bounds, padded.Width, padded.Height, token, elevation) is { } expanded)
+                if (padded != crop && LunarGpuRelief.TryRender(frame, padded.Bounds, padded.Width, padded.Height, token, elevation, dock: true) is { } expanded)
                     return (expanded, RenderedRaster(visible, padded), true);
             }
-            if (gpu && LunarGpuRelief.TryRender(frame, crop.Bounds, crop.Width, crop.Height, token, elevation) is { } accelerated)
+            if (gpu && LunarGpuRelief.TryRender(frame, crop.Bounds, crop.Width, crop.Height, token, elevation, dock: true) is { } accelerated)
                 return (accelerated, RenderedRaster(visible, crop), true);
             token.ThrowIfCancellationRequested();
             var mask = LunarShadowRelief.Render(frame, crop.Bounds, crop.Width, crop.Height, token,
-                refineEdges: true, includeSlope: includeSlope, grazingSunlight: true, daySideDetail: true, recipeZoom: recipeZoom);
+                refineEdges: true, includeSlope: includeSlope, grazingSunlight: true, daySideDetail: true, recipeZoom: recipeZoom, fixedTerrain: elevation != null);
             return (mask, RenderedRaster(visible, crop), false);
         }
 

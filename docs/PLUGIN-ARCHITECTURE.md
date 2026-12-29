@@ -78,15 +78,14 @@ brightness references and active overlays before projection. Compact
 elevation uses the same float upload as the standalone Viewer. A selected
 polar pair or a terrain blend excludes that shortcut. A fixed elevation
 band retains its overview through zoom changes. Polar and archive
-transitions still invalidate it. Overview frames can use the CPU even
-when the detail stage runs on Vulkan.
+transitions still invalidate it. Photo imagery and the shadow mask
+are separate stages. A CPU photograph can carry GPU shadows at fit.
 
-For float lunar overviews without caps the plugin re-evaluates alpha
-127 and 128 with the CPU sampler. Legacy overview rays preserve sub-cell
-offsets through bilinear interpolation and height differencing. The existing
-correction budget limits this work to 1% of the frame and 4,096 pixels.
-Larger repairs return the frame to CPU without retiring the session.
-Repairs of at least 128 pixels use up to eight CPU workers. Packed terrain has no such correction. Core can
+Fixed lunar dock masks use GPU output directly. CPU fallback and the lunar
+shader calculate the angle from the horizontal radius and vertical component.
+Near a pole they measure the row from the closer pole to preserve small
+offsets. The separate shared renderer path for float grids can still
+recheck ambiguous alpha values on the CPU. Core can
 losslessly compress oversized packed grids with complete 8 × 8 blocks.
 The plugin reads one row of archive tiles at a time into a reusable buffer
 when Core requests compressed heights. Every tile is still checked for the
@@ -186,9 +185,15 @@ Licence attribution for the renderer closure ships in the package
   the package's `orrery/` folder.
 - **Atlas framing and relief.** Mode changes reproject the centre through the active
   lunar camera. A settled globe requests a visible shadow crop after the overview
-  through ViewerShadowStages. Rotation reuses the overview. The same cancellation
-  and publication checks apply to both camera types. Fixed 64 ppd elevation
-  can use the native tiled upload. Raw and predictive tiles share the CPU
+  through ViewerShadowStages. With hardware relief enabled, lunar Photo and
+  Globe photo try GPU shadows from fit through deep zoom. Rotation can reuse a
+  matching mask or compute a small preview. Worker jobs wait for preparation
+  outside the device lock and check cancellation before publishing. Fixed
+  16 and 64 ppd terrain use the same source at fit and detail, including the
+  full tiled grid for 64 ppd. GPU masks require no CPU edge repair in the dock.
+  Unsupported requests, insufficient memory and failed devices retain CPU
+  rendering. The 4,096 pixel per-axis device limit still applies. The standalone
+  viewer and slope passes retain their sampling guard. Raw and predictive tiles share the CPU
   reader's height conversion. Blended terrain, archive terrain and polar
   substitutions stay outside this single-grid route. Saturn ring annotations use
   the published camera and crop in a separate WPF drawing layer.
