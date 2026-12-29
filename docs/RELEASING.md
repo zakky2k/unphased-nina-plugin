@@ -190,6 +190,14 @@ folder run `dotnet build UnphasedNina.slnx -c Release` and
 separately in its sibling checkout. A contributor must be able to build
 and test with public inputs alone. Packaging requires Git history.
 
+## Deterministic inputs
+
+Use .NET SDK 10.0.404 in both repositories. The shared Atlas SourceLink path
+is `/_core/` at the pinned revision. Source exports disable automatic CRLF
+conversion, use stored ZIP entries and fix each timestamp to 2000-01-01 UTC.
+The separate installer keeps its existing compression. Compare all four asset
+digests between independent clean builds before approving a tag.
+
 ## Review the package
 
 Apply these checks to the actual hosted candidate before creating a tag.

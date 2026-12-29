@@ -67,14 +67,15 @@ function Export-ReleaseSource([string]$Root, [string]$Commit, [string]$Prefix, [
         foreach ($tree in $trees) {
             $tmp = [IO.Path]::GetTempFileName()
             try {
-                git -C $tree.Repo archive --format=zip "--output=$tmp" $tree.Revision
+                git -C $tree.Repo -c core.autocrlf=false archive --format=zip "--output=$tmp" $tree.Revision
                 if ($LASTEXITCODE) { throw "Cannot export $($tree.Name)." }
                 $inputZip = [IO.Compression.ZipFile]::OpenRead($tmp)
                 try {
                     foreach ($entry in $inputZip.Entries) {
                         if (!$entry.Name) { continue }
-                        $copy = $out.CreateEntry("$Prefix/$($tree.Name)/$($entry.FullName)")
-                        $copy.LastWriteTime = $entry.LastWriteTime
+                        # Source snapshots must not depend on host time zone or deflater version.
+                        $copy = $out.CreateEntry("$Prefix/$($tree.Name)/$($entry.FullName)", [IO.Compression.CompressionLevel]::NoCompression)
+                        $copy.LastWriteTime = [DateTimeOffset]::new(2000,1,1,0,0,0,[TimeSpan]::Zero)
                         $source = $entry.Open()
                         $target = $copy.Open()
                         try { $source.CopyTo($target) } finally { $target.Dispose(); $source.Dispose() }
@@ -85,11 +86,10 @@ function Export-ReleaseSource([string]$Root, [string]$Commit, [string]$Prefix, [
     } finally { $out.Dispose() }
 }
 
-# NuGet and SDK source roots affect the ordinal assigned to sibling repositories.
-# Accept only the unique generated root for the exact revision in the Core pin.
+# Require the fixed shared root and reject aliases for the same revision.
 function Get-SharedSourcePrefix($Documents, [string]$Revision) {
     $expected = "https://raw.githubusercontent.com/zakky2k/unphased-core/$Revision/*"
-    $keys = @($Documents.Keys | Where-Object { $_ -cmatch '^/_[1-9][0-9]*/\*$' -and $Documents[$_] -ceq $expected })
-    if ($keys.Count -ne 1) { throw 'Expected one pinned shared Core SourceLink root.' }
-    $keys[0].TrimEnd('*')
+    $keys = @($Documents.Keys | Where-Object { $Documents[$_] -ceq $expected })
+    if ($keys.Count -ne 1 -or $keys[0] -cne '/_core/*') { throw 'Expected one pinned shared Core SourceLink root.' }
+    return '/_core/'
 }

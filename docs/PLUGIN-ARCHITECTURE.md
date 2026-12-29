@@ -152,7 +152,10 @@ the native bridge through P/Invoke. The globe and spacecraft shaders
 separate copy at the plugin root. The private import name includes the first
 16 hexadecimal digits of the verified runtime SHA-256. Windows may reuse the
 first matching module in the process. Both bridges require the same bytes,
-and neither imports the generic DLL used by older builds. Each renderer can initialise its own
+and neither imports the generic DLL used by older builds.
+Before opening a device, each renderer requires its own bridge file and verifies
+the adjacent private runtime against the full SHA-256 digest. Missing or damaged
+runtime files trigger CPU fallback even after the sibling has initialised. Each renderer can initialise its own
 resources and recover independently. The Orrery retains a CPU rendering
 path when acceleration is unavailable. Successful CPU output alone
 cannot establish that Vulkan ran.

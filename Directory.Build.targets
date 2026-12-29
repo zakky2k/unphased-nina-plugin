@@ -16,4 +16,14 @@
                   SourceLinkUrl="https://raw.githubusercontent.com/zakky2k/unphased-core/$(UnphasedCoreCommit)/*" />
     </ItemGroup>
   </Target>
+  <!-- NuGet fallback roots vary between machines. Use one stable alias for
+       the linked Core checkout in both compiler paths and SourceLink. -->
+  <Target Name="MapPinnedAtlasSources" AfterTargets="InitializeSourceRootMappedPaths"
+          Condition="'$(DeterministicSourcePaths)' == 'true' and '$(MSBuildProjectName)' == 'UnphasedNina' and '$(UnphasedCoreCommit)' != ''">
+    <ItemGroup>
+      <SourceRoot Condition="'%(SourceRoot.SourceLinkUrl)' == 'https://raw.githubusercontent.com/zakky2k/unphased-core/$(UnphasedCoreCommit)/*'">
+        <MappedPath>/_core/</MappedPath>
+      </SourceRoot>
+    </ItemGroup>
+  </Target>
 </Project>
