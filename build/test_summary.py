@@ -76,6 +76,7 @@ def report(directory, status, release=None, sha=None):
     lines = ["## Default NUnit suites", "", "| Suite | " + " | ".join(COLUMNS) + " |",
              "| --- | ---: | ---: | ---: | ---: |"]
     timings = []
+    durations = []
     overall = Counter()
     details = []
     complete = True
@@ -95,6 +96,11 @@ def report(directory, status, release=None, sha=None):
         lines.append(row(suite, counts))
         overall.update(counts)
         details.extend(outcomes)
+        for case in run.iter("test-case"):
+            seconds = case.get("duration", "")
+            if case.get("result") != "Skipped" and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", seconds):
+                method = case.attrib["fullname"].split("(")[0]
+                durations.append((float(seconds), suite, method))
         duration = run.get("duration", "")
         if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", duration):
             timings.append(f"{suite} {float(duration):.2f} s")
@@ -105,6 +111,11 @@ def report(directory, status, release=None, sha=None):
         lines.extend(["", "**Incomplete results.** Check the stage logs before comparing totals."])
     if timings:
         lines.extend(["", "NUnit duration · " + " · ".join(timings)])
+    if durations:
+        lines.extend(["", "<details><summary>Slowest executed cases (up to 10)</summary>", "<pre>"])
+        for seconds, suite, name in sorted(durations, reverse=True)[:10]:
+            lines.append(f"{seconds:8.2f} s  {suite}  " + html.escape(" ".join(name.split())[:300]))
+        lines.extend(["</pre>", "</details>"])
     failures = [name for kind, name, _ in details if kind == "Failed"]
     if failures:
         lines.extend(["", "### Failed tests (first 20)", "", "<pre>"])

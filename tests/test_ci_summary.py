@@ -45,6 +45,23 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(text.count("Plugin.Case"), 20)
         self.assertNotIn("private", text)
 
+    def test_timings_exclude_skips_and_arguments(self):
+        self.suite("Plugin", passed=12, explicit=1)
+        path = self.root / "Plugin/results.xml"
+        xml = ET.parse(path)
+        for i, case in enumerate(xml.iter("test-case")):
+            case.set("duration", str(i))
+            case.set("fullname", f"Example.Test{i}(hidden)")
+        xml.write(path)
+        with contextlib.redirect_stderr(io.StringIO()):
+            text, ok = report(self.root, "failure")
+        self.assertFalse(ok)
+        timings = text.split("Slowest executed cases")[1].split("</details>")[0]
+        self.assertEqual(timings.count("Example.Test"), 10)
+        self.assertLess(timings.index("Test11"), timings.index("Test2"))
+        self.assertNotIn("hidden", timings)
+        self.assertNotIn("Test12", timings)
+
     def test_reference_counts(self):
         self.suite("Core", 59, explicit=1)
         self.suite("Plugin", 494, conditional=2, explicit=114)

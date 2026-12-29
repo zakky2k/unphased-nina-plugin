@@ -65,13 +65,36 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
           git clone --no-checkout https://github.com/zakky2k/unphased-core.git unphased-core
           git -C unphased-core switch --detach $pin
+      - name: Check preinstalled SDK and desktop runtime
+        id: sdk
+        shell: pwsh
+        working-directory: unphased-nina-plugin
+        run: |
+          $pin = (Get-Content global.json -Raw | ConvertFrom-Json).sdk.version
+          $sdks = dotnet --list-sdks
+          $runtimes = dotnet --list-runtimes
+          if (($sdks -match "^$([regex]::Escape($pin)) ") -and ($sdks -match '^8[.]0[.]') -and
+              ($runtimes -match '^Microsoft[.]WindowsDesktop[.]App 8[.]0[.]')) {
+            'present=true' >> $env:GITHUB_OUTPUT
+          }
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: steps.sdk.outputs.present != 'true'
         with:
           dotnet-version: '8.0.x'
           global-json-file: unphased-nina-plugin/global.json
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
+      - name: Restore pinned Windows inputs
+        id: native-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native-inputs
+          key: windows-x64-native-v1-${{ steps.pin.outputs.commit }}-${{ hashFiles('unphased-nina-plugin/build/Native-Inputs.ps1') }}
+      - name: Verify restored inputs or use the clean build
+        id: native
+        shell: pwsh
+        run: ./unphased-nina-plugin/build/Native-Inputs.ps1 -Mode Restore -Directory native-inputs
       - name: Build and test Core and verify resources
         shell: pwsh
         working-directory: unphased-nina-plugin
@@ -86,6 +109,14 @@ jobs:
           $params = @{ Revision = $env:GITHUB_SHA; Channel = $env:RELEASE_CHANNEL }
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $params.Tag = $env:GITHUB_REF_NAME }
           ./build/Invoke-ReleaseChecks.ps1 @params -Stage Dependencies
+      - name: Collect verified compiler inputs and runtime from the clean build
+        id: collect
+        if: steps.native.outputs.verified != 'true' && steps.native-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          if (!(Test-Path -LiteralPath native-inputs)) {
+            ./unphased-nina-plugin/build/Native-Inputs.ps1 -Mode Collect -Directory native-inputs
+          }
       - name: Verify Core assembly provenance
         shell: pwsh
         working-directory: unphased-nina-plugin
@@ -113,8 +144,10 @@ jobs:
         run: |
           $params = @{ Revision = $env:GITHUB_SHA; Channel = $env:RELEASE_CHANNEL }
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $params.Tag = $env:GITHUB_REF_NAME }
+          Import-Module ./build/TerrainReference.psm1 -Force
           ./build/Invoke-ReleaseChecks.ps1 @params -Stage Assets
           ./tests/Test-ReleaseGuards.ps1
+          ./tests/Test-QualificationInputs.ps1
           python -B tests/test_ci_summary.py
           if ($LASTEXITCODE) { throw 'Summary tests failed.' }
           python -B tests/test_publication.py
@@ -138,11 +171,17 @@ jobs:
           path: unphased-nina-plugin/artifacts/qualification/test-report.md
           retention-days: 14
           if-no-files-found: error
-      - name: Retain verified outputs for review
+      - name: Save verified Windows inputs after qualification
+        if: steps.collect.outputs.verified == 'true' && github.event_name == 'workflow_dispatch'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native-inputs
+          key: ${{ steps.native-cache.outputs.cache-primary-key }}
+      - name: Retain matching debug symbols
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: UnphasedNina-${{ env.RELEASE_CHANNEL }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: unphased-nina-plugin/artifacts/release/
+          name: symbols-${{ github.run_id }}-${{ github.run_attempt }}
+          path: unphased-nina-plugin/artifacts/release/symbols/*.pdb
           if-no-files-found: error
           compression-level: 0
 

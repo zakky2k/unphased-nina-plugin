@@ -69,7 +69,8 @@ try {
     $changes = git -C $CoreSourceRoot status --porcelain --untracked-files=all
     if ($LASTEXITCODE -or $changes) { throw 'Verify terrain against a clean Core checkout.' }
     $native = Join-Path $coreRepoRoot 'artifacts/verify-terrain'
-    & "$CoreSourceRoot/build/Build-VulkanTerrain.ps1" -Output $native -Rebuild
+    Import-Module "$PSScriptRoot/TerrainReference.psm1" -Scope Local
+    Confirm-TerrainReference -Core $CoreSourceRoot -Revision $revision -Directory $native -Names $TerrainPackageFiles
     foreach ($entry in $TerrainPackageFiles) {
         Assert-PackageInput $archive $entry $native
     }

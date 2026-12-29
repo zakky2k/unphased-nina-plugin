@@ -1355,6 +1355,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             var timer = Stopwatch.StartNew();
             while (!condition() && timer.Elapsed < TimeSpan.FromSeconds(timeoutSeconds)) {
                 atlas.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                if (condition()) break;
                 Thread.Sleep(10);
             }
             Assert.That(condition(), Is.True, $"Waited {timer.Elapsed.TotalSeconds:F1}s for {expected}. Status: {atlas.Status.Text}");

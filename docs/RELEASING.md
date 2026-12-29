@@ -86,7 +86,7 @@ FOR EITHER RUN
        render terrain shadows at 100% and 650% without a GPU or a user profile.
        Exercise rejection cases, summary tests and offline publication tests.
     Report both NUnit suites even if a stage failed.
-    Retain full review evidence and a separate four-file bundle with provenance.
+    Retain the four-file bundle and provenance once, plus symbols and a test report.
     For a manual candidate, stop here. No release is created.
 
 FOR A TAG
@@ -121,6 +121,21 @@ with fixed timestamps. The verifier checks each length and SHA-256, rejects
 unexpected paths, and records the cache identity in the provenance file.
 See [third-party notices](../THIRD-PARTY-NOTICES.txt) for credit and usage.
 
+The workflow uses the installed SDK only when the exact global.json version,
+.NET 8 SDK and desktop runtime are present. Otherwise the pinned installer runs.
+A Windows cache keyed by Core revision and the validation script stores only
+the two compiler input wheels, Vulkan headers and customised runtime. Missing,
+unexpected or corrupt inputs take the clean build path. On a hit, both the
+workflow and Core verify file digests. Only qualified manual builds can save
+the cache. A new Core revision requires fresh inputs. The locked NuGet and
+generated Core package checks stay independent of this cache.
+
+The Assets stage builds a separate terrain reference once from clean pinned
+Core and holds its digests in process memory. Each verifier rechecks the
+reference and compares the ZIP contents. Changed reference bytes fail.
+Standalone verification in a fresh process always rebuilds it.
+
+The report lists the ten slowest executed cases without parameters.
 Download the Markdown test report from the run for 14 days. It stays outside
 the publication files. Successful checks link both source revisions and show
 the installer SHA-256 checked against provenance. NUnit timings exclude build
@@ -314,10 +329,11 @@ both SHA-256 pins in the workflow using the LF bytes stored in Git.
    the reviewed full SHA as `revision`. Keep main at that SHA through
    publication. Confirm the repository, workflow path, event, ref, run ID,
    attempt, commit and successful result in [the run](../CONTRIBUTING.md#read-a-github-actions-run).
-2. Download `UnphasedNina-<channel>-<SHA>-<run ID>-<attempt>` and `publication-<run ID>-<attempt>`.
+2. Download `symbols-<run ID>-<attempt>` and `publication-<run ID>-<attempt>`.
    Verify the artifact IDs and transport digests against the run. The latter
    contains `publication.zip` and the provenance JSON. Compare the four file
-   hashes with the full review output. Transport ZIP timestamps can differ.
+   hashes with provenance and verify both external PDB hashes against its
+   symbols list. The plugin PDB is inside the installer. Transport ZIP timestamps can differ.
 3. Complete the [package review](#review-the-package) and
    [installed-host checks](PLUGIN-VERIFICATION.md#installed-host-qualification) on the hosted
    installer. Stop if evidence is missing or any required check fails.

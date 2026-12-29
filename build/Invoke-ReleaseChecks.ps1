@@ -86,8 +86,13 @@ try {
                 }
             }
             default {
-                pwsh -NoProfile -File build/Build-Release.ps1 -CacheProfile $CacheProfile -Tag $expectedTag -Channel $Channel -Stage $step
-                if ($step -eq 'Assets') {
+                if ($step -ne 'Assets') {
+                    pwsh -NoProfile -File build/Build-Release.ps1 -CacheProfile $CacheProfile -Tag $expectedTag -Channel $Channel -Stage $step
+                } else {
+                    # Keep both independent verification passes in the same process.
+                    Import-Module "$plugin/build/TerrainReference.psm1" -Scope Local
+                    Reset-TerrainReference
+                    & "$plugin/build/Build-Release.ps1" -CacheProfile $CacheProfile -Tag $expectedTag -Channel $Channel -Stage Assets
                     Assert-Inputs
                     & "$PSScriptRoot/Test-ReleaseProvenance.ps1" -CacheProfile $CacheProfile -Checkout $plugin -Directory $output -Tag $expectedTag -Channel $Channel -Revision $Revision
                     $installer = @(Get-ChildItem -LiteralPath $output -Filter "*.$version.zip")
