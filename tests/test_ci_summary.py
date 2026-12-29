@@ -1,5 +1,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 from pathlib import Path
+import contextlib
+import io
 import sys
 import tempfile
 import unittest
@@ -26,6 +28,9 @@ class SummaryTests(unittest.TestCase):
                 case = ET.SubElement(run, "test-case", result=result, fullname=f"Case({i})", label=label)
                 if label:
                     ET.SubElement(ET.SubElement(case, "reason"), "message").text = "Requires <fixture>"
+        if conditional and not failed:
+            run.set("result", "Skipped")
+            run.set("label", "Ignored")
         run.set("total", str(len(run)))
         ET.ElementTree(run).write(folder / "results.xml")
 
@@ -36,6 +41,11 @@ class SummaryTests(unittest.TestCase):
         self.assertTrue(ok)
         self.assertIn("| **Total** | 553 | 0 | 2 | 115 |", text)
         self.assertIn("Requires &lt;fixture&gt;", text)
+
+    def test_fully_ignored_suite_is_not_success(self):
+        self.suite("Core", 0, conditional=2)
+        self.suite("Plugin")
+        self.assertFalse(report(self.root, "success")[1])
 
     def test_failed_case(self):
         self.suite("Core", failed=1)
@@ -51,7 +61,8 @@ class SummaryTests(unittest.TestCase):
                 folder = self.root / "Plugin"
                 folder.mkdir(exist_ok=True)
                 (folder / "results.xml").write_text(data)
-            text, ok = report(self.root, "success")
+            with contextlib.redirect_stderr(io.StringIO()):
+                text, ok = report(self.root, "success")
             self.assertFalse(ok)
             self.assertIn("Incomplete", text)
             self.assertNotIn("**Total**", text)

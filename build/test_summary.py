@@ -32,7 +32,12 @@ def read_suite(path):
     if (run.tag != "test-run" or not counts or
             totals != tuple(int(run.attrib[k]) for k in ("passed", "failed", "skipped", "total"))):
         raise ValueError("Incomplete or inconsistent NUnit results")
-    return counts, details, run.get("result") == "Passed" and not counts["Failed"]
+    # NUnit may label a whole run Skipped/Ignored when only some cases
+    # called Assert.Ignore. Require completed cases and successful runner status.
+    ignored = (run.get("result") == "Skipped" and run.get("label") == "Ignored"
+               and counts["Conditional skips"] > 0)
+    passed = (run.get("result") == "Passed" or ignored) and counts["Passed"] > 0
+    return counts, details, passed and not counts["Failed"]
 
 
 def row(name, counts):
