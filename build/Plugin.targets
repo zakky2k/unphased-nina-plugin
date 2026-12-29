@@ -27,7 +27,7 @@
     <!-- astronomy.dll is redistributed, so the archive has to carry whose licence it is under. -->
     <PluginPackageFile Include="$(PluginRoot)/THIRD-PARTY-NOTICES.txt" Destination="THIRD-PARTY-NOTICES.txt" />
     <PluginPackageFile Include="$(TargetDir)UnphasedTerrain.dll" Destination="UnphasedTerrain.dll" />
-    <PluginPackageFile Include="$(TargetDir)wgpu_native-release.dll" Destination="wgpu_native-release.dll" />
+    <PluginPackageFile Include="$(TargetDir)Unphased.Wgpu.2553D71226C96F97.dll" Destination="Unphased.Wgpu.2553D71226C96F97.dll" />
     <PluginPackageFile Include="$(TargetDir)Terrain-NOTICES.txt" Destination="Terrain-NOTICES.txt" />
   </ItemGroup>
   <Target Name="StagePlugin" DependsOnTargets="Build">

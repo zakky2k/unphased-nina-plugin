@@ -121,7 +121,7 @@ Core symbol package in the generated feed through qualification.
 
 The Windows project compiles the terrain bridge from the pinned Core
 checkout. The three top-level terrain files are `UnphasedTerrain.dll`,
-`wgpu_native-release.dll` and `Terrain-NOTICES.txt`. The Orrery has its own
+`Unphased.Wgpu.2553D71226C96F97.dll` and `Terrain-NOTICES.txt`. The Orrery has its own
 runtime under `renderer/`. Preserve both copies. The verifier rebuilds
 the terrain payload from a clean Core checkout and compares every byte.
 Test startup in both panel orders and CPU recovery with the bridge absent

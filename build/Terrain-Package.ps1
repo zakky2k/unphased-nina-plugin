@@ -1,6 +1,6 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # The separate renderer/ runtime belongs to the Orrery and remains isolated.
-$TerrainPackageFiles = @('UnphasedTerrain.dll', 'wgpu_native-release.dll', 'Terrain-NOTICES.txt')
+$TerrainPackageFiles = @('UnphasedTerrain.dll', 'Unphased.Wgpu.2553D71226C96F97.dll', 'Terrain-NOTICES.txt')
 
 function Assert-PackageInput([IO.Compression.ZipArchive]$Archive, [string]$Name, [string]$Root) {
     $original = Get-Item -LiteralPath (Join-Path $Root $Name) -ErrorAction Stop

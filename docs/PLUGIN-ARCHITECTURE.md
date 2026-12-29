@@ -148,8 +148,11 @@ Core builds `renderer/atlas_gpu.dll` from
 `src/UnphasedCore/Orrery/Renderer/Native/bridge.c`. The C# renderer calls
 the native bridge through P/Invoke. The globe and spacecraft shaders
 (`globe.wgsl` and `ship.wgsl`) use Vulkan through the private
-`renderer/wgpu_native-release.dll`. The Atlas terrain bridge keeps a
-separate copy at the plugin root. Each renderer can initialise its own
+`renderer/Unphased.Wgpu.2553D71226C96F97.dll`. The Atlas terrain bridge keeps a
+separate copy at the plugin root. The private import name includes the first
+16 hexadecimal digits of the verified runtime SHA-256. Windows may reuse the
+first matching module in the process. Both bridges require the same bytes,
+and neither imports the generic DLL used by older builds. Each renderer can initialise its own
 resources and recover independently. The Orrery retains a CPU rendering
 path when acceleration is unavailable. Successful CPU output alone
 cannot establish that Vulkan ran.

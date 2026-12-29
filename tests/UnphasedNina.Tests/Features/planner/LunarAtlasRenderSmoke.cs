@@ -20,6 +20,21 @@ namespace Zakfo.Unphased.Tests.Features.planner {
     [NonParallelizable, Apartment(ApartmentState.STA)]
     public class LunarAtlasRenderSmoke {
         [Test]
+        public void EmptyLunarFolderFallsBackWithoutOverridingAnExplicitRecipe() {
+            var temp = Directory.CreateTempSubdirectory();
+            try {
+                string bundled = temp.CreateSubdirectory("bundled").FullName;
+                string user = temp.CreateSubdirectory("user").FullName;
+                Assert.That(LunarAtlasAssets.ResolveCacheFolder(user, bundled), Is.EqualTo(bundled));
+                Assert.That(LunarAtlasAssets.ResolveCacheFolder(user, null), Is.EqualTo(user));
+                File.WriteAllText(Path.Combine(user, LunarLayerRecipe.FileName), "{}");
+                Assert.That(LunarAtlasAssets.ResolveCacheFolder(user, bundled), Is.EqualTo(user));
+            } finally {
+                temp.Delete(recursive: true);
+            }
+        }
+
+        [Test]
         public void AFirstLaunchWithoutACacheUsesTheVectorGlobe() {
             string original = LunarAtlasAssets.FolderPath;
             string absent = Path.Combine(TestContext.CurrentContext.TestDirectory, Guid.NewGuid().ToString("N"));

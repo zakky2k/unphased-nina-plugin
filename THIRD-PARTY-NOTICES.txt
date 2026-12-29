@@ -58,7 +58,7 @@ project's MPL-2.0 licence.
 
 The renderer redistributes these third-party components:
 
-- wgpu_native-release.dll — wgpu-native 29.0.1.1 (commit
+- Unphased.Wgpu.2553D71226C96F97.dll — wgpu-native 29.0.1.1 (commit
   6aed50955d934ac36049ba8d002034841633ae02), MIT licence, built from source using headers from the wgpu-py 0.33.0
   wheel (MIT). Full text in the package's renderer/NOTICES.txt (generated at build time) and in
   build/vendor/wgpu-native-LICENSE.txt in the Core source repository.

@@ -63,7 +63,7 @@ Unphased Nights provides its own dock in N.I.N.A.'s Imaging tab. Night Planner c
 Check the plugin folder separately from the host files. Verify a fresh
 installation and an upgrade. Expect `renderer/Unphased.Orrery.dll`,
 its dependency manifest, both SkiaSharp libraries, `renderer/atlas_gpu.dll`,
-both WGSL shaders, the root and renderer copies of `wgpu_native-release.dll`,
+both WGSL shaders, the root and renderer copies of `Unphased.Wgpu.2553D71226C96F97.dll`,
 and `orrery/states.bin`. Confirm that the renderer opens offline without
 scene scripts, a browser or a JavaScript engine. Reject leftover WebView2,
 ClearScript, V8, private Newtonsoft.Json files and `orrery/viewport.html`.

@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 GRAPHICS = re.compile(rb"(?:d3d[a-z0-9_]{0,32}|dxgi|dxguid|dxcompiler|dxil|directx|"
                       rb"d2d1|ddraw|dcomp|directwriteforwarder|sharpdx[\w.]*|vortice[\w.]*)\.dll", re.I)
-WGPU = "wgpu_native-release.dll"
+WGPU = "Unphased.Wgpu.2553D71226C96F97.dll"
 SKIA = "renderer/libSkiaSharp.dll"
 RENDERER = "renderer/Unphased.Orrery.dll"
 DEPS = "renderer/Unphased.Orrery.deps.json"
@@ -34,6 +34,7 @@ def check_renderer_dependencies(archive):
 
 def inspect(archive, runtime_hash):
     required = {WGPU: runtime_hash, "renderer/" + WGPU: runtime_hash, SKIA: SKIA_SHA256}
+    bridges = {"UnphasedTerrain.dll", "renderer/atlas_gpu.dll"}
     seen = set()
     for entry in archive.infolist():
         name = entry.filename.replace("\\", "/")
@@ -54,6 +55,12 @@ def inspect(archive, runtime_hash):
         # PE import and delay-load names are ASCII. Also catch literal UTF-16
         # managed lookups. Strings alone cannot prove the active backend.
         strings = data.replace(b"\0", b"")
+        if leaf.casefold() == "wgpu_native-release.dll":
+            raise ValueError(f"Unversioned Windows runtime: {name}")
+        if name in bridges:
+            if WGPU.encode() + b"\0" not in data or b"wgpu_native-release.dll" in strings.lower():
+                raise ValueError(f"Unexpected Windows runtime binding: {name}")
+            bridges.remove(name)
         if name == RENDERER and SCRIPT_RUNTIME.search(strings):
             raise ValueError(f"Obsolete script reference in {name}")
         match = GRAPHICS.search(strings)
@@ -62,6 +69,8 @@ def inspect(archive, runtime_hash):
         if name in required and hashlib.sha256(data).hexdigest() != required.pop(name):
             raise ValueError(f"Unexpected native renderer: {name}")
     check_renderer_dependencies(archive)
+    if bridges:
+        raise ValueError(f"Missing native bridges: {sorted(bridges)}")
     if required:
         raise ValueError(f"Missing native dependencies: {sorted(required)}")
 

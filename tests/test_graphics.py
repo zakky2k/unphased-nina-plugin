@@ -17,6 +17,8 @@ class InstallerGraphics(unittest.TestCase):
         payload = b"MZfixture"
         sha = hashlib.sha256(payload).hexdigest()
         entries = {guard.WGPU: payload, "renderer/" + guard.WGPU: payload, guard.SKIA: payload}
+        for name in ("UnphasedTerrain.dll", "renderer/atlas_gpu.dll"):
+            entries[name] = b"MZ" + guard.WGPU.encode() + b"\0"
         entries[guard.RENDERER] = b"MZSkiaSharp"
         entries[guard.DEPS] = json.dumps({"libraries": {"Unphased.Orrery/1.0": {}, "SkiaSharp/3.119.1": {}}})
         buf = BytesIO()
@@ -47,8 +49,11 @@ class InstallerGraphics(unittest.TestCase):
                 self.check({name: data})
 
     def test_graphics_policy(self):
-        self.check({"UnphasedTerrain.dll": b"MZvulkan-1.dll"})
+        self.check({"UnphasedTerrain.dll": b"MZvulkan-1.dll\0" + guard.WGPU.encode() + b"\0"})
         for name, data in [
+            ("UnphasedTerrain.dll", None),
+            ("renderer/atlas_gpu.dll", b"MZwgpu_native-release.dll\0"),
+            ("wgpu_native-release.dll", b"MZold"),
             ("renderer/D3DCompiler_47.dll", b"MZ"),
             ("UnphasedTerrain.dll", b"MZdxgi.DLL"),
             ("renderer/atlas_gpu.dll", b"MZ" + "d3d12.dll".encode("utf-16le")),
