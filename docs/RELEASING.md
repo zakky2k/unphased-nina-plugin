@@ -80,6 +80,10 @@ FOR EITHER RUN
     4. Restore and build the plugin solution with release metadata.
     5. Run the plugin regression tests against that build.
     6. Package and verify assets, licences, manifest, sources, symbols and provenance.
+       Extract the verified ZIP in the fresh qualification directory. Require the
+       pinned Core ABI test to load its native bridge. For Medium, also decode
+       the bundled 16K photo, check the selected recipe and elevation, and
+       render terrain shadows at 100% and 650% without a GPU or a user profile.
        Exercise rejection cases, summary tests and offline publication tests.
     Report both NUnit suites even if a stage failed.
     Retain full review evidence and a separate four-file bundle with provenance.
@@ -119,7 +123,10 @@ See [third-party notices](../THIRD-PARTY-NOTICES.txt) for credit and usage.
 
 The job summary separates conditional skips from explicit opt-in cases.
 Expand each group to read the reasons recorded by NUnit. Runner totals exclude
-unselected explicit tests. Missing or inconsistent reports prevent a successful
+unselected explicit tests. The installer checks select individual explicit
+cases again after packaging. They must run and pass exactly once. Their
+results are listed separately to avoid counting the same cases twice.
+Base packages have no bundled imagery and only require the bridge check. Missing or inconsistent reports prevent a successful
 qualification. To reproduce the summary after local release checks, run
 `python -B build/test_summary.py artifacts/qualification/results` in the plugin
 checkout. The default local command still runs all six stages in order.

@@ -538,6 +538,43 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             Directory.CreateDirectory(folder);
             Save(render, Path.Combine(folder, "photo-crop-16k-jpeg.png"));
             TestContext.WriteLine($"installed cache {new FileInfo(LunarAtlasAssets.ColorCachePath).Length} bytes JPEG, decoded {texture.Width}x{texture.Height}");
+            var bundled = Environment.GetEnvironmentVariable("UNPHASED_BUNDLED_RECIPE");
+            if (!string.IsNullOrEmpty(bundled)) VerifyBundledTerrain(bundled);
+        }
+
+        // Exercise the recipe straight from the verified ZIP. No user cache or GPU is required.
+        private static void VerifyBundledTerrain(string bundled) {
+            var previous = LunarAtlasAssets.FolderPath;
+            try {
+                LunarAtlasAssets.FolderPath = bundled;
+                LunarLayerRecipe.Invalidate();
+                LunarElevation.Invalidate();
+                var recipe = LunarLayerRecipe.Active;
+                Assert.That(recipe, Is.Not.Null);
+                Assert.That(recipe.Photos.Single().File, Is.EqualTo("color-16k.jpg"));
+                Assert.That(recipe.Terrain.Single().File, Is.EqualTo("elevation-16.zlib"));
+                Assert.That(LunarAtlasAssets.Selected(false)?.Cache, Is.EqualTo("color-16k.jpg"));
+                Assert.That(LunarAtlasAssets.Selected(true)?.Cache, Is.EqualTo("elevation-16.zlib"));
+                var geometry = LunarAtlasGeometry.Calculate(Utc(27, 12), new Site(50.0755, 14.4378, 250));
+                const double lat = 9.62, lon = -20.08;
+                var centre = LunarProjection.Direction(lat, lon);
+                var sun = Vector3.Normalize(centre * .0436f + LunarProjection.Direction(0, lon + 90));
+                var frame = new LunarProjection(geometry with { Sun = sun }, false, new LunarGlobeView(lat, lon));
+                var crop = new Rect(-.035, -.035, .07, .07);
+                const int size = 96;
+                foreach (double zoom in new[] { 1d, 6.5d }) {
+                    using var terrain = new LunarElevation.RenderTerrain(zoom, crop.Width / size, detail: true);
+                    var shadow = LunarShadowRelief.Render(frame, crop, size, size, CancellationToken.None,
+                        grid: terrain.Grid, includeSlope: false, grazingSunlight: true);
+                    var pixels = new int[size * size];
+                    shadow.CopyPixels(pixels, size * 4, 0);
+                    Assert.That(pixels.Min(), Is.Not.EqualTo(pixels.Max()), $"Flat shadow at zoom {zoom}");
+                }
+            } finally {
+                LunarAtlasAssets.FolderPath = previous;
+                LunarLayerRecipe.Invalidate();
+                LunarElevation.Invalidate();
+            }
         }
 
         [Test, Explicit("Writes the lunar appearance and relief checks to PNGs.")]

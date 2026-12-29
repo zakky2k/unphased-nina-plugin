@@ -25,7 +25,7 @@ class SummaryTests(unittest.TestCase):
         for count, result, label in [(passed, "Passed", ""), (failed, "Failed", ""),
                                      (conditional, "Skipped", "Ignored"), (explicit, "Skipped", "Explicit")]:
             for i in range(count):
-                case = ET.SubElement(run, "test-case", result=result, fullname=f"Case({i})", label=label)
+                case = ET.SubElement(run, "test-case", result=result, fullname=f"{suite}.Case({i})", label=label)
                 if label:
                     ET.SubElement(ET.SubElement(case, "reason"), "message").text = "Requires <fixture>"
         if conditional and not failed:
@@ -37,10 +37,30 @@ class SummaryTests(unittest.TestCase):
     def test_reference_counts(self):
         self.suite("Core", 59, explicit=1)
         self.suite("Plugin", 494, conditional=2, explicit=114)
+        (self.root / "package-profile.txt").write_text("Medium")
+        for folder, index in (("Bridge", 0), ("Medium", 1)):
+            self.suite(folder)
+            path = self.root / folder / "results.xml"
+            path.write_text(path.read_text().replace(f"{folder}.Case(0)", "Core.Case(0)" if index == 0 else "Plugin.Case(1)"))
         text, ok = report(self.root, "success")
         self.assertTrue(ok)
         self.assertIn("| **Total** | 553 | 0 | 2 | 115 |", text)
         self.assertIn("Requires &lt;fixture&gt;", text)
+        self.assertIn("Explicit opt-in remaining (113)", text)
+        self.assertIn("16K JPEG", text)
+        (self.root / "package-profile.txt").write_text("Base")
+        text, ok = report(self.root, "success")
+        self.assertTrue(ok)
+        self.assertNotIn("16K JPEG", text)
+        self.assertIn("Explicit opt-in remaining (114)", text)
+
+    def test_missing_package_evidence(self):
+        self.suite("Core")
+        self.suite("Plugin")
+        self.assertFalse(report(self.root, "success")[1])
+        (self.root / "package-profile.txt").write_text("Medium")
+        with self.assertRaisesRegex(ValueError, "Missing package result"):
+            report(self.root, "success")
 
     def test_fully_ignored_suite_is_not_success(self):
         self.suite("Core", 0, conditional=2)

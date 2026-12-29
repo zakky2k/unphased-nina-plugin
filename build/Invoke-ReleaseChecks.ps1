@@ -90,6 +90,9 @@ try {
                 if ($step -eq 'Assets') {
                     Assert-Inputs
                     & "$PSScriptRoot/Test-ReleaseProvenance.ps1" -CacheProfile $CacheProfile -Checkout $plugin -Directory $output -Tag $expectedTag -Channel $Channel -Revision $Revision
+                    $installer = @(Get-ChildItem -LiteralPath $output -Filter "*.$version.zip")
+                    if ($installer.Count -ne 1) { throw 'Expected one verified installer.' }
+                    & "$PSScriptRoot/Test-PackagedRuntime.ps1" -Installer $installer[0].FullName -CacheProfile $CacheProfile
                 }
             }
         }

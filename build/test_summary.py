@@ -45,7 +45,7 @@ def row(name, counts):
 
 
 def report(directory, status):
-    lines = ["## NUnit results", "", "| Suite | " + " | ".join(COLUMNS) + " |",
+    lines = ["## Default NUnit suites", "", "| Suite | " + " | ".join(COLUMNS) + " |",
              "| --- | ---: | ---: | ---: | ---: |"]
     overall = Counter()
     details = []
@@ -74,10 +74,34 @@ def report(directory, status):
         lines.extend(["", "**Validation failed or stopped.** Counts cover recorded tests only."])
     lines.extend(["", "Explicit tests require a separate opt-in and are excluded from runner totals.",
                   "See the Core and plugin test steps for full logs."])
+    profile = directory / "package-profile.txt"
+    if profile.is_file() and complete:
+        value = profile.read_text(encoding="utf-8-sig").strip()
+        names = {"Bridge": "Native terrain interface"}
+        if value == "Medium":
+            names["Medium"] = "16K JPEG, offline recipe, elevation and shadow rendering"
+        if value not in ("Base", "Medium"):
+            raise ValueError("Invalid package profile")
+        lines.extend(["", "## Extracted installer checks", ""])
+        for folder, label in names.items():
+            files = list((directory / folder).glob("*.xml"))
+            if len(files) != 1:
+                raise ValueError(f"Missing package result for {folder}")
+            case, _, passed = read_suite(files[0])
+            name = ET.parse(files[0]).find(".//test-case").attrib["fullname"]
+            matches = [d for d in details if d[:2] == ("Explicit opt-in", name)]
+            if not passed or case.total() != 1 or len(matches) != 1:
+                raise ValueError(f"Unverified package case for {folder}")
+            details.remove(matches[0])
+            lines.append(f"- Passed — {label}")
+        lines.extend(["", "These cases ran after packaging and are included in the default opt-in column above."])
+    else:
+        lines.extend(["", "Installer checks are unconfirmed."])
+        success = False
     for kind in COLUMNS[2:]:
         items = [(name, reason) for category, name, reason in details if category == kind]
         if items:
-            lines.extend(["", f"<details><summary>{kind} ({len(items)})</summary>", "<pre>"])
+            lines.extend(["", f"<details><summary>{kind} remaining ({len(items)})</summary>", "<pre>"])
             for name, reason in items:
                 lines.append(html.escape(" ".join(f"{name} — {reason}".split())[:500]))
             lines.extend(["</pre>", "</details>"])
