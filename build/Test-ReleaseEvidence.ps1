@@ -20,7 +20,7 @@ $tagged = Get-Content -LiteralPath "$Directory/$base.provenance.json" -Raw | Con
 if ($candidate.Event -cne 'workflow_dispatch' -or $candidate.Ref -cne 'refs/heads/main' -or
     $tagged.Event -cne 'push' -or $tagged.Ref -cne "refs/tags/$Tag" -or
     $candidate.Run -notmatch '^[1-9][0-9]*$' -or $tagged.Run -notmatch '^[1-9][0-9]*$' -or
-    $candidate.Attempt -cne '1' -or $tagged.Attempt -cne '1' -or
+    $candidate.Attempt -cnotmatch '\A[1-9][0-9]*\z' -or $tagged.Attempt -cnotmatch '\A[1-9][0-9]*\z' -or
     $candidate.Run -eq $tagged.Run) { throw 'Expected separate candidate and release tag runs.' }
 $pin = ([xml](Get-Content "$PSScriptRoot/../UnphasedCore.pin" -Raw)).Project.PropertyGroup
 foreach ($record in $candidate,$tagged) {

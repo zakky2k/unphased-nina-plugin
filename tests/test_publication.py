@@ -126,6 +126,10 @@ class PublicationTests(unittest.TestCase):
     def test_github_adapter(self):
         for channel in ("Beta", "Release"):
             self.fixture(channel)
+            self.candidate = replace(self.candidate, attempt=2)
+            self.tagged = replace(self.tagged, attempt=3)
+            self.source["Attempt"] = "2"
+            self.target["Attempt"] = "3"
             artifacts = {}
             for run, proof in ((self.candidate, self.source), (self.tagged, self.target)):
                 stream = BytesIO()
@@ -141,24 +145,25 @@ class PublicationTests(unittest.TestCase):
                 if path == "git/ref/heads/main" or path == "git/ref/tags/v1.2.3.4":
                     return {"object": dict(type="commit", sha=self.tagged.commit)}
                 if path.startswith("actions/workflows/windows.yml/runs?"):
-                    return dict(total_count=1, workflow_runs=[dict(id=1)])
+                    self.fail("Do not search for a unique successful run")
                 if path.startswith("actions/artifacts/"):
                     return artifacts[int(path.split("/")[2])]
-                if path == "actions/runs/2/attempts/1/jobs?per_page=100":
+                if path == "actions/runs/2/attempts/3/jobs?per_page=100":
                     return dict(total_count=1, jobs=[dict(name="test-and-package", conclusion="success",
                                                          head_sha=self.tagged.commit)])
                 if path.startswith("actions/runs/"):
                     n = int(path.split("/")[2])
                     run = self.candidate if n == 1 else self.tagged
                     if "/artifacts?" in path:
-                        entry = dict(id=run.artifact, name=f"publication-{n}", expired=False,
+                        entry = dict(id=run.artifact, name=f"publication-{n}-{run.attempt}", expired=False,
                                      workflow_run=dict(id=n),
                                      digest="sha256:" + policy.digest(artifacts[run.artifact]).lower())
-                        return dict(total_count=1, artifacts=[entry])
+                        stale = dict(entry, name=f"publication-{n}-1", expired=True)
+                        return dict(total_count=2, artifacts=[stale, entry])
                     return dict(id=n, repository=dict(id=12, full_name=run.repository, private=False),
                                 head_repository=dict(id=12), head_sha=run.commit, event=run.event,
-                                head_branch=run.ref.split("/")[-1], path=run.workflow, run_attempt=1,
-                                conclusion="success" if n == 1 else None, status="in_progress")
+                                head_branch=run.ref.split("/")[-1], path=run.workflow, run_attempt=run.attempt,
+                                conclusion="success" if n == 1 else None, status="completed" if n == 1 else "in_progress")
                 if path == "releases/latest":
                     return dict(tag_name="v1.0.0.0")
                 if path.startswith("releases?"):
@@ -178,12 +183,22 @@ class PublicationTests(unittest.TestCase):
                     return dict(draft, **(body or {}))
                 raise AssertionError(path)
 
-            env = dict(GITHUB_REPOSITORY=policy.REPOSITORY, GITHUB_REPOSITORY_ID="12",
+            selection = self.candidate.commit + ":1:2:11:" + policy.digest(artifacts[11]).lower()
+            env = dict(RELEASE_CANDIDATE=selection, GITHUB_RUN_ATTEMPT="3",
+                       GITHUB_REPOSITORY=policy.REPOSITORY, GITHUB_REPOSITORY_ID="12",
                        GITHUB_EVENT_NAME="push", GITHUB_REF=self.tagged.ref, GITHUB_RUN_ID="2",
                        GITHUB_SHA=self.tagged.commit, RELEASE_CHANNEL=channel,
                        MARK_LATEST=str(channel == "Release").lower())
             with patch.dict(github.os.environ, env, clear=True):
                 api = github.GitHub(http)
+                for bad in ("", selection + "," + selection, "0"*40 + selection[40:],
+                            selection.replace(":2:", ":1:"), selection.replace(":11:", ":12:"),
+                            selection[:-64] + "0"*64):
+                    with patch.dict(github.os.environ, RELEASE_CANDIDATE=bad), self.assertRaises(ValueError):
+                        api.prepare(self.pin)
+                with patch.dict(github.os.environ, GITHUB_RUN_ATTEMPT="4"), self.assertRaises(ValueError):
+                    api.prepare(self.pin)
+                self.assertEqual(writes, [])
                 plan, data = api.prepare(self.pin)
                 github.os.environ["APPROVED_REVIEW"] = github.fingerprint(plan)
                 with self.assertRaisesRegex(ValueError, "controls"):
@@ -233,9 +248,11 @@ class PublicationTests(unittest.TestCase):
         for condition in ("github.repository == '" + policy.REPOSITORY + "'",
                           "github.event.repository.private == false", "github.event_name == 'push'",
                           "github.ref_type == 'tag'", "github.event.created", "!github.event.deleted",
-                          "github.run_attempt == '1'", "needs.test-and-package.result == 'success'",
+                          "needs.test-and-package.result == 'success'",
                           "needs.test-and-package.outputs.review != ''"):
             self.assertIn(condition, publisher.split("runs-on:")[0])
+        self.assertEqual(workflow.count("vars.RELEASE_CANDIDATE"), 2)
+        self.assertNotIn("github.run_attempt == '1'", workflow)
         self.assertIn("vars.RELEASE_CONTROLS_SHA == github.sha", publisher)
         self.assertLess(publisher.index("RELEASE_CONTROLS_SHA:"), publisher.index("GH_TOKEN:"))
 
@@ -259,6 +276,14 @@ class PublicationTests(unittest.TestCase):
                 result = subprocess.run([bash, "--noprofile", "--norc", "-c", textwrap.dedent(step)],
                                         env=env, capture_output=True, timeout=10)
                 self.assertEqual(result.returncode, 0 if valid else 1, result.stderr)
+
+    def test_retries_require_matching_provenance(self):
+        for attempt in (0, -1, True, 2):
+            with self.subTest(attempt=attempt), self.assertRaises(ValueError):
+                self.review(tagged=replace(self.tagged, attempt=attempt))
+        retry = self.review(tagged=replace(self.tagged, attempt=2),
+                            target=dict(self.target, Attempt="2"))
+        self.assertNotEqual(github.fingerprint(retry), github.fingerprint(self.plan))
 
     def test_bad_runs(self):
         for field, value in dict(repository="fork/plugin", workflow="another.yml", event="pull_request",

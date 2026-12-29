@@ -105,7 +105,8 @@ try {
 
     $candidate.Event = 'workflow_dispatch'
     $candidate.Ref = 'refs/heads/main'
-    $candidate.Attempt = $tagged.Attempt = '1'
+    $candidate.Attempt = '2'
+    $tagged.Attempt = '3'
     $candidate.Run = '1'
     $tagged.Event = 'push'
     $tagged.Ref = "refs/tags/$($candidate.Tag)"
@@ -115,7 +116,7 @@ try {
     & $check @argsForCheck
     foreach ($field in 'Ref','Attempt') {
         $old = $candidate[$field]
-        $candidate[$field] = if ($field -eq 'Ref') { 'refs/heads/another' } else { '2' }
+        $candidate[$field] = if ($field -eq 'Ref') { 'refs/heads/another' } else { '0' }
         $candidate | ConvertTo-Json -Depth 6 | Set-Content $argsForCheck.CandidateRecord
         Expect-Failure { & $check @argsForCheck } 'separate candidate'
         $candidate[$field] = $old

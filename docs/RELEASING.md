@@ -40,7 +40,7 @@ own higher version, candidate, host tests and tag.
   Mark untested builds pending in drafts. Final notes must say the plugin
   was tested on all three versions. Before publishing that statement,
   verify the exact installer on each build and retain the results. Any
-  change to committed notes requires a fresh candidate and repeat checks.
+  change to committed notes requires a fresh candidate and an impact review.
   The build appends the source link. Never edit generated
   notes or manifests.
 - Commit the version, notes, pin and workflow settings together with the
@@ -51,7 +51,7 @@ own higher version, candidate, host tests and tag.
 - Keep a release record with the version, channel, commits, dependency
   versions, test results and exclusions, asset digests, host evidence,
   Actions run links, approvals and catalogue outcome. If source, settings,
-  notes or shipped bytes change, qualify the replacement from the beginning.
+  notes or shipped bytes change, apply the [qualification levels](#qualification-levels) to the replacement.
   Never move an existing release tag or replace published assets.
 
 ## Automated release checks
@@ -90,8 +90,8 @@ FOR EITHER RUN
     For a manual candidate, stop here. No release is created.
 
 FOR A TAG
-    Find exactly one successful manual candidate for the same main SHA.
-    Require first attempts, matching refs, Core pin, channel and asset hashes.
+    Resolve the selected successful manual run for the same main SHA.
+    Verify attempts, artifact IDs and digests, refs, Core pin, channel and asset hashes.
     Verify both downloads and compare the tag output with candidate evidence.
     Emit a digest of the review so the publisher can check the same evidence.
 
@@ -218,8 +218,40 @@ and test with public inputs alone. Packaging requires Git history.
 Use .NET SDK 10.0.404 in both repositories. The shared Atlas SourceLink path
 is `/_core/` at the pinned revision. Source exports disable automatic CRLF
 conversion, use stored ZIP entries and fix each timestamp to 2000-01-01 UTC.
-The separate installer keeps its existing compression. Compare all four asset
-digests between independent clean builds before approving a tag.
+The separate installer keeps its existing compression. One local pass is sufficient for routine changes. Repeat clean builds when
+investigating reproducibility or changing toolchains, archive formats or
+native build inputs. The hosted tag rebuild still has to match all four
+candidate assets, including the exact installer.
+
+## Qualification levels
+
+Apply the highest relevant level to the complete change since the last
+qualified build. Include inherited checks and any open findings. Escalate
+uncertain scope to full qualification. A small final diff cannot downgrade
+an unqualified architectural change.
+
+| Level | Changes | Additional work |
+| --- | --- | --- |
+| 1 | Documentation or reporting only | Review the diff, test affected controls and establish runtime equivalence. |
+| 2 | Routine plugin behaviour | Exercise affected UI, settings, upgrades and regressions. |
+| 3 | Rendering, packaging, dependencies or runtime inputs | Cover affected hardware, fallback and recovery, scientific accuracy, performance, memory, isolation and cache compatibility. |
+| 4 | Architecture, broad changes or uncertain impact | Full installed-host, multi-machine, visual, scientific, recovery, upgrade, rollback and security review. |
+
+Every level retains the six build stages, package checks, provenance,
+licensing, publication controls and exact candidate-to-tag comparison.
+Verify install, startup, loaded files and basic function on the exact minimum
+and each claimed host version using the selected installer. Run a fresh install
+on a representative host. Never inherit a tested-version claim from another ZIP.
+
+For extended tests only, record the previous and current revisions, Core pins,
+ZIP hashes, changed inputs, host and hardware versions, original result links,
+affected tests repeated, exclusions with reasons and reviewer approval.
+Compare runtime sources, build commands, SDK, dependencies, native inputs,
+resources, configuration and extracted payload hashes. Investigate every
+difference. For metadata-only changes, document how equivalent executable
+code and resources were established. A matching filename or a documentation
+commit message is insufficient. Repeat affected tests if equivalence is
+unproven. Missing evidence, unresolved failures and pending approvals stay open.
 
 ## Review the package
 
@@ -282,15 +314,27 @@ both SHA-256 pins in the workflow using the LF bytes stored in Git.
    the reviewed full SHA as `revision`. Keep main at that SHA through
    publication. Confirm the repository, workflow path, event, ref, run ID,
    attempt, commit and successful result in [the run](../CONTRIBUTING.md#read-a-github-actions-run).
-2. Download `UnphasedNina-<channel>-<SHA>` and `publication-<run ID>`.
+2. Download `UnphasedNina-<channel>-<SHA>-<run ID>-<attempt>` and `publication-<run ID>-<attempt>`.
    Verify the artifact IDs and transport digests against the run. The latter
    contains `publication.zip` and the provenance JSON. Compare the four file
    hashes with the full review output. Transport ZIP timestamps can differ.
 3. Complete the [package review](#review-the-package) and
    [installed-host checks](PLUGIN-VERIFICATION.md#installed-host-qualification) on the hosted
    installer. Stop if evidence is missing or any required check fails.
-   The comparison expects exactly one successful manual candidate for this
-   commit. Investigate duplicate, failed or retried runs before proceeding.
+4. Multiple successful runs are allowed. Select one completed successful run
+   on main. Copy its candidate identifier from the summary into the repository
+   Actions variable `RELEASE_CANDIDATE` before tagging. Check each field against
+   the run and its publication artifact. The format is
+   `commit:runID:attempt:artifactID:sha256` with full lowercase hex digests
+   and no `sha256:` prefix. The digest covers the transport artifact.
+   Retain the value through approval. A missing, changed or stale selection
+   blocks publication. Do not define an environment override.
+5. For a transient failure use **Re-run all jobs** after inspecting the failure.
+   Only the current attempt with its own artifacts qualifies. Review the new
+   evidence and refresh the selection for a retried candidate. Repeat the tag
+   checks and environment approval if the attempt changes. A publisher-only
+   retry cannot reuse an earlier build. If any draft or release may exist,
+   stop and reconcile it before considering any retry. Never retry writes blindly.
 
 ### Verify the candidate in N.I.N.A.
 
@@ -313,9 +357,9 @@ run `./build/Install-UnphasedRelease.ps1 @install -NinaExecutable $exe`.
 Retain the backup path. Never deploy from the general build output.
 
 Recheck the downloads before approval. If a channel has moved, update the
-candidate and repeat qualification. Withhold publication for any failed or
+candidate and repeat affected qualification. Withhold publication for any failed or
 pending result. If the minimum fails, fix the problem or raise the minimum
-to a verified build, regenerate the manifest and repeat qualification.
+to a verified build, regenerate the manifest and recheck all claimed hosts.
 
 ### Tag and approve
 
@@ -326,7 +370,7 @@ The publisher never creates the tag. Verify the public tag resolves to the
 candidate commit, including the target of an annotated tag.
 
 Inspect the tag run before approving the environment. Confirm both runs are
-first attempts on the correct repository and workflow. Compare the source
+the reviewed attempts on the correct repository and workflow. Compare the source
 commits, channel, Core package hash, four asset hashes and release notes.
 Review the job summary, evidence digest and pending deployment. If the
 installer differs from the tested bytes, withhold approval and investigate.

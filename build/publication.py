@@ -67,7 +67,7 @@ def check_run(run, proof, event, ref):
     require(run.repository == REPOSITORY and run.workflow == WORKFLOW
             and run.event == proof["Event"] == event and run.ref == proof["Ref"] == ref
             and run.commit == proof["PluginCommit"] and run.passed is True
-            and run.attempt == 1 and proof["Attempt"] == "1"
+            and type(run.attempt) is int and run.attempt > 0 and proof["Attempt"] == str(run.attempt)
             and run.run > 0 and str(run.run) == proof["Run"] and run.artifact > 0
             and re.fullmatch("[0-9a-f]{64}", run.artifact_digest), "run identity")
 

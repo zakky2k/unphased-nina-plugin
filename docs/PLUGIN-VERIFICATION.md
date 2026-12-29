@@ -22,6 +22,11 @@ credits and licences. Check installation without those sets before testing impor
 
 ## Installed host qualification
 
+Use the [qualification levels](RELEASING.md#qualification-levels) to select
+extended scenarios and document any evidence reused. Always verify the actual
+installer on the minimum and advertised hosts. Keep prior results attributed
+to their original builds.
+
 Use the [candidate installation procedure](RELEASING.md#verify-the-candidate-in-nina)
 to stage the matching ZIP and manifest. Check the product revision of
 `UnphasedNina.dll` and compare every staged file with the ZIP. Staging

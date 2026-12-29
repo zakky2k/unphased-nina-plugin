@@ -88,26 +88,29 @@ class GitHub:
                 and row["head_sha"] == os.environ["GITHUB_SHA"], "source repository")
         ref = "refs/heads/main" if candidate else os.environ["GITHUB_REF"]
         require(row["head_branch"] == ref.split("/", 2)[2], "run ref")
-        passed = row["conclusion"] == "success" if candidate else row["status"] == "in_progress"
+        passed = (row["status"] == "completed" and row["conclusion"] == "success"
+                  if candidate else row["status"] == "in_progress")
         listing = self.get(path + "/artifacts?per_page=100")
         artifacts = listing["artifacts"]
         require(len(artifacts) == listing["total_count"], "incomplete artifacts")
-        artifact, = [a for a in artifacts if a["name"] == f"publication-{run_id}"]
+        artifact, = [a for a in artifacts if a["name"] == f"publication-{run_id}-{row['run_attempt']}"]
         require(not artifact["expired"] and artifact["workflow_run"]["id"] == run_id
                 and artifact["digest"].startswith("sha256:"), "artifact origin")
         return Run(repo["full_name"], row["path"], row["event"], ref, row["head_sha"],
                    run_id, row["run_attempt"], artifact["id"], artifact["digest"][7:], passed)
 
-    def candidates(self):
-        sha = os.environ["GITHUB_SHA"]
-        require(re.fullmatch("[0-9a-f]{40}", sha), "commit")
-        rows = self.get("actions/workflows/windows.yml/runs?event=workflow_dispatch"
-                        f"&branch=main&status=success&head_sha={sha}&per_page=100")
-        require(rows["total_count"] == len(rows["workflow_runs"]) == 1, "candidate count")
-        return self.run(rows["workflow_runs"][0]["id"], True)
-
     def runs(self):
-        return self.candidates(), self.run(int(os.environ["GITHUB_RUN_ID"]), False)
+        # Resolve only the reviewed run. Never infer approval from list order.
+        selection = os.environ.get("RELEASE_CANDIDATE", "")
+        match = re.fullmatch(r"([0-9a-f]{40}):([1-9][0-9]*):([1-9][0-9]*):"
+                             r"([1-9][0-9]*):([0-9a-f]{64})", selection)
+        require(match and match[1] == os.environ["GITHUB_SHA"], "candidate selection")
+        candidate = self.run(int(match[2]), True)
+        require((candidate.attempt, candidate.artifact, candidate.artifact_digest)
+                == (int(match[3]), int(match[4]), match[5]), "candidate identity")
+        tagged = self.run(int(os.environ["GITHUB_RUN_ID"]), False)
+        require(str(tagged.attempt) == os.environ["GITHUB_RUN_ATTEMPT"], "tag attempt")
+        return candidate, tagged
 
     def proof(self, run, tag):
         data = self.http("GET", f"actions/artifacts/{run.artifact}/zip", raw=True)
@@ -147,7 +150,7 @@ class GitHub:
         if os.environ.get("RELEASE_CONTROLS_VERIFIED") != "true":
             return False
         run = self.plan.tagged.run
-        jobs = self.get(f"actions/runs/{run}/attempts/1/jobs?per_page=100")
+        jobs = self.get(f"actions/runs/{run}/attempts/{self.plan.tagged.attempt}/jobs?per_page=100")
         require(jobs["total_count"] == len(jobs["jobs"]), "incomplete job list")
         checks = [j for j in jobs["jobs"] if j["name"] == "test-and-package"]
         return (len(checks) == 1 and checks[0]["conclusion"] == "success"
