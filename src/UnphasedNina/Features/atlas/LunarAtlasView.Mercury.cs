@@ -211,6 +211,7 @@ public partial class LunarAtlasView {
     private bool mercurySettled;
 
     private void ReleaseMercury() {
+        RingAnnotations.Source = null;
         var old = mercuryCache;
         mercuryCache = null;
         mercuryShown = null;
@@ -381,6 +382,9 @@ public partial class LunarAtlasView {
                     Detail.Source = image;
                     detailPlacement = (bounds, request.Viewport.Zoom);
                     PlaceDetailCrop(bounds);
+                    RingAnnotations.Source = view.Saturn != null && view.Rings && !view.Source &&
+                        SaturnLabels.IsChecked == true && !request.Preview
+                        ? RingDrawing(view.Saturn, bounds, Detail.Width, Detail.Height, display.Night) : null;
                     Status.Text = "";
                 }
                 FramePublication?.Invoke(outcome, active);

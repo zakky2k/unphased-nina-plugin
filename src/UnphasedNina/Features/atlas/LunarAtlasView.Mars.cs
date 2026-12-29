@@ -52,6 +52,7 @@ public partial class LunarAtlasView {
             if (rasterId == "europa" && SelectedBand != null) values["EuropaSite"] = SelectedBand;
             if (rasterId == "venus" && SelectedBand != null) values["RadarBand"] = SelectedBand;
             if (rasterId == "saturn") {
+                values["RingLabels"] = SaturnLabels.IsChecked == true;
                 values["Rings"] = SaturnRings.IsChecked == true;
                 values["RingShadow"] = SaturnRingShadow.IsChecked == true;
                 values["PlanetShadow"] = SaturnPlanetShadow.IsChecked == true;
@@ -83,7 +84,7 @@ public partial class LunarAtlasView {
             if (rasterId == "saturn") {
                 bool Flag(string key, bool fallback = true) => saved.TryGetValue(key, out var item)
                     ? item.ValueKind == System.Text.Json.JsonValueKind.True : fallback;
-                SetSaturnOptions(Flag("Rings"), Flag("RingShadow"), Flag("PlanetShadow"), Flag("Fill"), Flag("SourceMap", false));
+                SetSaturnOptions(Flag("Rings"), Flag("RingShadow"), Flag("PlanetShadow"), Flag("Fill"), Flag("SourceMap", false), Flag("RingLabels", false));
             }
             if (key == "mercury") MercurySolar.Value = display.Settings["SolarLighting"].GetDouble();
             MercuryGrid.IsChecked = display.Settings["Grid"].GetBoolean();
@@ -272,7 +273,7 @@ public partial class LunarAtlasView {
 
     private void SetMarsVectors() {
         if (!mars) return;
-        var layers = marsRenderer?.Cache?.Overlays.Where(l => !hiddenVectors.Contains(l.Id)).ToArray() ?? [];
+        var layers = marsRenderer?.Overlays.Where(l => !hiddenVectors.Contains(l.Id)).ToArray() ?? [];
         Map.SetPlanetMap(layers.SelectMany(l => l.Features).Select(p => new LunarFeature(p.Name, p.Kind,
             p.Latitude, p.Longitude, p.Diameter, p.Major)).ToArray(),
             layers.SelectMany(l => l.Paths).Select(path => path.Select(p => LunarProjection.Direction(p.Latitude, p.Longitude)).ToArray()).ToArray(),
@@ -326,7 +327,7 @@ public partial class LunarAtlasView {
                 ("mars-iau-features", "Named features"), ("mars-landing-sites", "Landing and impact sites"),
                 ("mars-curiosity-track", "Curiosity"), ("mars-perseverance-track", "Perseverance"),
                 ("mars-opportunity-track", "Opportunity"), ("mars-spirit-track", "Spirit") }) {
-                bool present = cache?.Overlays.Any(l => l.Id == id) == true;
+                bool present = marsRenderer?.Overlays.Any(l => l.Id == id) == true;
                 var entry = MenuEntry(label, present ? "Toggle the local overlay. Site markers also use the Landings switch."
                     : "Build a Mars cache with this overlay in Atlas and import the new ZIP.");
                 entry.IsEnabled = present;

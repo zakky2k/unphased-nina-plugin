@@ -518,7 +518,7 @@ namespace Zakfo.Unphased.Features.atlas {
             menu.Items.Add(ModeOption(DisplayModeLabel(false, false), "Draws Earth's view with surface and mare colours, feature outlines and labels.", !photoMode && !globe.HasValue, () => SetDisplayMode(null, photo: false)));
             menu.Items.Add(ModeOption(DisplayModeLabel(false, true), hasPhoto ? "Shows Earth's view with cached imagery and lunar overlays." : installPhoto,
                 photoMode && !globe.HasValue, () => SetDisplayMode(null, photo: true), hasPhoto));
-            menu.Items.Add(ModeOption(DisplayModeLabel(true, false), "Rotate the vector globe. Shift-drag to pan. Fit restores Earth's view.",
+            menu.Items.Add(ModeOption(DisplayModeLabel(true, false), "Rotate the vector globe. Shift-drag to pan. Fit centres the disc. Reset All restores Earth's view.",
                 globe.HasValue && !globePhoto, () => OpenGlobe(false)));
             menu.Items.Add(ModeOption(DisplayModeLabel(true, true), hasPhoto ? "Rotate the globe with cached imagery." : installPhoto,
                 globe.HasValue && globePhoto, () => OpenGlobe(true), hasPhoto));
@@ -532,10 +532,29 @@ namespace Zakfo.Unphased.Features.atlas {
             item.IsEnabled = available && !selected;
             item.Click += (_, _) => {
                 if (selected) return;
+                var previous = projection;
                 select();
+                if (!mars && !mercury && previous is { } from) {
+                    var to = new LunarProjection(from.Geometry, horizonUp, globe);
+                    pan = Reframe(from, to, pan, FitDiameter * dock.AtlasZoom / 2);
+                    UpdateViewport();
+                }
                 RequestFrame();
             };
             return item;
+        }
+
+        internal static Vector Reframe(LunarProjection from, LunarProjection to, Vector offset, double radius) {
+            if (radius <= 0 || from.ViewDirection == to.ViewDirection && from.Up == to.Up ||
+                !from.TryNormalAt((float)(-offset.X / radius), (float)(-offset.Y / radius), out var anchor, out _))
+                return offset;
+            if (!to.TryProject(anchor, out var point)) {
+                // A hidden far-side anchor can only be approached on the visible limb.
+                double length = Math.Sqrt(point.X * point.X + point.Y * point.Y);
+                if (length < 1e-5) return default;
+                point = new Point(point.X / length, point.Y / length);
+            }
+            return new Vector(-point.X * radius, -point.Y * radius);
         }
 
         private void OpenGlobe(bool photo) {
@@ -596,8 +615,10 @@ namespace Zakfo.Unphased.Features.atlas {
             }
             if (mars) { ResetMarsOptions(); return; }
             // The button returns the Atlas to the values recorded as defaults on the Options
-            // page, which start out as the shipped ones. What it does not touch is the mode, the
-            // orientation and the chosen maps: those are how the view was left, not a default.
+            // page. Restore the Earth-facing camera without changing the map or imagery style.
+            horizonUp = true;
+            SetDisplayMode(null, IsPhoto);
+            dock.ResetZoomCommand.Execute(null);
             var settings = dock.AtlasSettings;
             settings.ResetAtlasDefaults(resetBehaviour: true);
             FeatureDetail.Value = settings.AtlasOverlayDetail;
@@ -836,11 +857,7 @@ namespace Zakfo.Unphased.Features.atlas {
         private void OnFit(object sender, EventArgs e) {
             pan = default;
             if (mercury && globe.HasValue) globe = new LunarGlobeView(rasterId == "saturn" ? 18 : 0, 0);
-            else if (globe.HasValue && !mars) {
-                SetDisplayMode(null, photoMode);
-                if (Viewport.IsMouseCaptured) Viewport.ReleaseMouseCapture();
-                RequestFrame();
-            }
+            else if (!mars && !mercury && Viewport.IsMouseCaptured) Viewport.ReleaseMouseCapture();
             UpdateViewport();
         }
 
@@ -931,8 +948,8 @@ namespace Zakfo.Unphased.Features.atlas {
                 reliefTimer.Start();
         }
 
-        private ViewportRaster? ShadowViewport() => dock != null && projection is not { IsGlobe: true } &&
-            ViewerShadowStages.NeedsVisibleCrop(ShadowFitDiameter, dock.AtlasZoom) ? VisibleRaster() : null;
+        private ViewportRaster? ShadowViewport() => dock != null && (projection is { IsGlobe: true } ||
+            ViewerShadowStages.NeedsVisibleCrop(ShadowFitDiameter, dock.AtlasZoom)) ? VisibleRaster() : null;
 
         private ShadowRequest? NeededShadow() {
             if (dock == null || projection is not { } frame || ShadowLevel.Value == 0) return null;
@@ -1202,7 +1219,7 @@ namespace Zakfo.Unphased.Features.atlas {
             detailTimer?.Stop();
             detailPending?.Cancel();
             if (!keepImage) {
-                Detail.Source = SlopeDetail.Source = null;
+                Detail.Source = SlopeDetail.Source = RingAnnotations.Source = null;
                 detailPlacement = null;
             }
         }
@@ -1332,6 +1349,7 @@ namespace Zakfo.Unphased.Features.atlas {
                 crop.Width * radius, crop.Height * radius);
             PlaceDetail(Detail, bounds);
             PlaceDetail(SlopeDetail, bounds);
+            PlaceDetail(RingAnnotations, bounds);
         }
 
         private static void PlaceDetail(Image image, Rect bounds) {

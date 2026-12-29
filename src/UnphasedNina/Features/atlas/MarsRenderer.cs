@@ -21,6 +21,19 @@ internal sealed class MarsRenderer : IDisposable {
     private const float Degrees = 180 / MathF.PI;
     private const float Grazing = .035f;
     internal MarsCache Cache { get; }
+    internal AtlasOverlaySnapshot.Layer[] Overlays { get; }
+    private static readonly Lazy<AtlasOverlaySnapshot.Layer[]> Catalogue = new(() => {
+        using var asset = typeof(MarsRenderer).Assembly.GetManifestResourceStream("Mars.Overlays.gz")
+            ?? throw new InvalidDataException("Missing Mars catalogue.");
+        using var compressed = new System.IO.Compression.GZipStream(asset, System.IO.Compression.CompressionMode.Decompress);
+        using var json = new MemoryStream();
+        compressed.CopyTo(json);
+        json.Position = 0;
+        return AtlasOverlaySnapshot.Read(json, "mars");
+    });
+
+    internal static AtlasOverlaySnapshot.Layer[] WithCatalogue(AtlasOverlaySnapshot.Layer[] imported) =>
+        imported.UnionBy(Catalogue.Value, layer => layer.Id).ToArray();
     private const int VisualWidth = 4096;
     private byte[] visual;
     internal string MapLabel => Cache?.Label ?? (visual == null ? "Mars · shaded sphere" :
@@ -34,8 +47,10 @@ internal sealed class MarsRenderer : IDisposable {
     internal MarsRenderer(string folder) {
         if (File.Exists(Path.Combine(folder, MarsCache.ManifestName))) {
             Cache = MarsCache.Open(folder);
+            Overlays = WithCatalogue(Cache.Overlays);
             return;
         }
+        Overlays = Catalogue.Value;
         // Keep real caches and their layer switches authoritative. The bundled
         // sampler reads immutable RGB pixels from the same JPEG as the Orrery.
         try {

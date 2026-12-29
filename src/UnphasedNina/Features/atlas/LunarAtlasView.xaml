@@ -173,7 +173,7 @@
                             <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" Click="OnMarsSol" Tag="1" ToolTip="Step forward one Martian day." Margin="0,0,10,0" Padding="6,2">+ sol</Button>
                         </StackPanel>
                         <Button Foreground="{DynamicResource PluginCaption}" Background="{DynamicResource ButtonBackgroundBrush}" x:Name="ResetAtlasOptions" VerticalAlignment="Center" Click="OnResetOptions" Padding="6,2" Margin="0,0,0,4"
-                                ToolTip="Reset the display controls for this view.">
+                                ToolTip="Reset display controls. On the Moon, also centre at 100% and restore Earth's view.">
                             <TextBlock Text="Reset All" Margin="5,0"/>
                         </Button>
                         <WrapPanel x:Name="MercuryTools" Margin="0,0,0,4" VerticalAlignment="Center" Visibility="Collapsed" TextElement.Foreground="{DynamicResource PluginText}">
@@ -484,6 +484,10 @@
                                         <CheckBox x:Name="SaturnRings" AutomationProperties.Name="Show rings" Margin="0,3,10,3" Click="OnSaturnOption" ToolTip="Simulated light and opacity from a radial ring profile."/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Ring labels" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <CheckBox x:Name="SaturnLabels" AutomationProperties.Name="Ring labels" Margin="0,3,10,3" Click="OnSaturnOption" ToolTip="Label visible rings and divisions. Zoom in for narrow gaps."/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="Ring shadow on Saturn" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                         <CheckBox x:Name="SaturnRingShadow" AutomationProperties.Name="Ring shadow on Saturn" Margin="0,3,10,3" Click="OnSaturnOption"/>
                                     </StackPanel>
@@ -541,6 +545,7 @@
                 </Canvas>
                 <Canvas x:Name="DetailLayer">
                     <Image x:Name="Detail" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"/>
+                    <Image x:Name="RingAnnotations" Stretch="Fill"/>
                     <Image x:Name="SlopeDetail" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"
                            Opacity="{Binding Value, ElementName=ShadowLevel}"/>
                 </Canvas>

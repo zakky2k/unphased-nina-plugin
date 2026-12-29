@@ -232,8 +232,27 @@ reprojects them with optional interpolation across the equatorial strip.
 https://archive.stsci.edu/hlsp/opal
 https://creativecommons.org/licenses/by/4.0/
 
-Optional bundled Mars cache
----------------------------
+Bundled Mars catalogue
+-----------------------
+Offline geographic names, landing coordinates and mission traverse coordinates.
+These are factual data, not map imagery. The compressed snapshot retains the
+attribution and source links for each layer. Tracks are historical snapshots.
+Uncompressed SHA-256 52cfdaae3f1e8975ba3aec4d565478e86c00fd63d3cf3c8f9923f91222a9f420
+NASA - Mars24 landing sites
+https://www.giss.nasa.gov/tools/mars24/help/landers.html
+IAU / USGS - Gazetteer of Planetary Nomenclature
+https://planetarynames.wr.usgs.gov/Page/MARS/target
+NASA / JPL - Perseverance location map
+https://science.nasa.gov/mission/mars-2020-perseverance/location-map/
+NASA / JPL - Curiosity location map
+https://science.nasa.gov/mission/msl-curiosity/location-map/
+NASA / Washington University - Spirit location map
+https://an.rsl.wustl.edu/mera/AN/pages/mer/mer_traverse.htm
+NASA / Washington University - Opportunity location map
+https://an.rsl.wustl.edu/mera/AN/pages/mer/mer_traverse.htm
+
+Optional Mars cache
+-------------------
 Mars Viking Colorized Global Mosaic 232m: NASA Ames and the USGS Astrogeology
 Science Center, derived from Viking Orbiter imagery.
 https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m

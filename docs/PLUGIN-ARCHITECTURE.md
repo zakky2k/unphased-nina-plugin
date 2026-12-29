@@ -60,7 +60,7 @@ successful CPU fallback is never evidence of GPU qualification. Frame
 evidence records the observed backend and reason per reported stage. Core embeds
 the WGSL kernels and owns the Windows Vulkan renderer.
 
-**Search features** in Display Options uses the active Moon catalogue or installed Mars vectors even when labels are hidden. The editable list offers up to ten highlights. Type a name and use the arrow keys and Enter, or click a result to centre the globe. Core supplies a diameter-based fit bounded by the active zoom cap. Landing sites use the maximum zoom. Switching bodies or replacing the cache clears the search.
+**Search features** in Display Options uses the active Moon catalogue or the embedded Mars vectors with imported layers taking precedence by ID even when labels are hidden. The editable list offers up to ten highlights. Type a name and use the arrow keys and Enter, or click a result to centre the globe. Core supplies a diameter-based fit bounded by the active zoom cap. Landing sites use the maximum zoom. Switching bodies or replacing the cache clears the search.
 
 ### Terrain and photo acceleration
 
@@ -184,6 +184,11 @@ Licence attribution for the renderer closure ships in the package
   (`MapInput` → Core’s `build/Build-SharedMaps.ps1`) into `shared-maps/models.bin`
   and `shared-maps/catalogue.json`, which ship beside the full `states.bin` in
   the package's `orrery/` folder.
+- **Atlas framing and relief.** Mode changes reproject the centre through the active
+  lunar camera. A settled globe requests a visible shadow crop after the overview
+  through ViewerShadowStages. Rotation reuses the overview. The same cancellation
+  and publication checks apply to both camera types. Saturn ring annotations use
+  the published camera and crop in a separate WPF drawing layer.
 - **Atlas cache resolution.** The plugin reads installed atlas cache files
   directly. It uses the manually deployed `%LOCALAPPDATA%/Unphased/lunar-atlas`
   directory when present, then the package's `atlas-cache/` directory beside

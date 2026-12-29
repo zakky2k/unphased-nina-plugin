@@ -101,14 +101,22 @@ Choose **Lunar Atlas** in the view selector in the Unphased dock. The view opens
 chart's scrubbed instant, or at the current time when the chart has no marker. Use the same calendar to
 pick a UTC date, then edit the UTC time (to the minute) or step it by an hour with the time scrub arrows. **Now** sets
 both to the current instant. Use the zoom buttons or scroll over the disk to zoom, and drag to pan.
-**Fit** restores the centered view. The **Options** group after **Lunar Console** holds the
+**Fit** centres the lunar disc at 100% and keeps the selected viewpoint. **Reset All**
+also returns to the Earth-facing horizon orientation and resets display controls.
+Switching between Photo and Globe keeps the centre feature where visible. The far side
+projects to the limb when returning to Earth's view. Each mode retains its zoom limit. The **Options** group after **Lunar Console** holds the
 display mode, orientation, map menus, sliders and toggles. The night palette gives the Moon
 a red tint. The surface, lighting and relief work offline.
 
 **Globe view** and **Globe photo** rotate the Moon and follow the same selected UTC
 date and time as Photo. The terminator and existing terrain shadows follow the Moon
 during rotation. Atlas recalculates terrain shadows for the new view when it settles.
-Use **Shadow intensity** in either globe mode.
+After rotation, a detailed shadow pass refines the visible area. Use **Shadow intensity** in either globe mode.
+
+Mars names, landing sites and rover paths are available offline without an imagery download.
+Imported layers take precedence over their bundled counterparts. The rover paths are snapshots.
+For Saturn, open **Rings → Ring labels** to annotate the model. Zoom for narrower gaps.
+Labels are off by default and hidden in source map view.
 
 To add optional maps such as WAC_EMP imagery, use standalone Unphased Atlas to download sources,
 prepare a set in **Cache Builder**, save it to **Inventory**, and deploy it with NINA closed. The

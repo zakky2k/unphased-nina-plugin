@@ -41,7 +41,8 @@ public partial class LunarAtlasView {
     }
 
     private void SetSaturnOptions(bool rings = true, bool ring = true, bool planet = true,
-        bool fill = true, bool source = false) {
+        bool fill = true, bool source = false, bool labels = false) {
+        SaturnLabels.IsChecked = labels;
         SaturnRings.IsChecked = rings;
         SaturnRingShadow.IsChecked = ring;
         SaturnPlanetShadow.IsChecked = planet;
@@ -54,7 +55,7 @@ public partial class LunarAtlasView {
         bool model = SaturnSource.IsChecked != true;
         SaturnRings.IsEnabled = SaturnRingShadow.IsEnabled = SaturnFill.IsEnabled = SaturnDisc.IsEnabled = model;
         SaturnPlanetShadow.IsEnabled = model && SaturnRings.IsChecked == true;
-        SaturnCassini.IsEnabled = SaturnEncke.IsEnabled = SaturnPlanetShadow.IsEnabled;
+        SaturnLabels.IsEnabled = SaturnCassini.IsEnabled = SaturnEncke.IsEnabled = SaturnPlanetShadow.IsEnabled;
         MercuryGrid.IsEnabled = model;
     }
 
@@ -118,6 +119,53 @@ public partial class LunarAtlasView {
             if (SaturnGrid.Region(km) is string region) return $"{region} · {km:N0} km";
         }
         return disc ? $"{SaturnGrid.Opening(normal):0.000}°  {SaturnGrid.West(normal):0.000}°W (III)" : "";
+    }
+
+    // Project the ring plane through the published camera. Use display units so
+    // annotations remain legible across render resolutions and DPI settings.
+    internal static DrawingImage RingDrawing(SaturnCamera camera, Rect crop, double width, double height, bool night) {
+        var group = new DrawingGroup();
+        using var dc = group.Open();
+        var viewport = new Rect(0, 0, width, height);
+        dc.DrawRectangle(Brushes.Transparent, null, viewport);
+        float tilt = Math.Abs(camera.View.Z);
+        if (tilt < .01f) return new DrawingImage(group);
+        var axis = Vector3.Cross(camera.View, Vector3.UnitZ);
+        axis = axis.LengthSquared() < 1e-8f ? Vector3.UnitX : Vector3.Normalize(axis);
+        var across = Vector3.Cross(Vector3.UnitZ, axis);
+        var ink = night ? Brushes.Red : Brushes.White;
+        var line = new Pen(ink, 1);
+        var occupied = new List<Rect>();
+        double scale = width / (crop.Width * SaturnFit * SaturnGrid.Radius);
+        foreach (var (km, span) in new[] { (105000, 25580), (129000, 14720), (83000, 17342),
+            (119815, 4470), (140200, 786), (133584, 322), (136504, 35) }) {
+            if (span * scale < 2 || SaturnGrid.Region(km) is not string label) continue;
+            var text = new FormattedText(label, System.Globalization.CultureInfo.InvariantCulture,
+                System.Windows.FlowDirection.LeftToRight, new Typeface("Segoe UI"), 12, ink, 1);
+            // Try both ansae and the near/far arcs, including partial views.
+            for (int i = 0; i < 48; i++) {
+                double angle = (i / 2 * 7 % 24) * Math.PI / 24 + i % 2 * Math.PI;
+                var point = (axis * (float)Math.Cos(angle) + across * (float)Math.Sin(angle)) * (km / SaturnGrid.Radius);
+                var offset = point - Vector3.Dot(point, camera.View) * camera.View;
+                if (offset.Z * camera.View.Z >= 0 && SaturnGrid.Intersect(camera.View, offset, out _, out _)) continue;
+                var pin = new Point((Vector3.Dot(offset, camera.Right) / SaturnFit - crop.X) * width / crop.Width,
+                    (-Vector3.Dot(offset, camera.Up) / SaturnFit - crop.Y) * height / crop.Height);
+                if (!viewport.Contains(pin)) continue;
+                double direction = pin.Y > height / 2 ? -1 : 1;
+                var box = new Rect(pin.X - text.Width / 2 - 4, pin.Y + direction * 34 - text.Height / 2 - 2,
+                    text.Width + 8, text.Height + 4);
+                var footprint = Rect.Union(box, pin);
+                footprint.Inflate(3, 3);
+                if (!viewport.Contains(footprint) || occupied.Any(r => r.IntersectsWith(footprint))) continue;
+                occupied.Add(footprint);
+                dc.DrawLine(line, pin, pin + new System.Windows.Vector(0, direction * 34));
+                dc.DrawEllipse(ink, null, pin, 2, 2);
+                dc.DrawRoundedRectangle(Brushes.Black, null, box, 3, 3);
+                dc.DrawText(text, box.TopLeft + new System.Windows.Vector(4, 2));
+                break;
+            }
+        }
+        return new DrawingImage(group);
     }
 
     private static BitmapSource DrawSaturn(MercuryCache cache, SaturnCamera camera, int width, int height,

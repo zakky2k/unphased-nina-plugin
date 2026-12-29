@@ -27,9 +27,9 @@ public partial class LunarAtlasView {
     }
 
     private AtlasSearchTarget[] ReadFeatures() {
-        if (mars && marsRenderer?.Cache == null) return [];
+        if (mars && marsRenderer == null) return [];
         return featureIndex ??= AtlasFeatureSearch.Index(mars
-            ? marsRenderer.Cache.Overlays.SelectMany(layer => layer.Features)
+            ? marsRenderer.Overlays.SelectMany(layer => layer.Features)
                 .Select(f => new AtlasFeature(f.Name, f.Kind, f.Latitude, f.Longitude, f.Diameter, f.Major))
             : LunarVectorMap.SearchFeatures.Select(f =>
                 new AtlasFeature(f.Name, f.Kind, f.Latitude, f.Longitude, f.Diameter, f.Major)), mars);

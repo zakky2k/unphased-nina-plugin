@@ -33,6 +33,7 @@
          master PNG in assets/ stays the readable source. tools/prepare-glyph-sheet.py writes the pair. -->
     <EmbeddedResource Include="../../assets/photorealistic-glyphs.jpg" LogicalName="PhotorealisticGlyphs.jpg" />
     <EmbeddedResource Include="../../assets/photorealistic-glyphs-alpha.zlib" LogicalName="PhotorealisticGlyphs.Alpha.zlib" />
+    <EmbeddedResource Include="../../assets/mars-overlays.json.gz" LogicalName="Mars.Overlays.gz" />
     <EmbeddedResource Include="../../assets/lunar-map.tsv.gz" LogicalName="LunarAtlas.Map.gz" />
     <EmbeddedResource Include="Features/atlas/CacheSources.json" LogicalName="Atlas.CacheSources.json" />
   </ItemGroup>

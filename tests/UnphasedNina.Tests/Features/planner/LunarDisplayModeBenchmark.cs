@@ -129,7 +129,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
                                 int height = (int)Math.Ceiling(atlas.Viewport.ActualHeight * viewportDpi.DpiScaleY);
                                 double diskPixels = (Math.Min(atlas.Viewport.ActualWidth, atlas.Viewport.ActualHeight) - 16)
                                     * viewportDpi.DpiScaleX;
-                                bool shadowCrop = !isGlobe && (maximum || diskPixels > 1536);
+                                bool shadowCrop = isGlobe || maximum || diskPixels > 1536;
                                 bool photoCrop = isPhoto && (maximum || diskPixels > LunarAtlasRenderer.FrameSize);
                                 TestContext.Progress.WriteLine($"Measuring {label} at {panel.AtlasZoom:P0}.");
 

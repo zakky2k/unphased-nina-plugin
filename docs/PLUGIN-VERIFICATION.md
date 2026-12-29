@@ -91,6 +91,16 @@ other plugins or by N.I.N.A.
    separately from staged tests. Visible rendering alone cannot establish
    that no network requests were attempted.
 
+## Atlas camera and overlays
+
+Pan and zoom a lunar feature, switch between Earth and Globe Photo, then rotate.
+Check that a visible centre feature stays centred, shadows refine on release and Fit
+keeps the rotation at 100%. Reset All should restore the Earth-facing horizon.
+With no imported Mars cache, search for Olympus Mons, toggle sites and check the four
+rover paths. Import a partial catalogue and verify its own layers take precedence.
+On Saturn toggle Ring labels, hide rings and return to the body after switching away.
+Check narrow gaps at high zoom and idle responsiveness with labels enabled.
+
 ## Atlas header and cache import
 
 In the Imaging dock, select the Atlas title beside Night Planner to return to the last body. Use the arrow beside it from either view to select a body or **Import…**. The check marks the current body. The second line shows its cache name or **No cache installed**. Both basic globes remain available without imagery.

@@ -1494,7 +1494,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         }
 
         [Test]
-        public void GlobeViewIsOptInAndFitRestoresTheEarthFacingView() {
+        public void GlobeFitPreservesRotationAndResetRestoresTheEarthFacingView() {
             PluginSettings.Shared?.Dispose();
             var panel = new PlannerDockableVM(ProfilesWithNoSite(), new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
             using var settings = panel.AtlasSettings;
@@ -1539,11 +1539,14 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             panel.SetAtlasZoom(3);
             Assert.That(atlas.Map.ShadowMask, Is.SameAs(darkGlobe));
             panel.ResetZoomCommand.Execute(null);
+            Assert.That(panel.AtlasZoom, Is.EqualTo(1));
+            Assert.That(ContentOf(atlas.DisplayMode), Is.EqualTo("Globe view · Photo ▾"));
+            atlas.ResetAtlasOptions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             panel.AtlasInstant = instant;
-            WaitForAtlas(() => atlas.Surface.Source == null && atlas.CapturePrintJob() != null, atlas);
+            WaitForAtlas(() => atlas.Surface.Source != null && atlas.CapturePrintJob() != null, atlas);
             Assert.Multiple(() => {
                 Assert.That(panel.AtlasZoom, Is.EqualTo(1));
-                Assert.That(ContentOf(atlas.DisplayMode), Is.EqualTo("View from Earth · Atlas ▾"));
+                Assert.That(ContentOf(atlas.DisplayMode), Is.EqualTo("View from Earth · Photo ▾"));
                 Assert.That(atlas.Orientation.IsEnabled, Is.True);
                 Assert.That(atlas.ShadowLevel.IsEnabled, Is.True);
                 Assert.That(panel.AtlasConsolePhase, Is.EqualTo(phase));
@@ -1800,7 +1803,7 @@ namespace Zakfo.Unphased.Tests.Features.planner {
             });
             atlas.Orientation.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.That(atlas.Orientation.ContextMenu.Items.OfType<MenuItem>().Single(item => item.IsChecked).Header,
-                Is.EqualTo("Lunar North Up"), "the orientation is how the view was left, not a default");
+                Is.EqualTo("Horizon Up"), "Reset All restores the Earth-facing horizon");
             atlas.Orientation.ContextMenu.IsOpen = false;
         }
 

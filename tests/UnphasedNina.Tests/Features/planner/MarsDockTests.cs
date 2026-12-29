@@ -318,6 +318,8 @@ public partial class PlannerPanelWiringTests {
             atlas.SwitchBody(true);
             WaitForAtlas(() => atlas.MarsTiles.Items.Count > 0, atlas);
             atlas.BrowseFeatures.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.That(atlas.FeatureResults.Items.Count, Is.GreaterThan(1));
+            atlas.FeatureQuery.Text = "Test site";
             Assert.That(atlas.FeatureResults.Items.Count, Is.EqualTo(1));
             Assert.That(((AtlasSearchTarget)atlas.FeatureResults.SelectedItem).Name, Is.EqualTo("Test site"));
             atlas.FeatureResults.UpdateLayout();
@@ -1235,7 +1237,14 @@ public partial class PlannerPanelWiringTests {
         Assert.That(panel.AtlasConsoleRa, Is.Not.EqualTo(moon));
         Assert.That(atlas.ImageBrightness.Value, Is.Zero);
         Assert.That(atlas.MarsTiles.IsEnabled, Is.False);
-        Assert.That(atlas.Map.Targets, Is.Empty);
+        WaitForAtlas(() => atlas.Map.Targets.Count > 0, atlas);
+        var catalogue = MarsRenderer.WithCatalogue([]).SelectMany(layer => layer.Features)
+            .Select(feature => feature.Name).ToHashSet();
+        Assert.That(atlas.Map.Targets.All(target => catalogue.Contains(target.Feature.Name)), Is.True);
+        atlas.OverlayOptions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var overlays = atlas.OverlayOptions.ContextMenu;
+        Assert.That(overlays.Items.OfType<MenuItem>().Count(item => item.IsChecked && item.IsEnabled), Is.EqualTo(6));
+        overlays.IsOpen = false;
         var utc = panel.AtlasInstant;
         atlas.MarsSolScrub.Value = atlas.MarsSolScrub.Value < 720 ? 1220 : 100;
         Assert.That(panel.AtlasInstant, Is.Not.EqualTo(utc));
