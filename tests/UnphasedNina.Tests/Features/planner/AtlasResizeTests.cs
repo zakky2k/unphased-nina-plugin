@@ -13,12 +13,24 @@ using Zakfo.Unphased.Features.settings;
 namespace Zakfo.Unphased.Tests.Features.planner;
 
 public partial class PlannerPanelWiringTests {
-    private LunarAtlasView ResizeFixture(out PlannerDockableVM panel) {
-        PluginSettings.Shared?.Dispose();
-        panel = new PlannerDockableVM(ProfilesWithNoSite(),
-            new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+    private string resizeSettingsPath;
+
+    private PlannerDockableVM IsolatedAtlasPanel() {
+        // Direct measurements can invoke this fixture without NUnit's suite setup.
+        // A mocked profile alone still uses the application's global preferences.
+        var profiles = ProfilesWithNoSite();
+        resizeSettingsPath = Path.Combine(Path.GetTempPath(), $"atlas-{Guid.NewGuid():N}.json");
+        var settings = new PluginSettings(profiles, resizeSettingsPath);
+        settings.Initialize();
+        var panel = new PlannerDockableVM(profiles,
+            new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object, null, settings);
         panel.AtlasSettings.SiteLatOverride = "50.0755";
         panel.AtlasSettings.SiteLonOverride = "14.4378";
+        return panel;
+    }
+
+    private LunarAtlasView ResizeFixture(out PlannerDockableVM panel) {
+        panel = IsolatedAtlasPanel();
         var atlas = Only<LunarAtlasView>(Panel(panel));
         atlas.MarsFolder = Environment.GetEnvironmentVariable("UNPHASED_MARS_DOCK_FIXTURE")
             ?? Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));

@@ -227,6 +227,10 @@ namespace Zakfo.Unphased.Tests.Features.planner {
         public void TearDown() {
             host.Close();
             host = null;
+            if (resizeSettingsPath != null) {
+                File.Delete(resizeSettingsPath);
+                resizeSettingsPath = null;
+            }
             LunarAtlasAssets.FolderPath = previousCacheFolder;
             LunarAtlasRenderer.InvalidateColor();
         }

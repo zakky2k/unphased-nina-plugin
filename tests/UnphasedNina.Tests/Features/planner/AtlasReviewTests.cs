@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using NUnit.Framework;
 using Zakfo.Unphased.Features.atlas;
+using Zakfo.Unphased.Features.settings;
 
 namespace Zakfo.Unphased.Tests.Features.planner;
 
@@ -93,8 +94,11 @@ public partial class PlannerPanelWiringTests {
 
     [Test]
     public void AtlasReviewSaturnLabels() {
+        var shared = PluginSettings.Shared;
         var atlas = ResizeFixture(out var panel);
         using var settings = panel.AtlasSettings;
+        Assert.That(PluginSettings.Shared, Is.SameAs(shared));
+        Assert.That(settings, Is.Not.SameAs(PluginSettings.Shared));
         atlas.MercuryFolder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "mercury-atlas");
         atlas.SwitchBody(false, true, "saturn");
         WaitForAtlas(() => atlas.Detail.Source != null && atlas.CapturePrintJob(true) != null, atlas, 20);
@@ -116,6 +120,10 @@ public partial class PlannerPanelWiringTests {
         atlas.SwitchBody(false, true, "saturn");
         WaitForAtlas(() => atlas.RingAnnotations.Source != null, atlas);
         Assert.That(atlas.SaturnLabels.IsChecked, Is.True);
+        using (var reopened = new PluginSettings(ProfilesWithNoSite(), resizeSettingsPath)) {
+            reopened.Initialize();
+            Assert.That(reopened.ViewerPreferences("saturn")["RingLabels"].GetBoolean(), Is.True);
+        }
         if (Environment.GetEnvironmentVariable("UNPHASED_SATURN_IDLE_SECONDS") is string duration) {
             int redraws = 0;
             atlas.FramePublication = (_, accepted) => { if (accepted) redraws++; };

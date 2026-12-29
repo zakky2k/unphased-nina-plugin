@@ -4,25 +4,18 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
-using Moq;
 using NUnit.Framework;
 using Zakfo.Unphased.Core;
 using Zakfo.Unphased.Features.atlas;
 using Zakfo.Unphased.Features.planner;
-using Zakfo.Unphased.Features.settings;
 
 namespace Zakfo.Unphased.Tests.Features.planner;
 
 public partial class PlannerPanelWiringTests {
     [Test]
     public void HeldShadowCannotPublishAfterShadowsTurnOff() {
-        var profiles = ProfilesWithNoSite();
-        using var settings = new PluginSettings(profiles, Path.Combine(TestEnvironment.Root, "shadow-ownership.json"));
-        settings.Initialize();
-        settings.SiteLatOverride = "50.0755";
-        settings.SiteLonOverride = "14.4378";
-        var panel = new PlannerDockableVM(profiles,
-            new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object, null, settings);
+        var panel = IsolatedAtlasPanel();
+        using var settings = panel.AtlasSettings;
         var atlas = Only<LunarAtlasView>(Panel(panel));
         var held = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -51,12 +44,8 @@ public partial class PlannerPanelWiringTests {
     [TestCase(false)]
     [TestCase(true)]
     public void HeldFrameCannotPublishAfterBodySwitch(bool startMars) {
-        PluginSettings.Shared?.Dispose();
-        var panel = new PlannerDockableVM(ProfilesWithNoSite(),
-            new Mock<NINA.Equipment.Interfaces.Mediator.ITelescopeMediator>().Object);
+        var panel = IsolatedAtlasPanel();
         using var settings = panel.AtlasSettings;
-        settings.SiteLatOverride = "50.0755";
-        settings.SiteLonOverride = "14.4378";
         var atlas = Only<LunarAtlasView>(Panel(panel));
         atlas.MarsFolder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var held = new TaskCompletionSource<ViewerRenderOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
