@@ -1,6 +1,45 @@
 # Dot-source this helper to validate inputs without building or contacting GitHub.
 $UnphasedPublicReleaseRepository = 'zakky2k/unphased-nina-plugin'
 
+function Get-CheckoutIdentity([string]$Path, [string]$Name) {
+    $root = (Get-Item -LiteralPath $Path -ErrorAction Stop).FullName
+    if (!(Test-Path -LiteralPath "$root/.git")) { throw "Missing Git checkout for $Name." }
+    $top = git -C $root rev-parse --show-toplevel
+    if ($LASTEXITCODE -or !$top -or (Get-Item -LiteralPath $top -ErrorAction Stop).FullName -ne $root) {
+        throw "Unexpected repository root for $Name."
+    }
+    $commit = git -C $root rev-parse --verify HEAD
+    if ($LASTEXITCODE -or $commit -cnotmatch '\A[0-9a-f]{40}\z') { throw "Missing revision for $Name." }
+    $origin = git -C $root remote get-url origin
+    if ($LASTEXITCODE -or $origin -cnotin "https://github.com/zakky2k/$Name.git","https://github.com/zakky2k/$Name") {
+        throw "Unexpected source origin for $Name."
+    }
+    $changes = git -C $root status --porcelain --untracked-files=all
+    if ($LASTEXITCODE) { throw "Cannot check changes for $Name." }
+    [ordered]@{
+        Commit = $commit
+        Dirty = [bool]$changes
+        LocalProps = Test-Path -LiteralPath "$root/local.props"
+    }
+}
+
+function Assert-Checkout([string]$Path, [string]$Name, [string]$Commit) {
+    $actual = Get-CheckoutIdentity $Path $Name
+    if ($actual.Commit -cne $Commit) { throw "Unexpected revision for $Name." }
+    if ($actual.Dirty -or $actual.LocalProps) { throw "Dirty checkout for $Name." }
+}
+
+function Assert-StagedRevisions([string]$Stage, [string]$PluginCommit, [string]$CoreCommit) {
+    foreach ($name in 'UnphasedNina.dll','UnphasedCore.dll','renderer/Unphased.Orrery.dll') {
+        $revision = if ($name -eq 'UnphasedNina.dll') { $PluginCommit } else { $CoreCommit }
+        $version = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $Stage $name)).ProductVersion
+        if ($revision -cnotmatch '\A[0-9a-f]{40}\z' -or !$version -or
+            !$version.EndsWith("+$revision", [StringComparison]::Ordinal)) {
+            throw "Unexpected source revision in $name."
+        }
+    }
+}
+
 function Get-ReleaseAssetNames([string]$Version) {
     $base = "UnphasedNina.$Version"
     "$base.zip", "$base.manifest.json", "$base-notes.md"
@@ -9,6 +48,7 @@ function Get-ReleaseAssetNames([string]$Version) {
 function Get-ReleaseSources([string]$Commit) {
     if ($Commit -cnotmatch '\A[0-9a-f]{40}\z') { throw 'Expected a full plugin commit.' }
     $repo = Split-Path $PSScriptRoot
+    if (!(Test-Path -LiteralPath "$repo/.git")) { throw 'Release sources require a plugin checkout.' }
     if ((git -C $repo rev-parse --verify HEAD) -cne $Commit) { throw 'Unexpected plugin source commit.' }
     [xml]$pin = git -C $repo show "${Commit}:UnphasedCore.pin" | Out-String
     if ($LASTEXITCODE) { throw 'Cannot read committed pin.' }

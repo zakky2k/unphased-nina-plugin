@@ -65,8 +65,7 @@ function Assert-PluginSourceLink([string]$Installer, [string]$Assembly, [string]
 $root = Split-Path $PSScriptRoot
 $sourceCommit = git -C $root rev-parse --verify HEAD
 if ($LASTEXITCODE) { throw 'Could not determine the release source commit.' }
-$changes = git -C $root status --porcelain
-if ($LASTEXITCODE -or $changes) { throw 'Build the release from a clean, committed checkout.' }
+Assert-Checkout $root 'unphased-nina-plugin' $sourceCommit
 Assert-SourceBytes $root 'src/UnphasedNina'
 $core = (Resolve-Path -LiteralPath (Join-Path $root '../unphased-core')).Path
 foreach ($override in $env:UnphasedCoreCheckoutRoot, $env:UnphasedCoreFeedSourceRoot) {
@@ -77,6 +76,7 @@ foreach ($override in $env:UnphasedCoreCheckoutRoot, $env:UnphasedCoreFeedSource
 Assert-SourceBytes $core 'src/UnphasedCore'
 Assert-SourceBytes $core 'src/AtlasShared'
 $coreRevision = ([xml](Get-Content "$root/UnphasedCore.pin" -Raw)).Project.PropertyGroup.UnphasedCoreCommit
+Assert-Checkout $core 'unphased-core' $coreRevision
 $localTag = git -C $root tag --list $Tag
 if ($LASTEXITCODE) { throw 'Could not check the local release tag.' }
 if ($localTag) {
@@ -123,8 +123,8 @@ Invoke-Dotnet (@('msbuild', $project, '-t:PackagePlugin', '-p:Configuration=Rele
     "-p:PluginChannel=$Channel", "-p:ReleaseCacheProfile=$CacheProfile") + $metadata)
 $currentCommit = git -C $root rev-parse --verify HEAD
 if ($LASTEXITCODE -or $currentCommit -ne $sourceCommit) { throw 'HEAD changed during the build.' }
-$changes = git -C $root status --porcelain
-if ($LASTEXITCODE -or $changes) { throw 'The checkout changed during the build.' }
+Assert-Checkout $root 'unphased-nina-plugin' $sourceCommit
+Assert-Checkout $core 'unphased-core' $coreRevision
 $output = Join-Path $root 'artifacts/release'
 [IO.File]::WriteAllText((Join-Path $output $notesName), (Get-ReleaseNotes $settings $sourceCommit))
 & "$PSScriptRoot/Verify-ReleaseArtifacts.ps1" -CacheProfile $CacheProfile -Directory $output -Tag $Tag -Repository $Repository -AssemblyName $assemblyName -SourceCommit $sourceCommit -Channel $Channel -DownloadBase $DownloadBase

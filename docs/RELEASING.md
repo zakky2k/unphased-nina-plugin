@@ -5,6 +5,50 @@ main, test its exact installer, then tag that same commit.** GitHub Actions
 rebuilds the tag and compares the two runs before a reviewer can approve
 publication. The N.I.N.A. catalogue submission is a separate manual step.
 
+## Trace a development snapshot
+
+Use paired Git checkouts with the canonical HTTPS origins. Choose a new
+snapshot number for the four-part version and the intended cache profile.
+Run one build at a time in a dedicated development checkout. The command
+uses development Core references and requests the ordinary packaging path.
+
+```powershell
+pwsh -NoProfile -File build/Development-Snapshot.ps1 -Number 001 -CacheProfile Medium
+```
+
+Keep the printed SHA-256 separately with the review record. Retain the ZIP,
+manifest and `snapshot.json` together under
+`artifacts/snapshots/<version>_dev.001`. The JSON records both checkout
+revisions, dirty flags, local overrides, Core pin and version, cache profile
+and artifact hashes. The digest identifies the reviewed record. It does
+not authenticate a publisher. The reusable staging directory is
+`artifacts/snapshot-build`. Keep snapshot files out of release uploads.
+
+For comparison, set `$snapshot` to that numbered directory and
+`$reviewedHash` to the independently retained record digest. Use a fresh
+plugin checkout and sibling Core checkout at the recorded commits.
+
+```powershell
+$zip = Get-Item -Path "$snapshot/UnphasedNina.*.zip"
+./build/Development-Snapshot.ps1 -Record "$snapshot/snapshot.json" `
+    -RecordSha256 $reviewedHash -Installer $zip.FullName -CacheProfile Medium
+```
+
+The comparison only establishes matching source inputs. A dirty snapshot,
+local overrides, a different revision, version, pin or profile require a new
+build and qualification. A record cannot reconstruct uncommitted changes.
+For a match, follow the new-build checklist below, including public source
+access, SourceLink, package and host checks. Never relabel a development ZIP.
+The existing catalogue-only promotion procedure applies to an accepted Beta.
+
+Git-free exports omit revision claims and cannot produce release evidence.
+After a Base package build from an export, run
+`tests/Test-ExportProvenance.ps1 -Checkout <plugin-root>`. Repeat inside an
+unrelated Git tree and compare the reported hashes. For a clean Base
+snapshot run `tests/Test-SnapshotTrace.ps1` with `-Checkout` pointing to its
+build checkout, `-SnapshotDirectory` pointing to the numbered directory and
+`-WorkDirectory` pointing to a new temporary directory.
+
 ## Release checklist
 
 Keep one record per decision. For each row record the result, evidence link,
