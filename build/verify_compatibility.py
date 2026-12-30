@@ -58,7 +58,7 @@ def verify(root=ROOT, directory=None, pr=None, proposed=None):
     for group in locked.values():
         require(group["NINA.Plugin"]["resolved"] == stable, "Locked NINA.Plugin version differs")
     minimum = f"Requires N.I.N.A. {stable} or later on Windows x64."
-    channels = [("Stable 3.2", stable), ("Beta 3.2 HF1 RC2", beta), ("Nightly 75", nightly)]
+    channels = [("Stable 3.2", stable), ("Beta 3.2 HF1 RC2", beta), ("Nightly 76", nightly)]
     targets = "Qualification targets include " + ", ".join(f"{label} ({v})" for label, v in channels) + "."
     about = ET.parse(root / "src/UnphasedNina/Features/settings/Resources.xaml")
     sections = [node for node in about.iter() if node.get("Header") == "ABOUT"]

@@ -11,7 +11,7 @@
     <Nullable>disable</Nullable>
     <NinaPackageVersion>3.2.0.9001</NinaPackageVersion>
     <NinaBetaTarget>3.2.1.3002</NinaBetaTarget>
-    <NinaNightlyTarget>3.3.0.1075</NinaNightlyTarget>
+    <NinaNightlyTarget>3.3.0.1076</NinaNightlyTarget>
     <Deterministic>true</Deterministic>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>

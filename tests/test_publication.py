@@ -230,6 +230,13 @@ class PublicationTests(unittest.TestCase):
             first, second = [call.args[0] for call in opener.open.call_args_list]
             self.assertEqual(first.get_header("Authorization"), "Bearer fixture")
             self.assertFalse(second.has_header("Authorization"))
+            self.assertEqual(first.get_header("Accept"), "application/vnd.github+json")
+            opener.open.reset_mock()
+            opener.open.side_effect = [redirect, BytesIO(b"asset")]
+            self.assertEqual(github.request("GET", "releases/assets/43", raw=True), b"asset")
+            first, second = [call.args[0] for call in opener.open.call_args_list]
+            self.assertEqual(first.get_header("Accept"), "application/octet-stream")
+            self.assertFalse(second.has_header("Authorization"))
             opener.open.reset_mock()
             opener.open.side_effect = redirect
             with self.assertRaises(github.HTTPError):

@@ -265,6 +265,6 @@ jobs:
           done
           sha256sum --check <<'HASHES'
           3028e44608ca0a91dd9313357832550ea5abab0f317bdf34550c2bbac4a404b4  publication.py
-          da83f2b280e375a451c5de9a6fbc1809d30593f24031d6311351285c379ee323  github_release.py
+          a7b7a075762e9cd6a703154524b7ddb8aa3bb2ecf439112f3a931de35552e6ec  github_release.py
           HASHES
           python3 -B github_release.py publish

@@ -36,7 +36,7 @@
          third digit and zero the last one - 0.9.2.0 becomes 0.9.3.0. When a whole
          major feature lands, bump the 0.x part and zero the rest - 0.9.x.y
          becomes 0.10.0.0. -->
-    <Version Condition="'$(Version)' == ''">1.11.3.0</Version>
+    <Version Condition="'$(Version)' == ''">1.11.3.1</Version>
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
     <!-- The plugin's display name, and the only place it is written. N.I.N.A. reads it as the
@@ -83,7 +83,7 @@ A dockable Imaging panel for N.I.N.A.
 
 Requires N.I.N.A. 3.2.0.9001 or later on Windows x64. See the release notes for this version.
 
-Qualification targets include Stable 3.2 (3.2.0.9001), Beta 3.2 HF1 RC2 (3.2.1.3002), Nightly 75 (3.3.0.1075).
+Qualification targets include Stable 3.2 (3.2.0.9001), Beta 3.2 HF1 RC2 (3.2.1.3002), Nightly 76 (3.3.0.1076).
 
 - Night Planner shows when your target clears the horizon and how much darkness remains before moonrise.
 - View from Earth shows the tilt of a crescent or the orientation of a planet relative to your horizon.

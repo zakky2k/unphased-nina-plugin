@@ -8,7 +8,7 @@ links describe the releases named there.
 ## Package
 
 Requires N.I.N.A. 3.2.0.9001 or later on Windows x64.
-Qualification targets include Stable 3.2 (3.2.0.9001), Beta 3.2 HF1 RC2 (3.2.1.3002), Nightly 75 (3.3.0.1075).
+Qualification targets include Stable 3.2 (3.2.0.9001), Beta 3.2 HF1 RC2 (3.2.1.3002), Nightly 76 (3.3.0.1076).
 
 Check the [release procedure](RELEASING.md#review-the-package) against the selected ZIP.
 Confirm that the target framework is .NET 8 and that the assembly and

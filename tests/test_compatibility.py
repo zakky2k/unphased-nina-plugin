@@ -9,14 +9,14 @@ import verify_compatibility as check
 
 class HostClaims(unittest.TestCase):
     minimum = "Requires N.I.N.A. 3.2.0.9001 or later on Windows x64."
-    targets = "Qualification targets include Stable 3.2 (3.2.0.9001), Beta 3.2 HF1 RC2 (3.2.1.3002), Nightly 75 (3.3.0.1075)."
+    targets = "Qualification targets include Stable 3.2 (3.2.0.9001), Beta 3.2 HF1 RC2 (3.2.1.3002), Nightly 76 (3.3.0.1076)."
 
     def test_current_claims(self):
         check.verify()
 
     def test_stale_claims(self):
         text = self.minimum + "\n" + self.targets
-        for stale in (text.replace("9001", "9002"), text.replace("1075", "1074"),
+        for stale in (text.replace("9001", "9002"), text.replace("1076", "1075"),
                       text.replace("RC2", "RC1"), text + " Tested on 3.3.0.1074.",
                       text + self.minimum):
             with self.subTest(stale=stale), self.assertRaises(ValueError):
@@ -40,7 +40,7 @@ class HostClaims(unittest.TestCase):
                        dict(title="Add Unphased Nights 1.2.2.0 Beta"),
                        dict(files=[{"path": pr["files"][0]["path"].replace("9001", "9000")}]),
                        dict(body=pr["body"].replace(sha, "b"*64)),
-                       dict(body=pr["body"].replace("1075", "1074"))):
+                       dict(body=pr["body"].replace("1076", "1075"))):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 validate(dict(pr, **change))
 

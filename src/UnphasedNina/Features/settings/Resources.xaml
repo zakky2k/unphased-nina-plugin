@@ -463,7 +463,7 @@
                     <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="10,4,0,0"
                         Text="Requires N.I.N.A. 3.2.0.9001 or later on Windows x64. See the release notes for this version." />
                     <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="10,4,0,0"
-                        Text="Qualification targets include Stable 3.2 (3.2.0.9001), Beta 3.2 HF1 RC2 (3.2.1.3002), Nightly 75 (3.3.0.1075)." />
+                        Text="Qualification targets include Stable 3.2 (3.2.0.9001), Beta 3.2 HF1 RC2 (3.2.1.3002), Nightly 76 (3.3.0.1076)." />
 
                     <TextBox Style="{StaticResource SelectableTextStyle}" Text="Development status" FontWeight="Bold" Margin="0,10,0,0" />
                     <TextBox Style="{StaticResource SelectableTextStyle}" TextWrapping="Wrap" Margin="10,4,0,0"

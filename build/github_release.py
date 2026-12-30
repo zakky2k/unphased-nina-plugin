@@ -23,8 +23,11 @@ def request(method, path, body=None, raw=False):
     """Fixed origin. Never forward a credential across redirects or retry writes."""
     host = "uploads" if isinstance(body, bytes) else "api"
     url = f"https://{host}.github.com/repos/{REPOSITORY}/{path}"
+    # Actions returns a JSON API redirect to a ZIP. Only release assets
+    # require the binary media type on the authenticated GitHub request.
+    binary_asset = raw and path.startswith("releases/assets/")
     headers = {"Authorization": "Bearer " + os.environ["GH_TOKEN"],
-               "Accept": "application/octet-stream" if raw else "application/vnd.github+json"}
+               "Accept": "application/octet-stream" if binary_asset else "application/vnd.github+json"}
     if isinstance(body, bytes):
         headers["Content-Type"] = "application/octet-stream"
     elif body is not None:
