@@ -245,6 +245,33 @@ a local Rust toolchain, libclang and GNU assembler. Use Windows tar.exe with
 zstd support. For an offline build, point `ATLAS_ORRERY_WHEELS` at the two
 wheels, Vulkan-Headers-1.3.296.zip and wgpu_native-release.dll matching the
 pinned Core build. Core checks all four digests before use.
+
+In Windows x64 development checkouts, ordinary Debug and Release builds in
+Visual Studio or the CLI automatically reuse compatible terrain tools from
+Core's read-only store. No launcher is required. To select a different
+store, set `UNPHASED_TOOLCHAIN_ROOT` to an absolute path in the shell that
+starts the build or IDE. Core otherwise looks in `$HOME/.unphased/toolchains`.
+A missing default store allows ordinary downloads. An incomplete or explicitly selected
+missing store fails the build. Older Core revisions use isolated restoration.
+
+For independent reproduction from Git, pass `-p:TerrainToolchainMode=Isolated`
+to `dotnet build`. Source archives, CI, explicit offline archives, nightly
+validation, `UnphasedCoreMode=Release`, staging and packaging always use
+isolated terrain inputs. Check the build log for the selected mode and reason.
+
+If a store check fails, use a fresh paired checkout and run
+`dotnet build UnphasedNina.slnx -c Release -p:TerrainToolchainMode=Isolated`.
+Leave `ATLAS_ORRERY_WHEELS` unset for a fresh archive restore. To regenerate
+the four offline inputs, run `./build/Native-Inputs.ps1 -Mode Collect -Directory <new-directory>`
+after that build. The matching Core README describes the separate extracted
+Zig directory. Verify replacements outside the existing store.
+
+Return to the previous verified store by restoring the shell setting and
+omitting the isolation flag. Look for `Terrain: Auto` and the selected store.
+A warm build may skip the compiler. Switching modes preserves earlier files
+under `src/UnphasedNina/obj/terrain/<configuration>.inputs`. Keep this
+directory separate from the shared store and installer contents.
+
 Pillow is needed only to regenerate glyphs. For packaging, follow the
 [release checkout instructions](docs/RELEASING.md#build-and-verify) before
 cloning. For development clone [Core](https://github.com/zakky2k/unphased-core)

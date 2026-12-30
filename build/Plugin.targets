@@ -30,7 +30,37 @@
     <PluginPackageFile Include="$(TargetDir)Unphased.Wgpu.2553D71226C96F97.dll" Destination="Unphased.Wgpu.2553D71226C96F97.dll" />
     <PluginPackageFile Include="$(TargetDir)Terrain-NOTICES.txt" Destination="Terrain-NOTICES.txt" />
   </ItemGroup>
-  <Target Name="StagePlugin" DependsOnTargets="Build">
+  <!-- Decide at target execution so a direct StagePlugin or PackagePlugin can
+       require isolation before Build. Release configuration alone is local. -->
+  <Target Name="SelectPluginTerrainToolchain" BeforeTargets="BuildVulkanTerrain"
+          Condition="'$(OS)' == 'Windows_NT' and '$(DesignTimeBuild)' != 'true'">
+    <Error Condition="'$(TerrainToolchainMode)' != '' and '$(TerrainToolchainMode)' != 'Auto' and '$(TerrainToolchainMode)' != 'Isolated'"
+           Text="TerrainToolchainMode must be Auto or Isolated." />
+    <PropertyGroup>
+      <_TerrainIsolationReason></_TerrainIsolationReason>
+      <_TerrainIsolationReason Condition="'$(TerrainToolchainDiscoverySupported)' != 'true'">Core lacks discovery support</_TerrainIsolationReason>
+      <_TerrainIsolationReason Condition="!Exists('$(PluginRoot)/.git') or !Exists('$(UnphasedCoreCheckoutRoot)/.git')">source archive</_TerrainIsolationReason>
+      <_TerrainIsolationReason Condition="'$(ATLAS_ORRERY_WHEELS)' != ''">explicit offline archives</_TerrainIsolationReason>
+      <_TerrainIsolationReason Condition="'$(TerrainToolchainMode)' == 'Isolated'">explicit isolation</_TerrainIsolationReason>
+      <_TerrainIsolationReason Condition="'$(CI)' != '' or '$(GITHUB_ACTIONS)' != '' or '$(ContinuousIntegrationBuild)' == 'true'">continuous integration</_TerrainIsolationReason>
+      <_TerrainIsolationReason Condition="'$(UnphasedCoreMode)' != 'Development' or '$(NinaValidationDirectory)' != ''">qualification</_TerrainIsolationReason>
+      <UseSharedTerrainToolchain>false</UseSharedTerrainToolchain>
+      <UseSharedTerrainToolchain Condition="'$(_TerrainIsolationReason)' == ''">true</UseSharedTerrainToolchain>
+    </PropertyGroup>
+    <Message Importance="high" Condition="'$(UseSharedTerrainToolchain)' == 'true'" Text="Terrain: Auto (local development, $(Configuration))" />
+    <Message Importance="high" Condition="'$(UseSharedTerrainToolchain)' != 'true'" Text="Terrain: Isolated ($(_TerrainIsolationReason))" />
+  </Target>
+  <!-- A global property carries through to WPF's temporary project. A prior
+       development Build in this invocation cannot satisfy this request. -->
+  <Target Name="StagePlugin">
+    <Error Condition="'$(DesignTimeBuild)' == 'true'" Text="Cannot stage a design-time build." />
+    <Message Importance="high" Text="Terrain: staging requires isolated inputs." />
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_StageIsolatedPlugin"
+             Properties="TerrainToolchainMode=Isolated" />
+  </Target>
+  <Target Name="_StageIsolatedPlugin" DependsOnTargets="Build">
+    <Error Condition="'$(TerrainToolchainMode)' != 'Isolated' or '$(UseSharedTerrainToolchain)' == 'true'"
+           Text="Use StagePlugin to build with isolated terrain inputs." />
     <Error Condition="'$(NinaValidationDirectory)' != ''" Text="Nightly validation builds are for testing only. Omit NinaValidationDirectory to stage the standard plugin." />
     <MakeDir Directories="$(PluginArtifactDirectory)" />
     <Exec Command="pwsh -NoProfile -File &quot;$(UnphasedCoreCheckoutRoot)/build/Build-NativeOrrery.ps1&quot; -Output &quot;$(PluginArtifactDirectory)/native-orrery&quot;" />

@@ -170,6 +170,12 @@ their authoritative sources.
 
 ## Dependencies
 
+Core owns the pinned terrain inputs and verifies them. The plugin selects
+the [build mode](../README.md#build-from-source) before native compilation.
+Only local development can request automatic reuse. Staging builds with
+isolation propagated to nested projects, including WPF temporary projects.
+
+
 - **SkiaSharp 3.119.1** handles image decoding and frame composition.
 - **System.Text.Json** handles JSON. The plugin distributes no private
   Newtonsoft.Json assembly. The host validation reference in

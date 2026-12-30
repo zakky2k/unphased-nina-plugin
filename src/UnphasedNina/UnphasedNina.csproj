@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="UseSharedTerrainToolchain;_TerrainIsolationReason">
   <Import Project="../../build/Nina.props" />
   <Import Project="../../build/Plugin.props" />
   <!-- Unphased Core consumption: single-identity mechanism.
@@ -37,7 +37,7 @@
     <EmbeddedResource Include="../../assets/lunar-map.tsv.gz" LogicalName="LunarAtlas.Map.gz" />
     <EmbeddedResource Include="Features/atlas/CacheSources.json" LogicalName="Atlas.CacheSources.json" />
   </ItemGroup>
-  <Target Name="BuildSharedMaps" BeforeTargets="PrepareForBuild" Inputs="@(MapInput)"
+  <Target Name="BuildSharedMaps" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'" Inputs="@(MapInput)"
           Outputs="$(IntermediateOutputPath)shared-maps/models.bin;$(IntermediateOutputPath)shared-maps/catalogue.json">
     <Exec Command="pwsh -NoProfile -File &quot;$(UnphasedCoreCheckoutRoot)/build/Build-SharedMaps.ps1&quot; -OutputDirectory &quot;$(IntermediateOutputPath)shared-maps&quot;" />
   </Target>
