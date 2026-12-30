@@ -2,7 +2,7 @@ root = true
 
 [*]
 charset = utf-8
-end_of_line = crlf
+end_of_line = lf
 insert_final_newline = true
 indent_style = space
 indent_size = 4
@@ -13,3 +13,10 @@ indent_size = 2
 [*.cs]
 csharp_new_line_before_open_brace = none
 csharp_style_namespace_declarations = block_scoped
+
+[*.{bat,cmd}]
+end_of_line = crlf
+
+[catalogue/manifest.1.11.0.0.json]
+end_of_line = crlf
+insert_final_newline = unset

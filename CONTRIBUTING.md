@@ -84,3 +84,12 @@ use. Supply `UNPHASED_ROBBINS_ARCHIVE` separately for the full-catalog probe.
 ```powershell
 dotnet test tests/UnphasedNina.Tests/UnphasedNina.Tests.csproj -c Release --filter "FullyQualifiedName~ProfileRenderStages|FullyQualifiedName~RenderRobbinsCraterOverlay"
 ```
+
+## Line endings
+
+Use LF for ordinary text and CRLF for Windows batch files. Git stores both as LF.
+Keep binary resources and files marked `-text` byte-for-byte intact. Check
+`.gitattributes` before editing a fixture or a file with a recorded checksum.
+Use a fresh checkout after adopting these rules. Existing files can retain
+their old endings even when Git reports a clean tree. Preserve local work
+and avoid changing global Git settings or rewriting the entire checkout.
