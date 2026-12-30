@@ -309,6 +309,57 @@ public sealed class LunarRecipeTests {
         }
     }
 
+    [Test]
+    public void AdjacentPolarPhotosKeepCoverageOnlyAcrossValidEdges() {
+        var folder = Directory.CreateTempSubdirectory();
+        string previous = LunarAtlasAssets.FolderPath;
+        try {
+            LunarAtlasAssets.FolderPath = folder.FullName;
+            Write("north", .5, 31.5, 0);
+            Write("south", .5, -.5 + 3e-12, 180);
+            Write("east", 32.5, 31.5, 100);
+            Write("southeast", 32.5, -.5, 120);
+            Write("offset", .75, 63.5, 200);
+            using var set = new LunarArchiveRasterSet(["nac-max-north"], photo: true);
+            Zakfo.Unphased.Features.atlas.LunarPhotoLayer At(double x, double y) {
+                double lat = 90 - 360 / Math.PI * Math.Atan(Math.Sqrt(x*x + y*y) / (2 * 1737400));
+                return set.Photo(lat, Math.Atan2(x, -y) * 180 / Math.PI, 0, 0);
+            }
+            Assert.That(At(16.5, .5).Weight, Is.EqualTo(1).Within(1e-6));
+            Assert.That(At(16.5, .5).Color.X, Is.Zero.Within(.001)); // valid black
+            Assert.That(At(16.5, -.5).Color.X, Is.EqualTo(180).Within(.001));
+            Assert.That(At(16.5, 0).Color.X, Is.EqualTo(90).Within(.001));
+            Assert.That(At(32, 16.5).Color.X, Is.EqualTo(50).Within(.001));
+            Assert.That(At(32, 16.5).Weight, Is.EqualTo(1).Within(1e-6));
+            Assert.That(At(32, 0).Color.X, Is.EqualTo(100).Within(.001)); // four-way mean
+            Assert.That(At(12.5, .5).Weight, Is.LessThan(.02)); // missing neighbor pixel
+            Assert.That(At(12.5, -.5).Weight, Is.LessThan(1e-6));
+            Assert.That(At(.5, .5).Weight, Is.EqualTo(.011230469).Within(1e-6)); // exposed corner
+            Assert.That(At(16.5, 31.5).Weight, Is.EqualTo(.011230469).Within(1e-6));
+        } finally {
+            LunarAtlasAssets.FolderPath = previous;
+            folder.Delete(recursive: true);
+        }
+
+        void Write(string key, double x, double y, byte value) {
+            const int size = 32;
+            using var archive = ZipFile.Open(Path.Combine(folder.FullName, $"archive-nac-max-north-{key}.tiles"), ZipArchiveMode.Create);
+            using (var stream = archive.CreateEntry("manifest.json").Open())
+                JsonSerializer.Serialize(stream, new LunarArchiveRaster.Header("unphased-archive-raster-v1", "nac-max-north",
+                    key, size, size, 512, "photo", new("polar", x, y, 1, -1, 1, 0, 1737400, 1), null),
+                    new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+            var pixels = Enumerable.Repeat(0xff000000u | (uint)value * 0x010101u, size * size).ToArray();
+            if (key == "south") pixels[12] = 0;
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgra32, null, pixels, size * 4)));
+            using var image = archive.CreateEntry("0-0.png").Open();
+            using var encoded = new MemoryStream();
+            encoder.Save(encoded);
+            encoded.Position = 0;
+            encoded.CopyTo(image);
+        }
+    }
+
     private static void WriteRegionalPhoto(string folder, int imageSize = 64) {
         const int size = 64;
         using var archive = ZipFile.Open(Path.Combine(folder, "archive-nac-max-north-fixture.tiles"), ZipArchiveMode.Create);
