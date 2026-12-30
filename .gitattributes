@@ -1,2 +1,19 @@
-*.sh text eol=lf
-*.command text eol=lf
+# Keep ordinary text consistent across Windows and Unix checkouts.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Never translate binary resources, including small files without NUL bytes.
+*.bin binary !eol
+*.glb binary !eol
+*.gz binary !eol
+*.ico binary !eol
+*.jpg binary !eol
+*.jpeg binary !eol
+*.png binary !eol
+*.rgba binary !eol
+*.zip binary !eol
+*.zlib binary !eol
+
+# Historical published bytes include a CRLF manifest.
+/catalogue/manifest.1.11.0.0.json -text !eol
