@@ -1,15 +1,51 @@
 # Releasing Unphased Nights
 
-Use this procedure for every N.I.N.A. plugin release. **Qualify one commit on
+For a new N.I.N.A. plugin build, follow this procedure. **Qualify one commit on
 main, test its exact installer, then tag that same commit.** GitHub Actions
 rebuilds the tag and compares the two runs before a reviewer can approve
 publication. The N.I.N.A. catalogue submission is a separate manual step.
 
-Use the [workflow summary](#automated-release-checks) to review automation.
-For a release, work through [local verification](#build-and-verify),
-[hosted approval](#publish-on-github) and [catalogue submission](#submit-to-the-nina-catalogue).
+## Release checklist
+
+Keep one record per decision. For each row record the result, evidence link,
+reviewer and date. Mark reused evidence with its original version and reason.
+A failed, missing or pending prerequisite blocks the next dependent step.
+Track catalogue acceptance separately from GitHub publication.
+
+| Step | New build | [Catalogue-only promotion](#promote-an-accepted-beta) |
+| --- | --- | --- |
+| 1. Scope | [Choose Stable or document a Beta exception](#choose-the-release). Check version, notes, host claims, source and Core pin. | Confirm merged Beta, original tag, reviewed hashes and unchanged claims. |
+| 2. Build | Check all [six stages](#automated-release-checks), dependencies, licences and notices. | Link original passing run. |
+| 3. Package | [Review](#review-the-package) public sources, symbols, manifest, ZIP and download proof. | Recheck published bytes and accepted manifest. |
+| 4. Regression | Apply the highest [qualification level](#qualification-levels) and resolve open findings. | Validate the single channel deletion. |
+| 5. Hosts | [Test this ZIP](#verify-the-candidate-in-nina) on every claimed host. | Retain only the exact ZIP's tested claims. |
+| 6. Risk | Record visual, performance, memory and security evidence or justified reuse. | Review intervening issues and security advisories. |
+| 7. Decision | Obtain owner approval for the exact candidate and exceptions. | Obtain separate approval for Stable distribution. |
+| 8. Publication | [Tag, compare and approve](#tag-and-approve), then [verify](#verification-and-recovery). | Keep existing tag, assets and GitHub prerelease status. |
+| 9. Catalogue | Check anonymous downloads and [submit](#submit-to-the-nina-catalogue). | Check anonymous downloads and submit a separate promotion PR. |
+| 10. Acceptance | Record merge, listing, download and upgrade results. | Verify Stable visibility, clean install and upgrade from an older version. |
+
+Use the sections below as instructions for these rows. Link existing results
+directly. Reopen only checks affected by changes or unresolved findings.
 
 ## Choose the release
+
+**Stable is the default for new builds**, including new features. Choose the
+channel in step 1 and confirm it with the owner in step 7. A Stable build goes
+directly to the normal catalogue review without a preliminary Beta.
+
+- Levels 1 and 2 normally go directly to Stable.
+- At level 3, review hardware, compatibility and migration risks before
+  choosing Stable. Use Beta when opt-in feedback would resolve a specific risk.
+- At level 4, recommend Beta for broad changes such as a new renderer. The
+  owner can approve direct Stable distribution after full qualification.
+
+For a Beta exception, record owner approval, what users should exercise and
+the conditions for promotion. Set `RELEASE_CHANNEL` to `Beta` in the reviewed
+candidate commit. Revert that setting to `Release` when preparing the next
+new build unless a fresh exception is approved. Never edit a published tag.
+Neither channel waives qualification or publication controls. Marking a release
+as GitHub's latest remains a separate decision.
 
 | Decision | Beta | Stable |
 | --- | --- | --- |
@@ -19,8 +55,9 @@ For a release, work through [local verification](#build-and-verify),
 | `MARK_LATEST` | `'false'` | `'false'` unless an advancing stable release is approved as latest |
 
 Both channels use the Release build configuration. The plugin channel is
-independent of the installed N.I.N.A. channel. A stable promotion needs its
-own higher version, candidate, host tests and tag.
+independent of the installed N.I.N.A. channel. A new Stable build needs its own higher
+version, candidate, host tests and tag. To distribute an accepted Beta unchanged,
+use the [catalogue-only path](#promote-an-accepted-beta).
 
 - Set a new four-part `Version` in [Plugin.props](../build/Plugin.props).
   Each component is an integer from 0 to 65534 without leading zeroes.
@@ -87,7 +124,9 @@ FOR EITHER RUN
        Exercise rejection cases, summary tests and offline publication tests.
     Report both NUnit suites even if a stage failed.
     Retain the three-file bundle and provenance once, plus symbols and a test report.
-    For a manual candidate, stop here. No release is created.
+    For a manual candidate, run the read-only candidate-proof command.
+    Download the just-uploaded artifact through the publisher's API path.
+    Stop on any mismatch or download error. No release is created.
 
 FOR A TAG
     Resolve the selected successful manual run for the same main SHA.
@@ -177,7 +216,7 @@ Start in an empty directory with a fresh shell and fresh sibling clones.
 Use the reviewed main commit. The commands read the version from the
 project and the channel from the checked-out workflow.
 A local run with a different channel only tests packaging. It leaves the
-workflow channel, version and release notes unchanged. For a stable release,
+workflow channel, version and release notes unchanged. For a new Stable build,
 commit the stable channel, a higher version and matching notes together.
 Do not reuse a build directory between runs or channels. Stop on any failure.
 
@@ -254,7 +293,7 @@ an unqualified architectural change.
 | 3 | Rendering, packaging, dependencies or runtime inputs | Cover affected hardware, fallback and recovery, scientific accuracy, performance, memory, isolation and cache compatibility. |
 | 4 | Architecture, broad changes or uncertain impact | Full installed-host, multi-machine, visual, scientific, recovery, upgrade, rollback and security review. |
 
-Every level retains the six build stages, package checks, provenance,
+Levels 1–4 apply to new builds only. Each retains the six build stages, package checks, provenance,
 licensing, publication controls and exact candidate-to-tag comparison.
 Verify install, startup, loaded files and basic function on the exact minimum
 and each claimed host version using the selected installer. Run a fresh install
@@ -331,6 +370,9 @@ both SHA-256 pins in the workflow using the LF bytes stored in Git.
    the reviewed full SHA as `revision`. Keep main at that SHA through
    publication. Confirm the repository, workflow path, event, ref, run ID,
    attempt, commit and successful result in [the run](../CONTRIBUTING.md#read-a-github-actions-run).
+   Confirm `python -B build/github_release.py candidate-proof` passed after
+   upload. This tests retrieval during the run. The later tag comparison
+   independently requires a completed successful candidate.
 2. Download `symbols-<run ID>-<attempt>` and `publication-<run ID>-<attempt>`.
    Verify the artifact IDs and transport digests against the run. The latter
    contains `publication.zip` and the provenance JSON. Compare the three file
@@ -429,6 +471,9 @@ Use `-StageOnly` for inspection without replacing the installed plugin.
 
 ## Submit to the N.I.N.A. catalogue
 
+These instructions cover a newly published version. For an accepted Beta
+with unchanged assets, use [promotion](#promote-an-accepted-beta).
+
 The build checks current host claims against `build/Nina.props`, including
 the locked SDK, listing, About, current notes, README and generated manifest.
 Historical reports stay attached to their original versions. Keep the three
@@ -474,3 +519,39 @@ submitted manifest byte for byte and does not attest that host tests ran.
    After merge, check that the correct channel and minimum host see the
    update, the download and checksum work, and existing installations
    upgrade successfully. Record the PR outcome and storefront result.
+
+## Promote an accepted Beta
+
+Use this route only after the Beta catalogue PR has merged. Check current
+[catalogue guidance](https://github.com/isbeorn/nina.plugin.manifests#readme)
+and outstanding review comments. Confirm the published tag still resolves to
+the approved source and verify the original release assets anonymously against
+the review record, including the notes. Stop on changed inputs, unresolved
+risks or missing evidence. A changed package follows the new-build checklist.
+
+After owner approval, propose one edit to the accepted version's existing
+`manifest.json`. Remove only the final `Channel` property and its preceding
+comma. Preserve every other byte, including line endings. Use the title
+`Promote Unphased Nights <version> to Stable`. Include the original minimum
+and qualification sentences, actual results, installer SHA-256 and links
+to the accepted PR, original release and supporting evidence.
+
+Export the promotion PR with `gh pr view --json title,body,files,baseRefOid,headRefOid`
+in the catalogue repository. Verify the base is the upstream catalogue and
+read the manifest blobs directly from the indicated base and head commits.
+Avoid checkout line-ending conversion. Supply the reviewed hashes independently
+of these snapshots. From the plugin root run
+
+```powershell
+python -B build/verify_promotion.py --directory $releaseAssets --version $version `
+  --manifest-sha256 $reviewedManifestHash --zip-sha256 $reviewedZipHash `
+  --notes-sha256 $reviewedNotesHash `
+  --accepted $manifestAtUpstreamBase --pr $prJson --proposed $manifestAtPrHead
+```
+
+The offline check cannot establish a merge, authenticate snapshots or grant
+approval. Run the catalogue validator on the proposed tree and repeat both
+checks if either revision changes. Keep the published Beta manifest and
+its archive intact. No new build, tag, GitHub release or native qualification
+run is needed for this edit. Existing Beta users already have this version.
+Check the Stable listing and distribution after merge as in step 10.

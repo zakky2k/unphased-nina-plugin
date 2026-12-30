@@ -11,7 +11,7 @@ from urllib.request import build_opener, HTTPRedirectHandler, Request
 from urllib.error import HTTPError
 from zipfile import ZipFile
 
-from publication import REPOSITORY, Run, digest, names, publish, require, review
+from publication import REPOSITORY, Run, check_run, digest, inspect_bundle, names, publish, require, review
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -82,6 +82,10 @@ class GitHub:
         return main["sha"], original, obj["sha"]
 
     def run(self, run_id, candidate):
+        ref = "refs/heads/main" if candidate else os.environ["GITHUB_REF"]
+        return self._read_run(run_id, ref, completed=candidate)
+
+    def _read_run(self, run_id, ref, *, completed):
         require(type(run_id) is int and run_id > 0, "run ID")
         path = f"actions/runs/{run_id}"
         row = self.get(path)
@@ -89,10 +93,9 @@ class GitHub:
         require(row["id"] == run_id and repo["id"] == int(os.environ["GITHUB_REPOSITORY_ID"])
                 and row["head_repository"]["id"] == repo["id"] and not repo["private"]
                 and row["head_sha"] == os.environ["GITHUB_SHA"], "source repository")
-        ref = "refs/heads/main" if candidate else os.environ["GITHUB_REF"]
         require(row["head_branch"] == ref.split("/", 2)[2], "run ref")
         passed = (row["status"] == "completed" and row["conclusion"] == "success"
-                  if candidate else row["status"] == "in_progress")
+                  if completed else row["status"] == "in_progress")
         listing = self.get(path + "/artifacts?per_page=100")
         artifacts = listing["artifacts"]
         require(len(artifacts) == listing["total_count"], "incomplete artifacts")
@@ -115,13 +118,41 @@ class GitHub:
         require(str(tagged.attempt) == os.environ["GITHUB_RUN_ATTEMPT"], "tag attempt")
         return candidate, tagged
 
-    def proof(self, run, tag):
+    def proof(self, run, tag, *, expected_record=None):
         data = self.http("GET", f"actions/artifacts/{run.artifact}/zip", raw=True)
         require(digest(data).lower() == run.artifact_digest, "transport digest")
         record = f"UnphasedNina.{tag[1:]}.provenance.json"
         with ZipFile(BytesIO(data)) as archive:
             require(sorted(archive.namelist()) == sorted(["publication.zip", record]), "inventory")
-            return json.loads(archive.read(record)), archive.read("publication.zip")
+            raw = archive.read(record)
+            if expected_record is not None:
+                require(raw == expected_record, "downloaded provenance")
+            return json.loads(raw), archive.read("publication.zip")
+
+    def candidate_proof(self, pin, directory):
+        """Read back this upload before showing its identifier. Never authorise publication."""
+        ref = "refs/heads/main"
+        require(os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
+                and os.environ["GITHUB_REPOSITORY"] == REPOSITORY
+                and os.environ["GITHUB_REF"] == ref, "candidate event")
+        # This job is still running. The tag job independently requires completed success.
+        run = self._read_run(int(os.environ["GITHUB_RUN_ID"]), ref, completed=False)
+        require(str(run.attempt) == os.environ["GITHUB_RUN_ATTEMPT"]
+                and str(run.artifact) == os.environ["ARTIFACT_ID"]
+                and run.artifact_digest == os.environ["ARTIFACT_DIGEST"].removeprefix("sha256:"),
+                "upload identity")
+        record, = directory.glob("*.provenance.json")
+        raw = record.read_bytes()
+        source = json.loads(raw)
+        check_run(run, source, "workflow_dispatch", ref)
+        tag = source["Tag"]
+        names(tag)
+        require(record.name == f"UnphasedNina.{tag[1:]}.provenance.json"
+                and source["Channel"] == os.environ["RELEASE_CHANNEL"]
+                and (source["CoreCommit"], source["CoreVersion"]) == pin, "candidate metadata")
+        _, data = self.proof(run, tag, expected_record=raw)
+        require(data == (directory / "publication.zip").read_bytes(), "downloaded bundle")
+        inspect_bundle(data, tag, source["AssetsSHA256"], source["Channel"], run.commit, pin[0])
 
     def prepare(self, pin, verify_dir=None):
         require(os.environ["GITHUB_EVENT_NAME"] == "push" and
@@ -200,11 +231,15 @@ class GitHub:
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=("verify", "publish"))
+    parser.add_argument("mode", choices=("candidate-proof", "verify", "publish"))
     args = parser.parse_args()
     api = GitHub()
     verify = args.mode == "verify"
     pin = (os.environ["CORE_COMMIT"], os.environ["CORE_VERSION"])
+    if args.mode == "candidate-proof":
+        api.candidate_proof(pin, Path("artifacts/publication"))
+        print("Verified the uploaded candidate, provenance and all three release assets.")
+        raise SystemExit(0)
     plan, payload = api.prepare(pin, Path("artifacts/release") if verify else None)
     if verify:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:

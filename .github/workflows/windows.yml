@@ -14,8 +14,9 @@ permissions:
   contents: read
 
 env:
+  # Stable by default. Record owner approval and the reason for a Beta exception.
   # Review both choices in the candidate commit. Its tag uses the same values.
-  RELEASE_CHANNEL: Beta
+  RELEASE_CHANNEL: Release
   MARK_LATEST: 'false'
 
 jobs:
@@ -197,6 +198,16 @@ jobs:
           path: unphased-nina-plugin/artifacts/publication/
           if-no-files-found: error
           compression-level: 0
+      - name: Verify the uploaded candidate through the publisher download path
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: unphased-nina-plugin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE_COMMIT: ${{ steps.pin.outputs.commit }}
+          CORE_VERSION: ${{ steps.pin.outputs.version }}
+          ARTIFACT_ID: ${{ steps.evidence.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.evidence.outputs.artifact-digest }}
+        run: python -B build/github_release.py candidate-proof
       - name: Show the candidate identifier for review
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
@@ -265,6 +276,6 @@ jobs:
           done
           sha256sum --check <<'HASHES'
           3028e44608ca0a91dd9313357832550ea5abab0f317bdf34550c2bbac4a404b4  publication.py
-          a7b7a075762e9cd6a703154524b7ddb8aa3bb2ecf439112f3a931de35552e6ec  github_release.py
+          0d739b51f7aec7f8697e8c8a7adc0736045e4062e3258d38002424ebc6743aa8  github_release.py
           HASHES
           python3 -B github_release.py publish

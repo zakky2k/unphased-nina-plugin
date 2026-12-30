@@ -218,6 +218,81 @@ class PublicationTests(unittest.TestCase):
                                    for name in policy.names(plan.tag)),
                                  ("PATCH", "releases/43")])
 
+    def test_candidate_proof(self):
+        for channel in ("Beta", "Release"):
+            self.fixture(channel)
+            run = self.candidate
+            record = "UnphasedNina.1.2.3.4.provenance.json"
+            raw_record = json.dumps(self.source).encode()
+            stream = BytesIO()
+            with ZipFile(stream, "w") as archive:
+                archive.writestr("publication.zip", self.data)
+                archive.writestr(record, raw_record)
+            payload = stream.getvalue()
+            digest = policy.digest(payload).lower()
+            env = dict(GITHUB_REPOSITORY=policy.REPOSITORY, GITHUB_REPOSITORY_ID="12",
+                       GITHUB_EVENT_NAME=run.event, GITHUB_REF=run.ref, GITHUB_SHA=run.commit,
+                       GITHUB_RUN_ID="1", GITHUB_RUN_ATTEMPT="1", RELEASE_CHANNEL=channel,
+                       ARTIFACT_ID="11", ARTIFACT_DIGEST=digest)
+            row = dict(id=1, repository=dict(id=12, full_name=run.repository, private=False),
+                       head_repository=dict(id=12), head_sha=run.commit, event=run.event,
+                       head_branch="main", path=run.workflow, run_attempt=1, status="in_progress")
+            artifact = dict(id=11, name="publication-1-1", expired=False,
+                            workflow_run=dict(id=1), digest="sha256:" + digest)
+            download = Mock(return_value=payload)
+
+            def http(method, path, body=None, raw=False):
+                self.assertEqual(method, "GET")
+                self.assertIsNone(body)
+                if path == "actions/runs/1":
+                    return row
+                if path == "actions/runs/1/artifacts?per_page=100":
+                    return dict(total_count=1, artifacts=[artifact])
+                self.assertEqual(path, "actions/artifacts/11/zip")
+                self.assertTrue(raw)
+                return download()
+
+            api = github.GitHub(http)
+            with tempfile.TemporaryDirectory() as tmp, patch.dict(github.os.environ, env, clear=True):
+                directory = Path(tmp)
+                (directory / record).write_bytes(raw_record)
+                (directory / "publication.zip").write_bytes(self.data)
+                api.candidate_proof(self.pin, directory)
+                download.assert_called_once_with()
+                self.assertIsNone(api.plan)
+                # Reading back an upload cannot satisfy the tag's completed-run gate.
+                self.assertFalse(api.run(1, True).passed)
+                with patch.dict(github.os.environ, ARTIFACT_DIGEST=artifact["digest"]):
+                    api.candidate_proof(self.pin, directory)
+                for target, change in (
+                    (github.os.environ, dict(GITHUB_EVENT_NAME="push")),
+                    (github.os.environ, dict(GITHUB_RUN_ATTEMPT="2")),
+                    (github.os.environ, dict(ARTIFACT_ID="12")),
+                    (github.os.environ, dict(ARTIFACT_DIGEST="0"*64)),
+                    (artifact, dict(expired=True)), (artifact, dict(workflow_run=dict(id=2))),
+                    (row, dict(head_sha="c"*40)), (row, dict(path="other.yml")),
+                    (row, dict(status="completed")), (row, dict(head_branch="other")),
+                ):
+                    with self.subTest(change=change), patch.dict(target, change), self.assertRaises(ValueError):
+                        api.candidate_proof(self.pin, directory)
+                with self.assertRaisesRegex(ValueError, "candidate metadata"):
+                    api.candidate_proof((self.pin[0], "other"), directory)
+                download.side_effect = github.HTTPError("https://api.github.com/", 415, "media type", {}, None)
+                with self.assertRaises(github.HTTPError):
+                    api.candidate_proof(self.pin, directory)
+                download.side_effect = None
+                download.return_value = payload + b"changed"
+                with self.assertRaisesRegex(ValueError, "transport digest"):
+                    api.candidate_proof(self.pin, directory)
+                download.return_value = payload
+                (directory / record).write_bytes(raw_record + b" ")
+                with self.assertRaisesRegex(ValueError, "downloaded provenance"):
+                    api.candidate_proof(self.pin, directory)
+                (directory / record).write_bytes(raw_record)
+                (directory / "publication.zip").write_bytes(self.data + b"changed")
+                with self.assertRaisesRegex(ValueError, "downloaded bundle"):
+                    api.candidate_proof(self.pin, directory)
+
     def test_credential_boundary(self):
         opener = Mock()
         redirect = github.HTTPError("https://api.github.com/", 302, "redirect",
@@ -255,6 +330,14 @@ class PublicationTests(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[1] / policy.WORKFLOW).read_text(encoding="utf-8")
         build, publisher = workflow.split("\n  publish:\n")
         self.assertNotIn("contents: write", build)
+        proof = build.index("python -B build/github_release.py candidate-proof")
+        self.assertLess(build.index("id: evidence"), proof)
+        self.assertLess(proof, build.index("Show the candidate identifier for review"))
+        step = build[:proof].rsplit("      - name:", 1)[1]
+        for field in ("if: github.event_name == 'workflow_dispatch'", "GH_TOKEN: ${{ github.token }}",
+                      "steps.evidence.outputs.artifact-id", "steps.evidence.outputs.artifact-digest"):
+            self.assertIn(field, step)
+        self.assertNotIn("continue-on-error", step)
         self.assertEqual(workflow.count("contents: write"), 1)
         self.assertIn("environment: release", publisher)
         self.assertNotIn("uses:", publisher)
