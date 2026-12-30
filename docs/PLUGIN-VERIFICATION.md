@@ -5,6 +5,8 @@ plugin commit, Core commit, consumption mode and host version with results.
 Run the Core suite separately in its own checkout. Historical download
 links describe the releases named there.
 
+For each [affected scenario](../CONTRIBUTING.md#feature-scope), distinguish source tests, packaged files and installed-host observations. Identify the candidate, Core inputs, N.I.N.A. build and backend used. Record expected and observed behaviour, including any fallback. Leave unexercised paths open.
+
 ## Package
 
 Requires N.I.N.A. 3.2.0.9001 or later on Windows x64.
@@ -97,6 +99,8 @@ other plugins or by N.I.N.A.
    that no network requests were attempted.
 
 ## Atlas camera and overlays
+
+Run the lunar camera check below at normal and narrow dock widths. Check control access separately from the camera result.
 
 Pan and zoom a lunar feature, switch between Earth and Globe Photo, then rotate.
 Check that a visible centre feature stays centred, shadows refine on release and Fit

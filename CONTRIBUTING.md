@@ -3,6 +3,14 @@
 See [Build from source](README.md#build-from-source) for the build requirements
 and the standard test commands. Run the commands below from the repository root.
 
+## Feature scope
+
+Describe the starting state, user action, expected result and an edge case. Prototype dock layout and input handling in WPF. If the result depends on a shared calculation, renderer or data format, identify the Core contract and its independent regression case. Keep host integration in the plugin and propose reusable changes in Core.
+
+Record the Core revision, local changes and package version where applicable. Check compatibility before updating the dependency. For changes to stored data, verify existing imports and safe rejection of unsupported versions before enabling new writes. Run the relevant [verification scenarios](docs/PLUGIN-VERIFICATION.md) and report results, skips and remaining host checks in the change request.
+
+Keep only the fixtures and replay steps needed to reproduce the case in the repository. Scope diagnostic captures to the affected path and keep private host data out of submissions.
+
 ## Read a GitHub Actions run
 
 Open **Actions → Windows checks**, select the run for your commit and click a

@@ -7,6 +7,8 @@ where the authoritative documentation lives. The implementation contracts for
 `src/` are in [src/AGENTS.md](src/AGENTS.md); the plugin architecture is
 described in [docs/PLUGIN-ARCHITECTURE.md](docs/PLUGIN-ARCHITECTURE.md).
 
+Use [feature scope](CONTRIBUTING.md#feature-scope) to plan changes and review the evidence for each affected host path.
+
 ## Engineering principles
 
 Maintainer-defined policy for every change in this repository:

@@ -11,6 +11,9 @@ Keep one record per decision. For each row record the result, evidence link,
 reviewer and date. Mark reused evidence with its original version and reason.
 A failed, missing or pending prerequisite blocks the next dependent step.
 Track catalogue acceptance separately from GitHub publication.
+Keep one durable copy of each required evidence item before hosted reports expire.
+Link it from the checklist. Preserve independent download checks, original digests
+and the reports connecting the candidate, tag and published files.
 
 | Step | New build | [Catalogue-only promotion](#promote-an-accepted-beta) |
 | --- | --- | --- |
@@ -29,6 +32,8 @@ Use the sections below as instructions for these rows. Link existing results
 directly. Reopen only checks affected by changes or unresolved findings.
 
 ## Choose the release
+
+Review the [feature scope](../CONTRIBUTING.md#feature-scope) against the exact candidate and its [verification evidence](PLUGIN-VERIFICATION.md). Limit claims to qualified versions and paths. Resolve incompatible dependencies before release. For compatible work scheduled separately, record the limitation, owner and review trigger. Keep every required release check.
 
 **Stable is the default for new builds**, including new features. Choose the
 channel in step 1 and confirm it with the owner in step 7. A Stable build goes
