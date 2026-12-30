@@ -5,6 +5,26 @@ main, test its exact installer, then tag that same commit.** GitHub Actions
 rebuilds the tag and compares the two runs before a reviewer can approve
 publication. The N.I.N.A. catalogue submission is a separate manual step.
 
+## Version policy
+
+Public submission freezes the four-part plugin version, source revision,
+Core pin, tag, installer and evidence. Keep them intact while review is
+pending. Start subsequent development on a separate branch. Before
+qualifying any changed build, including a Core pin change, set a higher
+version in [Plugin.props](../build/Plugin.props). Keep the plugin ID.
+Assembly and file versions follow this value. A snapshot suffix cannot
+distinguish two builds to the host.
+
+Use the fourth component for a correction or dependency update, the third
+for a feature batch and the second for a major feature. Reset components
+to the right of the one increased. Number development snapshots and
+release candidates separately within the upcoming version. Never reuse
+a build identity. Retain the original bytes and qualification record.
+
+Only the existing catalogue-only promotion of an accepted, unchanged Beta
+may keep its submitted version. Reuse its original tag and installer.
+A changed package needs a new version and its own qualification.
+
 ## Trace a development snapshot
 
 Use paired Git checkouts with the canonical HTTPS origins. Choose a new

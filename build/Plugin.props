@@ -2,41 +2,8 @@
   <!-- This is the single editable source of plugin identity and manifest metadata. -->
   <PropertyGroup>
     <PluginId>09572065-E196-4DBA-B954-48F84B351DD1</PluginId>
-    <!-- Early beta: the panel works and the chart is through several review
-         rounds, but the plugin is not feature complete, so the version stays 0.x.
-         0.10.2.1 was the first published GitHub Beta and introduced the renamed title;
-         0.11.6.0 is the Beta with the reworked print pipeline, 0.11.6.1 the label
-         that was missing beside its contrast switch, 0.11.7.0 the two smaller
-         Atlas label sizes, 0.11.7.1 the label allowance split per side of the
-         terminator plus portrait paper in the print options, 0.11.7.2 the Fit
-         full disk button in the print popup with the flat Atlas printing as
-         drawn, and 0.11.7.3 that button moved into the row under the preview, and
-          0.11.8.0 the packaging batch: the bundled photo texture is the 4K NASA derivative and the
-          photorealistic sprites ship as a JPEG plus an alpha plane, which took 7 MB out of the
-          download and 75 MB out of the decoded photo buffer, and 0.11.8.1 the Base photo menu
-          admitting that the bundled map is 4,096 × 2,048 rather than the 8,192 × 4,096 it still claimed, and 0.11.8.2 the download popup
-           carrying its source link and local folder as selectable text with a copy button beside each,
-           and 0.11.8.3 taking a map back from the cache folder when the observer fetched it themselves,
-           and 0.11.8.4 trimming the map tooltips to one line with the detail left to the confirm popup,
-           and 0.11.8.5 telling the manual route that the cache folder may need creating and what becomes
-           of the file afterwards, and 0.11.8.6 the hand-back row promising what the click does instead of
-           a state that has not happened yet, and 0.11.8.7 asking a hand-fetched map only for the cache it
-           produces, measured rather than guessed, and 0.11.8.8 measuring the 16K cache as well, and
-            0.11.8.9 describing the colour maps by what actually differs - one LROC mosaic at 399 m per
-            pixel, crisper in the 2019 rendering and deeper in colour in the 2025 one, with an albedo fill
-            rather than surface data past 70 degrees latitude in both, and 0.11.9.0 adding polar terrain: the LOLA
-             polar-stereographic grids for 75 to 90 degrees at both poles, 120 m or 60 m per pixel, blended
-             into the terrain the Atlas shades so the poles stop being soft, and 0.11.10.0 giving the
-             full-resolution shadow march a near field: the first five kilometres of each ray walk at the spacing
-             of the terrain that ray is actually reading, so rims the old stride stepped over now cast their shadow,
-             and 0.11.10.1 holding that fine stride to half a mask pixel, which measured as a third of the cost back
-             for almost all of the shadow detail.
-         Bump policy (the owner's, so it happens without being asked): once a
-         decent batch of features is confirmed and approved in the app, bump the
-         third digit and zero the last one - 0.9.2.0 becomes 0.9.3.0. When a whole
-         major feature lands, bump the 0.x part and zero the rest - 0.9.x.y
-         becomes 0.10.0.0. -->
-    <Version Condition="'$(Version)' == ''">1.11.3.1</Version>
+    <!-- Follow the version policy in docs/RELEASING.md before changing the four-part version. -->
+    <Version Condition="'$(Version)' == ''">1.11.3.2</Version>
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
     <!-- The plugin's display name, and the only place it is written. N.I.N.A. reads it as the
