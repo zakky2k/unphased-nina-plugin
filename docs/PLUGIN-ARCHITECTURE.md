@@ -186,6 +186,13 @@ isolation propagated to nested projects, including WPF temporary projects.
 Licence attribution for the renderer closure ships in the package
 (`renderer/NOTICES.txt`, `THIRD-PARTY-NOTICES.txt`).
 
+The plugin and Core own their Git identities independently. An exported
+source tree has no verified revision. The SDK must not infer one from an
+enclosing repository. Release checks bind staged plugin, Core and Orrery
+assemblies to their respective commits and verify portable symbols.
+The [development snapshot record](RELEASING.md#trace-a-development-snapshot)
+stays outside the installer.
+
 ## Data and resources
 
 - **Embedded resources.** Core embeds planetary data, atlas body definitions,

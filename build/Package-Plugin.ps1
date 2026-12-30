@@ -36,7 +36,12 @@ if ([string]::IsNullOrWhiteSpace($InstallerUrl)) {
 $uri = [uri]$InstallerUrl
 if (!$uri.IsAbsoluteUri -or $uri.Scheme -ne 'https') { throw 'InstallerUrl must be an absolute HTTPS URL.' }
 . "$PSScriptRoot/Release-Settings.ps1"
-if ($SourceCommit) { $sources = Get-ReleaseSources $SourceCommit }
+if ($SourceCommit) {
+    $sources = Get-ReleaseSources $SourceCommit
+    Assert-Checkout (Split-Path $PSScriptRoot) 'unphased-nina-plugin' $SourceCommit
+    Assert-Checkout $CoreSourceRoot 'unphased-core' $sources.CoreCommit
+    Assert-StagedRevisions $Stage $SourceCommit $sources.CoreCommit
+}
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $OutputDirectory = (Resolve-Path -LiteralPath $OutputDirectory).Path
 $workDirectory = Join-Path $OutputDirectory ([guid]::NewGuid().ToString('N'))

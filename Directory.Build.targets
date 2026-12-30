@@ -1,4 +1,16 @@
 <Project>
+  <!-- An export may sit inside an unrelated checkout. A linked worktree
+       has a .git file, which Exists accepts just like a .git directory. -->
+  <PropertyGroup Condition="!Exists('$(MSBuildThisFileDirectory).git')">
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
+    <SourceRevisionId />
+  </PropertyGroup>
+  <Target Name="RejectUnverifiedArchiveRevision" BeforeTargets="PrepareForBuild"
+          Condition="!Exists('$(MSBuildThisFileDirectory).git')">
+    <Error Condition="'$(EnableSourceControlManagerQueries)' != 'false' or '$(EnableSourceLink)' != 'false' or '$(SourceRevisionId)' != ''"
+           Text="Source exports cannot claim a Git revision. Build from the matching checkout for SourceLink." />
+  </Target>
   <!-- Use the SDK's shared compiler and SourceLink mapping in Release.
        Supply the same root when Git metadata is unavailable. -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">

@@ -22,15 +22,6 @@ $expectedTag = "v$version"
 . "$plugin/build/Release-Settings.ps1"
 Get-ReleaseSettings -Tag $expectedTag -Channel $Channel | Out-Null
 if ($Channel -cnotin 'Beta','Release') { throw 'Use the canonical channel spelling.' }
-function Assert-Checkout([string]$Path, [string]$Name, [string]$Commit) {
-    if ($Commit -cnotmatch '^[0-9a-f]{40}$' -or (git -C $Path rev-parse HEAD) -cne $Commit) {
-        throw "Unexpected revision for $Name."
-    }
-    if ((git -C $Path remote get-url origin) -cnotin "https://github.com/zakky2k/$Name.git","https://github.com/zakky2k/$Name") {
-        throw "Unexpected source origin for $Name."
-    }
-    if (git -C $Path status --porcelain --untracked-files=all) { throw "Dirty checkout for $Name." }
-}
 function Assert-Inputs {
     Assert-Checkout $plugin 'unphased-nina-plugin' $Revision
     Assert-Checkout $core 'unphased-core' $pin.UnphasedCoreCommit

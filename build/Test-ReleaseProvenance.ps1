@@ -14,12 +14,13 @@ Set-StrictMode -Version Latest
 $plugin = (Resolve-Path -LiteralPath $Checkout).Path
 $core = (Resolve-Path -LiteralPath "$plugin/../unphased-core").Path
 $pin = ([xml](Get-Content "$plugin/UnphasedCore.pin" -Raw)).Project.PropertyGroup
-if ((git -C $plugin rev-parse HEAD) -cne $Revision -or (git -C $core rev-parse HEAD) -cne $pin.UnphasedCoreCommit) {
-    throw 'Source revisions do not match the release.'
-}
+. "$PSScriptRoot/Release-Settings.ps1"
+Assert-Checkout $plugin 'unphased-nina-plugin' $Revision
+Assert-Checkout $core 'unphased-core' $pin.UnphasedCoreCommit
 & "$plugin/build/Verify-ReleaseArtifacts.ps1" -CacheProfile $CacheProfile -Directory $Directory -Tag $Tag -SourceCommit $Revision -Channel $Channel
 $base = "UnphasedNina.$($Tag.Substring(1))"
 $stage = "$plugin/artifacts/stage/Release"
+Assert-StagedRevisions $stage $Revision $pin.UnphasedCoreCommit
 $renderer = "$plugin/artifacts/native-orrery/renderer"
 . "$PSScriptRoot/Release-Cache.ps1"
 
@@ -67,7 +68,6 @@ foreach ($component in 'atlas_gpu.dll','SkiaSharp','SkiaSharp.NativeAssets.NanoS
     if (!$notices.Contains($component)) { throw "Missing renderer notice for $component." }
 }
 
-. "$PSScriptRoot/Release-Settings.ps1"
 . "$PSScriptRoot/Release-Symbols.ps1"
 
 # Read the exact symbol package from the pinned feed. Build intermediates are mutable.
