@@ -229,8 +229,8 @@ with fixed timestamps. The verifier checks each length and SHA-256, rejects
 unexpected paths, and records the cache identity in the provenance file.
 See [third-party notices](../THIRD-PARTY-NOTICES.txt) for credit and usage.
 
-The workflow uses the installed SDK only when the exact global.json version,
-.NET 8 SDK and desktop runtime are present. Otherwise the pinned installer runs.
+The workflow installs the exact release SDK in an isolated directory and
+checks the selected version, .NET 8 SDK and Windows Desktop runtime.
 A Windows cache keyed by Core revision and the validation script stores only
 the two compiler input wheels, Vulkan headers and customised runtime. Missing,
 unexpected or corrupt inputs take the clean build path. On a hit, both the
