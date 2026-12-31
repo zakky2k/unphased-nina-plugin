@@ -1,6 +1,8 @@
 {
   "sdk": {
     "version": "10.0.404",
-    "rollForward": "disable"
-  }
+    "rollForward": "latestPatch",
+    "allowPrerelease": false
+  },
+  "releaseSdkVersion": "10.0.404"
 }

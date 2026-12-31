@@ -237,7 +237,7 @@ edge from **1′ to 5°**. Elongated targets can trigger early.
 
 ## Build from source
 
-Use Windows, the .NET 10 SDK specified in [`global.json`](global.json) and the .NET 8
+Use Windows, a stable .NET SDK from 10.0.404 through 10.0.499 for development (isolated 10.0.404 for release) as specified in [`global.json`](global.json) and the .NET 8
 Windows Desktop Runtime. Install PowerShell 7 for map generation and the
 Vulkan terrain bridge. Use Python 3 with pip to obtain the pinned Zig and
 wgpu wheels. Core builds the Vulkan-only runtime from pinned sources using

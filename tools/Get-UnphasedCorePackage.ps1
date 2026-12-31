@@ -25,6 +25,12 @@ param(
   [switch]$Regenerate
 )
 $ErrorActionPreference = 'Stop'
+$releasePin = (Get-Content "$PSScriptRoot/../global.json" -Raw | ConvertFrom-Json).releaseSdkVersion
+$selectedSdk = dotnet --version
+if ($LASTEXITCODE -or !$releasePin -or $selectedSdk -ne $releasePin) {
+    throw "Expected release SDK $releasePin, selected $selectedSdk. Use an isolated SDK installation."
+}
+Write-Verbose "Release SDK $selectedSdk" -Verbose
 $repo = Split-Path $PSScriptRoot -Parent
 if (-not $CoreSourceRoot) { $CoreSourceRoot = Join-Path $repo '../unphased-core' }
 if (-not $FeedDir) { $FeedDir = Join-Path $repo '.unphased-feed' }
@@ -162,7 +168,7 @@ try {
     }
   }
   Set-Content $provOut $provJson -Encoding utf8
-  dotnet pack $coreCsproj -c Release "-p:UnphasedCorePackageVersion=$version" -o $FeedDir
+  dotnet pack $coreCsproj -c Release -p:UnphasedRelease=true "-p:UnphasedCorePackageVersion=$version" -o $FeedDir
   if ($LASTEXITCODE -ne 0) { throw "dotnet pack failed for Unphased.Core $version" }
   # Make the generated packages byte-reproducible (fixed zip-entry timestamps) so the lock-file
   # contentHash is stable across regenerations of the same source (package reproducibility).

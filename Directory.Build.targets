@@ -38,4 +38,19 @@
       </SourceRoot>
     </ItemGroup>
   </Target>
+  <!-- Also runs for project references built from a different working directory. -->
+  <Target Name="RequirePackagingSdk" BeforeTargets="Pack;GenerateNuspec"
+          DependsOnTargets="VerifyReleaseSdk" />
+  <Target Name="RequireBuildSdk" BeforeTargets="Restore;_GenerateRestoreGraphProjectEntry;PrepareForBuild;VSTest;PackagePlugin"
+          DependsOnTargets="VerifyReleaseSdk"
+          Condition="'$(CI)' == 'true' or '$(ContinuousIntegrationBuild)' == 'true' or '$(UnphasedCoreMode)' == 'Release' or '$(UnphasedRelease)' == 'true' or '$(IsPacking)' == 'true'" />
+  <Target Name="VerifyReleaseSdk">
+    <PropertyGroup>
+      <_SdkPolicy>$(MSBuildThisFileDirectory)global.json</_SdkPolicy>
+      <_ReleaseSdk>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_SdkPolicy)')), '&quot;releaseSdkVersion&quot;\s*:\s*&quot;([0-9.]+)&quot;').Groups[1].Value)</_ReleaseSdk>
+    </PropertyGroup>
+    <Error Condition="'$(_ReleaseSdk)' == '' or '$(NETCoreSdkVersion)' != '$(_ReleaseSdk)'"
+           Text="Release and CI require SDK $(_ReleaseSdk). Selected $(NETCoreSdkVersion) at $(MSBuildSDKsPath). Use an isolated SDK installation." />
+    <Message Importance="High" Text="Verified SDK $(NETCoreSdkVersion) at $(MSBuildSDKsPath) for $(MSBuildProjectName)" />
+  </Target>
 </Project>

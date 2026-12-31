@@ -8,6 +8,12 @@ param(
     [ValidateSet('Release','Beta')][string]$Channel = 'Release'
 )
 $ErrorActionPreference = 'Stop'
+$releasePin = (Get-Content "$PSScriptRoot/../global.json" -Raw | ConvertFrom-Json).releaseSdkVersion
+$selectedSdk = dotnet --version
+if ($LASTEXITCODE -or !$releasePin -or $selectedSdk -ne $releasePin) {
+    throw "Expected release SDK $releasePin, selected $selectedSdk. Use an isolated SDK installation."
+}
+Write-Verbose "Release SDK $selectedSdk" -Verbose
 Set-StrictMode -Version Latest
 . "$PSScriptRoot/Release-Settings.ps1"
 if (!$Repository) { $Repository = $UnphasedPublicReleaseRepository }
@@ -99,7 +105,7 @@ try {
 $env:UnphasedCoreMode = 'Release'
 # Standalone builds run all phases. Split builds require matching prior results.
 $state = "$root/artifacts/release-build.stage"
-$identity = "$sourceCommit/$coreRevision/$Tag/$Channel/$CacheProfile"
+$identity = "$sourceCommit/$coreRevision/$Tag/$Channel/$CacheProfile/sdk-$selectedSdk"
 if ($Stage -in 'All','Build') {
     New-Item -ItemType Directory -Force "$root/artifacts" | Out-Null
     Set-Content $state 'incomplete'

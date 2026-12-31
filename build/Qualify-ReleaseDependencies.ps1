@@ -40,6 +40,12 @@ param(
     [switch]$SyncLockFile
 )
 $ErrorActionPreference = 'Stop'
+$releasePin = (Get-Content "$PSScriptRoot/../global.json" -Raw | ConvertFrom-Json).releaseSdkVersion
+$selectedSdk = dotnet --version
+if ($LASTEXITCODE -or !$releasePin -or $selectedSdk -ne $releasePin) {
+    throw "Expected release SDK $releasePin, selected $selectedSdk. Use an isolated SDK installation."
+}
+Write-Verbose "Release SDK $selectedSdk" -Verbose
 if (-not $RepositoryRoot) { $RepositoryRoot = Split-Path $PSScriptRoot -Parent }
 if (-not $CachePath) { $CachePath = Join-Path $RepositoryRoot 'artifacts\release-qualification-cache' }
 $project = Join-Path $RepositoryRoot 'src\UnphasedNina\UnphasedNina.csproj'

@@ -342,7 +342,11 @@ and test with public inputs alone. Packaging requires Git history.
 
 ## Deterministic inputs
 
-Use .NET SDK 10.0.404 in both repositories. The shared Atlas SourceLink path
+Development uses the highest installed stable 10.0.4xx SDK from 10.0.404. Verify `dotnet --version` from the checkout and project directory. Previews and other feature bands do not qualify. Keep the .NET 8 runtime prerequisites.
+
+CI and release builds require exactly **10.0.404** from `releaseSdkVersion` in the root `global.json`. Extract the verified Microsoft SDK archive into a separate empty directory. Include any required .NET 8 runtimes in that installation. In a fresh shell set `DOTNET_ROOT` to that directory, prepend it to `PATH` and check `dotnet --version` and `dotnet --info` before restore. Use the same shell through packaging and close it afterwards. A shared installation with a later patch can select the wrong SDK. For direct release commands pass `-p:UnphasedRelease=true` through restore, build, test, pack and publish. Keep the SDK verification log with the output hashes.
+
+The shared Atlas SourceLink path
 is `/_core/` at the pinned revision. Use LF checkouts for reproducible source checksums. One local pass is sufficient for routine changes. Repeat clean builds when
 investigating reproducibility or changing toolchains, archive formats or
 native build inputs. The hosted tag rebuild still has to match all three

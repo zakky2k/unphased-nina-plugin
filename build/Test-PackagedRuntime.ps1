@@ -6,6 +6,12 @@ param(
     [Parameter(Mandatory)][ValidateSet('Medium','Base')][string]$CacheProfile
 )
 $ErrorActionPreference = 'Stop'
+$releasePin = (Get-Content "$PSScriptRoot/../global.json" -Raw | ConvertFrom-Json).releaseSdkVersion
+$selectedSdk = dotnet --version
+if ($LASTEXITCODE -or !$releasePin -or $selectedSdk -ne $releasePin) {
+    throw "Expected release SDK $releasePin, selected $selectedSdk. Use an isolated SDK installation."
+}
+Write-Verbose "Release SDK $selectedSdk" -Verbose
 $PSNativeCommandUseErrorActionPreference = $true
 Set-StrictMode -Version Latest
 $plugin = Split-Path $PSScriptRoot
