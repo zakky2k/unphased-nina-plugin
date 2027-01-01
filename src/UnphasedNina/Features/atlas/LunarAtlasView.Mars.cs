@@ -22,6 +22,8 @@ public partial class LunarAtlasView {
         }
     }
     private MarsRenderer marsRenderer;
+    // Per-view developer selection. Never persisted in the observer's profile.
+    internal MarsRenderer.ShadowPrecision MarsShadowPrecision { get; set; }
     private readonly HashSet<string> hiddenMars = new();
     private readonly HashSet<string> hiddenVectors = new();
     private AtlasLayer[] regions = [];
@@ -371,7 +373,8 @@ public partial class LunarAtlasView {
             display.Grade with { Contrast = display.Number("Contrast") },
             dock.AtlasSettings.Scheme == ChartScheme.Night, display.GpuRelief,
             display.FullShadows, hiddenMars.ToArray(), GlobePreview, display.Flag("Relief"),
-            display.Flag("CastShadows"), (float)display.Number("NightPassthrough"));
+            display.Flag("CastShadows"), (float)display.Number("NightPassthrough"),
+            MarsShadowPrecision, globe);
     }
 
     private async void RequestMars() {

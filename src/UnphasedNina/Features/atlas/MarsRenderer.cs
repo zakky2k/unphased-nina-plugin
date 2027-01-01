@@ -12,11 +12,18 @@ namespace Zakfo.Unphased.Features.atlas;
 
 // A session belongs to one cache revision. The dock scheduler serializes its frames.
 internal sealed class MarsRenderer : IDisposable {
+    internal enum ShadowPrecision { Standard, Cell, Fine }
     internal sealed record Options(double Zoom, double Colour, double Shadow, LunarPhotoTone.Grade Grade,
         bool Night, bool Gpu, bool Full, string[] Hidden, bool Moving = false,
-        bool Relief = true, bool CastShadows = true, float NightPassthrough = .2f);
+        bool Relief = true, bool CastShadows = true, float NightPassthrough = .2f,
+        ShadowPrecision Precision = ShadowPrecision.Standard, LunarGlobeView? Camera = null);
     internal sealed record Frame(BitmapSource Image, bool UsedGpu, int TerrainUsed = 0,
-        bool GlobalGpu = false, bool RegionalGpu = false, ViewerStagePath ShadowPath = default);
+        bool GlobalGpu = false, bool RegionalGpu = false, ViewerStagePath ShadowPath = default) {
+        internal ShadowPrecision Precision { get; init; }
+        internal string Adapter { get; init; }
+        internal byte[] GlobalOcclusion { get; init; }
+        internal byte[] RegionalOcclusion { get; init; }
+    }
     internal const float Radius = 3396.19f;
     private const float Degrees = 180 / MathF.PI;
     private const float Grazing = .035f;
@@ -65,9 +72,15 @@ internal sealed class MarsRenderer : IDisposable {
         internal readonly int Width, Height;
         internal readonly float West, South, East, North, Step, Peak;
         private readonly bool global;
+        internal readonly (double West, double South, double East, double North) Bounds;
+        private PlanetShadowGrid shadowGrid;
+
+        internal PlanetShadowGrid Grid(CancellationToken token) => shadowGrid ??= new(Heights,
+            Width, Height, Bounds.West, Bounds.South, Bounds.East, Bounds.North, token);
 
         internal Terrain(MarsCache cache, AtlasLayer layer, CancellationToken token) {
             var bounds = layer.Bounds;
+            Bounds = (bounds[0], bounds[1], bounds[2], bounds[3]);
             West = (float)bounds[0]; South = (float)bounds[1];
             East = (float)bounds[2]; North = (float)bounds[3];
             global = East - West >= 359.925f;
@@ -135,33 +148,86 @@ internal sealed class MarsRenderer : IDisposable {
         }
     }
 
-    private uint[] Shadows(Terrain t, int slot, LunarProjection p, Rect crop, int w, int h, float solar, bool full) {
-        if (unavailable || t == null) return null;
+    private static VulkanTerrain.PlanetOrigin Origin(Terrain t, LunarProjection p, LunarGlobeView? camera) {
+        // The globe centre is available before projection rounds it to Vector3.
+        // Earth views use the original observer vector supplied by the ephemeris.
+        if (p.IsGlobe != camera.HasValue)
+            throw new ArgumentException("Expected the camera used for this Mars projection.", nameof(camera));
+        double x = p.ViewDirection.X, y = p.ViewDirection.Y, z = p.ViewDirection.Z;
+        if (camera is { } view) {
+            double lat = view.Latitude * Math.PI / 180, lon = view.Longitude * Math.PI / 180;
+            (x, y, z) = (Math.Cos(lat) * Math.Cos(lon), Math.Cos(lat) * Math.Sin(lon), Math.Sin(lat));
+            if (new Vector3((float)x, (float)y, (float)z) != p.ViewDirection)
+                throw new ArgumentException("Mars camera and projection disagree.", nameof(camera));
+        }
+        return new(x, y, z, t.Bounds.West, t.Bounds.South, t.Bounds.East, t.Bounds.North);
+    }
+
+    private void PrepareTerrain(Terrain global, Terrain regional, CancellationToken token) {
+        // Core reserves exactly the requested bytes and each slot can only be uploaded once.
+        // Expand to the union on a zoom or visibility change, keeping both grids for later frames.
+        if (gpu != null && (global == null || uploads[0] == global) &&
+                (regional == null || uploads[1] == regional)) return;
+        Terrain[] required = [global ?? uploads[0], regional ?? uploads[1]];
+        ulong bytes = (ulong)required.Sum(t => t?.Heights.LongLength ?? 0) * sizeof(float);
+        token.ThrowIfCancellationRequested();
+        gpu?.Dispose();
+        gpu = null;
+        var next = VulkanTerrain.OpenPlanet(bytes);
         try {
-            gpu ??= VulkanTerrain.OpenPlanet((ulong)grids.Values.Sum(grid => grid.Heights.LongLength * 4));
-            if (uploads[slot] != t) {
-                gpu.UploadOverview(t.Heights, t.Width, t.Height, slot);
-                uploads[slot] = t;
+            for (int slot = 0; slot < required.Length; ++slot) {
+                if (required[slot] is not { } t) continue;
+                token.ThrowIfCancellationRequested();
+                next.UploadOverview(t.Heights, t.Width, t.Height, slot);
             }
+            token.ThrowIfCancellationRequested();
+            required.CopyTo(uploads, 0);
+            gpu = next;
+        } finally {
+            if (gpu == null) next.Dispose();
+        }
+    }
+
+    private (byte[] Global, byte[] Regional, string Adapter) Shadows(Terrain global, Terrain regional,
+            LunarProjection p, Rect crop, int w, int h, float solar, bool full, bool gpuOn, int samples,
+            LunarGlobeView? camera, CancellationToken token) {
+        if (!gpuOn && samples == 0) return default;
+        var globalOrigin = samples == 0 || global == null ? default : Origin(global, p, camera);
+        var regionalOrigin = samples == 0 || regional == null ? default : Origin(regional, p, camera);
+
+        byte[] Trace(Terrain t, int slot, VulkanTerrain.PlanetOrigin origin, VulkanTerrain device) {
+            if (t == null) return null;
+            token.ThrowIfCancellationRequested();
             float d = p.DistanceRadii;
             var geometry = new TerrainShadowGeometry(p.ViewDirection, p.Right, p.Up, p.Geometry.Sun,
                 (float)crop.X, (float)crop.Y, (float)crop.Width / w, (float)crop.Height / h,
                 d, 1 / MathF.Sqrt(d * d - 1), t.Step, t.Peak, w, h, t.Width, t.Height);
-            var settings = new PlanetShadowSettings(solar, slot, t.East - t.West >= 359.925,
-                -Grazing, Radius, full, t.West, t.South, t.East, t.North);
-            return gpu.Render(new(geometry, settings, null));
-        } catch (Exception ex) when (ex is not OperationCanceledException) {
-            unavailable = true;
-            gpuFailure = ex switch {
-                NotSupportedException => "adapter-unavailable",
-                OutOfMemoryException => "allocation-failed",
-                _ => "gpu-render-failed"
-            };
-            gpu?.Dispose();
-            gpu = null;
-            LunarRasterDiagnostics.Error("Mars terrain will use CPU shadows.", ex);
-            return null;
+            bool wraps = samples == 0 ? t.East - t.West >= 359.925 : origin.East - origin.West >= 359.925;
+            var settings = new PlanetShadowSettings(solar, slot, wraps,
+                -Grazing, Radius, full || samples != 0, t.West, t.South, t.East, t.North);
+            var request = new TerrainShadowRequest(geometry, settings, null);
+            if (device == null) return t.Grid(token).RenderMask(request, origin, samples, token);
+            return samples == 0 ? device.RenderMasks(request) : device.RenderPlanetMasks([request], [origin], samples);
         }
+
+        if (gpuOn) {
+            try {
+                PrepareTerrain(global, regional, token);
+                return (Trace(global, 0, globalOrigin, gpu), Trace(regional, 1, regionalOrigin, gpu), gpu.Adapter);
+            } catch (Exception ex) when (ex is not OperationCanceledException) {
+                unavailable = true;
+                gpuFailure = ex switch {
+                    NotSupportedException => "adapter-unavailable",
+                    OutOfMemoryException => "allocation-failed",
+                    _ => "gpu-render-failed"
+                };
+                gpu?.Dispose();
+                gpu = null;
+                LunarRasterDiagnostics.Error("Mars terrain will use CPU shadows.", ex);
+            }
+        }
+        // Discard any partial GPU result. Standard CPU shadows remain inline in the lighting pass.
+        return samples == 0 ? default : (Trace(global, 0, globalOrigin, null), Trace(regional, 1, regionalOrigin, null), null);
     }
 
     private static float Smooth(float x) {
@@ -216,9 +282,16 @@ internal sealed class MarsRenderer : IDisposable {
         var path = ViewerRenderPolicy.Select(options.Gpu && options.CastShadows, active: mola != null || dtm != null,
             eligible: plan.AllowGpu, adapter: unavailable ? "unavailable" : "ready");
         bool gpuOn = path.TryGpu();
-        var globalMask = gpuOn ? Shadows(mola, 0, p, crop, w, h, solar, plan.Full) : null;
-        token.ThrowIfCancellationRequested();
-        var localMask = gpuOn ? Shadows(dtm, 1, p, crop, w, h, solar, plan.Full) : null;
+        var precision = plan.Trace && !options.Moving && options.CastShadows
+            ? options.Precision : ShadowPrecision.Standard;
+        int samples = precision switch {
+            ShadowPrecision.Standard => 0,
+            ShadowPrecision.Cell => 2,
+            ShadowPrecision.Fine => 8,
+            _ => throw new ArgumentOutOfRangeException(nameof(options.Precision))
+        };
+        var (globalMask, localMask, adapter) = Shadows(mola, dtm, p, crop, w, h, solar, plan.Full,
+            gpuOn, samples, options.Camera, token);
         token.ThrowIfCancellationRequested();
         var sun = p.Geometry.Sun;
         double pitch = Math.Max(crop.Width / w, crop.Height / h) * Degrees;
@@ -264,14 +337,14 @@ internal sealed class MarsRenderer : IDisposable {
                     }
                     int i = y * w + x;
                     float mu = Vector3.Dot(n, sun);
-                    float Lit(Terrain terrain, uint[] mask) {
+                    float Lit(Terrain terrain, byte[] mask) {
                         if (terrain == null) return DiskLightWithNight(mu, options.NightPassthrough);
                         float km = terrain.HeightAt(lat, lon);
                         if (!float.IsFinite(km)) return float.NaN;
                         if (observe) used |= ReferenceEquals(terrain, mola) ? 1 : 2;
                         float slope = terrain.Incidence(n, sun, lat, lon, mu);
                         float shade = !options.CastShadows ? 0 : mask == null ? terrain.Occlusion(n, sun, mu, km, solar, !plan.Full)
-                            : (mask[i] >> 24) / 255f;
+                            : mask[i] / 255f;
                         return Light(mu, slope, shade, solar, options.NightPassthrough);
                     }
                     float light = Lit(mola, globalMask);
@@ -291,11 +364,17 @@ internal sealed class MarsRenderer : IDisposable {
             }
             if (used != 0) Interlocked.Or(ref terrainUsed, used);
         });
+        token.ThrowIfCancellationRequested();
         var bitmap = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, output, w * 4);
         bitmap.Freeze();
-        bool usedGpu = globalMask != null || localMask != null;
-        return new(bitmap, usedGpu, terrainUsed, globalMask != null, localMask != null,
-            path.Complete(usedGpu, failure: gpuFailure));
+        token.ThrowIfCancellationRequested();
+        bool usedGpu = adapter != null;
+        return new(bitmap, usedGpu, terrainUsed, usedGpu && mola != null, usedGpu && dtm != null,
+            path.Complete(usedGpu, failure: gpuFailure)) {
+            Precision = precision, Adapter = adapter,
+            GlobalOcclusion = observe && samples != 0 ? globalMask : null,
+            RegionalOcclusion = observe && samples != 0 ? localMask : null
+        };
     }
 
     public void Dispose() {

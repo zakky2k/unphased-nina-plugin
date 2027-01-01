@@ -104,6 +104,26 @@ retry after 30 seconds. CPU fallback and device recovery preserve the saved
 photo and relief preferences. A failed planetary session uses CPU shadows
 until the renderer is recreated.
 
+Mars defaults to the standard distance march. Developers can opt in per
+view with `LunarAtlasView.MarsShadowPrecision` or per frame with
+`MarsRenderer.Options.Precision`. The selection is never saved. On settled
+frames with cast shadows, `Cell` and `Fine` request full-resolution Core
+traversal with two and eight samples per cell interval respectively. They
+use the existing bounded MOLA and HRSC relief grids. Globe callers supply
+the original `Camera` alongside the projection to retain double-precision
+coordinates. Earth views use the ephemeris observer vector. Moving frames
+retain the standard preview.
+
+Vulkan and CPU return occlusion bytes for the same lighting pass. When a
+second terrain layer becomes active, the renderer reopens the Vulkan
+session with enough capacity to upload both grids. An upload or dispatch
+failure discards partial GPU masks and retries the entire shadow stage
+on the CPU at the selected precision. Cancellation is checked during CPU traversal and around each
+synchronous Vulkan dispatch. Observed frames report the adapter and which
+grids ran on it, with the cell-mode masks available before lighting.
+The explicit `MarsPrecisionTests.VulkanRidgeMatchesCpuOnTheRenderedFrame`
+test requires Windows Vulkan and uses a synthetic cache.
+
 The explicit TerrainBindingTests require a disposable Kaguya cache
 at `UNPHASED_KAGUYA_TEST_CACHE` with the four TC Ortho products meeting at
 0° N, 3° E. Set `UNPHASED_EXPECT_TERRAIN` to the expected adapter substring.

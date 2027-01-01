@@ -238,7 +238,8 @@ public sealed class MarsCacheTests {
         Assert.Throws<InvalidDataException>(() => MarsRasterReader.DecodeHeights([0, 0, 0], 1, 1, true));
     }
 
-    internal static (string Zip, string Key) Package(string folder, string catalogue, string problem = "") {
+    internal static (string Zip, string Key) Package(string folder, string catalogue, string problem = "",
+            float[,] heights = null) {
         bool hrsc = catalogue.StartsWith("mars-hrsc-", StringComparison.Ordinal);
         bool terrain = catalogue is "mars-mola" or "mars-hrsc-areoid";
         string key = catalogue + ":" + (hrsc ? "13E10" : catalogue == "mars-ctx-jezero" ? "E072_N16" : "global");
@@ -246,6 +247,8 @@ public sealed class MarsCacheTests {
         string kind = terrain ? "height" : "photo";
         string heightDatum = terrain ? hrsc ? "Mars GMM3 areoid (metres)" : "Mars MOLA areoid" : null;
         int[] bounds = [72, 16, 76, 20];
+        int width = heights?.GetLength(1) ?? 2, height = heights?.GetLength(0) ?? 1;
+        double dx = 4d / width, dy = 4d / height;
         static void Write(ZipArchive zip, string name, byte[] bytes) {
             using var stream = zip.CreateEntry(name).Open();
             stream.Write(bytes);
@@ -253,13 +256,14 @@ public sealed class MarsCacheTests {
         using var buffer = new MemoryStream();
         using (var raster = new ZipArchive(buffer, ZipArchiveMode.Create, true)) {
             var geometry = new { projection = "cylindrical", pole = 0, longitude = 0, radius = hrsc ? 3396000 : 3396190,
-                factor = 1, x = 73, y = 18, dx = problem == "grid" ? 1 : 2, dy = -4 };
+                factor = 1, x = 72 + dx / 2, y = 20 - dy / 2, dx = problem == "grid" ? 1 : dx, dy = -dy };
             Write(raster, "manifest.json", JsonSerializer.SerializeToUtf8Bytes(new {
-                format = "unphased-archive-raster-v1", body = "mars", key, catalogue, width = problem == "dimensions" ? 1 : 2,
-                height = 1, tileSize = 512, tiles = problem == "count" ? 2 : 1, kind, heightDatum, bounds, geometry
+                format = "unphased-archive-raster-v1", body = "mars", key, catalogue, width = problem == "dimensions" ? 1 : width,
+                height, tileSize = 512, tiles = problem == "count" ? 2 : 1, kind, heightDatum, bounds, geometry
             }));
             if (terrain) {
-                Write(raster, "0-0.f32", [.. BitConverter.GetBytes(float.NaN), .. BitConverter.GetBytes(-321.25f)]);
+                heights ??= new float[,] { { float.NaN, -321.25f } };
+                Write(raster, "0-0.f32", heights.Cast<float>().SelectMany(BitConverter.GetBytes).ToArray());
             } else {
                 Write(raster, "0-0.png", Convert.FromBase64String(
                     "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPMT2RlYGAAAAShANdB4sTAAAAAAElFTkSuQmCC"));
@@ -284,7 +288,7 @@ public sealed class MarsCacheTests {
         byte[] index = JsonSerializer.SerializeToUtf8Bytes(new {
             format = "unphased-mars-cache-v1", body = problem == "body" ? "lunar" : "mars", id = Guid.NewGuid().ToString("N"),
             label = "Test", files, credits = new { CTX = "Murray Lab" }, overlays = new { }, draft = new { archivePhoto = new { start = 400, end = 900 } },
-            layers = new[] { new { file, key, catalogue, kind, bounds, heightDatum, samples = new[] { 2, 1 },
+            layers = new[] { new { file, key, catalogue, kind, bounds, heightDatum, samples = new[] { width, height },
                 source = problem.StartsWith("source-") ? new {
                     filename = problem == "source-name" ? "wrong.tif" : "MurrayLab_GlobalCTXMosaic_V01_E072_N16.zip",
                     sha256 = problem == "source-hash" ? "unknown" : new string('a', 64),
