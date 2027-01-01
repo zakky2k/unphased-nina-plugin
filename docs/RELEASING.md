@@ -141,12 +141,16 @@ use the [catalogue-only path](#promote-an-accepted-beta).
   and keep them separate from the current installer's results.
   Describe changes, including size or dependency changes, and regression hosts.
   Check the [N.I.N.A. downloads](https://nighttime-imaging.eu/download/)
-  and list the exact stable release, Beta and current nightly versions.
-  Include the RC designation when the Beta channel offers a release candidate.
-  Mark untested builds pending in drafts. Final notes must say the plugin
-  was tested on all three versions. Before publishing that statement,
-  verify the exact installer on each build and retain the results. Any
-  change to committed notes requires a fresh candidate and an impact review.
+  and list the exact Stable version and applicable Beta, including the RC
+  designation when offered. In `build/Nina.props`, keep the SDK minimum and
+  current Stable target separate. Include a Minimum row when they differ.
+  Leave `NinaNightlyTarget` empty unless claiming support for an exact build.
+  For a claim set its full version, add `Nightly (<version>)` to the targets
+  sentence on every current surface and add a matching Nightly row to the
+  matrix. Preserve the wording of prior releases.
+  Use `Pending host verification` for untested rows in drafts. Before
+  publication require `Passed` on all listed rows, backed by observations
+  of the same final installer. Rebuild and recheck after any notes change.
   The build appends the source link. Never edit generated
   notes or manifests.
 - Commit the version, notes, pin and workflow settings together with the
@@ -489,10 +493,33 @@ close N.I.N.A. Set `$exe` to the absolute path of the selected `NINA.exe` and
 run `./build/Install-UnphasedRelease.ps1 @install -NinaExecutable $exe`.
 Retain the backup path. Never deploy from the general build output.
 
-Recheck the downloads before approval. If a channel has moved, update the
-candidate and repeat affected qualification. Withhold publication for any failed or
-pending result. If the minimum fails, fix the problem or raise the minimum
-to a verified build, regenerate the manifest and recheck all claimed hosts.
+Recheck required downloads before approval. If a required channel has moved,
+update the candidate and repeat affected qualification. Failed or pending
+required hosts block publication. If the minimum fails, fix the problem
+or raise the minimum to a verified build and recheck all claimed hosts.
+Nightly alone is optional unless named in the release. Test a named claim on
+that exact build or withdraw it and requalify the revised candidate. Record
+optional skips, failures and unavailable hosts separately with the release
+record. Investigate shared regressions on required hosts before proceeding.
+
+Before tagging, check the installed-host record against the final ZIP. Keep
+the JSON array and the underlying logs outside the source and release assets.
+Supply one result per matrix row. The label and version must match exactly.
+Use the lower-case SHA-256 of the same installer for every result. Example
+entry in the array, with placeholders to replace:
+
+```json
+{"channel":"Stable 3.2","version":"3.2.0.9001","installerSha256":"<64 hex digits>","status":"passed","evidence":"<reviewed host report reference>"}
+```
+
+```powershell
+python -B build/verify_compatibility.py --directory $assets --results $hostResults
+```
+
+Review each evidence reference against the actual installed files, renderer,
+restart and rollback results. The script checks consistency and cannot
+authenticate an operator observation. Running without results checks only
+the draft source and any supplied package.
 
 ### Tag and approve
 
@@ -549,8 +576,8 @@ with unchanged assets, use [promotion](#promote-an-accepted-beta).
 
 The build checks current host claims against `build/Nina.props`, including
 the locked SDK, listing, About, current notes, README and generated manifest.
-Historical reports stay attached to their original versions. Keep the three
-target builds separate from the results for a particular ZIP.
+Historical reports stay attached to their original versions. Keep the declared
+targets separate from the results for a particular ZIP.
 
 After publication, use the same open review for a revised submission when
 the maintainer requests corrections. Replace the proposed manifest at its new
@@ -562,7 +589,7 @@ same head revision. Run from the plugin root with the approved assets present.
 
 ```powershell
 gh pr view $number --repo isbeorn/nina.plugin.manifests --json title,body,files,headRefOid > artifacts/pr.json
-python -B build/verify_compatibility.py --directory artifacts/release --pr artifacts/pr.json --proposed $manifestAtPrHead
+python -B build/verify_compatibility.py --directory artifacts/release --results $hostResults --pr artifacts/pr.json --proposed $manifestAtPrHead
 ```
 
 This separate read-only comparison does not require network access during the

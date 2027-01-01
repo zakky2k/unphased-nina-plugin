@@ -10,7 +10,7 @@ For each [affected scenario](../CONTRIBUTING.md#feature-scope), distinguish sour
 ## Package
 
 Requires N.I.N.A. 3.2.0.9001 or later on Windows x64.
-Qualification targets include Stable 3.2 (3.2.0.9001), Beta 3.2 HF1 RC2 (3.2.1.3002), Nightly 76 (3.3.0.1076).
+Qualification targets include Stable 3.2 (3.2.0.9001), Beta 3.2 HF1 RC2 (3.2.1.3002).
 
 Check the [release procedure](RELEASING.md#review-the-package) against the selected ZIP.
 Confirm that the target framework is .NET 8 and that the assembly and
@@ -37,9 +37,15 @@ isolated profiles and disconnected equipment. Preserve settings, the layout
 and the previous plugin before installing.
 
 - Test the **same installer SHA-256** on the exact `MinimumApplicationVersion`
-  in the manifest, current stable, Beta (including an offered RC), nightly
-  and additional regression hosts listed in the notes. One run covers matching
-  versions. A newer nightly cannot qualify the minimum.
+  in the manifest, current Stable, applicable Beta (including an offered RC)
+  and additional regression hosts in the notes. One run covers identical hosts.
+- Nightly testing is optional unless this release claims a specific build.
+  A claim requires a pass on that exact installed build with the same final
+  installer. Otherwise withdraw the claim and review the revised candidate.
+  Record optional skips, failures and unavailable hosts accurately in the
+  release record. An isolated Nightly failure is advisory. Investigate any
+  shared regression on required hosts before proceeding. A Nightly result
+  cannot replace the minimum or another required host.
 - Verify discovery and compare all installed files with the ZIP. Reject stale
   files. Record the executable version, installer and installed file hashes,
   loaded module paths, actual backend, logs and results for each build.

@@ -50,7 +50,7 @@ A dockable Imaging panel for N.I.N.A.
 
 Requires N.I.N.A. 3.2.0.9001 or later on Windows x64. See the release notes for this version.
 
-Qualification targets include Stable 3.2 (3.2.0.9001), Beta 3.2 HF1 RC2 (3.2.1.3002), Nightly 76 (3.3.0.1076).
+Qualification targets include Stable 3.2 (3.2.0.9001), Beta 3.2 HF1 RC2 (3.2.1.3002).
 
 - Night Planner shows when your target clears the horizon and how much darkness remains before moonrise.
 - View from Earth shows the tilt of a crescent or the orientation of a planet relative to your horizon.

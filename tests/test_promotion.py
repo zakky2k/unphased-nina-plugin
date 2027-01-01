@@ -49,6 +49,21 @@ class CataloguePromotion(unittest.TestCase):
         self.assertEqual(self.manifest.read_bytes(), self.beta)
         self.assertEqual(promotion.stable_manifest(self.beta.replace(b"\r\n", b"\n")), self.stable.replace(b"\r\n", b"\n"))
 
+    def test_unchanged_promotion_without_nightly(self):
+        # An accepted Beta keeps exactly its original host targets.
+        suffix = b", Nightly 75 (3.3.0.1075)"
+        beta = self.beta.replace(suffix, b"")
+        self.manifest.write_bytes(beta)
+        self.notes.write_bytes(self.notes.read_bytes().replace(suffix, b""))
+        body = self.pr["body"].replace(suffix.decode(), "")
+        args = dict(self.args, accepted=beta, proposed=self.stable.replace(suffix, b""),
+                    manifest_sha256=hashlib.sha256(beta).hexdigest(),
+                    notes_sha256=hashlib.sha256(self.notes.read_bytes()).hexdigest(),
+                    pr=dict(self.pr, body=body))
+        promotion.verify(**args)
+        with self.assertRaises(ValueError):
+            promotion.verify(**dict(args, pr=self.pr))
+
     def test_requires_trusted_inputs(self):
         for change in (dict(accepted=self.stable), dict(manifest_sha256="0" * 64),
                        dict(zip_sha256="0" * 64), dict(release="../bad")):
